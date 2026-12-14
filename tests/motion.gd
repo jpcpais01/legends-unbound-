@@ -13,7 +13,9 @@ func _initialize():
 	arena.exploring = false
 
 func _process(_dt):
-	if not arena: return true
+	if not is_instance_valid(arena):
+		tick+=1
+		return tick>505
 	if tick==0:
 		arena.set_process(false)
 		arena.hero = Vector2(260,300)
@@ -26,7 +28,8 @@ func _process(_dt):
 	if tick>=485:
 		arena.sound.music.stop()
 		for voice in arena.sound.voices: voice.stop()
-		arena.sound.boots.stop()
+		arena.sound.suspend(true)
+		arena.queue_free()
 		tick+=1
 		return tick>493
 	arena.stick = Vector2.ZERO

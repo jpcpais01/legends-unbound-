@@ -26,6 +26,8 @@ const ICE = Color("91d5dc")
 const RED = Color("ee4432")
 const VIOLET = Color("c78cb9")
 var frames
+var inspect_yaw = PI*.25
+var inspect_touch = -10
 var gear = Gear.new()
 var sound = preload("res://sound.gd").new()
 var hero = CENTER
@@ -280,6 +282,7 @@ func change_screen(s):
 		elif s!="": sound.ui("open",.83 if s=="map" else 1.)
 		elif screen!="": sound.ui("close")
 	screen = s
+	inspect_touch = -10
 	buffered = -1
 	touches.clear()
 	stick_id = -10
@@ -373,13 +376,20 @@ func _input(e):
 	var id = -1 if mouse else e.index
 	var p = e.position-extra
 	if e is InputEventScreenDrag or e is InputEventMouseMotion:
+		if screen=="bag" and id==inspect_touch:
+			inspect_yaw = wrapf(inspect_yaw-e.relative.x*.024,-PI,PI)
+			queue_redraw()
 		if id == stick_id: stick = ((p-bottom_left-STICK)/47.).limit_length()
 		return
 	if not e.pressed:
 		touches.erase(id)
+		if id==inspect_touch: inspect_touch = -10
 		if id == stick_id:
 			stick_id = -10
 			stick = Vector2.ZERO
+		return
+	if screen=="bag" and Rect2(31,152,188,288).has_point(p-BAG_OFFSET):
+		inspect_touch = id
 		return
 	if screen != "":
 		menu_click(p-BAG_OFFSET if screen=="bag" else p)
@@ -540,9 +550,7 @@ func upper_pose(state,t):
 	var tilt = .018*sin(clock*1.35)*rest+.084*feet.bank.x
 	var offset = Vector2(0,-1.42*sin(clock*2.7)*rest+1.6*feet.bank.y)
 	if swing<=0.:
-		var baked = 1. if state=="run" else (.5 if state=="jog" else 0.)
-		tilt += (.105*feet.run_mix+.11*(feet.run_mix-baked))*cos(face)
-		offset.y += 1.15*(feet.run_mix-baked)*sin(face)
+		tilt += .105*feet.run_mix*cos(face)
 	else:
 		var front = Vector2.from_angle(attack_dir)
 		var recoil = release_kick(t)
@@ -553,8 +561,8 @@ func upper_pose(state,t):
 		# Blend the running lean out through the load and back into the
 		# final guard. Keep a little torso sway even during the pass.
 		var gather = smoothstep(0.,.21,t)*(1.-smoothstep(.66,1.,t))
-		tilt += (.105+.135*(1.-gather))*feet.run_mix*front.x
-		offset.y += 3.*feet.run_mix*front.y*(1.-gather)
+		tilt += (.105+.055*gather)*feet.run_mix*front.x
+		offset.y += 2.*feet.run_mix*front.y*gather
 		if impact_load>0.:
 			var age = clock-impact_time
 			var response = impact_load*sin(age*45.)*exp(-age*23.)
@@ -604,11 +612,10 @@ func projectile(p,dir,speed,amount,c,enemy,lane=0,relic=-1,base=Vector2.INF,sock
 	if attached and lane==0:
 		fx("release",socket,c,.145,[dir.angle(),lift])
 
-# The oracle's crystal is stored for each baked strike, in sprite space.
+# Share the crystal transform with the continuous strike pose.
 func oracle_socket(m):
-	var key = direction_index(m.dir)*int(frames.mob_clips.strike)+15
-	var gem = frames.oracle_gems[key]
-	return m.p+Vector2.from_angle(m.dir)*12.-Vector2(0,8+sin((clock+m.seed)*3)*4)+Vector2(gem[0],gem[1])*.94
+	var gem = preload("res://cast.gd").oracle_gem(m.dir)
+	return m.p+Vector2.from_angle(m.dir)*12.-Vector2(0,8+sin((clock+m.seed)*3)*4)+gem
 
 func current_pose(item):
 	var state = clip if swing>0. else stride_name()
@@ -788,26 +795,6 @@ func advance_rush(f,t):
 	f.previous = head
 	f.done = head>=f.extra[1]
 
-# Roll exposes different surfaces around the long axis. Pitch inclines
-# the point toward or away from the viewer. Keep the projected length
-# continuous between baked views for the hands, hit trace and sockets.
-func item_view(roll,pitch):
-	var bank = frames.armory
-	var columns = int(bank.rolls)
-	var middle = int(bank.tilts*.5)
-	var band = clampi(roundi(rad_to_deg(pitch)/bank.step),-middle,middle)
-	return (middle+band)*columns+posmod(roundi(roll*columns/TAU),columns)
-
-func held_id(item,view):
-	return int(frames.held)+item*int(frames.armory.rolls*frames.armory.tilts)+view
-
-func direction_index(angle):
-	return posmod(roundi((PI*.5-angle)*16./TAU),16)
-
-func hero_pose(row,state,u):
-	var count = int(frames.hero_clips[state])
-	var frame = int(u*count) if state in ["idle","walk","jog","run"] else roundi(u*(count-1))
-	return row*hero_length+hero_start[state]+clampi(frame,0,count-1)
 
 # Use the very same pose, projection and grip angle as draw_hero(). Sample
 # intermediate angles too, so a dropped frame cannot skip a narrow target.
@@ -982,7 +969,7 @@ func advance_hero(input,dt):
 	if dash_time>0:
 		if echo_timer<=0.:
 			var held = current_pose(gear.equipped[0])
-			fx("echo",hero,ICE,.155,[face,clip,progress(),held.rig,held.rotation])
+			fx("echo",hero,ICE,.155,[face,held,upper_pose(clip,progress())])
 			echo_timer=.022
 		hero = world.move(hero,dash*minf(dt,dash_time))
 		dash_time -= dt

@@ -6,10 +6,8 @@ extends RefCounted
 var frames
 var world
 var grove
-var sources: Array[Rect2] = []
-var offsets: Array[Vector2] = []
-var pages = PackedByteArray()
 var bank = {}
+var models = {}
 var landscape = Landscape.new()
 
 # The river shader can refract up to 10 pixels beyond a strip's edge.
@@ -46,17 +44,9 @@ class Landscape:
 			node.draw_texture_rect_region(textures[i],dest,regions[i])
 
 func prepare():
-	frames = JSON.parse_string(FileAccess.get_file_as_string("res://art/frames.json"))
-	if not frames or not frames.has("boxes"): return false
-	var count = frames.boxes.size()
-	sources.resize(count)
-	offsets.resize(count)
-	pages.resize(count)
-	for i in count:
-		var b = frames.boxes[i]
-		pages[i] = int(b[6])
-		sources[i] = Rect2(b[0],b[1],b[2],b[3])
-		offsets[i] = Vector2(b[4],b[5])
+	models = preload("res://cast.gd").read_models()
+	frames = JSON.parse_string(FileAccess.get_file_as_string("res://art/rig.json"))
+	if not frames or not frames.has("skeleton") or models.is_empty(): return false
 	world = preload("res://exploration.gd").new()
 	world.begin(0,false,true)
 	grove = preload("res://grove.gd").new()

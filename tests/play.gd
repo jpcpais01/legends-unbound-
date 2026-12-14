@@ -123,46 +123,37 @@ func check_views():
 	var edges = true
 	var motion = true
 	var strings = true
+	var cast3d = a.stage3d
 	a.feet.reset(a.hero,0.)
 	a.clock = 0.
 	for item in 12:
+		var mesh = cast3d.models["weapon%d"%item]
+		var box = mesh.get_aabb()
 		var views = {}
-		for row in 16:
-			a.face = PI*.5-row*PI/8.
-			var pose = a.Arms.pose(a,item,"idle",0.,a.face).view
-			var id = a.held_id(item,a.item_view(pose.x,pose.y))
-			views[[a.pages[id],a.sources[id]]] = true
-		if views.size()!=16: faces=false
-		var front = a.held_id(item,a.item_view(0.,0.))
-		var side = a.held_id(item,a.item_view(PI*.5,0.))
-		var back = a.held_id(item,a.item_view(PI,0.))
-		var ratio = a.sources[side].size.x/a.sources[front].size.x
-		if item%6 in [0,1,3] and ratio>.55: edges=false
-		if item==4 and ratio<.8: edges=false
-		if a.sources[front]==a.sources[back] and a.pages[front]==a.pages[back]: faces=false
-		for view in 64*11:
-			var id = a.held_id(item,view)
-			var box = Rect2(a.offsets[id],a.sources[id].size)
-			if not box.has_point(Vector2(0,-34)): anchored=false
-			if item%6==5:
-				for tip in a.frames.armory.nocks[view]:
-					if not box.has_point(Vector2(tip[0],tip[1]-34)): strings=false
-		a.face = 0.
-		a.attack_dir = 0.
-		a.attack_weapon = item%6
-		a.clip = a.BASIC_CLIPS[item%6][1]
+		for row in 360:
+			var face = row*TAU/360.
+			var held = a.Arms.pose(a,item,"idle",0.,face)
+			var model = cast3d.heading(face)*held.model
+			views[model.x] = true
+			var hand = cast3d.unproject(held.grip)
+			var tip = cast3d.PROJECTION*(hand+model.y*a.Arms.SPAN[item])
+			if Vector2(tip.x,-tip.y).distance_to(a.Arms.xy(held.tip))>.001: anchored=false
+		if views.size()!=360: faces=false
+		if item%6 in [0,1,3] and box.size.z>=box.size.x: edges=false
+		if item%6==5:
+			for side in [-1,1]:
+				if not box.grow(.01).has_point(Vector3(-18,side*45,0)): strings=false
 		var during = {}
 		for i in 25:
 			var t = i/24.
-			a.swing = a.duration*(1.-t)
-			var pose = a.Arms.pose(a,item,a.clip,t,a.face).view
-			during[a.item_view(pose.x,pose.y)] = true
-		if during.size()<4: motion=false
-	check(anchored,"all 8448 projections retain the wrist pivot")
-	check(faces,"each solid presents distinct front and reverse surfaces and all 16 bearings")
-	check(edges,"blade profiles narrow edge-on while the round rod retains its diameter")
-	check(strings,"bowstrings meet both projected limb tips throughout the atlas")
-	check(motion,"every attack family changes surfaces with the hero facing one direction")
+			var pose = a.Arms.pose(a,item,a.BASIC_CLIPS[item%6][1],t,0.)
+			during[pose.model.y]=true
+		if during.size()<16: motion=false
+	check(anchored,"rendered weapon axes and simulation tips coincide across 4320 poses")
+	check(faces,"all 12 solid models rotate continuously at one-degree intervals")
+	check(edges,"blade profiles narrow edge-on")
+	check(strings,"bowstring anchors sit on the solid limbs")
+	check(motion,"every attack family turns in 3D while facing one direction")
 	a.reset()
 
 func check_grips():
@@ -336,15 +327,11 @@ func check_battlefield():
 	a.stick = Vector2.ZERO
 	a.reset()
 	a.started = true
+	var cast3d = a.stage3d
 	var distinct = true
-	for k in 4:
-		for frame in a.mob_length:
-			var poses = {}
-			for row in 16:
-				var id = int(a.frames.enemies)+(k*16+row)*a.mob_length+frame
-				poses[a.frames.boxes[id]] = true
-			if poses.size()!=16: distinct = false
-	check(distinct,"all 74 poses for each creature have 16 distinct facings")
+	for part in ["skull","claw","ribs","bat","wing","robe","staff","hood","king","crown"]:
+		if not cast3d.models.has(part) or not cast3d.models[part].get_aabb().has_volume(): distinct=false
+	check(distinct,"all four creature families use volumetric parts")
 	for fps in [20,30,60,120]:
 		var strikes = true
 		var clean = true
@@ -584,60 +571,41 @@ func run():
 	a = load("res://Arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
-	# Thigh plus four sets of shin, knee and boot, all directional.
-	var limbs = 16*(1+4*3)
-	check(a.frames.views==16 and a.frames.skeleton.size()==259 and a.sources.size()==16*259*18+4*16*74+12+12*64*11+5*4+limbs,"every actor pose and weapon is present")
+	var cast3d = a.stage3d
+	check(a.frames.skeleton.size()==259 and cast3d.models.size()==65,"all rig poses and meshes are present")
 	check_camera()
 	check_grips()
 	check_views()
 	var valid = true
-	for layer in a.LAYERS:
-		var views = {}
-		for row in 16:
-			var id = a.hero_pose(row,"idle",0.)*a.LAYERS+layer
-			views[[a.pages[id],a.sources[id],a.offsets[id]]] = true
-		if views.size()!=16: valid = false
-	for start in range(int(a.frames.limbs),a.sources.size(),16):
-		var views = {}
-		for id in range(start,start+16):
-			views[[a.pages[id],a.sources[id],a.offsets[id]]] = true
-		if views.size()!=16: valid = false
-	check(valid,"all armor, cloaks, crowns and individual leg pieces turn through 16 views")
+	for kind in 5:
+		for i in a.Gear.NAMES[kind].size():
+			for key in [["weapon"],["chest","skirt","shoulder"],["cape"],["shin","knee","boot"],["helm"]][kind]:
+				if not cast3d.models.has(key+str(i)): valid=false
+	check(valid,"all 30 items have their own 3D parts")
 	valid = true
 	for state in ["cut","return","drive","sweep","hew","draw","cast"]:
 		for tick in 25:
-			for layer in range(4,a.LAYERS):
-				var views = {}
-				for row in 16:
-					var pose = a.hero_pose(row,state,tick/24.)
-					var id = pose*a.LAYERS+layer
-					views[[a.pages[id],a.sources[id],a.offsets[id]]] = true
-					if layer==4:
-						var face = PI*.5-row*PI/8.
-						for arm in a.Arms.pose(a,0,state,tick/24.,face).rig.slice(0,2):
-							if not Rect2(a.offsets[id],a.sources[id].size).has_point(a.Arms.xy(arm[0])): valid=false
-							for j in 2:
-								var bone = arm[j+1]-arm[j]
-								bone.y -= .5*bone.z
-								if absf(bone.length()-15.6)>.01: valid=false
-				if views.size()!=16: valid=false
-	check(valid,"all 25 frames of seven attack clips have directional layers and attached hands")
+			for row in 64:
+				var yaw = row*TAU/64.
+				var pose = a.Arms.pose(a,0,state,tick/24.,yaw)
+				for arm in pose.rig.slice(0,2):
+					for j in 2:
+						var bone = cast3d.unproject(arm[j+1])-cast3d.unproject(arm[j])
+						if absf(bone.length()-15.6)>.01: valid=false
+	check(valid,"upper arms and forearms retain length at all keys of seven attacks in 64 directions")
 	valid = true
-	for i in a.sources.size():
-		var bounds = Rect2(Vector2.ZERO,a.figures[a.pages[i]].get_size())
-		if not a.sources[i].has_area() or not bounds.encloses(a.sources[i]): valid = false
-	check(valid,"all sprite regions lie within their packed textures")
-	check(a.figures.all(func(sheet): return sheet.get_height()<=1024),"individual sprite uploads are bounded to 4 MiB")
+	for mesh in cast3d.models.values():
+		var box = mesh.get_aabb()
+		if not box.is_finite() or not box.has_volume(): valid = false
+	check(valid,"every mesh has nonzero depth and finite bounds")
+	check(not a.frames.has("boxes") and not a.frames.has("held"),"runtime pose data omits the pre-rendered atlases")
 	valid = true
-	for i in 16:
-		var theta = PI/2-i*PI/8
-		for delta in [-.19,0.,.19]:
-			if a.direction_index(theta+delta)!=i: valid=false
-		for k in 4:
-			var first = a.mob_piece(k,i,"run",0.)
-			if first!=int(a.frames.enemies)+(k*16+i)*74: valid=false
-		if a.hero_pose(i,"cut",a.CONTACT)!=i*259+92: valid=false
-	check(valid,"nearest facing and clip offsets over all sixteen sectors")
+	for i in 360:
+		var theta = i*TAU/360.
+		var v = Vector3(6,23,14)
+		var rendered = cast3d.PROJECTION*cast3d.heading(theta)*v
+		if Vector2(rendered.x,-rendered.y).distance_to(a.Arms.xy(a.Arms.project(v,theta)))>.001: valid=false
+	check(valid,"orthographic projection matches the simulation at every degree")
 	var pos = a.hero
 	touch(0,a.STICK+a.bottom_left+Vector2(45,12))
 	touch(1,a.BUTTONS[0]+a.bottom_right)

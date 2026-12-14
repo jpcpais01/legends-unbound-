@@ -430,14 +430,7 @@ func contact(a,f):
 				a.draw_line(tail,p,Color("902131",fade),4.)
 				a.draw_line(tail.lerp(p,.3),p,Color("ffcc9b",fade),1.)
 		"echo":
-			var pose = a.hero_pose(a.direction_index(f.extra[0]),f.extra[1],f.extra[2])
-			var e = a.gear.equipped
-			var order = [3,1,2,4] if sin(f.extra[0])<0. else [2,3,1,4]
-			var body = Transform2D(0.,f.p)
-			var tint = Color(.64,1.42,1.95,fade*.36)
-			for near in [false,true]:
-				a.draw_arms(f.extra[3],body,e[1],tint,near)
-				a.draw_hands(f.extra[3],body,e[1],tint,f.extra[4],near)
-				if not near:
-					for slot in order:
-						a.piece(pose*a.LAYERS+a.SLOT_START[slot]+e[slot],f.p,1.,tint)
+			var body = f.extra[2]
+			body.origin += a.hero-f.p
+			var stamp_rect = a.stage3d.knight(a,f.extra[1],body,f.extra[0])
+			a.cast_piece(stamp_rect,f.p,Color(.64,1.42,1.95,fade*.36))

@@ -38,6 +38,23 @@ func run():
 	tap(Vector2(860,45)+arena.top_right)
 	var before = await snapshot()
 	check(arena.screen=="bag","open inventory")
+	var pos = Vector2(130,262)+arena.extra+arena.BAG_OFFSET
+	var initial_yaw = arena.inspect_yaw
+	var old_gear = arena.gear.equipped.duplicate()
+	for down in [true,false]:
+		var press = InputEventScreenTouch.new()
+		press.pressed = down
+		press.position = pos
+		root.push_input(press,true)
+		if down:
+			var drag = InputEventScreenDrag.new()
+			drag.position = pos+Vector2(45,0)
+			drag.relative = Vector2(45,0)
+			root.push_input(drag,true)
+	var rotated = await snapshot()
+	var portrait = Rect2i(164,225,164,258)
+	check(arena.inspect_touch==-10 and absf(arena.inspect_yaw-initial_yaw)>.5 and arena.gear.equipped==old_gear and before.get_region(portrait).get_data()!=rotated.get_region(portrait).get_data(),"drag rotates the live model without changing equipment")
+	before = rotated
 	tap(Vector2(650,222)+arena.BAG_OFFSET)
 	var after = await snapshot()
 	var preview = Rect2i(164,225,164,258)

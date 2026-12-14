@@ -29,9 +29,7 @@ class Gallery extends "res://arena.gd":
 			if free:
 				# Neutral light lets the silhouette and opposite facets read.
 				drawing_ui = true
-				var view = item_view(spin,.26*sin(2.*spin))
-				var height = [29,30,24,31,22,0][k]
-				carried(center+Vector2(0,height),item,view,0.,1.,Color.WHITE)
+				cast_piece(stage3d.exhibit(self,0,item,spin,.26*sin(2.*spin)),center,Color(1,0,1))
 				drawing_ui = false
 			else:
 				var aim = smoothstep(265.,291.,tick)

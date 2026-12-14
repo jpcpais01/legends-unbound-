@@ -1,0 +1,265 @@
+extends SubViewport
+# One transparent orthographic pass, shared by every live figure. Each tile
+# has its own depth buffer region, so the 2D world can still interleave trees,
+# spells and actors. No readback, orientation lookup or per-frame mesh builds.
+const Arms = preload("res://arms.gd")
+const Feet = preload("res://footwork.gd")
+const TILE = 300
+const PIVOT = Vector2(150,198)
+const PROJECTION = Basis(Vector3.RIGHT,Vector3(0,-.5,1),Vector3(0,1,.5))
+const UP = Vector3.BACK
+var models = {}
+var pool = []
+var slot = 0
+var used = 0
+var frame = -1
+var lens = Camera3D.new()
+var paint = ShaderMaterial.new()
+var preview_feet = Feet.new()
+
+static func read_models():
+	var f = FileAccess.open("res://art/cast.meshbin",FileAccess.READ)
+	var library = {}
+	for i in f.get_32():
+		var key = f.get_buffer(f.get_32()).get_string_from_ascii()
+		var count = f.get_32()
+		var arrays = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = f.get_buffer(count*12).to_vector3_array()
+		arrays[Mesh.ARRAY_TEX_UV] = f.get_buffer(count*8).to_vector2_array()
+		library[key] = arrays
+	return library
+
+func upload(key,arrays):
+	var mesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	mesh.surface_set_material(0,paint)
+	models[key] = mesh
+
+func _ready():
+	own_world_3d = true
+	transparent_bg = true
+	render_target_update_mode = UPDATE_DISABLED
+	msaa_3d = MSAA_DISABLED
+	paint.shader = preload("res://art/cast.gdshader")
+	lens.projection = Camera3D.PROJECTION_ORTHOGONAL
+	lens.keep_aspect = Camera3D.KEEP_WIDTH
+	lens.size = 4*TILE
+	lens.near = 1.
+	lens.far = 800.
+	add_child(lens)
+	resize(3)
+
+func resize(rows):
+	size = Vector2i(4*TILE,rows*TILE)
+	lens.position = Vector3(size.x*.5,-size.y*.5,400.)
+	lens.force_update_transform()
+
+func _exit_tree():
+	for rid in pool: RenderingServer.free_rid(rid)
+	pool.clear()
+
+func tile(a):
+	if frame!=Engine.get_frames_drawn():
+		frame = Engine.get_frames_drawn()
+		for i in used: RenderingServer.instance_set_visible(pool[i],false)
+		used = 0
+		slot = 0
+		paint.set_shader_parameter("wind",a.clock)
+		paint.set_shader_parameter("pace",a.feet.run_mix)
+		paint.set_shader_parameter("sweep",sin(a.progress()*TAU) if a.swing>0 else 0.)
+		render_target_update_mode = UPDATE_ONCE
+	var corner = Vector2(slot%4,int(slot/4))*TILE
+	if corner.y>=size.y: resize(int(slot/4)+1)
+	slot += 1
+	return Rect2(corner,Vector2.ONE*TILE)
+
+func put(name,pose):
+	var mesh = models[name]
+	if used==pool.size():
+		var obj = RenderingServer.instance_create()
+		RenderingServer.instance_set_scenario(obj,find_world_3d().scenario)
+		RenderingServer.instance_geometry_set_cast_shadows_setting(obj,RenderingServer.SHADOW_CASTING_SETTING_OFF)
+		pool.append(obj)
+	var id = pool[used]
+	used += 1
+	RenderingServer.instance_set_base(id,mesh.get_rid())
+	RenderingServer.instance_set_transform(id,pose)
+	RenderingServer.instance_set_visible(id,true)
+
+static func spin(a):
+	return Basis(UP,a)
+
+static func at(p,b=Basis.IDENTITY):
+	return Transform3D(b,p)
+
+static func heading(face):
+	return Basis(Vector3(sin(face),-cos(face),0.),Vector3(cos(face),sin(face),0.),UP)
+
+static func unproject(p):
+	return Vector3(p.x,p.z,.5*p.z-p.y)
+
+static func base(rect):
+	var pos = rect.position+PIVOT
+	return Vector3(pos.x,-pos.y,0.)
+
+static func aim(p,q,length,side=Vector3.RIGHT):
+	var line = q-p
+	var axis = line.normalized()
+	var x = side.slide(axis)
+	if x.length_squared()<.0001: x = Vector3.UP.slide(axis)
+	x = x.normalized()
+	return at(p,Basis(x,axis.cross(x),line/length))
+
+func skeleton(root,feet,boots):
+	for i in 2:
+		var joints = feet.spatial[i]
+		var leg = heading(feet.heading[i])
+		put("thigh",root*aim(joints[0],joints[1],20.25,leg.x))
+		put("shin%d"%boots,root*aim(joints[1],joints[2],20.25,leg.x))
+		put("knee%d"%boots,root*at(joints[1],leg))
+		put("boot%d"%boots,root*at(joints[2],leg*Basis(Vector3.RIGHT,-feet.pitch[i])))
+
+func knight(a,held,body,face,preview=false):
+	var rect = tile(a)
+	var e = a.gear.equipped
+	var feet = a.feet
+	if preview:
+		preview_feet.reset(Vector2.ZERO,face)
+		feet = preview_feet
+	var turn = heading(face)
+	var tilt = Basis(UP,-body.get_rotation())
+	var offset = body.origin-a.hero if not preview else Vector2.ZERO
+	var root = at(base(rect)+Vector3(offset.x,-offset.y,0.),tilt*PROJECTION)
+	var chest = root*at(Vector3.ZERO,turn)
+	var twist = held.twist
+	var lean = held.lean
+	var plate = spin(twist)
+	var floor_basis = Basis(Vector3.RIGHT,Vector3(0,-.75,1.),Vector3(0,1,.5))
+	var belt = at(base(rect)+Vector3(feet.shift.x,-feet.shift.y*.75,feet.shift.y),floor_basis)
+	skeleton(belt,feet,e[3])
+	put("skirt%d"%e[1],belt*at(Vector3(0,0,45.-feet.dip),heading(feet.facing+feet.hip_turn)))
+	put("chest%d"%e[1],chest*at(Vector3(0,lean*1.03,70),plate*Basis(Vector3.RIGHT,-lean/28.))*at(Vector3(0,0,-70)))
+	put("cape%d"%e[2],chest*at(Vector3(0,lean,73),spin(twist*.46)))
+	put("helm%d"%e[4],chest*at(Vector3(0,lean*1.24,84),spin(twist*.16)*Basis(Vector3.RIGHT,lean*.014)))
+	var weapon = root*at(unproject(held.grip),turn*held.model)
+	put("weapon%d"%e[0],weapon)
+	for i in 2:
+		var arm = held.rig[i]
+		var s = 1.-2.*i
+		var p = unproject(arm[0])
+		var q = unproject(arm[1])
+		var hand = unproject(arm[2])
+		var frame_arm = turn*plate*Basis.from_scale(Vector3(s,1,1))
+		put("shoulder%d"%e[1],root*at(p,frame_arm))
+		put("arm",root*aim(p,q,15.6,turn.x))
+		put("bracer",root*aim(q,hand,15.6,turn.x))
+		var fist = aim(hand,hand+turn*held.model.y.normalized(),1.,turn*held.model.x)
+		if i==1 and not held.rig[2]: fist = at(hand,frame_arm)
+		put("fist",root*fist)
+	if e[0]%6==5:
+		var mid = weapon*Vector3(-18,0,0)
+		var pull = root*unproject(held.rig[1][2])
+		var draw = not preview and a.swing>0 and a.clip=="draw" and a.pending
+		if draw: mid = mid.lerp(pull,smoothstep(0.,.26,a.progress()))
+		for s in [-1,1]: put("string",aim(mid,weapon*Vector3(-18,45*s,0),1.))
+		if draw: put("arrow",aim(mid,weapon*Vector3(12,0,0),1.))
+	return rect
+
+static func oracle(u):
+	var thrust = smoothstep(.29,.625,u)*(1.-smoothstep(.625,1.,u))
+	var wind = sin(clampf(u/.625,0.,1.)*PI)
+	return at(Vector3(21.-10.*thrust,11.+19.*thrust-4.*wind,51.+17.*wind+7.*thrust),
+		Basis(Vector3.RIGHT,-.12-.69*thrust+.34*wind))
+
+static func oracle_gem(face):
+	var p = PROJECTION*heading(face)*(oracle(.625)*Vector3(0,0,36))
+	return Vector2(p.x,-p.y)*.94
+
+func creature(a,k,face,t,state,u,scale_factor):
+	var rect = tile(a)
+	var phase = TAU*u
+	var stride = sin(phase) if state=="run" else 0.
+	var move = float(state=="run")
+	var wind = sin(minf(u/.625,1.)*PI) if state=="strike" else 0.
+	var reach = smoothstep(.31,.625,u)*(1.-smoothstep(.625,1.,u)) if state=="strike" else 0.
+	var finish = sin(maxf(0.,u-.625)*PI/.375) if state=="strike" else 0.
+	var flinch = sin(u*PI) if state=="recoil" else 0.
+	var sway = 2.*sin(t*3.)+move*2.*cos(phase*2.)-wind*4.
+	var root = at(base(rect),PROJECTION*heading(face)*scale_factor)
+	var twist = -.24*stride-.63*wind+.45*reach+.76*finish
+	var lean = .16*wind-.25*reach+.22*flinch
+	var torso = root*at(Vector3(0,0,42+sway),spin(twist)*Basis(Vector3.RIGHT,lean))*at(Vector3(0,0,-42))
+	if k==1:
+		var body = root*at(Vector3(0,7.*reach,34.-reach*6.),Basis(Vector3.RIGHT,-.18-.43*reach+.25*wind))
+		put("bat",body)
+		for s in [-1,1]:
+			var beat = sin(t*TAU*2.35)*.73-.88*reach+.68*wind
+			var wing = spin(-s*(.14+.88*reach))*Basis(Vector3.UP,-s*beat)*Basis.from_scale(Vector3(s,1,1))
+			put("wing",body*at(Vector3(s*5,0,3),wing))
+		return rect
+	var king = k==3
+	var mage = k==2
+	var power = 1.53 if king else 1.
+	put("king" if king else ("robe" if mage else "ribs"),torso)
+	var head = torso*at(Vector3(0,4 if not mage else 0,81 if king else 74),spin(-twist*.72)*(1.27 if king else 1.))
+	put("hood" if mage else "skull",head)
+	if king: put("crown",head)
+	if mage: put("staff",root*oracle(u if state=="strike" else 0.))
+	for s in [-1,1]:
+		var shoulder = Vector3(s*(21 if king else 11),1,65)
+		var elbow = Vector3(s*(16.+6.*wind)*power,1.+s*(12.*stride+12.*reach),47.+17.*wind+12.*reach)
+		var claw = Vector3(s*17*power-15.*reach-21.*finish,13.+s*14.*stride+28.*reach,34.+30.*wind+14.*reach)
+		if mage:
+			claw = (torso.affine_inverse()*root*oracle(u if state=="strike" else 0.)).origin if s==1 else Vector3(-21,17.+19.*reach,50.+16.*wind)
+			elbow.z += 4.
+		put("shoulder%d"%(2 if king else 0),torso*at(shoulder,Basis.from_scale(Vector3(s,1,1))*power))
+		put("arm",torso*aim(shoulder,elbow,15.6)*at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1))))
+		put("bracer" if king else "bone",torso*aim(elbow,claw,15.6)*at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1))))
+		put("fist" if mage else "claw",torso*at(claw,Basis(Vector3.RIGHT,reach)*power))
+		if mage: continue
+		var p = Vector3(s*6,0,41+sway)
+		# A planted foot travels back at the same rate as the ground.
+		# Fold the knee on the swing half and keep both long bones connected.
+		var step = fposmod(u+(.5 if s<0 else 0.),1.)
+		var swing = clampf((step-.5)*2.,0.,1.)
+		var travel = 14.-step*56. if step<.5 else lerpf(-14.,14.,smoothstep(0.,1.,swing))
+		var h = Vector3(s*9,lerpf(s*5.,travel,move),6.*power+sin(PI*swing)*move*10.)
+		var bend = Vector3(.21*s,1,0).slide(p.direction_to(h)).normalized()
+		var q = (p+h)*.5+bend*sqrt(maxf(2.,19.5*19.5-.25*p.distance_squared_to(h)))
+		var width = at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1)))
+		put("thigh",root*aim(p,q,20.25)*width)
+		put("shin2" if king else "bone",root*aim(q,h,20.25 if king else 16.)*width)
+		put("boot2" if king else "boot0",root*at(h,spin(-s*.19)*power))
+	return rect
+
+# The vault and loot use the same solids and material ramps as the rig.
+# Spin around the model, then tilt the whole pose toward the viewer.
+func exhibit(a,kind,index,roll=0.,pitch=0.):
+	var rect = tile(a)
+	var pivot = base(rect)
+	if kind==0:
+		var mid = [29,30,24,17,20,0][index%6]
+		var axis = Basis(Vector3.RIGHT,pitch)*Basis(Vector3.UP,roll)
+		var pose = at(pivot,axis)*at(Vector3(0,-mid,0))
+		put("weapon%d"%index,pose)
+		if index%6==5:
+			put("string",aim(pose*Vector3(-18,45,0),pose*Vector3(-18,-45,0),1.))
+	else:
+		var root = at(pivot,PROJECTION*heading(PI*.5+roll)*Basis(Vector3.RIGHT,pitch))
+		match kind:
+			1:
+				root *= at(Vector3(0,0,-53))
+				put("chest%d"%index,root)
+				put("skirt%d"%index,root*at(Vector3(0,0,45)))
+				for s in [-1,1]:
+					put("shoulder%d"%index,root*at(Vector3(s*13,0,70),Basis.from_scale(Vector3(s,1,1))))
+			2: put("cape%d"%index,root*at(Vector3(0,13,31)))
+			3:
+				for s in [-1,1]:
+					var leg = root*at(Vector3(s*7,0,9),spin(-s*.22))
+					put("knee%d"%index,leg)
+					put("shin%d"%index,leg*at(Vector3.ZERO,Basis(Vector3.RIGHT,PI)))
+					put("boot%d"%index,leg*at(Vector3(0,0,-20)))
+			4: put("helm%d"%index,root*at(Vector3(0,0,-4)))
+	return rect

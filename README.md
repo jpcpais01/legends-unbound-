@@ -12,6 +12,12 @@ An offline, landscape action RPG for ARM64 Android. Explore two connected region
 
 ![The crossing into Sunspire](docs/crossing.png)
 
+## Live pixel characters in v0.13.0
+
+The knight and enemies now turn continuously in 3D while the landscape stays in the original pixel style. Drag across the equipped knight in the Relic Vault to inspect the gear from any side. The [v0.12.0 milestone](https://github.com/jpcpais01/legends-unbound-/tree/milestone/pixel-art-v0.12.0) preserves the previous 16-direction renderer.
+
+![The twelve equipped weapons and four creatures](docs/cast.png)
+
 ## Play
 
 - Tap during the opening to skip the camera move once loading is complete. Select **Begin Journey** to enter the Dawnwild, **Relic Vault** to inspect and equip gear, or **Options** to change sound and title motion. On a keyboard use arrows and Enter, I for the vault and Escape to close it or leave Options.
@@ -60,12 +66,13 @@ godot --headless --import
 godot
 ```
 
-The test uses a temporary Linux data directory. It checks the 16 facing sectors, sprite bounds, ground contact, level soles, airborne running strides, walk–run transitions, stride cadence, hip motion, stopping after reversals, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both regions on foot, objective connectivity, water collision, chest and checkpoint state, loot persistence, equipment skills, defeat and retry. It also checks all 4,736 enemy poses, one hit per melee swing across all 16 directions, Flame Rush timing, fire spread, damage, steam and frost. Moving projectile tests cover basic shots and volleys in 16 directions at 20, 60 and 120 FPS. Loot tests cover fall height, hover time and automatic pickup for all four rarities. Attack tests check that a support foot stays planted from rest, that weight shifts through the hips and that the contact drawing appears on release even at lower frame rates.
+The test uses a temporary Linux data directory. It checks 360 bearings, mesh bounds, ground contact, level soles, airborne running strides, walk–run transitions, stride cadence, hip motion, stopping after reversals, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both regions on foot, objective connectivity, water collision, chest and checkpoint state, loot persistence, equipment skills, defeat and retry. It also checks all four creature families, one hit per melee swing across 16 sampled directions, Flame Rush timing, fire spread, damage, steam and frost. Moving projectile tests cover basic shots and volleys in 16 directions at 20, 60 and 120 FPS. Loot tests cover fall height, hover time and automatic pickup for all four rarities. Attack tests check that a support foot stays planted from rest, that weight shifts through the hips and that the contact drawing appears on release even at lower frame rates.
 
 With a graphical display, run the following checks from the project root.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause and resuming a live encounter. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
-- `./tests/layout.sh` checks all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in both regions.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for all 12 equipped weapons and the four enemy types. It detects empty, repeated and clipped views. Add `-- --frames` to save a PNG sequence.
+- `./tests/layout.sh` checks drag rotation, all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in both regions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 960x540 -s tests/lighting.gd` checks the rendered hero, enemy, shadow, scenery occlusion, brazier light, inventory and moonlight. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/light.avi --fixed-fps 30 -s tests/sunlight.gd` to capture a walk through the light in both regions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all 17 abilities in both regions, checks damage, lighting, projected shadows and wave state, and verifies cleanup after reset.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/motion.avi --fixed-fps 60 -s tests/motion.gd` runs a scripted walk, turn, run and moving sword combo.
@@ -75,7 +82,7 @@ With a graphical display, run the following checks from the project root.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/rewards.avi --fixed-fps 30 -s tests/rewards.gd` stages a moving sword combo, slow-motion rod and bow releases, and a drop of each rarity.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/battlefield.avi --fixed-fps 30 -s tests/battlefield.gd` stages sword combos, grass fires, a tidal wave and a Nightfall fight.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/abilities.avi --fixed-fps 30 -s tests/abilities.gd` stages the 12 weapon skills and five cape specials with captions.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1920x1080 -s tests/facings.gd` renders all 192 weapon views at rest and at four points in each of the three combo steps.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1920x1080 -s tests/facings.gd` samples 192 equipped poses at rest and at four points in each of the three combo steps.
 - `XDG_DATA_HOME="$(mktemp -d)" godot -s tests/capture.gd` writes reference frames in /tmp.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd` records a scripted showcase. It follows the hero under the oaks, across the bridge, up to the open gate and into a staged Nightfall guardian fight.
 
@@ -98,7 +105,7 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 
 ## Game code
 
-- `home.gd` runs the panorama while a low-priority worker in `startup.gd` prepares pose data, navigation, scenery, the first landscape and the sound bank. The renderer receives small sprite sheets and 192-row landscape strips over successive frames. Each strip includes 12 extra rows at interior edges so water refraction crosses seams. The camera pulls back into the title over 1.82 seconds as the scores crossfade. One paused Arena instance survives trips back to the title.
+- `home.gd` runs the panorama while a low-priority worker in `startup.gd` prepares pose data, navigation, scenery, the first landscape and the sound bank. The worker reads the 3D parts and joint tracks. The renderer receives the 192-row landscape strips over successive frames. Each strip includes 12 extra rows at interior edges so water refraction crosses seams. The camera pulls back into the title over 1.82 seconds as the scores crossfade. One paused Arena instance survives trips back to the title.
 - exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement.
 - grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground canopies fade around the hero. A separate grid tracks grass roots. Fire stops at water and blocked terrain. Up to 64 clumps can burn at once and scorched grass recovers after 26 seconds.
 - battle.gd owns the simulation, follow camera, encounters, targeting and input. Melee collision and blade trails sample the same wrist position, angle and projected length as the rendered weapon. Each strike can hit a given enemy once. Camera look-ahead eases toward the direction of travel and is capped at 18 world pixels. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
@@ -112,15 +119,16 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 
 ![Battle in Nightfall Vault](docs/nightfall.png)
 
-The runtime loads precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
+Characters are rendered in real time. Scenery and most interface elements use precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
 - `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Each bridge spans a channel cut between its banks. Open arches preserve the moving water below. The landscape’s alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake. Terrain, scenery, actors and their projected shadows sample the same moving shafts in `art/skylight.gdshaderinc`. The two quarter-resolution light maps store shadow coverage, the height of the object casting the shadow and light from fires and shrines. This lets a character's boots enter shadow while the helmet still catches the sun.
 - `tools/ancients.py` draws each oak with tapered, curved limbs, ridges of bark, roots, moss and clusters of leaves. `tools/cathedral.py` draws the carved pillars, winged sentinels, gates, bridges and smaller stonework.
 - `tools/wilds.py` packs the scenery into a separate sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
-- `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has 32 idle frames, 16 walking frames, 16 jogging frames, 20 running frames and seven 25-frame actions covering cuts, rising returns, thrusts, wide sweeps, overhead strikes, spellcasting and bow draws. Each action uses eight key poses. The arms bend in three dimensions between the shoulders and hand targets before projection. The cloak follows the shoulders with a delay at the hem. Each enemy facing has 16 idle, 24 movement, 25 attack and nine recoil frames. The frame table stores shoulder movement, local hand targets, weapon yaw, elevation and roll, bowstring endpoints and the crystal position for the Oracle’s staff. The torso, held gear and their shadows share a pivot through each stride and attack. At idle the chest, hand and equipment follow a continuous breathing motion.
-- `arms.gd` interpolates the arm poses between drawings and solves both elbows in three dimensions. Each of the six weapon families has its own carry position, wrist travel and tip sway. For two-handed poses the grip must lie within reach of both arms while keeping the palms a fixed distance apart along the handle. Each attack carries the outgoing pose into the next windup. Close targets pull the wrist inward. The same 3D axis drives the painted view, contact sweep, trail and launch point. The renderer splits long items as they pass the torso and nearby actors.
-- `tools/armory.py` builds the 12 held items from solid geometry. The atlas contains 8,448 held views across the 12 models, with 64 rotations around the long axis at each of eleven inclinations spanning −80° to +80°. A depth buffer resolves overlapping facets. The hero still has 16 facings, while wrist roll can reveal a different face during a single strike. The projected length varies continuously between drawings. Weapon drops tumble through the same views, and inventory icons use a broadside rendering of each model.
-- Single-channel sprite sheets of up to 4096 × 1024 pixels share identical pieces across poses. The second row of the palette records surface polish and facet brightness. `art/actors.gdshader` uses these to light steel, cloth and leather differently. The outline catches directional light as a limb or held item turns. Boot contact shadows remain in shade while the projected silhouette darkens in direct light. Inventory items keep a fixed light. The thigh plates, greaves, knee plates and boots each have 16 views per equipment style. The feet can animate independently of the torso during an attack.
+- `tools/figures.py` builds 65 joint-local parts in `art/cast.meshbin`, a nine-ramp palette and 259 pose samples in `art/rig.json`. The hero has five armor assemblies, five mantles, four sets of greaves and boots and four helmets. The character builder reuses the color ramps and action curves in `tools/draw.py` and the solid geometry in `tools/armory.py`. The 45 earlier character sheets and the old frame table remain available for comparison and are excluded from Android exports.
+- `arms.gd` solves elbows in 3D, blends stride effort into the torso pose and holds both palms at a fixed spacing for two-handed items. Hands, collars and the projected blade turn in the same coordinate system. The model axis drives the attack sweep and projectile socket. Arrows draw from the animated bowstring and both Oracle and player spell effects use their respective crystal positions.
+- `cast.gd` uses one orthographic 3D viewport. It reuses geometry instances and gives each visible character a separate region. Depth testing resolves the limbs, cape and held item. The canvas compositor uses the stored depth to sort sections of the knight around props, enemies and trails in the 2D world. Inventory portraits, slot icons, dash echoes and tumbling drops use the same meshes.
+- `art/cast.gdshader` deforms cloth and crests from fixed anchors, shades the facets and packs material, shade and depth into the render target. `art/actors.gdshader` resolves the palette and draws silhouette outlines, contact seams and highlights from the world lights. The shadow is projected from the live silhouette.
+- The Husk, Nightwing, Oracle and Hollow King each have a separate set of parts. The shared runtime poses their limbs through pursuit, anticipation, attack, recoil and recovery. Wings fold on the dive and the Oracle's staff passes through the same release pose used by the projectile code.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
 - `tools/horizon.py` draws the castle, lake, foreground, knight, windblown fabric and embossed title. The cloud field moves behind the sunlit towers. A shared gust drives 20 pennants, swaying pines, branches, meadow flowers, the helmet plume and the cape. The knight's shoulder movement carries the cloth and blade while the boots stay planted. Options → Motion → Reduced freezes the panorama.
 - `tools/icon.py` draws the knight portrait for the launcher and startup screen, with separate sky, armor and themed icon layers for Android.
@@ -129,7 +137,7 @@ The runtime loads precomputed pixel art. The image builders use geometry, palett
 
 ![Weapon skills and cape specials in both regions](docs/abilities.png)
 
-![Sixteen views of all 12 equipped weapons](docs/facings.png)
+![The original v0.12.0 equipment sheet, retained for comparison](docs/facings.png)
 
 ![Equipped hero in the Relic Vault](docs/vault.png)
 
@@ -137,6 +145,7 @@ The baked assets are included in Git. From the project root, regenerate the visu
 
 ```sh
 python tools/draw.py
+python tools/figures.py
 python tools/magic.py
 python tools/metal.py
 python tools/icon.py
@@ -146,7 +155,7 @@ python tools/wilds.py
 ./tests/rebuild-art.sh
 ```
 
-The check rebuilds the images and frame table in an empty directory and compares them byte for byte. For exact rasterization this build used Python 3.12.14, Pillow 13.0.0, NumPy 2.3.5 and SciPy 1.17.0.
+The check rebuilds the meshes, images, rig and frame table in an empty directory and compares them byte for byte. For exact rasterization this build used Python 3.12.14, Pillow 13.0.0, NumPy 2.3.5 and SciPy 1.17.0.
 
 ## Android
 

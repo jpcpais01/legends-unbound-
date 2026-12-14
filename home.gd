@@ -119,10 +119,7 @@ func _ready():
 	# bounded to avoid a whole pile of texture uploads in a single frame.
 	pending = ["res://art/grove.png","res://art/magic.png",
 		"res://art/reach_light.png","res://art/vault_light.png","res://art/seals.png"]
-	for file in ResourceLoader.list_directory("res://art"):
-		if file.begins_with("figures") and file.ends_with(".png"):
-			pending.append("res://art/"+file)
-	pending.append("res://art/palette.png")
+	pending.append("res://art/livery.png")
 	resources_total = pending.size()
 	animate_scene()
 
@@ -170,9 +167,9 @@ func load_world(dt):
 		poll_stage()
 		if prepared and stage.landscape.images:
 			stage.landscape.upload()
-		var done = .76*warmed.size()/resources_total
+		var done = .46*warmed.size()/resources_total
 		if prepared:
-			done += .12+.06*stage.landscape.textures.size()/stage.landscape.regions.size()
+			done += .18+.30*stage.landscape.textures.size()/stage.landscape.regions.size()
 		progress = lerpf(progress,done+.035,1.-exp(-dt*3.2))
 		if not prepared or pending or loading_path!="" or stage.landscape.images or view==View.FAILED: return
 		# Reuse the joined worker for parsing the scene after its texture

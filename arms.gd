@@ -32,6 +32,9 @@ class Local:
 class Pose:
 	var local: Local
 	var rig: Array
+	var model: Basis
+	var twist: float
+	var lean: float
 	var rotation: float
 	var view: Vector3 # atlas roll, pitch, projected pixels per model unit
 	var shaft: Vector3 # projected x, y and floor depth per model unit
@@ -160,11 +163,25 @@ static func pose(a,item,state,t,facing,preview=false):
 	var weight = cursor-i
 	var twist = lerpf(first[0],next[0],weight)
 	var lean = lerpf(first[1],next[1],weight)*.8
+	# Gait effort and phase are continuous. Blend in and out of the
+	# authored torso track without switching shoulders at speed thresholds.
+	if not preview:
+		var effort = a.feet.run_mix
+		var stride = smoothstep(0.,75.,a.feet.speed)
+		var beat = TAU*a.feet.phase
+		var turn = -.31*sin(beat+.18*effort)*(.48+.52*effort)
+		var gait_twist = lerpf(.028*sin(a.clock*2.7),turn,stride)
+		var gait_lean = stride*(2.4+4.2*effort+1.05*sin(beat*2.-.4))*.8
+		var blend = smoothstep(0.,.155,t)*(1.-smoothstep(.72,1.,t)) if active else 0.
+		lean = lerpf(gait_lean,lean,blend)
+		twist = lerpf(gait_twist,twist,blend)
 	var shoulder = Vector3(13.*cos(twist),13.*sin(twist)+lean,70.)
 	var other = Vector3(-shoulder.x,2.*lean-shoulder.y,70.)
 	var result = Pose.new()
 	var local = motion(a,item,state,t,facing,active,preview,first,next,weight)
 	result.local = local
+	result.twist = twist
+	result.lean = lean
 	var yaw = local.angles.x
 	var elevation = local.angles.y
 	var bank = local.angles.z-PI if k==5 else local.angles.z
@@ -172,6 +189,7 @@ static func pose(a,item,state,t,facing,preview=false):
 	var side = Vector3(forward.y,-forward.x,0.)
 	var axis = forward*cos(elevation)+Vector3.BACK*sin(elevation)
 	var edge = side*cos(bank)+side.cross(axis)*sin(bank)
+	result.model = Basis(edge,axis,edge.cross(axis))*SIZE[k]
 	var along = project(axis,facing)
 	var across = project(edge,facing)
 	var length = xy(along).length()

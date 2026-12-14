@@ -2,7 +2,7 @@ shader_type canvas_item;
 #include "res://art/radiance.gdshaderinc"
 #include "res://art/skylight.gdshaderinc"
 uniform sampler2D grove_sheet : source_color, filter_linear, repeat_disable;
-uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
+uniform sampler2D livery : source_color, filter_nearest, repeat_disable;
 uniform vec2 origin;
 uniform vec2 hero_at;
 uniform float time_of_day;
@@ -106,53 +106,51 @@ vec4 passage(vec2 pos,float t) {
 	return vec4(c,step(0.,edge)*smoothstep(0.,6.,-p.y));
 }
 
-// Wide, single-channel sheets use byte indices. UI art and glyphs are RGBA.
+// The 1200-wide live render stores palette coordinates and camera depth.
 void fragment() {
-	if (textureSize(TEXTURE, 0).x == 4096 && textureSize(TEXTURE, 0).y != 4096) {
-		int idx = int(texture(TEXTURE,UV).r * 255.0 + .5);
-		vec4 tex = texelFetch(palette,ivec2(idx,0),0);
-		if (tint.r < .001) {
-			float opacity = tex.a*tint.a;
-			if (tint.g > .5) {
-				// Interpolate coverage after decoding indices. Filtering the
-				// indices directly would introduce unrelated palette entries.
-				vec2 pixel = UV/TEXTURE_PIXEL_SIZE-.5;
-				ivec2 cell = ivec2(floor(pixel));
-				vec2 w = fract(pixel);
-				vec4 taps = vec4(texelFetch(TEXTURE,cell,0).r,
-					texelFetch(TEXTURE,cell+ivec2(1,0),0).r,
-					texelFetch(TEXTURE,cell+ivec2(0,1),0).r,
-					texelFetch(TEXTURE,cell+ivec2(1,1),0).r);
-				taps = step(vec4(.001),taps);
-				opacity = tint.a*mix(mix(taps.x,taps.y,w.x),mix(taps.z,taps.w,w.x),w.y);
-				// Shade only the light the actor actually intercepts. Contact
-				// patches are drawn independently and remain in deep shade.
-				vec2 sky = sky_field(world,time_of_day);
-				vec3 env = texture(light_field,(world-map_origin)/map_span).rgb;
-				float sun = sky.x*(1.-env.r);
-				vec3 incident = radiance(world,0.,vec2(0.));
-				float local_light = max(incident.r,max(incident.g,incident.b));
-				local_light += pulse*max(0.,1.-length(world-flare_at)*.006)+env.b;
-				opacity *= .26+1.54*sun+.80*min(1.,local_light);
-			}
-			COLOR = vec4(.035,.043,.095,opacity);
-		} else if (tint.g<.001) {
-			// Static key for inventory, paper doll and HUD icons.
-			COLOR = vec4(tex.rgb*1.08+vec3(.022,.019,.016),tex.a);
+	if (textureSize(TEXTURE,0).x == 1200) {
+		vec4 code = texture(TEXTURE,UV);
+		vec2 px = TEXTURE_PIXEL_SIZE;
+		vec4 left = texture(TEXTURE,UV-vec2(px.x,0.));
+		vec4 right = texture(TEXTURE,UV+vec2(px.x,0.));
+		vec4 above = texture(TEXTURE,UV-vec2(0.,px.y));
+		vec4 below = texture(TEXTURE,UV+vec2(0.,px.y));
+		vec4 neighbors = vec4(left.a,right.a,above.a,below.a);
+		if (tint.r<.001) {
+			if (code.a<.5) discard;
+			vec3 env = texture(light_field,(world-map_origin)/map_span).rgb;
+			float sun = sky_field(world,time_of_day).x*(1.-env.r);
+			vec3 incident = radiance(world,0.,vec2(0.));
+			float spill = max(incident.r,max(incident.g,incident.b))+env.b+pulse*max(0.,1.-length(world-flare_at)*.006);
+			COLOR = vec4(.035,.043,.095,tint.a*(.26+1.54*sun+.8*min(1.,spill)));
 		} else {
-			// UV derivatives put the silhouette normals in world axes even
-			// on rotating equipment and the independently posed leg plates.
-			vec2 dx = normalize(dFdx(UV)/TEXTURE_PIXEL_SIZE)*TEXTURE_PIXEL_SIZE;
-			vec2 dy = normalize(dFdy(UV)/TEXTURE_PIXEL_SIZE)*TEXTURE_PIXEL_SIZE;
-			if (idx==0) { discard; }
-			vec2 normal = vec2(0.);
-			normal.x = step(.001,texture(TEXTURE,UV-dx).r)-step(.001,texture(TEXTURE,UV+dx).r);
-			normal.y = step(.001,texture(TEXTURE,UV-dy).r)-step(.001,texture(TEXTURE,UV+dy).r);
-			bool hero = abs(tint.a-.875)<.005;
-			float h = max(0.,(hero ? hero_at.y : pivot_y)-world.y);
-			vec2 finish = texelFetch(palette,ivec2(idx,1),0).rg;
-			vec3 result = shade_actor(tex.rgb,finish,normal,h);
-			COLOR = vec4(result*tint.rgb,tex.a*(hero ? 1. : tint.a));
+			bool ink = code.a<.5;
+			if (ink && dot(neighbors,vec4(1.))<.5) discard;
+			bool split = tint.a>.79 && tint.a<.91;
+			float h = max(0.,pivot_y-world.y);
+			if (split) {
+				float z = ((code.b-.5)*384.-.5*h)*.4;
+				float slice = ink ? 2. : step(-25.,z)+step(-9.,z)+step(9.,z)+step(25.,z);
+				if (abs(tint.a-(.81+.02*slice))>.009) discard;
+			}
+			int ramp = clamp(int(code.r*10.+.5),0,8);
+			int tone = clamp(int(code.g*7.+.5),0,6);
+			vec3 base = ink ? vec3(.047,.048,.083) : texelFetch(livery,ivec2(tone,ramp),0).rgb;
+			vec2 normal = vec2(neighbors.x-neighbors.y,neighbors.z-neighbors.w);
+			// Single-pixel recesses along depth breaks define the layered
+			// armor even where two adjacent plates use the same metal.
+			float overlap = max(max(left.b,right.b),max(above.b,below.b))-code.b;
+			float recess = smoothstep(.012,.036,overlap);
+			base *= 1.-.52*recess;
+			float polish = ramp<3 ? .79 : (ramp==3 ? .40 : .06);
+			vec2 finish = ink ? vec2(0.) : vec2(polish,float(tone)/6.);
+			vec3 col = tint.g<.001 ? base*1.08+vec3(.022,.019,.016) : shade_actor(base,finish,normal,h)*tint.rgb;
+			if (tint.g>.001) {
+				col *= 1.-.17*recess;
+				col -= .39*max(col-.56,vec3(0.));
+				if (ink) col *= .66;
+			}
+			COLOR = vec4(col,split ? 1. : tint.a);
 		}
 	}
 	else if (textureSize(TEXTURE,0).x == 1920 && tint.b<.5) {

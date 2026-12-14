@@ -6,15 +6,10 @@ const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/va
 var ui_offset = Vector2.ZERO
 var drawing_ui = false
 var loaded_area = -1
-var figures = []
+var stage3d = preload("res://cast.gd").new()
+var knight_tile: Rect2
 var landscape
 var vault
-# Per-pose base indices in tools/draw.py, in equipment slot order.
-const LAYERS = 18
-const SLOT_START = [0,4,9,0,14]
-var pages = PackedByteArray()
-var mob_length = 0
-var mob_start = {}
 var magic = preload("res://magic.gd").new()
 var falloff = GradientTexture2D.new()
 const SEALS = preload("res://art/seals.png")
@@ -23,23 +18,17 @@ const INK = Color("101216")
 const NAVY = Color("202329")
 const CREAM = Color("f6ead1")
 const BRASS = Color("846445")
-var sources: Array[Rect2] = []
-var offsets: Array[Vector2] = []
 var ground = Node2D.new()
 var font = ThemeDB.fallback_font
 
 func install(data):
+	for key in data.models: stage3d.upload(key,data.models[key])
 	frames = data.frames
 	world = data.world
 	grove = data.grove
-	sources = data.sources
-	offsets = data.offsets
-	pages = data.pages
 	sound.bank = data.bank
 	landscape = data.landscape
 	landscape.finish()
-	for i in int(frames.pages):
-		figures.append(load("res://art/figures%d.png"%i))
 
 func _ready():
 	if frames==null:
@@ -49,10 +38,11 @@ func _ready():
 			return
 		install(data)
 	super()
+	add_child(stage3d)
 	material = ShaderMaterial.new()
 	material.shader = preload("res://art/actors.gdshader")
 	material.set_shader_parameter("grove_sheet",GROVE)
-	material.set_shader_parameter("palette",preload("res://art/palette.png"))
+	material.set_shader_parameter("livery",preload("res://art/livery.png"))
 	falloff.width = 96
 	falloff.height = 96
 	falloff.gradient = Gradient.new()
@@ -61,9 +51,6 @@ func _ready():
 	falloff.fill = GradientTexture2D.FILL_RADIAL
 	falloff.fill_from = Vector2(.5,.5)
 	falloff.fill_to = Vector2(1.,.5)
-	for state in frames.mob_clips:
-		mob_start[state] = mob_length
-		mob_length += int(frames.mob_clips[state])
 	ground.z_index = -1
 	ground.draw.connect(draw_floor)
 	ground.material = ShaderMaterial.new()
@@ -144,10 +131,10 @@ func _draw():
 					draw_polyline(PackedVector2Array([wing-w,tip,wing+w]),Color("ffb68a"),2.)
 	for f in effects:
 		if f.kind == "ashes":
-			var id = mob_piece(f.extra[0],direction_index(f.extra[1]),"idle",.25)
+			var tile = stage3d.creature(self,f.extra[0],f.extra[1],clock,"recoil",1.-f.t/f.life,[.92,.77,.94,1.27][f.extra[0]])
 			var a = f.t/f.life
 			var at = f.p-Vector2(0,26*(1-a))
-			piece(id,at,[.92,.77,.94,1.27][f.extra[0]],Color(.52,.34,.27,a*.68),(1-a)*.49)
+			cast_piece(tile,at,Color(.52,.34,.27,a*.68),1.,(1-a)*.49)
 			for j in 17:
 				var q = at+Vector2(21*sin(j*4.+a),-fmod(j*23.+(1-a)*50,87))
 				draw_rect(Rect2(q,Vector2(2,3)),Color(GOLD,a))
@@ -164,10 +151,7 @@ func _draw():
 	actors.sort_custom(func(a,b): return a.p.y<b.p.y if a.p.y!=b.p.y else a.order<b.order)
 	for m in actors:
 		if m.k==-1: draw_hero(false,held,actors)
-		elif m.k==-8:
-			draw_set_transform_matrix(m.matrix)
-			draw_texture_rect_region(figures[pages[m.id]],m.rect,m.src,m.tint)
-			draw_at(Vector2.ZERO)
+		elif m.k==-8: cast_piece(knight_tile,hero,m.tint)
 		elif m.k==-2: magic.paint(self,m)
 		elif m.k==-3: magic.ribbon(self,m)
 		elif m.k==-5: magic.contact(self,m.effect)
@@ -216,14 +200,6 @@ func ring(p,r,c,w=1.):
 func diamond(p,r,c):
 	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r,p+Vector2.DOWN*r,p+Vector2.LEFT*r]),c)
 
-func piece(id,p,scale_factor=1.,color=Color.WHITE,rot=0.,pivot=Vector2.ZERO):
-	var src = sources[id]
-	# Inventory figures use neutral studio light, independent of the camera.
-	if drawing_ui: color = Color(1,0,1)
-	draw_at(p,rot,Vector2.ONE*scale_factor)
-	draw_texture_rect_region(figures[pages[id]],Rect2(offsets[id]-pivot,src.size),src,color)
-	draw_at(Vector2.ZERO)
-
 func shadow(p,r):
 	# A feathered contact patch anchors each pair of feet.
 	draw_at(p,0.,Vector2(1.,.36))
@@ -262,23 +238,10 @@ func shadow_plane(feet):
 func cast_ink(opacity):
 	return Color(0,1,0,opacity)
 
-func cast_shadow(id,feet,point,z,opacity,angle=0.,pivot=Vector2.ZERO):
-	var floor_plane = shadow_plane(feet)
-	var pose = Transform2D(angle,Vector2.ONE*z,0.,point-feet)
-	draw_set_transform_matrix(floor_plane*pose)
-	var src = sources[id]
-	draw_texture_rect_region(figures[pages[id]],Rect2(offsets[id]-pivot,src.size),src,cast_ink(opacity))
-	draw_at(Vector2.ZERO)
-
-func mob_piece(k,row,animation,t):
-	var count = int(frames.mob_clips[animation])
-	return int(frames.enemies)+(k*16+row)*mob_length+mob_start[animation]+clampi(int(t*count),0,count-1)
-
 func monster(m,shadow_pass):
 	var k = m.k
 	var t = clock+m.seed
 	var facing = m.dir if started else m.p.angle_to_point(hero)
-	var view = direction_index(facing)
 	var state = "run" if m.running or k==1 else "idle"
 	var u = fposmod(t*.82,1.) if state=="idle" else fposmod(m.stride,1.)
 	if k==1: u = fposmod(t*2.35,1.)
@@ -301,14 +264,15 @@ func monster(m,shadow_pass):
 			state = "recoil"
 			u = 1.-flinch
 		point += m.reaction*sin(flinch*PI)*(4. if k==3 else 8.)
-	var id = mob_piece(k,view,state,u)
+	if shadow_pass or not m.has("portrait"):
+		m.portrait = stage3d.creature(self,k,facing,t,state,u,z)
 	if shadow_pass:
 		shadow(m.p,[19,22,22,37][k])
-		cast_shadow(id,m.p,point,z,.35 if k!=1 else .24)
+		cast_silhouette(m.portrait,m.p,point,.35 if k!=1 else .24)
 		return
-	piece(id,point,z,col)
+	cast_piece(m.portrait,point,col)
 	if m.hp<m.max and k!=3:
-		var p = point+Vector2(-20,offsets[id].y*z-7)
+		var p = point+Vector2(-20,-[87.,64.,98.,118.][k]*z-7)
 		draw_rect(Rect2(p-Vector2.ONE,Vector2(42,5)),INK)
 		draw_rect(Rect2(p,Vector2(40*float(m.hp)/m.max,3)),RED)
 
@@ -337,38 +301,17 @@ func draw_drop(d):
 	var angle = resting-spin+sin(age*4.)*.057+impact*.19
 	# Tumble in depth as well as across the screen. Settle into a
 	# readable broadside, with a small rock as the item hovers.
-	var id
-	var view = 0
 	var roll = TAU*(1.-u)*(1.-u)+.19*sin(age*4.)+.24*impact
-	if d.slot==0:
-		view = item_view(roll,.56*sin(roll))
-		id = held_id(d.item,view)
-	else:
-		var row = direction_index(PI*.5-roll)
-		id = hero_pose(row,"idle",0.)*LAYERS+SLOT_START[d.slot]+d.item
-	var src = sources[id]
-	var height = 43. if d.slot==0 else 31.
-	var scale_factor = height/maxf(src.size.x,src.size.y)*(.63+.37*smoothstep(0.,.18,d.t))*(1.-.52*pickup)
-	var pivot = offsets[id]+src.size*.5
+	var rect = stage3d.exhibit(self,d.slot,d.item,roll,.56*sin(roll))
+	var scale_factor = exhibit_size(d.slot,d.item)*(.63+.37*smoothstep(0.,.18,d.t))*(1.-.52*pickup)
 	var tint = Color.WHITE+Color(col.r,col.g,col.b,0.)*bright
-	for side in [-1,1]:
-		piece(id,point+Vector2(side,1.),scale_factor,Color(0,0,0,.79),angle,pivot)
-	if d.slot==0 and d.item%Gear.FAMILIES==5:
-		var tips = frames.armory.nocks[view]
-		var grip = Vector2(0,-34)-pivot
-		draw_at(point,angle,Vector2.ONE*scale_factor)
-		draw_line(grip+Vector2(tips[0][0],tips[0][1]),grip+Vector2(tips[1][0],tips[1][1]),Color(CREAM,.72),1.)
-		draw_at(Vector2.ZERO)
-	piece(id,point,scale_factor,tint,angle,pivot)
-	# A narrow pass of light follows the actual sprite silhouette.
+	cast_piece(rect,point,tint,scale_factor,angle)
 	var sweep = fposmod(age*1.26+.04,1.)
 	if age>=0. and sweep<.74:
-		var strip = src
-		strip.size.y = minf(src.size.y,4./scale_factor)
-		strip.position.y += (src.size.y-strip.size.y)*(1.-sweep/.74)
+		var strip = Rect2(rect.position+stage3d.PIVOT+Vector2(-56,60.-155.*sweep),Vector2(112,5./scale_factor))
 		draw_at(point,angle,Vector2.ONE*scale_factor)
-		var dest = Rect2(strip.position-src.position-src.size*.5,strip.size)
-		draw_texture_rect_region(figures[pages[id]],dest,strip,Color(2.,2.,1.85,shine))
+		var dest = Rect2(strip.position-rect.position-stage3d.PIVOT,strip.size)
+		draw_texture_rect_region(stage3d.get_texture(),dest,strip,Color(2.,2.,1.85,shine))
 		draw_at(Vector2.ZERO)
 	for i in d.tier+1:
 		var t = fposmod(age*1.9+i*.43,1.)
@@ -418,259 +361,48 @@ func drop_banner(d,occupied):
 		diamond(p+Vector2(w*side,0),2.6,Color(col,fade))
 	label(p,name_text,12,Color(col.lerp(CREAM,.32),fade),true)
 
-func weapon_icon(p,weapon,height,angle=.785,tint=Color.WHITE):
-	var id = int(frames.weapons)+weapon
-	var pivot = offsets[id]+sources[id].size*.5
-	piece(id,p,height/sources[id].size.y,tint,angle,pivot)
+func exhibit_size(kind,index):
+	if kind==0: return 43./[88.,92.,123.,111.,117.,95.][index%6]
+	return [0.,.55,.47,.86,.78][kind]
 
-# Every solid is upright in the atlas. The chest plane therefore splits
-# the item at one local height, even when the wrist turns across the body.
-# At steep inclinations the atlas already contains part of the shortening.
-# Undo just that part. A near end-on crossguard keeps its full thickness.
-func shaft_scale(view,length):
-	var bank = frames.armory
-	var band = int(view/bank.rolls)-int(bank.tilts*.5)
-	var factor = cos(deg_to_rad(band*bank.step))
-	return maxf(.105,length)*maxf(.5,factor)/factor
+func weapon_icon(p,weapon,height,angle=.785):
+	var rect = stage3d.exhibit(self,0,weapon)
+	cast_piece(rect,p,Color(1,0,1),height/43.*exhibit_size(0,weapon),angle)
 
-# Place the exposed blade into the same depth list as monsters. Split at
-# actual floor crossings. The hilt stays between the palm and knuckles.
-func queue_blade(actors,held,item,view,hand,angle,tint):
-	var id = held_id(item,view)
-	var z = shaft_scale(view,held.view.z)
-	var matrix = Transform2D(angle,Vector2(Arms.SIZE[item%6],z),0.,hand)
-	var base = offsets[id]+Vector2(0,34)
-	var top = -base.y
-	var slope = .5*held.shaft.z*z/maxf(.001,held.view.z)
-	var grip = hero.y+.5*held.grip.z
-	var cuts = [12.,top]
-	if absf(slope)>.001:
-		for actor in actors:
-			if actor.k<0 or absf(actor.p.x-hand.x)>132.: continue
-			var cut = roundf((actor.p.y-grip)/slope)
-			if cut>12. and cut<top and not cuts.has(cut): cuts.append(cut)
-		var center = roundf((hero.y-grip)/slope)
-		if center>12. and center<top and not cuts.has(center): cuts.append(center)
-		cuts.sort()
-	for i in range(1,cuts.size()):
-		var low = cuts[i-1]
-		var high = cuts[i]
-		var src = sources[id]
-		src.position.y += top-high
-		src.size.y = high-low
-		var rect = Rect2(Vector2(base.x,-high),src.size)
-		var y = grip+slope*.5*(low+high)
-		actors.append({"k":-8,"p":Vector2(hand.x,y),"matrix":matrix,"id":id,
-			"rect":rect,"src":src,"tint":tint})
-
-func item_slice(id,tint,pivot,depth,slope,near,hilt_only):
-	var source = sources[id]
-	var dest = Rect2(offsets[id]-pivot,source.size)
-	if hilt_only:
-		var trim = -12.-dest.position.y
-		source = source.grow_side(SIDE_TOP,-trim)
-		dest = dest.grow_side(SIDE_TOP,-trim)
-	if is_zero_approx(slope):
-		if (depth>=0.)!=near: return
-	else:
-		var cut = clampf(depth/slope-dest.position.y,0.,source.size.y)
-		if (slope>0.)==near:
-			source.size.y = cut
-			dest.size.y = cut
-		else:
-			source = source.grow_side(SIDE_TOP,-cut)
-			dest = dest.grow_side(SIDE_TOP,-cut)
-	if source.has_area():
-		draw_texture_rect_region(figures[pages[id]],dest,source,tint)
-
-func carried(hand,weapon,view,angle,z,tint,shadow_pass=false,draw=0.,string_hand=Vector2.ZERO,near=false,depth=0.,slope=0.,hilt_only=false):
-	var id = held_id(weapon,view)
-	var pivot = Vector2(0,-34)
-	var family = weapon%Gear.FAMILIES
-	var width = Arms.SIZE[family]
-	if drawing_ui:
-		width = z
-		tint = Color(1,0,1)
-	var size = Vector2(width,shaft_scale(view,z))
-	var matrix = Transform2D(angle,size,0.,hand+ui_offset)
-	if shadow_pass:
-		matrix.origin -= hero
-		matrix = shadow_plane(hero)*matrix
-		tint = cast_ink(.25)
-	draw_set_transform_matrix(matrix)
-	if family==5 and not shadow_pass:
-		# Nocks are projected from the same vertices as both limb tips.
-		var tips = frames.armory.nocks[view]
-		var a = Vector2(tips[0][0],tips[0][1])
-		var b = Vector2(tips[1][0],tips[1][1])
-		var nock = (a+b)*.5
-		var forward = Vector2.from_angle(attack_dir-angle)
-		if draw>0.:
-			nock = nock.lerp(string_hand.rotated(-angle)/size,smoothstep(.05,.94,draw))
-			draw_line(nock,forward*9.,Color("d4b674",draw),2.)
-			draw_line(forward*9.,forward*14.,Color(CREAM,draw),3.)
-		elif not drawing_ui and swing>0. and clip=="draw" and progress()>=CONTACT:
-			var elapsed = (progress()-CONTACT)*duration
-			nock += forward*sin(158.*elapsed)*exp(-25.*elapsed)*8.
-		draw_polyline(PackedVector2Array([a,nock,b]),Color(CREAM,.83),1.)
-	if shadow_pass or drawing_ui or family==5:
-		draw_texture_rect_region(figures[pages[id]],Rect2(offsets[id]-pivot,sources[id].size),sources[id],tint)
-	else:
-		item_slice(id,tint,pivot,depth,slope*size.y,near,hilt_only)
+func cast_piece(rect,p,tint,z=1.,angle=0.):
+	draw_at(p,angle,Vector2.ONE*z)
+	draw_texture_rect_region(stage3d.get_texture(),Rect2(-stage3d.PIVOT,rect.size),rect,tint)
 	draw_at(Vector2.ZERO)
 
-func leg_piece(id,start,end,tint,plane):
-	var axis = end-start
-	var length = maxf(axis.length(),1.)
-	var angle = axis.angle()-PI*.5
-	var transform = Transform2D(angle,Vector2(1.,length/21.),0.,start.round())
-	draw_set_transform_matrix(plane*transform)
-	var src = sources[id]
-	draw_texture_rect_region(figures[pages[id]],Rect2(offsets[id]+Vector2(0,34),src.size),src,tint)
-
-func draw_feet(boot,tint,shadow_pass):
-	var plane = Transform2D.IDENTITY
-	if shadow_pass:
-		tint = cast_ink(.24)
-		plane = shadow_plane(hero)*Transform2D(0.,-hero)
-	# Side views keep the nearer thigh in front as the feet pass each other.
-	var depth = feet.hip[0].y-feet.hip[1].y+feet.sole[0].y-feet.sole[1].y
-	var first = 0 if depth<=0. else 1
-	var far_tint = tint if shadow_pass else tint.lerp(tint*Color(.68,.74,.84),smoothstep(0.,12.,absf(depth)))
-	var thigh = int(frames.limbs)
-	var views = int(frames.views)
-	var shin = thigh+views+boot*views*3
-	for i in [first,1-first]:
-		var a = feet.ankle[i]
-		var k = feet.knee[i]
-		var shade = far_tint if i==first else tint
-		var heading = direction_index(feet.heading[i]+(.16 if i==1 else -.16))
-		var knee_view = direction_index(lerp_angle(feet.facing,feet.heading[i],.35)+feet.hip_turn*.4)
-		leg_piece(thigh+knee_view,feet.hip[i],k,shade,plane)
-		leg_piece(shin+knee_view,k,a,shade,plane)
-		leg_piece(shin+views+knee_view,k,k+Vector2.DOWN*21.,shade,plane)
-		var toe = Vector2.DOWN.rotated(feet.pitch[i]*cos(feet.heading[i]))
-		leg_piece(shin+2*views+heading,a,a+toe*21.,shade,plane)
-	draw_at(Vector2.ZERO)
-
-# Arm tiles pivot at the elbow or grip. Only the long bones shorten into
-# depth. The gauntlet stays the same size as the wrist turns on the haft.
-func arm_tile(id,point,angle,size,tint,plane):
-	var matrix = Transform2D(angle,size,0.,point)
-	draw_set_transform_matrix(plane*matrix)
-	var src = sources[id]
-	draw_texture_rect_region(figures[pages[id]],Rect2(offsets[id]+Vector2(0,34),src.size),src,tint)
-
-func draw_arms(rig,body,armor,tint,near,shadow_pass=false):
-	var plane = Transform2D(0.,ui_offset)*body
-	if shadow_pass:
-		plane = shadow_plane(hero)*Transform2D(0.,-hero)*body
-		tint = cast_ink(.24)
-	elif drawing_ui:
-		tint = Color(1,0,1)
-	var id = int(frames.arms)+armor*4
-	for i in 2:
-		var arm = rig[i]
-		var root = Arms.xy(arm[0])
-		var elbow = Arms.xy(arm[1])
-		var hand = Arms.xy(arm[2])
-		var upper = elbow-root
-		var lower = hand-elbow
-		if shadow_pass or (arm[0].z+arm[1].z>=0.)==near:
-			# Start the exposed sleeve at the lower edge of the pauldron.
-			var start = root+upper.limit_length(6.)
-			if start.distance_to(elbow)>.5:
-				arm_tile(id,start,upper.angle()-PI*.5,Vector2(1.,start.distance_to(elbow)/16.),tint,plane)
-		if shadow_pass or (arm[1].z+arm[2].z>=0.)==near:
-			arm_tile(id+1,elbow,lower.angle()-PI*.5,Vector2(1.,maxf(.04,lower.length()/16.)),tint,plane)
-			arm_tile(id+2,elbow,0.,Vector2.ONE,tint,plane)
-	draw_at(Vector2.ZERO)
-
-func draw_hands(rig,body,armor,tint,angle,near,shadow_pass=false):
-	var plane = Transform2D(0.,ui_offset)*body
-	if shadow_pass:
-		plane = shadow_plane(hero)*Transform2D(0.,-hero)*body
-		tint = cast_ink(.24)
-	elif drawing_ui:
-		tint = Color(1,0,1)
-	var id = int(frames.arms)+armor*4+3
-	for i in [1,0]:
-		var arm = rig[i]
-		if shadow_pass or (arm[2].z>=0.)==near:
-			var hand = Arms.xy(arm[2])
-			var turn = angle if i==0 else lerp_angle(.44*(hand-Arms.xy(arm[1])).angle(),angle,rig[2])
-			arm_tile(id,hand,turn,Vector2(1. if i==0 else -1.,1.),tint,plane)
+func cast_silhouette(rect,anchor,point,opacity):
+	draw_set_transform_matrix(shadow_plane(anchor)*Transform2D(0.,point-anchor))
+	draw_texture_rect_region(stage3d.get_texture(),Rect2(-stage3d.PIVOT,rect.size),rect,cast_ink(opacity))
 	draw_at(Vector2.ZERO)
 
 func draw_hero(shadow_pass,held=null,actors=null):
-	var e = gear.equipped
 	if not started: feet.reset(hero,face)
-	var row = direction_index(face)
-	var stride = stride_name()
-	var gait = feet.phase if stride!="idle" else fposmod(clock*.62,1.)
-	var state = clip if swing>0 else stride
-	var u = progress() if swing>0 else gait
-	var pose = hero_pose(row,state,u)
-	var base = pose*LAYERS
-	var torso = base+SLOT_START[1]+e[1]
-	var cape = base+SLOT_START[2]+e[2]
-	var head = base+SLOT_START[4]+e[4]
+	if not held: held = current_pose(gear.equipped[0])
+	var state = clip if swing>0 else stride_name()
+	var t = progress() if swing>0 else feet.phase
+	var body = upper_pose(state,t)
+	if shadow_pass or actors==null:
+		knight_tile = stage3d.knight(self,held,body,face)
 	var tint = Color.WHITE.lerp(Color(1.58,1.39,1.16),minf(1.,maxf(invul-.39,0.)*4))
-	# Opaque hero layers have separate pivots. Mark them so the shader
-	# uses a single floor height for the body, carried item and moving feet.
-	tint.a = .875
-	if not held: held = Arms.pose(self,e[0],state,u,face)
-	var angle = held.rotation
-	var rig = held.rig
-	var transform_at_pose = upper_pose(state,u)
-	var tilt = transform_at_pose.get_rotation()
-	var body = transform_at_pose.origin
-	var hand = transform_at_pose*Arms.xy(rig[0][2])
-	var orientation = held.view
-	var view = item_view(orientation.x,orientation.y)
-	var length = orientation.z
-	angle += tilt
-	var finish = tint
-	if swing>0. and action!=2:
-		var glint = exp(-absf(u-CONTACT)*18.)
-		var color = Gear.COLORS[Gear.TIERS[0][e[0]]]
-		finish = tint+Color(color.r,color.g,color.b,0.)*glint*.42
-	var draw = progress()/CONTACT if pending and state=="draw" else 0.
-	var string_hand = transform_at_pose*Arms.xy(rig[1][2])-hand
 	if shadow_pass:
 		shadow(hero,21)
-		for i in 2:
-			shadow(feet.sole[i],maxf(2.,10.-feet.lift[i]*.42))
-		draw_feet(e[3],tint,true)
-		for id in [cape,torso,head]:
-			cast_shadow(id,hero,body,1.,.23,tilt)
-		draw_arms(rig,transform_at_pose,e[1],tint,false,true)
-		draw_hands(rig,transform_at_pose,e[1],tint,angle-tilt,false,true)
-		carried(hand,e[0],view,angle,length,tint,true)
-		if actors!=null and e[0]%6!=5:
-			queue_blade(actors,held,e[0],view,hand,angle,finish)
+		for i in 2: shadow(feet.sole[i],maxf(2.,10.-feet.lift[i]*.42))
+		cast_silhouette(knight_tile,hero,hero,.34)
+		# Sort exposed surfaces of the same depth-tested model around
+		# intervening actors and props. The shader partitions in floor depth.
+		if actors!=null:
+			for i in [0,1,3,4]:
+				actors.append({"k":-8,"p":hero+Vector2(0,[-38,-15,0,15,38][i]),"tint":Color(tint,.81+.02*i)})
 		return
-	var back = row>=5 and row<=11
-	# The projected wrist can pass in front of the chest during a strike.
-	var depth = rig[0][2].z
-	var family = e[0]%Gear.FAMILIES
-	var slope = held.shaft.z/maxf(.001,length)
-	if not back: piece(cape,body,1.,tint,tilt)
-	for near in [false,true]:
-		draw_arms(rig,transform_at_pose,e[1],tint,near)
-		if family!=5 or (depth>=0.)==near:
-			carried(hand,e[0],view,angle,length,finish,false,draw,string_hand,near,depth,slope,actors!=null)
-		draw_hands(rig,transform_at_pose,e[1],tint,angle-tilt,near)
-		if not near:
-			draw_feet(e[3],tint,false)
-			piece(torso,body,1.,tint,tilt)
-			if back: piece(cape,body,1.,tint,tilt)
-			piece(head,body,1.,tint,tilt)
+	cast_piece(knight_tile,hero,Color(tint,.85 if actors!=null else 1.))
 	if pending and (action or attack_weapon>=4):
-		var focus = launch_point(hand,e[0],angle,length) if attack_weapon>=4 and action!=2 else hand
+		var focus = weapon_socket() if attack_weapon>=4 and action!=2 else body*Arms.xy(held.grip)
 		magic.charge(self,focus,progress()/CONTACT)
 	if invul>.55: halo(hero-Vector2(0,51),ICE,52.,.37)
-
 
 func ambience():
 	var size = get_viewport_rect().size
@@ -853,31 +585,20 @@ func gear_icon(p,s,i,z):
 	if s==0:
 		weapon_icon(p,i,40.*z)
 	else:
-		var id = SLOT_START[s]+i
-		var src = sources[id]
-		piece(id,p,z*minf(1.2,35./maxf(src.size.x,src.size.y)),Color.WHITE,0.,offsets[id]+src.size*.5)
+		cast_piece(stage3d.exhibit(self,s,i),p,Color(1,0,1),z*exhibit_size(s,i))
 
 func equipped_preview():
 	var e = gear.equipped
-	var p = Vector2(128,371)
-	var z = 1.64
-	var pose = hero_pose(2,"idle",0.)
-	var base = pose*LAYERS
-	var body = Transform2D(0.,Vector2.ONE*z,0.,p)
-	var held = Arms.pose(self,e[0],"idle",0.,PI*.25,true)
-	var angle = held.rotation
-	var rig = held.rig
-	var hand = body*Arms.xy(rig[0][2])
-	var view = item_view(held.view.x,held.view.y)
+	var p = Vector2(128,367)
+	var z = [1.50,1.44,1.21,1.47,1.43,1.52][e[0]%6]
+	var yaw = inspect_yaw
+	var held = Arms.pose(self,e[0],"idle",0.,yaw,true)
+	# Keep the point in the portrait column, even broadside with a pike.
+	var reach = held.tip.x*z
+	p.x -= signf(reach)*maxf(0.,absf(reach)-76.)
 	shadow(p,39)
-	piece(base+SLOT_START[2]+e[2],p,z)
-	for near in [false,true]:
-		draw_arms(rig,body,e[1],Color.WHITE,near)
-		if (rig[0][2].z>=0.)==near: carried(hand,e[0],view,angle,z*held.view.z,Color.WHITE)
-		draw_hands(rig,body,e[1],Color.WHITE,angle,near)
-		if not near:
-			for idx in [e[3],SLOT_START[1]+e[1],SLOT_START[4]+e[4]]:
-				piece(base+idx,p,z)
+	cast_piece(stage3d.knight(self,held,Transform2D.IDENTITY,yaw,true),p,Color(1,0,1),z)
+	label(Vector2(130,130),"Drag to rotate",12,BRASS)
 	label(Vector2(130,405),"Level "+str(level),18,CREAM,true)
 	label(Vector2(130,429),str(hp)+" / "+str(gear.max_hp())+" HP",14,GOLD)
 
