@@ -1,0 +1,25 @@
+config_version=5
+[application]
+run/max_fps=60
+config/quit_on_go_back=false
+config/name="Legends Unbound"
+run/main_scene="res://Arena.tscn"
+config/icon="res://art/icon.png"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+window/handheld/orientation=0
+[rendering]
+textures/vram_compression/import_etc2_astc=true
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+textures/canvas_textures/default_texture_filter=0
+environment/defaults/default_clear_color=Color(0.02,0.03,0.06,1)
+[input_devices]
+pointing/emulate_mouse_from_touch=false

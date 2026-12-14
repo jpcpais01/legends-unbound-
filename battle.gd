@@ -1,0 +1,449 @@
+extends Node2D
+const Gear = preload("res://gear.gd")
+const CENTER = Vector2(480,293)
+const STICK = Vector2(106,434)
+const KEYS = [KEY_J,KEY_K,KEY_L]
+const BUTTONS = [Vector2(863,446),Vector2(762,463),Vector2(855,347)]
+const RADII = [46,34,34]
+const REACH = [93,111,144,99,410,460]
+const DELAY = [.32,.45,.36,.51,.39,.29]
+const POWER = [1.,1.5,1.1,1.75,1.13,.83]
+const GOLD = Color("ffce66")
+const ICE = Color("65f6ff")
+const RED = Color("ff503d")
+const VIOLET = Color("ea79ff")
+var gear = Gear.new()
+var sound = preload("res://sound.gd").new()
+var hero = CENTER
+var hp = 120
+var face = 1.08
+var attack_dir = 0.
+var walk = 0.
+var moving = false
+var clock = 0.
+var swing = 0.
+var combo = 0
+var cooldown = [0.,0.,0.]
+var delay = [.32,3.,10.]
+var frozen = 0.
+var invul = 0.
+var shake = 0.
+var mobs = []
+var drops = []
+var shots = []
+var effects = []
+var touches = {}
+var stick_id = -10
+var stick = Vector2.ZERO
+var area = 0
+var wave = 1
+var next_wave = -1.
+var screen = ""
+var slot = 0
+var started = false
+var news = ""
+var notice = 0.
+var unread = false
+var echo_timer = 0.
+var dash = Vector2.ZERO
+var dash_time = 0.
+var storm = 0.
+var storm_tick = 0.
+var level = 1
+
+func _ready():
+	gear.restore()
+	sound.muted = gear.muted
+	add_child(sound)
+	reset()
+	set_process_input(true)
+
+func reset():
+	hp = gear.max_hp()
+	hero = CENTER
+	face = 1.08
+	wave = 1
+	sound.score(area)
+	combo = 0
+	frozen = 0.
+	shake = 0.
+	level = 1+int(gear.kills/12.)
+	shots.clear()
+	effects.clear()
+	drops.clear()
+	mobs.clear()
+	cooldown.fill(0.)
+	swing = 0.
+	notice = 0.
+	invul = 0.
+	storm = 0.
+	dash_time = 0.
+	moving = false
+	started = false
+	change_screen("")
+	spawn()
+
+func spawn():
+	next_wave = -1.
+	var count = [6,9,3][wave-1]
+	var positions = [Vector2(300,230),Vector2(589,194),Vector2(707,328),Vector2(379,386),Vector2(195,350),Vector2(765,213)]
+	for i in count:
+		var p = positions[i] if wave == 1 else CENTER+Vector2.from_angle(TAU*i/count-.9)*Vector2(315,128)
+		var k = [0,1,0,0,1,2][i] if wave == 1 else i%3
+		if wave == 3 and i == 0:
+			k = 3
+			p = Vector2(480,200)
+		var health = int([35,28,44,380][k]*(1+area*.36+gear.cycle*.44))
+		mobs.append(dict_mob(bounded(p),k,health))
+
+
+func dict_mob(p,k,health):
+	return {"p":p,"k":k,"hp":health,"max":health,"seed":randf()*5,"wait":.6+randf(),"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"phase":0}
+
+func change_screen(s):
+	screen = s
+	touches.clear()
+	stick_id = -10
+	stick = Vector2.ZERO
+	if s == "bag":
+		unread = false
+	queue_redraw()
+
+func _notification(what):
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if screen in ["","bag","pause"]: change_screen("pause" if screen=="" else "")
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if started and screen == "":
+			change_screen("pause")
+
+func menu_click(p):
+	if screen == "bag":
+		if p.distance_to(Vector2(801,91)) < 28 or not Rect2(130,58,700,424).has_point(p):
+			change_screen("")
+		elif p.x > 165 and p.x < 418 and p.y >= 177 and p.y < 437:
+			slot = int((p.y-177)/52)
+		elif p.x > 438 and p.x < 805 and p.y >= 155:
+			var idx = int((p.y-155)/49)
+			if idx < gear.ranks[slot].size() and gear.ranks[slot][idx] > 0:
+				var lost = gear.max_hp()-hp
+				gear.equipped[slot] = idx
+				hp = maxi(1,gear.max_hp()-lost)
+				sound.play(4)
+				gear.save()
+		return
+	if Rect2(354,310,252,55).has_point(p):
+		if screen == "pause":
+			change_screen("")
+		else:
+			if screen == "won": area = 1-area
+			reset()
+	elif Rect2(354,373,252,50).has_point(p):
+		if screen == "pause":
+			gear.muted = not gear.muted
+			sound.muted = gear.muted
+			sound.score(area)
+			gear.save()
+		elif screen == "won" or screen == "lost":
+			if screen == "won": area = 1-area
+			reset()
+			change_screen("bag")
+		queue_redraw()
+
+func _input(e):
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode in [KEY_ESCAPE,KEY_P,KEY_I,KEY_B]:
+			if screen in ["","pause","bag"]:
+				change_screen(("bag" if e.keycode in [KEY_I,KEY_B] else "pause") if screen == "" else "")
+		elif e.keycode == KEY_ENTER and screen != "":
+			menu_click(Vector2(480,335))
+		elif screen == "" and e.keycode in KEYS:
+			started = true
+			cast(KEYS.find(e.keycode))
+		return
+	var mouse = e is InputEventMouseButton or e is InputEventMouseMotion
+	if not mouse and not (e is InputEventScreenTouch or e is InputEventScreenDrag): return
+	var id = -1 if mouse else e.index
+	var p = e.position
+	if e is InputEventScreenDrag or e is InputEventMouseMotion:
+		if id == stick_id: stick = ((p-STICK)/47.).limit_length()
+		return
+	if not e.pressed:
+		touches.erase(id)
+		if id == stick_id:
+			stick_id = -10
+			stick = Vector2.ZERO
+		return
+	if screen != "":
+		menu_click(p)
+		return
+	if p.y < 86 and p.x > 823:
+		change_screen("pause" if p.x > 894 else "bag")
+		return
+	if p.distance_to(STICK)<105 and stick_id == -10:
+		stick_id = id
+		stick = ((p-STICK)/47.).limit_length()
+		started = true
+	for i in 3:
+		if p.distance_to(BUTTONS[i]) < RADII[i]+11:
+			touches[id] = i
+			started = true
+			cast(i)
+			break
+
+func bounded(p):
+	var y = clampf(p.y,153,444)
+	var inset = maxf(0,absf(y-300)-87)*1.53
+	var left = maxf(92+inset,192-sqrt(maxf(0.,439-y))*9.)
+	var right = minf(868-inset,797-clampf(y-340,0,95)*.99+clampf(340-y,0,80)*.89)
+	return Vector2(clampf(p.x,left,right),y)
+
+func fx(kind,p,c,life,extra=0.,vel=Vector2.ZERO):
+	effects.append({"kind":kind,"p":p,"c":c,"t":life,"life":life,"extra":extra,"v":vel})
+
+func sparks(p,c,n):
+	for i in n:
+		fx("spark",p,c,randf_range(.15,.43),randf_range(2,5),Vector2.from_angle(randf()*TAU)*randf_range(40,196))
+
+func hurt(amount):
+	if invul > 0: return
+	invul = .57
+	hp = maxi(0,hp-amount)
+	sound.play(5)
+	shake = 4.
+	fx("text",hero-Vector2(0,61),RED,.66,"-"+str(amount),Vector2(0,-39))
+	if hp == 0:
+		collect_all()
+		gear.save()
+		change_screen("lost")
+
+func hit(m,amount,push=0.):
+	if m.hp <= 0: return
+	var crit = randf() < (min(gear.rank_at(4),15)*2+gear.equipped[4]*6)*.01
+	var dmg = maxi(1,roundi(amount*(1.85 if crit else 1.)))
+	m.hp -= dmg
+	m.flash = .12
+	m.push = hero.direction_to(m.p)*push*(.24 if m.k==3 else 1.)
+	fx("text",m.p-Vector2(0,55 if m.k!=3 else 105),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
+	sparks(m.p-Vector2(0,19),GOLD if crit else ICE,5)
+	if m.hp <= 0:
+		sparks(m.p-Vector2(0,18),VIOLET if area else GOLD,15)
+		gear.kills += 1
+		if gear.kills%12==0:
+			level += 1
+			hp = gear.max_hp()
+			fx("text",hero-Vector2(0,80),GOLD,1.3,"LEVEL "+str(level),Vector2(0,-30))
+		if m.k == 3 or gear.kills%3==1:
+			var part = 0 if gear.kills==1 or m.k==3 else randi()%5
+			drops.append({"p":m.p,"t":0.,"slot":part,"boss":m.k==3})
+
+func collect(d):
+	news = gear.drop(d.slot,d.boss)
+	unread = true
+	notice = 2.
+	sound.play(4)
+	drops.erase(d)
+
+func collect_all():
+	for d in drops.duplicate(): collect(d)
+
+func projectile(p,dir,speed,amount,c,enemy):
+	shots.append({"p":p,"v":dir*speed,"dmg":amount,"c":c,"enemy":enemy,"t":2.1})
+
+func cast(index):
+	if cooldown[index]>0 or screen != "" or dash_time>0: return
+	var weapon = gear.equipped[0]
+	var cape = gear.equipped[2]
+	var power = gear.rank_at(0)*3+12+level-1
+	var dir = Vector2.from_angle(face)
+	var dist = INF
+	for m in mobs:
+		var d = hero.distance_to(m.p)
+		if d < dist and m.hp>0:
+			dist = d
+			if d>.1: dir = hero.direction_to(m.p)
+	attack_dir = dir.angle()
+	face = attack_dir
+	delay[0] = DELAY[weapon]
+	cooldown[index] = delay[index]
+	swing = .24
+	combo = (combo+1)%3
+	var origin = hero-Vector2(0,26)
+	sound.play([0,2,3][index])
+	if index == 2:
+		var tint = [GOLD,ICE,VIOLET][cape]
+		fx("nova",hero,tint,.62,320.)
+		for i in 12:
+			fx("flare",hero,tint,.53,i*PI/6)
+		sparks(origin,tint,42)
+		invul = .84
+		shake = 7.
+		if cape==1: hp = mini(gear.max_hp(),hp+45)
+		if cape==2:
+			storm = 3.
+			storm_tick = .5
+		for m in mobs:
+			if hero.distance_to(m.p)<320:
+				hit(m,power*[4.,2.,2.6][cape]+5*gear.rank_at(2),300.)
+		return
+	if weapon >= 4:
+		var n = (7 if weapon == 5 else 5) if index==1 else 1
+		for i in n:
+			projectile(hero,dir.rotated((i-(n-1)*.5)*.135),525,power*POWER[weapon]*(2.2 if index else 1.),VIOLET if weapon==4 else GOLD,false)
+		return
+	var reach = REACH[weapon]
+	var mult = POWER[weapon]*(1.55 if combo==0 else 1.)
+	if index==1:
+		reach = 209
+		mult = 3.2
+		invul = .43
+		if weapon in [0,2]:
+			dash = dir*minf(940.,maxf(0.,dist-23.)/.14)
+			dash_time = .14
+		match weapon:
+			0,2:
+				fx("dash",origin,GOLD if weapon==0 else ICE,.32,attack_dir)
+			1:
+				for i in 12:
+					fx("shard",hero+Vector2.from_angle(i*PI/6)*139,ICE,.57)
+			3:
+				for i in 3: fx("slash",origin,VIOLET,.41,[attack_dir+i*TAU/3,reach,combo])
+		fx("nova",hero,ICE if weapon in [1,2] else GOLD,.35,reach)
+	else:
+		if dist>reach*.7 and dist<reach+42: hero = bounded(hero+dir*15)
+	fx("slash",origin,ICE if index else GOLD,.23,[attack_dir,reach,combo])
+	var connected = false
+	for m in mobs:
+		if hero.distance_to(m.p) <= reach+(26 if m.k==3 else 0):
+			var alignment = dir.dot(hero.direction_to(m.p))
+			if not index and alignment<-.14: continue
+			if index and weapon in [0,2] and alignment<.48 and hero.distance_to(m.p)>63: continue
+			hit(m,power*mult,185 if index else 82)
+			if weapon == 1 and index: m.slow = 2.4
+			connected = true
+	if connected:
+		sound.play(1)
+		shake = 3. if index else 1.6
+		frozen = .036
+
+func enemy_turn(m,dt):
+	m.flash -= dt
+	m.slow -= dt
+	m.wait -= dt
+	m.p = bounded(m.p+m.push*dt)
+	m.push = m.push.move_toward(Vector2.ZERO,1200*dt)
+	if m.wind>0:
+		m.wind -= dt
+		if m.wind<=0:
+			var damage = [10,8,13,22][m.k]+area*3+gear.cycle*2
+			if m.k==2:
+				projectile(m.p,m.p.direction_to(m.aim),176,damage,RED,true)
+			else:
+				var radius = [46,42,0,93][m.k]
+				fx("nova",m.aim,RED,.28,radius)
+				if hero.distance_to(m.aim)<radius: hurt(damage)
+				if m.k==3:
+					for i in 10: projectile(m.p,Vector2.from_angle(i*TAU/10+clock),126,12,VIOLET,true)
+			m.wait = 1.15 if m.k!=3 else .88
+		return
+	if m.k==3 and area and m.phase<=clock:
+		m.phase = clock+3.4
+		for i in 8:
+			projectile(m.p,Vector2.from_angle(i*PI/4+clock),98,10,VIOLET,true)
+	var delta = hero-m.p
+	if delta.length() < [39,38,274,90][m.k]:
+		if m.wait <= 0:
+			m.aim = hero
+			m.wind = .74 if m.k==3 else .51
+	else:
+		var speed = [45,79,38,56][m.k]*(.28 if m.slow>0 else 1.)
+		var v = delta.normalized()*speed
+		for other in mobs:
+			if other == m: continue
+			var diff = m.p-other.p
+			if diff.length_squared()<1600: v += diff.normalized()*54
+		m.p = bounded(m.p+v*dt)
+
+func _process(elapsed):
+	if screen!="": return
+	queue_redraw()
+	var dt = minf(elapsed,.05)
+	clock += dt
+	if frozen>0:
+		frozen -= dt
+		return
+	var v = Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized()
+	if stick.length()>.11: v = stick
+	if v.length()>.1: started = true
+	if not started: return
+	shake = maxf(0,shake-21*dt)
+	swing -= dt
+	invul -= dt
+	notice -= dt
+	moving = v.length()>.1
+	if dash_time>0:
+		fx("spark",hero-Vector2(0,12),ICE,.24,7.)
+		hero = bounded(hero+dash*minf(dt,dash_time))
+		dash_time -= dt
+	elif moving:
+		if swing<.08: face = v.angle()
+		walk += dt*14
+		hero = bounded(hero+v*(162+mini(gear.rank_at(3),10)*3+gear.equipped[3]*8)*dt)
+	for i in 3:
+		cooldown[i] -= dt
+		if touches.values().has(i) or Input.is_key_pressed(KEYS[i]): cast(i)
+	if storm>0:
+		storm -= dt
+		storm_tick -= dt
+		if storm_tick<=0:
+			storm_tick = .5
+			fx("nova",hero,VIOLET,.4,185)
+			for m in mobs:
+				if hero.distance_to(m.p)<185: hit(m,15)
+	for m in mobs:
+		if m.hp>0: enemy_turn(m,dt)
+		if screen!="": return
+	for s in shots.duplicate():
+		s.p += s.v*dt
+		s.t -= dt
+		if s.enemy:
+			if s.p.distance_to(hero)<21:
+				hurt(s.dmg)
+				s.t = 0
+		else:
+			for m in mobs:
+				if m.hp>0 and s.p.distance_to(m.p)<(44 if m.k==3 else 24):
+					hit(m,s.dmg,63)
+					s.t = 0
+					break
+		if s.t<=0: shots.erase(s)
+		if screen!="": return
+	echo_timer -= dt
+	if moving and echo_timer<=0:
+		echo_timer = .14
+		fx("spark",hero,Color("ffe2aa"),.25,4.,-v*40)
+	for f in effects.duplicate():
+		f.t -= dt
+		f.p += f.v*dt
+		if f.t<=0: effects.erase(f)
+	for d in drops.duplicate():
+		d.t += dt
+		if d.t>.62:
+			d.p = d.p.move_toward(hero,dt*570)
+			if hero.distance_to(d.p)<22: collect(d)
+	mobs = mobs.filter(func(m): return m.hp>0)
+	if mobs.is_empty():
+		if next_wave<0: next_wave = 2.25
+		next_wave -= dt
+		if next_wave<=0:
+			collect_all()
+			shots.clear()
+			if wave==3:
+				if area==1: gear.cycle += 1
+				gear.save()
+				sound.play(6)
+				change_screen("won")
+			else:
+				gear.save()
+				wave += 1
+				hp = mini(hp+28,gear.max_hp())
+				spawn()
