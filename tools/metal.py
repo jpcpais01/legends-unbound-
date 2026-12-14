@@ -1,4 +1,4 @@
-"""Engraved brass bezels, icon and skill medallions."""
+"""Engraved brass bezels and skill medallions."""
 
 from draw import gold, iron, silver, blue, blood
 from PIL import Image, ImageDraw
@@ -177,9 +177,6 @@ for k in range(6):
     bezel(k)
     if k == 0:
         crest()
-        icon = Image.new("RGB", (160, 160), "#0c1015")
-        icon.paste(im, (0, 0), im)
-        icon.resize((320, 320), Image.Resampling.NEAREST).save("art/icon.png")
     if k == 3:
         surge()
     if k == 4:

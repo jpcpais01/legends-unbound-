@@ -64,7 +64,8 @@ The runtime loads precomputed pixel art. The image builders use geometry, palett
 - `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has eight idle frames, 16 walking frames, 20 running frames and five 19-frame actions covering cuts, return swings, thrusts, spellcasting and bow draws. The frame table stores the wrist position for each pose.
 - Three single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The feet can animate independently of the torso during an attack.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
-- `tools/metal.py` draws the interface medallions and launcher crest. The Relic Vault displays equipped gear on a larger character model.
+- `tools/icon.py` draws the sun lion, its starry background and the silhouette for Android themed icons.
+- `tools/metal.py` draws the interface medallions. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` synthesizes the music with NumPy and ffmpeg.
 
 ![Six weapon skills and three cape specials](docs/abilities.png)
@@ -79,6 +80,7 @@ The baked assets are included in Git. From the project root, regenerate the visu
 python tools/draw.py
 python tools/magic.py
 python tools/metal.py
+python tools/icon.py
 python tools/sanctuary.py
 python tools/wilds.py
 ./tests/rebuild-art.sh
