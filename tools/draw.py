@@ -3,7 +3,8 @@ Each visible equipment slot is packed independently to avoid baking permutations
 """
 
 from PIL import Image, ImageDraw
-from math import sin, cos, pi, hypot, atan2
+from math import sin, cos, pi, hypot
+import armory
 import json
 from pathlib import Path
 
@@ -629,224 +630,6 @@ def helm(kind):
         line(m[4], add(p, 0, -6), add(p, 0, 3))
 
 
-def foil(k):
-    # All handles share the pixel (80,100).
-    x = 80
-    if k == 5:
-        line(bone[5], (73, 51), (73, 145))
-        for s in [-1, 1]:
-            horn(
-                [(92, 99), (89, 99 + s * 21), (77, 99 + s * 32), (73, 99 + s * 48)],
-                5,
-                gold,
-            )
-            horn([(90, 99 + s * 7), (95, 99 + s * 18), (83, 99 + s * 30)], 3, iron)
-        pin((92, 99), 5, blue)
-        return
-    line(ink, (x, 33), (x, 138 if k in [2, 4] else 113), w=5)
-    line(hide[4], (x - 1, 33), (x - 1, 137 if k in [2, 4] else 112))
-    for i in range(89, 111, 3):
-        line(gold[3], (79, i), (81, i + 1))
-    pin((80, 112), 4, gold)
-    if k < 3:
-        h = [88, 88, 50][k]
-        b = [4, 6, 5][k]
-        tip = [27, 22, 12][k]
-        poly(
-            ink,
-            (80, tip),
-            (81 + b, tip + 14),
-            (80 + b, h),
-            (80, h + 3),
-            (80 - b, h),
-            (79 - b, tip + 14),
-        )
-        for s in [-1, 1]:
-            poly(
-                silver[5 if s == -1 else 2],
-                (80, tip + 2),
-                (80 + b * s, tip + 14),
-                (80 + s * (b - 1), h),
-                (80, h + 1),
-            )
-            line(
-                silver[6], (80, tip + 2), (80 + b * s, tip + 14), (80 + s * (b - 1), h)
-            )
-            horn([(80, h), (80 + s * 10, h - 1), (80 + s * 15, h - 7)], 4, gold)
-        line(blue[5] if k else gold[4], (80, tip + 12), (80, h - 2))
-        if k == 1:
-            for j in range(4):
-                pin((80, 48 + j * 8), 3, blue)
-        pin((80, h), 6, gold)
-        pin((80, h), 3, blue)
-    elif k == 3:
-        horn([(80, 48), (80, 23)], 5, iron)
-        for s in [-1, 1]:
-            poly(
-                iron[1],
-                (80, 41),
-                (80 + s * 18, 32),
-                (80 + s * 23, 49),
-                (80 + s * 18, 70),
-                (80 + s * 11, 58),
-                (80, 54),
-            )
-            line(
-                silver[5], (80 + s * 18, 33), (80 + s * 22, 49), (80 + s * 18, 68), w=3
-            )
-            line(gold[4], (80, 46), (80 + s * 14, 40), (80 + s * 14, 55), (80, 52))
-        pin((80, 49), 7, gold)
-    else:
-        for s in [-1, 1]:
-            horn([(80, 55), (80 + s * 11, 36), (80 + s * 7, 17)], 5, gold)
-        pin((80, 35), 10, wine)
-        pin((80, 35), 5, silver)
-
-
-def held_weapon(k, view):
-    """Project the equipped item around the wrist, including its narrow edge."""
-    theta = view * pi / 8
-    forward, depth = sin(theta), cos(theta)
-    pivot = (80, 100)
-    relic = k >= 6
-    k %= 6
-    if k == 5:
-        # The limbs stay upright as the bow turns edge-on. Store both tips
-        # for the live string, which moves independently during the draw.
-        tips = []
-        for side in (-1, 1):
-            def limb(reach, h):
-                return add(pivot, -forward * reach + depth * side * h * .14,
-                           side * h - depth * reach * .5)
-            tip = limb(18, 45)
-            tips.append([tip[0] - 80, tip[1] - 100])
-            horn([pivot, limb(2, 19), limb(14, 34), tip], 5, gold)
-            horn([limb(3, 10), limb(-4, 20), limb(10, 31)], 3, silver)
-            line(gold[5], limb(-2, 9), limb(0, 18), limb(12, 34))
-            if relic:
-                for j in range(3):
-                    horn([limb(3, 9+j*5), limb(-9, 15+j*6), limb(-12, 27+j*7)], 3, silver)
-                pin(limb(0, 20), 5, gold)
-                pin(limb(0, 20), 3, blood)
-                horn([limb(14, 33), limb(6, 43), tip], 3, blood)
-            else:
-                pin(limb(3, 21), 3, blue)
-            dot(tip, gold[6], 1)
-        pin(pivot, 5, blood if relic else blue)
-        return [0, tips, 0]
-
-    # Different carrying angles for short, long and top-heavy silhouettes.
-    # Carry the tip outside the shoulder silhouette in rear three-quarter views.
-    yaw = theta + [.97, .98, .93, 1., .99][k]
-    side, away = sin(yaw), cos(yaw)
-    side *= 1 + .85 * away**4
-    elevation = [.63, .67, .42, .78, 1.24][k]
-    angle = atan2(side, elevation - away * .32)
-    reach = 1 - (.34 if away > 0 else .18) * away**2
-    width = .6 + .4 * abs(side)
-
-    def at(x, h):
-        return add(pivot, x * cos(angle) + h * reach * sin(angle),
-                   x * sin(angle) - h * reach * cos(angle))
-
-    tail = -36 if k in (2, 4) else -13
-    base = [13, 14, 50, 51, 60][k]
-    rod(at(0, tail), at(0, base + 3), 3, 3, hide)
-    line(gold[4], at(-1, tail), at(-1, base))
-    for h in range(-9, 11, 3):
-        line(gold[3], at(-2, h), at(2, h + 1))
-    pin(at(0, tail), 4, gold)
-    if relic:
-        # Each relic has a different profile in addition to its own inlay.
-        if k == 0:  # Nightglass, a split obsidian crescent
-            for sign in (-1, 1):
-                w = sign*width
-                horn([at(0, 11), at(16*w, 12), at(13*w, 25)], 4, wine)
-                horn([at(0, 13), at(7*w, 33), at(8*w, 58), at(0, 73)], 5, iron)
-                line(wine[5], at(3*w, 17), at(9*w, 46), at(0, 72))
-            for h in (15, 29, 42, 55):
-                pin(at(0, h), 4 if h == 15 else 2, blood)
-        elif k == 1:  # Emberfang, a saw-tooth blade with a molten fuller
-            for sign in (-1, 1):
-                w = sign*width
-                poly(iron[2], at(0, 10), at(8*w, 22), at(7*w, 61), at(0, 77))
-                for h in range(19, 62, 10):
-                    horn([at(4*w, h), at(11*w, h+1), at(6*w, h+12)], 3, blood)
-                horn([at(0, 13), at(14*w, 18), at(18*w, 10)], 5, gold)
-                line(gold[5], at(2*w, 16), at(4*w, 49), at(0, 74))
-            line(blood[5], at(0, 17), at(0, 68), w=3)
-            pin(at(0, 15), 6, blood)
-        elif k == 2:  # Stormspire, forked lightning
-            line(blue[5], at(0, -31), at(0, 81), w=2)
-            for sign in (-1, 1):
-                w = sign*width
-                horn([at(0, 40), at(10*w, 51), at(13*w, 70)], 4, silver)
-                horn([at(0, 48), at(5*w, 60), at(0, 84)], 4, blue)
-                line(blue[6], at(0, 64), at(7*w, 54), at(11*w, 65))
-            for h in (37, 45, 54):
-                pin(at(0, h), 4, gold)
-        elif k == 3:  # Starfall, a long hooked crescent around a suspended star
-            for sign in (-1, 1):
-                w = sign*width
-                horn([at(0, 51), at(17*w, 53), at(21*w, 39), at(12*w, 28)], 7, wine)
-                horn([at(20*w, 48), at(15*w, 64), at(7*w, 72)], 5, silver)
-                line(wine[6], at(20*w, 39), at(14*w, 53), at(0, 51))
-            pin(at(0, 51), 10, gold)
-            pin(at(0, 51), 7, wine)
-            pin(at(0, 69), 4, wine)
-        else:  # Winterbloom, a crystal flower
-            line(blue[4], at(0, -30), at(0, 59), w=2)
-            for j in range(8):
-                x, y = sin(j*pi/4)*width, cos(j*pi/4)
-                horn([at(0, 62), at(x*11, 62+y*11), at(x*20, 62+y*20)], 5, blue)
-                line(silver[6], at(x*8, 62+y*8), at(x*17, 62+y*17))
-            pin(at(0, 62), 9, silver)
-            pin(at(0, 62), 6, blue)
-    elif k < 3:
-        tip = [71, 74, 84][k]
-        w = [4, 6, 5][k] * width
-        for sign in (-1, 1):
-            edge = sign * w
-            face = 5 if sign * side < 0 else 2
-            poly(ink, at(0, tip), at(edge + sign, tip - 14),
-                 at(edge + sign, base), at(0, base - 2))
-            poly(silver[face], at(0, tip - 2), at(edge, tip - 14),
-                 at(edge, base), at(0, base))
-            line(silver[6], at(0, tip - 2), at(edge, tip - 14), at(edge, base))
-            wing = sign * (10 if k == 2 else 16) * width
-            horn([at(0, base), at(wing * .68, base + sign * away * 3),
-                  at(wing, base + 7 + sign * away * 5)], 4, gold)
-        line(blue[5] if k else gold[4], at(0, tip - 12), at(0, base))
-        if k == 1:
-            for h in range(25, 55, 9):
-                pin(at(0, h), 3, blue)
-        pin(at(0, base), 6, gold)
-        pin(at(0, base), 3, blue)
-    elif k == 3:
-        horn([at(0, 52), at(0, 76)], 5, iron)
-        for sign in (-1, 1):
-            w = sign * width
-            points = [at(0, 59), at(w * 18, 68), at(w * 23, 51),
-                      at(w * 18, 30), at(w * 11, 42), at(0, 46)]
-            poly(iron[1], *points)
-            poly(iron[4 if sign * side < 0 else 2], *points[1:5])
-            line(silver[5], *points[1:4], w=3)
-            line(gold[4], at(0, 54), at(w * 14, 60), at(w * 14, 45), at(0, 48))
-        pin(at(0, 51), 7, gold)
-        pin(at(0, 51), 4, blood)
-    else:
-        for sign in (-1, 1):
-            horn([at(0, 45), at(sign * 12 * width, 64),
-                  at(sign * 8 * width, 80 + sign * away * 3)], 5, gold)
-        pin(at(0, 65), 10, wine)
-        pin(at(0, 65), 5, silver)
-    if k == 4:
-        # Keep the actual crystal centre in grip space, after pixel rounding.
-        gem = at(0, 62 if relic else 65)
-        return [angle, [], round(reach * (82 if relic else 80), 3), [gem[0]-80, gem[1]-100]]
-    return [angle, [], round(reach * ([73, 77, 84, 72, 82] if relic else [71, 74, 84, 76, 80])[k], 3)]
-
-
 def skull(p, m, s=1):
     joint(p, 7 * s, 8 * s, m)
     if C < -0.1:
@@ -1145,25 +928,31 @@ def build():
                     if fn == oracle and clip == "strike":
                         oracle_gems.append(anchor)
                     pack()
+    # All in-world angles and the inventory art come from the same solids.
+    ramps = armory.palette(iron, silver, gold, blue, blood, wine, hide, bone)
+    models = [armory.model(i) for i in range(12)]
+
+    def pack_item(image):
+        box = image.getbbox()
+        assert 0 < box[0] and box[2] < 80 and 0 < box[1] and box[3] < 180, box
+        tiles.append((image.crop(box), box[0]-40, box[1]-134))
+
     weapons = len(tiles)
-    for i in range(12):
-        clear()
-        if i < 6:
-            foil(i)
-        else:
-            angle, tips, *_ = held_weapon(i, 2 if i != 11 else 4)
-            if tips:
-                line(bone[5], *[add((80, 100), *v) for v in tips])
-            im.paste(im.rotate(angle * 180/pi, center=(80, 100)))
-        pack()
+    for k, model in enumerate(models):
+        image, tips = armory.render(model, 0, 0, ramps)
+        if k % 6 == 5:
+            ImageDraw.Draw(image).line([add((40, 100), *p) for p in tips], bone[5])
+        pack_item(image)
 
     held = len(tiles)
-    grips = []
-    for k in range(12):
-        for v in range(VIEWS):
-            clear()
-            grips.append(held_weapon(k, v))
-            pack()
+    nocks = []
+    for k, model in enumerate(models):
+        for pitch in armory.TILTS:
+            for roll in range(armory.ROLLS):
+                image, tips = armory.render(model, roll, pitch, ramps)
+                pack_item(image)
+                if k == 5:
+                    nocks.append(tips)
 
     arms = len(tiles)
     arm_tiles()
@@ -1252,7 +1041,8 @@ def build():
         oracle_gems=oracle_gems,
         weapons=weapons,
         held=held,
-        grips=grips,
+        armory=dict(rolls=armory.ROLLS, tilts=len(armory.TILTS),
+                    step=armory.PITCH, nocks=nocks),
         limbs=limbs,
         views=VIEWS,
         hero_clips=CLIPS,

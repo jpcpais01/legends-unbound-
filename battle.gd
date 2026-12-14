@@ -530,20 +530,18 @@ func release_kick(t):
 	var u = maxf(0.,t-CONTACT)
 	return sin(22.*u)*exp(-7.*u)*(1.-smoothstep(.38,.66,u))
 
-func launch_point(hand,item,row,angle,z):
+func launch_point(hand,item,angle,z):
 	if item%Gear.FAMILIES==5: return hand
-	var grip = frames.grips[item*16+row]
-	var gem = grip[3]
-	return hand+Vector2(gem[0],gem[1]).rotated(angle-grip[0])*z
+	# Both crystal centres lie on the longitudinal axis of the solid.
+	return hand+Vector2.UP.rotated(angle)*(65. if item==4 else 62.)*z
 
 func weapon_socket():
-	var row = direction_index(face)
 	var t = progress()
 	var pose = upper_pose(clip,t)
 	var angle = weapon_rotation(attack_item,t)
 	var wrist = Arms.sample(self,attack_item,clip,t,face,false,angle)[0][2]
 	var hand = pose*Arms.xy(wrist)
-	return launch_point(hand,attack_item,row,angle+pose.get_rotation(),carry_scale(attack_item,clip,t))
+	return launch_point(hand,attack_item,angle+pose.get_rotation(),carry_scale(attack_item,clip,t))
 
 # Launch every lane from a common point. Sweep the short distance from
 # the caster to the socket too, so close targets and walls cannot be skipped.
@@ -815,31 +813,55 @@ func advance_rush(f,t):
 	f.previous = head
 	f.done = head>=f.extra[1]
 
+# Roll exposes different surfaces around the long axis. Pitch inclines
+# the point toward or away from the viewer. Keep the projected length
+# continuous between baked views for the hands, hit trace and sockets.
+func weapon_pose(item,state,t,angle):
+	var k = item%Gear.FAMILIES
+	var view = PI*.5-face
+	var effort = smoothstep(0.,148.,feet.speed)
+	var step = sin(feet.phase*TAU-.64)
+	var roll = view + [0.,.04,-.10,.08,.23,-PI*.5][k]
+	var twist = .078*sin(clock*2.7-.85)*(1.-effort)+step*effort*(.18+.14*feet.run_mix)
+	roll += twist
+	var depth = sin(face-Arms.YAW[k])*[.70,.69,.74,.66,.36,.38][k]
+	depth += .062*effort*cos(feet.phase*TAU)
+	var size = 1.03 if k==2 else .91
+	if state not in ["idle","walk","jog","run"]:
+		var load = smoothstep(0.,.16,t)*(1.-smoothstep(.16,CONTACT,t))
+		var drive = smoothstep(.12,CONTACT,t)*(1.-smoothstep(.52,.9,t))
+		var follow = smoothstep(CONTACT,.52,t)*(1.-smoothstep(.52,.96,t))
+		var side = arc_side*(-1. if state=="return" else 1.)
+		# A turning wrist leads the swing and rolls through recovery.
+		# A bow aligns with the shot instead of flipping through the cut.
+		if state=="draw":
+			roll = lerp_angle(roll,-attack_dir,drive)+side*(.21*load-.15*follow)
+		elif state=="cast":
+			roll += side*(-.56*load+.92*drive+.38*follow)
+			depth = lerpf(depth,.69*sin(attack_dir),drive)
+		else:
+			var travel = {"cut":1.12,"return":1.15,"drive":.56,"sweep":1.36,"hew":.88}[state]
+			roll += side*travel*(-.95*load+.68*drive+.84*follow)
+			depth = lerpf(depth,-cos(angle)*(.58 if k==2 else .728),drive)
+			if k!=2: size = lerpf(size,1.,drive)
+			if state in ["cut","sweep","hew"]:
+				var low = smoothstep(.36,.51,t)*(1.-smoothstep(.59,.83,t))
+				size *= 1.-low*.23*maxf(0.,-cos(angle))
+	var pitch = asin(clampf(depth,-.83,.83))
+	return Vector3(roll,pitch,size*cos(pitch))
+
 func carry_scale(item,state,t):
-	var family = item%Gear.FAMILIES
-	var scale_factor = 1.03 if family==2 else .91
-	if family==5: return scale_factor
-	# The baked angles are quantised. Blend their lengths across the
-	# sector boundary so rotating through a view cannot pop the tip.
-	var sector = fposmod((PI*.5-face)*16./TAU,16.)
-	var row = int(sector)
-	var a = frames.grips[item*16+row][2]
-	var b = frames.grips[item*16+(row+1)%16][2]
-	var grip = frames.grips[item*16+direction_index(face)]
-	scale_factor *= lerpf(a,b,sector-row)/grip[2]
-	if state in ["cut","return","drive","sweep","hew"]:
-		var extension = smoothstep(.12,CONTACT,t)*(1.-smoothstep(.52,.9,t))
-		var angle = weapon_rotation(item,t)
-		var span = Arms.SPAN[item]
-		var projected = sqrt(1.-.53*pow(cos(angle),2))
-		if item%Gear.FAMILIES==2:
-			projected = 1.03*sqrt(1.-.34*pow(cos(angle),2))
-		# As the cut finishes low, the tip turns away into depth.
-		var low = smoothstep(.36,.51,t)*(1.-smoothstep(.59,.83,t))
-		if state in ["cut","sweep","hew"]:
-			projected *= 1.-low*.23*maxf(0.,-cos(angle))
-		scale_factor = lerpf(scale_factor,span*projected/grip[2],extension)
-	return scale_factor
+	return weapon_pose(item,state,t,weapon_rotation(item,t)).z
+
+func item_view(roll,pitch):
+	var bank = frames.armory
+	var columns = int(bank.rolls)
+	var middle = int(bank.tilts*.5)
+	var band = clampi(roundi(rad_to_deg(pitch)/bank.step),-middle,middle)
+	return (middle+band)*columns+posmod(roundi(roll*columns/TAU),columns)
+
+func held_id(item,view):
+	return int(frames.held)+item*int(frames.armory.rolls*frames.armory.tilts)+view
 
 func direction_index(angle):
 	return posmod(roundi((PI*.5-angle)*16./TAU),16)
@@ -852,12 +874,11 @@ func hero_pose(row,state,u):
 # Use the very same pose, projection and grip angle as draw_hero(). Sample
 # intermediate angles too, so a dropped frame cannot skip a narrow target.
 func blade_at(t):
-	var row = direction_index(face)
 	var angle = weapon_rotation(attack_item,t)
 	var wrist = Arms.sample(self,attack_item,clip,t,face,false,angle)[0][2]
 	var pose = upper_pose(clip,t)
 	var hand = pose*Arms.xy(wrist)
-	var length = frames.grips[attack_item*16+row][2]*carry_scale(attack_item,clip,t)
+	var length = Arms.SPAN[attack_item]*weapon_pose(attack_item,clip,t,angle).z
 	var tip = hand+Vector2.UP.rotated(angle+pose.get_rotation())*length
 	return [hand,tip]
 

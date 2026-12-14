@@ -117,6 +117,56 @@ func check_camera():
 	a.reset()
 	check(a.look_ahead==Vector2.ZERO,"camera lead resets on region entry")
 
+func check_views():
+	var anchored = true
+	var faces = true
+	var edges = true
+	var motion = true
+	var strings = true
+	a.feet.reset(a.hero,0.)
+	a.clock = 0.
+	for item in 12:
+		var views = {}
+		for row in 16:
+			a.face = PI*.5-row*PI/8.
+			var pose = a.weapon_pose(item,"idle",0.,a.guard_angle(item))
+			var id = a.held_id(item,a.item_view(pose.x,pose.y))
+			views[[a.pages[id],a.sources[id]]] = true
+		if views.size()!=16: faces=false
+		var front = a.held_id(item,a.item_view(0.,0.))
+		var side = a.held_id(item,a.item_view(PI*.5,0.))
+		var back = a.held_id(item,a.item_view(PI,0.))
+		var ratio = a.sources[side].size.x/a.sources[front].size.x
+		if item%6 in [0,1,3] and ratio>.55: edges=false
+		if item==4 and ratio<.8: edges=false
+		if a.sources[front]==a.sources[back] and a.pages[front]==a.pages[back]: faces=false
+		for view in 64*7:
+			var id = a.held_id(item,view)
+			var box = Rect2(a.offsets[id],a.sources[id].size)
+			if not box.has_point(Vector2(0,-34)): anchored=false
+			if item%6==5:
+				for tip in a.frames.armory.nocks[view]:
+					if not box.has_point(Vector2(tip[0],tip[1]-34)): strings=false
+		a.face = 0.
+		a.attack_dir = 0.
+		a.arc_side = 1.
+		a.weapon_start = a.guard_angle(item)
+		a.attack_weapon = item%6
+		a.clip = a.BASIC_CLIPS[item%6][1]
+		var during = {}
+		for i in 25:
+			var t = i/24.
+			a.swing = a.duration*(1.-t)
+			var pose = a.weapon_pose(item,a.clip,t,a.weapon_rotation(item,t))
+			during[a.item_view(pose.x,pose.y)] = true
+		if during.size()<4: motion=false
+	check(anchored,"all 5376 projections retain the wrist pivot")
+	check(faces,"each solid presents distinct front and reverse surfaces and all 16 bearings")
+	check(edges,"blade profiles narrow edge-on while the round rod retains its diameter")
+	check(strings,"bowstrings meet both projected limb tips throughout the atlas")
+	check(motion,"every attack family changes surfaces with the hero facing one direction")
+	a.reset()
+
 func check_grips():
 	var locked = true
 	var smooth = true
@@ -445,8 +495,7 @@ func check_launches():
 					var view = row*PI/8.
 					var origin = pose*Vector2(w.x*cos(view)+w.y*sin(view),.5*(w.y*cos(view)-w.x*sin(view))-w.z)
 					if item%6==4:
-						var grip = a.frames.grips[item*16+row]
-						var radius = grip[2]*(65./80. if item==4 else 62./82.)
+						var radius = 65. if item==4 else 62.
 						origin += Vector2.UP.rotated(a.weapon_rotation(item)+pose.get_rotation())*radius*a.carry_scale(item,a.clip,t)
 					for shot in a.shots:
 						if (shot.p-Vector2.DOWN*shot.lift).distance_to(origin)>1.: valid = false
@@ -526,16 +575,10 @@ func run():
 	a.set_process(false)
 	# Thigh plus four sets of shin, knee and boot, all directional.
 	var limbs = 16*(1+4*3)
-	check(a.frames.views==16 and a.frames.skeleton.size()==259 and a.sources.size()==16*259*18+4*16*74+12+192+5*4+limbs,"every actor pose and weapon is present")
+	check(a.frames.views==16 and a.frames.skeleton.size()==259 and a.sources.size()==16*259*18+4*16*74+12+12*64*7+5*4+limbs,"every actor pose and weapon is present")
 	check_camera()
 	check_grips()
-	var held = {}
-	for i in 192:
-		var id = int(a.frames.held)+i
-		var pivot = Vector2(0,-34)
-		if Rect2(a.offsets[id],a.sources[id].size).has_point(pivot):
-			held[[a.pages[id],a.sources[id]]] = true
-	check(held.size()==192 and a.frames.grips.size()==192,"each weapon has 16 distinct views anchored at the wrist")
+	check_views()
 	var valid = true
 	for layer in a.LAYERS:
 		var views = {}

@@ -16,6 +16,7 @@ const FIGURES = [
 	preload("res://art/figures7.png"),
 	preload("res://art/figures8.png"),
 	preload("res://art/figures9.png"),
+	preload("res://art/figures10.png"),
 ]
 # Per-pose base indices in tools/draw.py, in equipment slot order.
 const LAYERS = 18
@@ -304,7 +305,17 @@ func draw_drop(d):
 	var resting = .76 if d.slot==0 else .03
 	var spin = (1.-u)*(1.-u)*(1.55+.6*d.tier)
 	var angle = resting-spin+sin(age*4.)*.057+impact*.19
-	var id = int(frames.weapons)+d.item if d.slot==0 else SLOT_START[d.slot]+d.item
+	# Tumble in depth as well as across the screen. Settle into a
+	# readable broadside, with a small rock as the item hovers.
+	var id
+	var view = 0
+	var roll = TAU*(1.-u)*(1.-u)+.19*sin(age*4.)+.24*impact
+	if d.slot==0:
+		view = item_view(roll,.56*sin(roll))
+		id = held_id(d.item,view)
+	else:
+		var row = direction_index(PI*.5-roll)
+		id = hero_pose(row,"idle",0.)*LAYERS+SLOT_START[d.slot]+d.item
 	var src = sources[id]
 	var height = 43. if d.slot==0 else 31.
 	var scale_factor = height/maxf(src.size.x,src.size.y)*(.63+.37*smoothstep(0.,.18,d.t))*(1.-.52*pickup)
@@ -312,6 +323,12 @@ func draw_drop(d):
 	var tint = Color.WHITE+Color(col.r,col.g,col.b,0.)*bright
 	for side in [-1,1]:
 		piece(id,point+Vector2(side,1.),scale_factor,Color(0,0,0,.79),angle,pivot)
+	if d.slot==0 and d.item%Gear.FAMILIES==5:
+		var tips = frames.armory.nocks[view]
+		var grip = Vector2(0,-34)-pivot
+		draw_at(point,angle,Vector2.ONE*scale_factor)
+		draw_line(grip+Vector2(tips[0][0],tips[0][1]),grip+Vector2(tips[1][0],tips[1][1]),Color(CREAM,.72),1.)
+		draw_at(Vector2.ZERO)
 	piece(id,point,scale_factor,tint,angle,pivot)
 	# A narrow pass of light follows the actual sprite silhouette.
 	var sweep = fposmod(age*1.26+.04,1.)
@@ -376,76 +393,59 @@ func weapon_icon(p,weapon,height,angle=.785,tint=Color.WHITE):
 	var pivot = offsets[id]+sources[id].size*.5
 	piece(id,p,height/sources[id].size.y,tint,angle,pivot)
 
-# Clip a crossing item at the chest plane. Its forward end can emerge
-# before the wrist, while the pommel is still behind the torso. Intersect
-# each texture edge once and preserve the original atlas coordinates.
-func item_slice(id,tint,pivot,axis,depth,slope,near):
+# Every solid is upright in the atlas. The chest plane therefore splits
+# the item at one local height, even when the wrist turns across the body.
+func item_slice(id,tint,pivot,depth,slope,near):
 	var source = sources[id]
-	var rect = Rect2(offsets[id]-pivot,source.size)
-	var sheet = FIGURES[pages[id]]
-	var center = depth+slope*axis.dot(rect.get_center())
-	var radius = .5*absf(slope)*axis.abs().dot(rect.size)
-	if absf(center)>=radius:
-		if (center>=0.)==near: draw_texture_rect_region(sheet,rect,source,tint)
-		return
-	var corners = [rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]
-	var points = PackedVector2Array()
-	for i in 4:
-		var a = corners[i-1]
-		var b = corners[i]
-		var from = depth+slope*axis.dot(a)
-		var to = depth+slope*axis.dot(b)
-		if from*to<0.: points.append(a.lerp(b,from/(from-to)))
-		if (to>=0. if near else to<=0.): points.append(b)
-	if points.size()<3: return
-	var uv = PackedVector2Array()
-	for p in points: uv.append((source.position+p-rect.position)/sheet.get_size())
-	draw_colored_polygon(points,tint,uv,sheet)
-
-func carried(hand,weapon,row,angle,z,tint,shadow_pass=false,draw=0.,string_hand=Vector2.ZERO,near=false,depth=0.,slope=0.):
-	var index = weapon*16+row
-	var id = int(frames.held)+index
-	var grip_data = frames.grips[index]
-	var turn = angle-grip_data[0]
-	var pivot = Vector2(0,-34)
-	# A turn changes the projected length, not the width of the grip.
-	# Scale along the blade's local axis before rotating it into the hand.
-	if not drawing_ui and weapon%Gear.FAMILIES<5:
-		var width = 1.03 if weapon%Gear.FAMILIES==2 else .91
-		var matrix = Transform2D(angle,Vector2(width,z),0.,hand)*Transform2D(-grip_data[0],Vector2.ZERO)
-		if weapon%Gear.FAMILIES==4:
-			matrix = Transform2D(turn,Vector2.ONE*z,0.,hand)
-		if shadow_pass:
-			matrix.origin -= hero
-			matrix = shadow_plane(hero)*matrix
-			draw_set_transform_matrix(matrix)
-			draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]-pivot,sources[id].size),sources[id],cast_ink(.25))
+	var dest = Rect2(offsets[id]-pivot,source.size)
+	if is_zero_approx(slope):
+		if (depth>=0.)!=near: return
+	else:
+		var cut = clampf(depth/slope-dest.position.y,0.,source.size.y)
+		if (slope>0.)==near:
+			source.size.y = cut
+			dest.size.y = cut
 		else:
-			draw_set_transform_matrix(matrix)
-			item_slice(id,tint,pivot,Vector2.UP.rotated(grip_data[0]),depth,slope*z,near)
-		draw_at(Vector2.ZERO)
-		return
+			source = source.grow_side(SIDE_TOP,-cut)
+			dest = dest.grow_side(SIDE_TOP,-cut)
+	if source.has_area():
+		draw_texture_rect_region(FIGURES[pages[id]],dest,source,tint)
+
+func carried(hand,weapon,view,angle,z,tint,shadow_pass=false,draw=0.,string_hand=Vector2.ZERO,near=false,depth=0.,slope=0.):
+	var id = held_id(weapon,view)
+	var pivot = Vector2(0,-34)
+	var family = weapon%Gear.FAMILIES
+	var width = 1.03 if family==2 else .91
+	if drawing_ui:
+		width = z
+		tint = Color(1,0,1)
+	var size = Vector2(width,z)
+	var matrix = Transform2D(angle,size,0.,hand+ui_offset)
 	if shadow_pass:
-		cast_shadow(id,hero,hand,z,.25,turn,pivot)
-		return
-	if weapon%Gear.FAMILIES==5:
-		var tips = grip_data[1]
+		matrix.origin -= hero
+		matrix = shadow_plane(hero)*matrix
+		tint = cast_ink(.25)
+	draw_set_transform_matrix(matrix)
+	if family==5 and not shadow_pass:
+		# Nocks are projected from the same vertices as both limb tips.
+		var tips = frames.armory.nocks[view]
 		var a = Vector2(tips[0][0],tips[0][1])
 		var b = Vector2(tips[1][0],tips[1][1])
 		var nock = (a+b)*.5
+		var forward = Vector2.from_angle(attack_dir-angle)
 		if draw>0.:
-			nock = nock.lerp(string_hand.rotated(-turn)/z,smoothstep(.05,.94,draw))
+			nock = nock.lerp(string_hand.rotated(-angle)/size,smoothstep(.05,.94,draw))
+			draw_line(nock,forward*9.,Color("d4b674",draw),2.)
+			draw_line(forward*9.,forward*14.,Color(CREAM,draw),3.)
 		elif not drawing_ui and swing>0. and clip=="draw" and progress()>=CONTACT:
 			var elapsed = (progress()-CONTACT)*duration
-			nock += Vector2.from_angle(attack_dir-turn)*sin(158.*elapsed)*exp(-25.*elapsed)*8.
-		draw_at(hand,turn,Vector2.ONE*z)
-		if draw>0.:
-			var head = Vector2.from_angle(attack_dir-turn)*9.
-			draw_line(nock,head,Color("d4b674",draw),2.)
-			draw_line(head,head+Vector2.from_angle(attack_dir-turn)*5.,Color(CREAM,draw),3.)
+			nock += forward*sin(158.*elapsed)*exp(-25.*elapsed)*8.
 		draw_polyline(PackedVector2Array([a,nock,b]),Color(CREAM,.83),1.)
-		draw_at(Vector2.ZERO)
-	piece(id,hand,z,tint,turn,pivot)
+	if shadow_pass or drawing_ui or family==5:
+		draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]-pivot,sources[id].size),sources[id],tint)
+	else:
+		item_slice(id,tint,pivot,depth,slope*z,near)
+	draw_at(Vector2.ZERO)
 
 func leg_piece(id,start,end,tint,plane):
 	var axis = end-start
@@ -553,8 +553,10 @@ func draw_hero(shadow_pass):
 	var tilt = transform_at_pose.get_rotation()
 	var body = transform_at_pose.origin
 	var hand = transform_at_pose*Arms.xy(rig[0][2])
+	var orientation = weapon_pose(e[0],state,u,angle)
+	var view = item_view(orientation.x,orientation.y)
+	var length = orientation.z
 	angle += tilt
-	var length = carry_scale(e[0],state,u)
 	var finish = tint
 	if swing>0. and action!=2:
 		var glint = exp(-absf(u-CONTACT)*18.)
@@ -571,22 +573,18 @@ func draw_hero(shadow_pass):
 			cast_shadow(id,hero,body,1.,.23,tilt)
 		draw_arms(rig,transform_at_pose,e[1],tint,false,true)
 		draw_hands(rig,transform_at_pose,e[1],tint,angle-tilt,false,true)
-		carried(hand,e[0],row,angle,length,tint,true)
+		carried(hand,e[0],view,angle,length,tint,true)
 		return
 	var back = row>=5 and row<=11
 	# The projected wrist can pass in front of the chest during a strike.
 	var depth = rig[0][2].z
 	var family = e[0]%Gear.FAMILIES
-	var slope = sin(face-Arms.YAW[family])*(.33 if family==4 else .62)
-	if swing>0.:
-		var reach = smoothstep(0.,.24,u)*(1.-smoothstep(.59,.96,u))
-		var forward = cos(angle-tilt-attack_dir-PI*.5)
-		slope = lerpf(slope,sin(attack_dir)*forward,reach)
+	var slope = tan(orientation.y)
 	if not back: piece(cape,body,1.,tint,tilt)
 	for near in [false,true]:
 		draw_arms(rig,transform_at_pose,e[1],tint,near)
 		if family!=5 or (depth>=0.)==near:
-			carried(hand,e[0],row,angle,length,finish,false,draw,string_hand,near,depth,slope)
+			carried(hand,e[0],view,angle,length,finish,false,draw,string_hand,near,depth,slope)
 		draw_hands(rig,transform_at_pose,e[1],tint,angle-tilt,near)
 		if not near:
 			draw_feet(e[3],tint,false)
@@ -594,7 +592,7 @@ func draw_hero(shadow_pass):
 			if back: piece(cape,body,1.,tint,tilt)
 			piece(head,body,1.,tint,tilt)
 	if pending and (action or attack_weapon>=4):
-		var focus = launch_point(hand,e[0],row,angle,length) if attack_weapon>=4 and action!=2 else hand
+		var focus = launch_point(hand,e[0],angle,length) if attack_weapon>=4 and action!=2 else hand
 		magic.charge(self,focus,progress()/CONTACT)
 	if invul>.55: halo(hero-Vector2(0,51),ICE,52.,.37)
 
@@ -794,11 +792,12 @@ func equipped_preview():
 	var angle = minf(.48,Arms.carry_angle(e[0]%6,PI*.25))
 	var rig = Arms.sample(self,e[0],"idle",0.,PI*.25,true,angle)
 	var hand = body*Arms.xy(rig[0][2])
+	var view = item_view(-.4 if e[0]%6==5 else .39,.27)
 	shadow(p,39)
 	piece(base+SLOT_START[2]+e[2],p,z)
 	for near in [false,true]:
 		draw_arms(rig,body,e[1],Color.WHITE,near)
-		if (rig[0][2].z>=0.)==near: carried(hand,e[0],2,angle,z*.82,Color.WHITE)
+		if (rig[0][2].z>=0.)==near: carried(hand,e[0],view,angle,z*.82,Color.WHITE)
 		draw_hands(rig,body,e[1],Color.WHITE,angle,near)
 		if not near:
 			for idx in [e[3],SLOT_START[1]+e[1],SLOT_START[4]+e[4]]:

@@ -112,10 +112,8 @@ static func sample(a,item,state,t,facing,preview=false,angle=0.):
 		if brace==0.: return [lead_arm,solve(other,free,-1.,facing),brace]
 		var spacing = (19.+6.*engaged) if k==2 else 9.
 		if not preview:
-			var grip = a.frames.grips[item*16+a.direction_index(facing)]
-			var span = SPAN[item]
 			var tail = 36. if k==2 else 13.
-			spacing = minf(spacing,tail*grip[2]/span*a.carry_scale(item,state,t))
+			spacing = minf(spacing,tail*a.weapon_pose(item,state,t,angle).z)
 		var offset = Vector2.DOWN.rotated(angle)*spacing
 		var root = lead_arm[0]
 		var rear = project(other,facing)
