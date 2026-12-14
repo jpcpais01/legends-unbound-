@@ -1,5 +1,9 @@
 # Legends Unbound
 
+**[Download the latest Android APK](https://raw.githubusercontent.com/jpcpais01/legends-unbound-/android-apk/LegendsUnbound.apk)** · [GitHub Releases](https://github.com/jpcpais01/legends-unbound-/releases/latest)
+
+Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed test build.
+
 ![Sunspire Ruins gameplay in Legends Unbound](docs/sunspire.png)
 
 An offline, landscape action RPG for ARM64 Android. This playable slice covers Sunspire Ruins and Nightfall Vault. Each arena has two packs and a boss encounter. Clearing both starts a harder cycle.
@@ -40,3 +44,7 @@ adb install -r ../build/LegendsUnbound.apk
 ```
 
 Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The 16:9 playfield is letterboxed on other aspect ratios. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
+
+## Publish a tested Android build
+
+Increment the version code and version name in export_presets.cfg before exporting. Use the same signing key so Android can install updates over existing saves. After pushing the tested source to main, run `tools/publish-android.sh` with Android build-tools on PATH and GitHub CLI access. It checks the package, version, signature and alignment, updates the android-apk branch, then creates the matching GitHub Release. GitHub Actions verifies the checksum and attaches the exact APK. The workflow can also be rerun manually for a published tag if the upload fails.
