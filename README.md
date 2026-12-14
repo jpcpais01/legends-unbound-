@@ -10,8 +10,8 @@ An offline, landscape action RPG for ARM64 Android. This playable slice covers S
 
 ## Play
 
-- Steer with the left stick or WASD. The hero can travel at any angle. Attacks temporarily face the nearest living enemy.
-- Hold the large button (J) to chain attacks. Close the gap for melee or kite with the rod or bow.
+- Steer with the left stick or WASD. Travel at any angle and ease the stick back to slow down. The hero turns toward a nearby target during the windup. You can keep moving as you strike.
+- Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Close the gap for melee or kite with the rod or bow.
 - The blue button (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Dodge the expanding red markers before they fill.
 - Loot flies to the hero. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Duplicate drops improve its rank. Bosses drop two weapon ranks.
 - Use pause (P or Escape) for controls and sound. Death resets the current arena. Equipment, kills, completed cycles and sound preference are saved locally in user://relics.cfg. Closing the game starts the next session at the garden.
@@ -26,20 +26,34 @@ godot --headless --import
 godot
 ```
 
-The test uses a temporary Linux data directory and simulates movement, simultaneous attacks, evasive play through both arenas, loot persistence, a death and retry, and the equipment abilities. With a graphical display, run `./tests/layout.sh` to check inventory redraws and input across six landscape aspect ratios. A graphical run of `godot -s tests/capture.gd` writes reference frames in /tmp. For a scripted showcase, use a fresh save and run `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd`. The showcase cuts from the inventory to a staged dungeon boss encounter.
+The test uses a temporary Linux data directory. It checks the 16 facing sectors, sprite bounds, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both arenas, loot persistence, equipment skills, defeat and retry.
+
+With a graphical display, run the following checks from the project root.
+
+- `./tests/layout.sh` checks inventory redraws and input across six landscape aspect ratios.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all nine skills through their fade and checks damage.
+- `XDG_DATA_HOME="$(mktemp -d)" godot -s tests/capture.gd` writes reference frames in /tmp.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd` records a scripted showcase. It cuts from the inventory to a staged dungeon boss encounter.
+
+## Game code
+
 
 - battle.gd owns the simulation, targeting and input. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
 - gear.gd defines 17 items in five slots. sound.gd generates short combat sounds once and plays the looping scores.
+
 ## Code-drawn art
 
 ![Battle in Nightfall Vault](docs/nightfall.png)
 
 The runtime loads precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
-- `tools/sanctuary.py` draws the plazas, portals, stonework, foliage and lighting into two 1320 × 540 backgrounds. The Godot shader animates light rays, and the game draws flames, sparks and falling leaves.
-- `tools/draw.py` projects articulated figures from local coordinates. Each hero direction has four idle, eight running and seven attack frames. Separate cape, helmet, torso and leg layers share a packed atlas with the monsters and weapons. The frame table includes wrist positions for weapon attachment.
+- `tools/sanctuary.py` draws the plazas, portals, stonework, foliage and lighting into two 1320 × 540 backgrounds. The ground shader animates light shafts, firelight and impact flashes. The game projects shadows from the current poses and draws flames, sparks and falling leaves.
+- `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has eight idle frames, 16 running frames and five 13-frame actions covering cuts, return swings, thrusts, spellcasting and bow draws. The frame table stores the wrist position for each pose.
+- Two single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The feet can animate independently of the torso during an attack.
 - `tools/metal.py` draws the interface medallions and launcher crest. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` synthesizes the music with NumPy and ffmpeg.
+
+![Sixteen views of the hero](docs/facings.png)
 
 ![Equipped hero in the Relic Vault](docs/vault.png)
 

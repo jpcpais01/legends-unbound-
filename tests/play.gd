@@ -28,17 +28,22 @@ func run():
 	a = load("res://Arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
-	check(a.frames.hands.size()==8*19 and a.sources.size()==8*19*11+4*8*16+6,"every actor pose and weapon is present")
+	check(a.frames.views==16 and a.frames.hands.size()==16*89 and a.sources.size()==16*89*11+4*16*27+6,"every actor pose and weapon is present")
 	var valid = true
-	var bounds = Rect2(Vector2.ZERO,a.FIGURES.get_size())
-	for src in a.sources:
-		if not src.has_area() or not bounds.encloses(src): valid = false
-	check(valid,"all sprite regions lie within the packed texture")
-	for i in 8:
-		var theta = PI/2-i*PI/4
-		for delta in [-.38,0.,.38]:
+	for i in a.sources.size():
+		var bounds = Rect2(Vector2.ZERO,a.FIGURES[a.pages[i]].get_size())
+		if not a.sources[i].has_area() or not bounds.encloses(a.sources[i]): valid = false
+	check(valid,"all sprite regions lie within their packed textures")
+	valid = true
+	for i in 16:
+		var theta = PI/2-i*PI/8
+		for delta in [-.19,0.,.19]:
 			if a.direction_index(theta+delta)!=i: valid=false
-	check(valid,"nearest facing over all eight sectors")
+		for k in 4:
+			var first = a.mob_piece(k,i,"run",0.)
+			if first!=int(a.frames.enemies)+(k*16+i)*27: valid=false
+		if a.hero_pose(i,"cut",a.CONTACT)!=i*89+28: valid=false
+	check(valid,"nearest facing and clip offsets over all sixteen sectors")
 	var pos = a.hero
 	touch(0,a.STICK+a.bottom_left+Vector2(45,12))
 	touch(1,a.BUTTONS[0]+a.bottom_right)
@@ -101,6 +106,46 @@ func run():
 		for j in 35: a._process(.016)
 		a.cast(2)
 		check(a.cooldown[1]>0 and a.cooldown[2]>0 and a.effects.size()>0,"skills "+str(k))
+	a.gear.equipped[0] = 0
+	for fps in [20,30,60,120]:
+		a.reset()
+		var victim = a.dict_mob(a.hero+Vector2(74,0),0,1000)
+		a.mobs = [victim]
+		var button = a.BUTTONS[0]+a.bottom_right
+		var initial = a.hero
+		touch(1,button)
+		touch(1,button,false)
+		var timed = a.hero==initial and a.pending
+		while a.pending:
+			if victim.hp!=1000 or a.progress()>=a.CONTACT: timed=false
+			a._process(1./fps)
+		var after_hit = victim.hp
+		check(timed and after_hit<1000 and a.progress()>=a.CONTACT and a.hero.x>initial.x,"contact timing at %d FPS" % fps)
+		while a.cooldown[0]>.12: a._process(1./fps)
+		touch(1,button)
+		touch(1,button,false)
+		check(a.buffered==0 and victim.hp==after_hit,"early tap queued once")
+		for tick in ceili(fps*.7): a._process(1./fps)
+		check(a.buffered==-1 and a.combo==2 and a.clip=="return" and victim.hp<after_hit and a.swing<=0,"buffered return swing finishes without repeating")
+	a.reset()
+	a.started = true
+	a.cast(0)
+	a.change_screen("bag")
+	a.gear.ranks[0][1] = 1
+	a.menu_click(Vector2(650,222))
+	check(not a.pending and a.swing==0 and a.cooldown[0]==0,"swapping weapons clears a pending windup")
+	a.change_screen("")
+	for k in 6:
+		a.gear.equipped[0] = k
+		a.reset()
+		a.started = true
+		var victim = a.dict_mob(a.hero+Vector2(60,0),0,1000)
+		a.mobs = [victim]
+		a.stick = Vector2.UP
+		a.cast(0)
+		var start = a.hero
+		for tick in 17: a._process(1./60.)
+		check(a.hero.y<start.y and a.walk>0 and victim.hp<1000,"moving basic attack with "+a.Gear.NAMES[0][k])
 	a.sound.music.stop()
 	for voice in a.sound.voices: voice.stop()
 	await create_timer(.45).timeout

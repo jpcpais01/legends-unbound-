@@ -52,6 +52,6 @@ func _process(_delta):
 			if m.wind>0 and m.k!=2 and a.hero.distance_to(m.aim)<(104 if m.k==3 else 54):
 				a.stick = m.p.direction_to(a.hero)
 		if nearest<170: a.cast(1)
-		if frame in [112,458]: a.cast(2)
+		if frame in [112,458]: a.cast(2,true)
 	a._process(1./30.)
 	return false

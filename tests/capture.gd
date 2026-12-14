@@ -21,12 +21,16 @@ func run():
 	arena.spawn()
 	arena.cast(2)
 	arena.started = true
-	await create_timer(.21).timeout
+	arena.set_process(false)
+	for j in 17: arena._process(1./60.)
 	await shot("boss")
-	for i in 8:
+	for i in 16:
 		arena.reset()
-		arena.face = i*PI/4
+		arena.face = i*PI/8
 		await shot("face"+str(i))
+	arena.sound.music.stop()
+	for voice in arena.sound.voices: voice.stop()
+	await create_timer(.3).timeout
 	arena.queue_free()
 	await create_timer(.2).timeout
 	quit()

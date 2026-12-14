@@ -141,34 +141,86 @@ def proj(x, y, z):
     return round(80 + x * C + y * S), round(134 + 0.5 * (y * C - x * S) - z)
 
 
-def pose(view, f):
-    global S, C, stride, lift, bob, drift, slash, run, attack, lean, phase
-    C = cos(view * pi / 4)
-    S = sin(view * pi / 4)
-    attack = f >= 12
-    run = 4 <= f < 12
-    phase = f * pi / (4 if run else 2)
+VIEWS = 16
+# Hero clips are sampled by normalized time. The windup ends at frame 3,
+# contact is at 4 and the last frames bring the arm back to guard.
+CLIPS = {
+    "idle": 8,
+    "run": 16,
+    "cut": 13,
+    "return": 13,
+    "drive": 13,
+    "cast": 13,
+    "draw": 13,
+}
+MOB_CLIPS = {"run": 12, "idle": 6, "strike": 9}
+
+
+def pose(view, clip, f, count):
+    global \
+        S, \
+        C, \
+        stride, \
+        lift, \
+        bob, \
+        drift, \
+        slash, \
+        run, \
+        attack, \
+        lean, \
+        phase, \
+        twist, \
+        mode, \
+        extension, \
+        wind, \
+        follow
+    C, S = round(cos(view * pi / 8), 8), round(sin(view * pi / 8), 8)
+    mode = clip
+    run = clip == "run"
+    attack = clip not in ("run", "idle")
+    phase = f * 2 * pi / count
     stride = sin(phase) if run else 0
     lift = cos(phase) if run else 0
-    slash = [-0.42, -0.8, -0.25, 0.78, 1, 0.48, 0][f - 12] if attack else 0
-    lean = (6 if run else 0) + slash * 7
-    bob = (abs(stride) * 2 - 2 if run else sin(phase) * 0.85) - max(0, slash) * 4
-    drift = sin(phase) * 2 + 4
+    t = f / (count - 1)
+    wind = extension = follow = 0.0
+    if attack:
+        # Distinct loads and releases, including shoulder rotation past contact.
+        wind = max(0, sin(min(1, t / 0.31) * pi)) ** 1.25
+        extension = sin(pi * max(0, min(1, (t - 0.16) / 0.5))) ** 1.35
+        follow = sin(pi * max(0, min(1, (t - 0.33) / 0.67))) ** 1.15
+    slash = extension - 0.68 * wind + 0.42 * follow
+    twist = 0.20 * stride + (0.72 if clip != "return" else -0.72) * (
+        wind - 0.48 * extension - follow
+    )
+    if mode in ("drive", "cast", "draw"):
+        twist = -0.39 * slash
+    lean = (10 if run else 0) + slash * 11
+    bob = (
+        -2.6 * cos(2 * phase) - 2.5
+        if run
+        else (
+            sin(phase) * 1.3 if not attack else -3 * wind - 5 * extension - 2 * follow
+        )
+    )
+    drift = sin(phase) * 2 + 4 + follow * 3
 
 
 def torso(x, y, z):
-    return proj(x, y + lean * (z - 42) / 35, z + bob)
+    a = twist * max(0, min(1, (z - 43) / 24))
+    return proj(
+        x * cos(a) - y * sin(a), x * sin(a) + y * cos(a) + lean * (z - 42) / 35, z + bob
+    )
 
 
 def legs(kind, foe=False):
     m = [iron, silver, gold][kind] if not foe else hide
     for s in [1, -1] if S > 0 else [-1, 1]:
         step = s * stride
-        rise = max(0, lift * s) * 10
+        rise = max(0, lift * s) ** 1.3 * 14
         hip = proj(s * 5, 0, 45 + bob)
-        knee = proj(s * 7, 4 + step * 11 + rise, 25 + rise * 0.42 + bob)
+        knee = proj(s * 7, 4 + step * 12 + rise * 0.76, 25 + rise * 0.42 + bob)
         u = s * (6 if run else 10)
-        v = step * 19 + s * (4 + slash * 6) - rise
+        v = step * 16 + s * (2 if run else 4 + slash * 6) - rise * 0.72
         ank = proj(u, v, 6 + rise)
         toe = proj(u + s * 2, v + 7, 2 + rise)
         rod(hip, knee, 6, 4, iron if not foe else hide)
@@ -190,14 +242,21 @@ def mantle(kind):
     m = [blood, blue, wine][kind]
 
     def pt(i, j):
-        wave = sin(i * 1.1 + phase - j * 2)
-        return proj(
-            i * (10 + j * 6) - j * j * (14 + drift + stride * 4 + 10 * abs(S)),
-            -5 - j * (24 + run * 18) + wave * 4 * j,
-            72
-            + bob
-            - j * (61 - 7 * abs(i) - 7 * run)
-            + j * j * (wave * 4 + abs(sin(i * 14)) * 6),
+        wave = sin(i * 1.5 + phase - j * 3.5)
+        stream = (12 if run else 0) + 10 * follow
+        return add(
+            proj(
+                i * (10 + j * 9)
+                - j * j * (9 + drift + stride * 3 + twist * 9)
+                + wave * j * 3,
+                -6 - j * (22 + stream) + wave * 6 * j,
+                72
+                + bob
+                - j * (60 - 7 * abs(i) - stream)
+                + j * j * (wave * 6 + abs(sin(i * 14)) * 6),
+            ),
+            i * j * abs(S) * 12,
+            0,
         )
 
     for idx in range(24):
@@ -219,7 +278,7 @@ def mantle(kind):
                 line(m[0], e, c)
                 if idx % 3 == 0:
                     poly(m[2], e, add(e, -2, idx % 7), c)
-    if C < -0.3:
+    if C < -0.5:
         q = pt(0, 0.37)
         pin(q, 7, gold)
         line(gold[4], q, add(q, 0, 16))
@@ -231,15 +290,38 @@ def arm(s, m, kind):
     elbow = torso(s * 16, 1 - s * stride * 8 + slash * 6, 56 + max(0, slash) * 8)
     hand = torso(s * (17 + abs(stride) * 2), 7 - s * stride * 14, 45 + abs(stride) * 6)
     if attack:
-        hand = (
-            torso(
-                s * 16 - slash * 14,
-                13 + slash * 14,
-                58 + max(-slash * 16, 0) - slash * 9,
-            )
-            if s == 1
-            else torso(-18, -slash * 9, 47)
-        )
+        # Arm arcs oppose the hips. The rear arm pulls back for balance.
+        if s == 1:
+            side = 1 if mode != "return" else -1
+            x = 17 + side * (wind * 9 - follow * 22) - extension * 6
+            y = 7 + 22 * extension + 8 * follow
+            z = 45 + wind * 22 + extension * 10 + follow * 4
+            if mode == "drive":
+                x, y, z = (
+                    15 - 8 * extension,
+                    7 - 6 * wind + 28 * extension,
+                    46 + 7 * slash,
+                )
+            elif mode == "cast":
+                x, y, z = (
+                    17 + 7 * wind,
+                    7 + 14 * extension,
+                    45 + 36 * wind + 29 * extension,
+                )
+            elif mode == "draw":
+                x, y, z = (
+                    17 - 13 * extension,
+                    7 + 21 * extension,
+                    45 + 20 * extension + 13 * wind,
+                )
+            hand = torso(x, y, z)
+        else:
+            hand = torso(-18 - 4 * wind, 5 - 16 * slash, 45 + wind * 12 + follow * 6)
+            if mode == "draw":
+                hand = torso(
+                    -15 + 11 * extension, 7 - 6 * extension, 46 + 20 * extension
+                )
+        elbow = add(mix(shoulder, hand, 0.54), s * 3 * C, 6 + 3 * wind)
     rod(shoulder, elbow, 5, 4, iron)
     joint(elbow, 4, 4, m)
     rod(elbow, hand, 5, 3, m)
@@ -270,7 +352,7 @@ def arm(s, m, kind):
 
 def body(kind):
     m = [iron, silver, green][kind]
-    behind = 1 if S > 0 else -1
+    behind = 1 if S > 0.15 and not (attack and C > 0.1) else -1
     wrist = arm(behind, m, kind)
     # overlapping lames, tabard, harness and belt
     for s in [-1, 1]:
@@ -316,9 +398,9 @@ def helm(kind):
             (blood if not kind else blue)[1 + i % 4],
             a,
             add(a, -3, -6 - i * 0.6),
-            add(a, -10, -9 - i * 0.7),
-            add(a, -17, -5 + drift - i),
-            add(a, -22, 5 + drift - i * 2),
+            add(a, -7 - 5 * S, -9 - i * 0.7),
+            add(a, -10 - 9 * S, -5 + drift - i + stride * 3),
+            add(a, -12 - 13 * S - stride * 3, 5 + drift - i * 2 + stride * 5 - 8 * run),
             w=2,
         )
     joint(p, 7, 9, m)
@@ -344,7 +426,11 @@ def helm(kind):
         for i in [-1, 1]:
             dot(add(u, i * 2, 1), blue[6])
             line(m[4], add(u, i * 4, 2), add(u, i, 6))
-    pin(add(p, S * 4, -4), 3, gold)
+    if C > -0.1:
+        pin(add(p, S * 4, -4), 3, gold)
+    else:
+        line(gold[3], add(p, -6, 2), add(p, 0, 4), add(p, 6, 2))
+        line(m[4], add(p, 0, -6), add(p, 0, 3))
 
 
 def foil(k):
@@ -451,7 +537,7 @@ def husk():
     for s in [-1, 1]:
         p = torso(s * 11, 8, 64)
         elbow = torso(s * 17, 1 - 7 * stride * s, 48)
-        claw = torso(s * 16, 18 - 11 * stride * s, 34 + max(0, slash) * 21)
+        claw = torso(s * 16, 18 - 11 * stride * s, 34 + wind * 23 + max(0, slash) * 14)
         rod(p, elbow, 4, 3, hide)
         rod(elbow, claw, 4, 3, bone)
         joint(p, 8, 6, iron)
@@ -494,7 +580,11 @@ def wings():
     for s in [-1, 1]:
 
         def wing(x, z):
-            return add(proj(0, 0, 0), s * x * (0.97 - 0.23 * abs(S)), z + s * S * 6)
+            return add(
+                proj(0, 0, 0),
+                s * x * (0.98 - 0.37 * abs(S)) - S * x * 0.28,
+                z + s * S * x * 0.22 - C * x * 0.08,
+            )
 
         root = wing(3, -34)
         wrist = wing(29, -55 + stride * 14)
@@ -535,7 +625,7 @@ def oracle():
         p = torso(x * 0.46, 0, 55)
         q = add(
             torso(x * 1.51 - drift, 0, 5 + abs(i) + sin(i * 4 + phase) * 6),
-            i * S * S * 2,
+            i * abs(S) * 2,
             0,
         )
         a = add(q, 4 * sin(phase + i * 0.1), 0)
@@ -610,7 +700,7 @@ def sovereign():
     for s in [-1, 1]:
         p = torso(s * 21, 0, 69)
         q = torso(s * 28, 0, 48)
-        a = torso(s * 30, 12, 32 + stride * 6 + slash * 12)
+        a = torso(s * 30, 12 + extension * 14, 32 + stride * 6 + wind * 15 + slash * 7)
         rod(p, q, 9, 7, hide)
         rod(q, a, 9, 6, iron)
         joint(a, 7, 7, iron)
@@ -674,48 +764,91 @@ def sovereign():
 
 
 def build():
+    import numpy as np
+
     hands = []
-    # 4 resting frames, 8 strides and 7 frames of a committed swing.
-    for v in range(8):
-        for f in range(19):
-            pose(v, f)
-            for fn, n in [(legs, 3), (body, 3), (mantle, 3), (helm, 2)]:
-                for style in range(n):
-                    clear()
-                    q = fn(style)
-                    if fn == body and style == 0:
-                        hands.append([q[0] - 80, q[1] - 134])
-                    pack()
+    for v in range(VIEWS):
+        for clip, count in CLIPS.items():
+            for f in range(count):
+                pose(v, clip, f, count)
+                for fn, n in [(legs, 3), (body, 3), (mantle, 3), (helm, 2)]:
+                    for style in range(n):
+                        clear()
+                        q = fn(style)
+                        if fn == body and style == 0:
+                            hands.append([q[0] - 80, q[1] - 134])
+                        pack()
     enemies = len(tiles)
     for fn in [husk, wings, oracle, sovereign]:
-        for v in range(8):
-            for f in range(16):
-                pose(v, 4 + f if f < 8 else f - 8 if f < 12 else 12 + (f - 12) * 2)
-                clear()
-                fn()
-                pack()
+        for v in range(VIEWS):
+            for clip, count in MOB_CLIPS.items():
+                for f in range(count):
+                    pose(v, clip, f, count)
+                    clear()
+                    fn()
+                    pack()
     weapons = len(tiles)
     for i in range(6):
         clear()
         foil(i)
         pack()
-    # Shelf pack by height. The renderer addresses cropped pieces by original order.
-    atlas = Image.new("RGBA", (2048, 4096))
+
+    # Each texel stores a single palette index. Deduplicate identical pieces
+    # (especially legs and helmets) without sharing their attachment offsets.
+    colors = sorted({c for piece, _, _ in tiles for _, c in piece.getcolors()})
+    assert colors[0] == (0, 0, 0, 0) and len(colors) <= 256
+    palette = Image.new("RGBA", (256, 1))
+    palette.putdata(colors)
+    palette.save(art / "palette.png")
+    lookup = np.zeros(1 << 24, dtype=np.uint8)
+    for i, (r, g, b, a) in enumerate(colors):
+        lookup[(r << 16) + (g << 8) + b] = i
+
+    def save_page():
+        ix = np.array(atlas.crop((0, 0, 4096, y + h + 1)).convert("RGB"), np.uint32)
+        pixels = lookup[(ix[:, :, 0] << 16) + (ix[:, :, 1] << 8) + ix[:, :, 2]]
+        Image.fromarray(pixels).save(art / f"figures{page}.png")
+        print("Page", page, pixels.shape)
+
+    atlas = Image.new("RGBA", (4096, 4096))
     boxes = [None] * len(tiles)
-    x = y = h = 0
+    seen = {}
+    x = y = h = 1
+    page = 0
     for i, (piece, u, v) in sorted(enumerate(tiles), key=lambda p: -p[1][0].height):
-        if x + piece.width + 2 > atlas.width:
-            y += h + 2
-            x = h = 0
-        assert y + piece.height <= atlas.height
-        atlas.paste(piece, (x, y))
-        boxes[i] = [x, y, piece.width, piece.height, u, v]
-        x += piece.width + 2
-        h = max(h, piece.height)
-    atlas.crop((0, 0, 2048, y + h)).save(art / "figures.png")
-    data = dict(boxes=boxes, hands=hands, enemies=enemies, weapons=weapons)
+        key = (piece.size, piece.tobytes())
+        if key not in seen:
+            if x + piece.width + 1 > 4096:
+                y += h + 2
+                x = 1
+                h = 0
+            if y + piece.height + 1 > 4096:
+                y -= previous_h + 2
+                h = previous_h
+                save_page()
+                page += 1
+                atlas = Image.new("RGBA", (4096, 4096))
+                x = y = h = 1
+            atlas.paste(piece, (x, y))
+            seen[key] = (x, y, page)
+            x += piece.width + 2
+            h = max(h, piece.height)
+            previous_h = h
+        left, top, index = seen[key]
+        boxes[i] = [left, top, piece.width, piece.height, u, v, index]
+    save_page()
+    data = dict(
+        boxes=boxes,
+        hands=hands,
+        enemies=enemies,
+        weapons=weapons,
+        views=VIEWS,
+        hero_clips=CLIPS,
+        mob_clips=MOB_CLIPS,
+        pages=page + 1,
+    )
     (art / "frames.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
-    print(len(tiles), "parts", y + h, "rows")
+    print(len(tiles), "parts", len(seen), "unique", len(colors), "colors")
 
 
 if __name__ == "__main__":

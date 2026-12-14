@@ -22,7 +22,26 @@ var attack_dir = 0.
 var walk = 0.
 var moving = false
 var clock = 0.
+const CONTACT = 1./3.
 var swing = 0.
+var duration = .32
+var velocity = Vector2.ZERO
+var travel_face = 1.08
+var pending = false
+var target = null
+var step = Vector2.ZERO
+var action = 0
+var clip = "cut"
+var attack_weapon = 0
+var attack_cape = 0
+var power = 0
+var blast_rank = 0
+var chain_left = 0.
+var buffered = -1
+var buffer_left = 0.
+var pulse = 0.
+var flash_at = Vector2.ZERO
+var flash_color = GOLD
 var combo = 0
 var cooldown = [0.,0.,0.]
 var delay = [.32,3.,10.]
@@ -92,6 +111,14 @@ func reset():
 	hp = gear.max_hp()
 	hero = CENTER
 	face = 1.08
+	travel_face = face
+	velocity = Vector2.ZERO
+	pending = false
+	buffered = -1
+	pulse = 0.
+	target = null
+	walk = 0.
+	chain_left = 0.
 	wave = 1
 	sound.score(area)
 	combo = 0
@@ -128,10 +155,11 @@ func spawn():
 
 
 func dict_mob(p,k,health):
-	return {"p":p,"k":k,"hp":health,"max":health,"seed":randf()*5,"wait":.6+randf(),"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"phase":0}
+	return {"p":p,"k":k,"hp":health,"max":health,"seed":randf()*5,"wait":.6+randf(),"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"phase":0,"dir":p.angle_to_point(hero),"stride":0.,"running":false,"recover":0.}
 
 func change_screen(s):
 	screen = s
+	buffered = -1
 	touches.clear()
 	stick_id = -10
 	stick = Vector2.ZERO
@@ -157,6 +185,12 @@ func menu_click(p):
 			var idx = int((p.y-155)/49)
 			if idx < gear.ranks[slot].size() and gear.ranks[slot][idx] > 0:
 				var lost = gear.max_hp()-hp
+				if idx!=gear.equipped[slot] and (slot==0 or slot==2) and swing>0:
+					# Cancel windup if the source item changes while paused.
+					if pending: cooldown[action] = 0.
+					pending = false
+					swing = 0.
+					chain_left = 0.
 				gear.equipped[slot] = idx
 				hp = maxi(1,gear.max_hp()-lost)
 				sound.play(4)
@@ -190,7 +224,7 @@ func _input(e):
 			menu_click(Vector2(480,335))
 		elif screen == "" and e.keycode in KEYS:
 			started = true
-			cast(KEYS.find(e.keycode))
+			cast(KEYS.find(e.keycode),true)
 		return
 	var mouse = e is InputEventMouseButton or e is InputEventMouseMotion
 	if not mouse and not (e is InputEventScreenTouch or e is InputEventScreenDrag): return
@@ -220,7 +254,7 @@ func _input(e):
 		if p.distance_to(BUTTONS[i]+bottom_right) < RADII[i]+11:
 			touches[id] = i
 			started = true
-			cast(i)
+			cast(i,true)
 			break
 
 func bounded(p):
@@ -244,6 +278,7 @@ func hurt(amount):
 	hp = maxi(0,hp-amount)
 	sound.play(5)
 	shake = 4.
+	illuminate(hero,RED,.85)
 	fx("text",hero-Vector2(0,108),RED,.66,"-"+str(amount),Vector2(0,-39))
 	if hp == 0:
 		collect_all()
@@ -255,7 +290,9 @@ func hit(m,amount,push=0.):
 	var crit = randf() < (min(gear.rank_at(4),15)*2+gear.equipped[4]*6)*.01
 	var dmg = maxi(1,roundi(amount*(1.85 if crit else 1.)))
 	m.hp -= dmg
-	m.flash = .12
+	m.flash = .125
+	var point = m.p-Vector2(0,46 if m.k!=3 else 78)
+	fx("impact",point,Color.WHITE if crit else GOLD,.23,[hero.angle_to_point(m.p),crit])
 	m.push = hero.direction_to(m.p)*push*(.24 if m.k==3 else 1.)
 	fx("text",Vector2(m.p.x,maxf(126 if m.k==3 else 92,m.p.y-(86 if m.k!=3 else 136))),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
 	sparks(m.p-Vector2(0,41),GOLD if crit else ICE,5)
@@ -284,71 +321,123 @@ func collect_all():
 func projectile(p,dir,speed,amount,c,enemy):
 	shots.append({"p":p,"v":dir*speed,"dmg":amount,"c":c,"enemy":enemy,"t":2.1})
 
-func cast(index):
-	if cooldown[index]>0 or screen != "" or dash_time>0: return
+# A press just before recovery ends is retained, even if the finger lifts.
+# Held actions use the same path without enqueuing repeats.
+func cast(index, press=false):
+	if screen != "": return
+	if cooldown[index]>0 or dash_time>0 or pending or swing>duration*.53:
+		if press and cooldown[index]<.17:
+			buffered = index
+			buffer_left = .17
+		return
 	var weapon = gear.equipped[0]
-	var cape = gear.equipped[2]
-	var power = gear.rank_at(0)*3+12+level-1
-	var dir = Vector2.from_angle(face)
-	var dist = INF
+	var aim = Vector2.from_angle(face)
+	var best = INF
+	var distance = INF
+	var focus = null
 	for m in mobs:
+		if m.hp<=0: continue
 		var d = hero.distance_to(m.p)
-		if d < dist and m.hp>0:
-			dist = d
-			if d>.1: dir = hero.direction_to(m.p)
-	attack_dir = dir.angle()
-	face = attack_dir
+		var score = d + 13.*(1.-aim.dot(hero.direction_to(m.p)))
+		if index==0 and weapon<4 and d>REACH[weapon]+20.: score += 43.
+		if m == target: score -= 13.
+		if score < best:
+			focus = m
+			best = score
+			distance = d
+	target = focus
+	if focus != null and distance>.1:
+		aim = hero.direction_to(focus.p)
+	attack_dir = aim.angle()
 	delay[0] = DELAY[weapon]
 	cooldown[index] = delay[index]
-	swing = .24
-	combo = (combo+1)%3
-	var origin = hero-Vector2(0,48)
-	sound.play([0,2,3][index])
-	if index == 2:
+	action = index
+	if index==0:
+		combo = (combo+1)%3 if chain_left>0 else 1
+		chain_left = .81
+	clip = "return" if combo==2 else "cut"
+	if combo==0 or weapon==2: clip = "drive"
+	if weapon==3 and combo==0: clip = "cut"
+	if index==1 and weapon<4: clip = ["drive","cut","drive","return"][weapon]
+	if weapon>=4: clip = "draw" if weapon==5 else "cast"
+	if index==2: clip = "cast"
+	duration = [minf(.41,delay[0]*.97),.35,.41][index]
+	swing = duration
+	pending = true
+	attack_weapon = weapon
+	attack_cape = gear.equipped[2]
+	power = gear.rank_at(0)*3+12+level-1
+	blast_rank = gear.rank_at(2)
+	# Step into reach progressively during anticipation. Never pull a retreating player back.
+	step = Vector2.ZERO
+	if index==0 and weapon<4 and distance<REACH[weapon]+36 and velocity.dot(aim)>-24:
+		step = aim*clampf(distance-REACH[weapon]*.58,0.,20.)
+	if index!=0: invul = maxf(invul,.21)
+	if index:
+		sound.play([0,2,3][index])
+	else:
+		sound.play(0,[1.,.79,1.14,.68,.96,1.26][weapon])
+
+func release_attack():
+	pending = false
+	var index = action
+	var weapon = attack_weapon
+	var cape = attack_cape
+	var dir = Vector2.from_angle(attack_dir)
+	var origin = hero-Vector2(0,49)
+	var dist = INF if target==null else hero.distance_to(target.p)
+	if index==2:
 		var tint = [GOLD,ICE,VIOLET][cape]
-		fx("nova",hero,tint,.62,320.)
-		for i in 12:
-			fx("flare",hero,tint,.53,i*PI/6)
-		sparks(origin,tint,42)
+		illuminate(hero,tint,1.)
+		fx(["nova","tide","storm"][cape],hero,tint,.64,320.)
+		if cape==0:
+			for i in 12:
+				fx("flare",hero,tint,.56,i*PI/6)
+		sparks(origin,tint,36)
 		invul = .84
-		shake = 7.
+		shake = 5.
 		if cape==1: hp = mini(gear.max_hp(),hp+45)
 		if cape==2:
 			storm = 3.
 			storm_tick = .5
 		for m in mobs:
 			if hero.distance_to(m.p)<320:
-				hit(m,power*[4.,2.,2.6][cape]+5*gear.rank_at(2),300.)
+				hit(m,power*[4.,2.,2.6][cape]+5*blast_rank,300.)
 		return
 	if weapon >= 4:
+		sound.play(7 if weapon==5 else 8)
 		var n = (7 if weapon == 5 else 5) if index==1 else 1
+		var hue = VIOLET if weapon==4 else GOLD
+		illuminate(origin+dir*27,hue,.64)
 		for i in n:
-			projectile(hero,dir.rotated((i-(n-1)*.5)*.135),525,power*POWER[weapon]*(2.2 if index else 1.),VIOLET if weapon==4 else GOLD,false)
+			projectile(hero,dir.rotated((i-(n-1)*.5)*.135),575,power*POWER[weapon]*(2.2 if index else 1.),hue,false)
 		return
 	var reach = REACH[weapon]
 	var mult = POWER[weapon]*(1.55 if combo==0 else 1.)
+	var hue = [GOLD,ICE,Color("d4f5ff"),Color("ff8751")][weapon]
 	if index==1:
 		reach = 209
 		mult = 3.2
 		invul = .43
 		if weapon in [0,2]:
-			dash = dir*minf(940.,maxf(0.,dist-23.)/.14)
+			dash = dir*minf(1080.,maxf(0.,dist-23.)/.14)
 			dash_time = .14
-		match weapon:
-			0,2:
-				fx("dash",origin,GOLD if weapon==0 else ICE,.32,attack_dir)
-			1:
-				for i in 12:
-					fx("shard",hero+Vector2.from_angle(i*PI/6)*139,ICE,.57)
-			3:
-				for i in 3: fx("slash",origin,VIOLET,.41,[attack_dir+i*TAU/3,reach,combo])
-		fx("nova",hero,ICE if weapon in [1,2] else GOLD,.35,reach)
+			echo_timer = 0.
+			fx("dash",origin,hue,.31,attack_dir)
+		if weapon==1:
+			for i in 12:
+				fx("shard",hero+Vector2.from_angle(i*PI/6)*139,ICE,.57)
+		if weapon==3:
+			for i in [1,2]: fx("slash",origin,hue,.38,[attack_dir+i*TAU/3,reach,2])
+		fx("nova",hero,hue,.41,reach)
+	if clip=="drive":
+		fx("pierce",origin,hue,.22,[attack_dir,reach])
 	else:
-		if dist>reach*.7 and dist<reach+42: hero = bounded(hero+dir*15)
-	fx("slash",origin,ICE if index else GOLD,.23,[attack_dir,reach,combo])
+		fx("slash",origin,hue,.23,[attack_dir,reach,2 if clip=="return" else 1])
 	var connected = false
 	for m in mobs:
-		if hero.distance_to(m.p) <= reach+(26 if m.k==3 else 0):
+		if m.hp<=0: continue
+		if hero.distance_to(m.p)<=reach+(26 if m.k==3 else 0):
 			var alignment = dir.dot(hero.direction_to(m.p))
 			if not index and alignment<-.14: continue
 			if index and weapon in [0,2] and alignment<.48 and hero.distance_to(m.p)>63: continue
@@ -356,30 +445,86 @@ func cast(index):
 			if weapon == 1 and index: m.slow = 2.4
 			connected = true
 	if connected:
-		sound.play(1)
-		shake = 3. if index else 1.6
-		frozen = .036
+		sound.play(1,.79 if combo==0 or index else 1.)
+		shake = 2.8 if index or combo==0 else 1.25
+		frozen = .031 if index or combo==0 else .015
+		illuminate(origin+dir*minf(reach,dist),hue,.9 if index else .52)
+
+func illuminate(at,hue,intensity):
+	if pulse>intensity: return
+	flash_at = at
+	flash_color = hue
+	pulse = intensity
+
+func advance_hero(input,dt):
+	var speed = 162+mini(gear.rank_at(3),10)*3+gear.equipped[3]*8
+	var acceleration = 3900. if input.is_zero_approx() else 2900.
+	velocity = velocity.move_toward(input*speed,acceleration*dt)
+	var start = hero
+	if dash_time>0:
+		if echo_timer<=0.:
+			fx("echo",hero,ICE,.155,[face,clip,progress()])
+			echo_timer=.022
+		hero = bounded(hero+dash*minf(dt,dash_time))
+		dash_time -= dt
+	else:
+		hero = bounded(hero+velocity*dt)
+		if pending:
+			var phase = progress()
+			var move = smoothstep(0.,CONTACT,phase)-smoothstep(0.,CONTACT,phase-dt/duration)
+			hero = bounded(hero+step*move)
+	var distance = start.distance_to(hero)
+	moving = distance>.02
+	if moving:
+		var gait = hero-start
+		walk += distance*TAU/68.
+		travel_face = rotate_toward(travel_face,gait.angle(),dt*29.)
+		if swing<=0: face = rotate_toward(face,travel_face,dt*31.)
+	if swing>0:
+		# Follow a moving target during the windup, then commit to the strike.
+		if pending and target!=null and target.hp>0 and hero.distance_squared_to(target.p)>64.:
+			attack_dir = rotate_toward(attack_dir,hero.angle_to_point(target.p),dt*8.)
+		var returning = moving and progress()>.73 and not touches.values().has(0) and not Input.is_key_pressed(KEY_J)
+		face = rotate_toward(face,travel_face if returning else attack_dir,dt*40.)
+		if pending and progress()>=CONTACT:
+			release_attack()
+	elif pending:
+		release_attack()
+
+func progress():
+	return clampf(1.-swing/duration,0.,1.)
 
 func enemy_turn(m,dt):
 	m.flash -= dt
 	m.slow -= dt
 	m.wait -= dt
+	m.recover -= dt
+	m.running = false
+	if m.wind<=0 and m.recover<=0:
+		m.dir = rotate_toward(m.dir,m.p.angle_to_point(hero),11.*dt)
 	m.p = bounded(m.p+m.push*dt)
 	m.push = m.push.move_toward(Vector2.ZERO,1200*dt)
 	if m.wind>0:
 		m.wind -= dt
 		if m.wind<=0:
+			m.recover = .19
 			var damage = [10,8,13,22][m.k]+area*3+gear.cycle*2
 			if m.k==2:
 				projectile(m.p,m.p.direction_to(m.aim),176,damage,RED,true)
 			else:
 				var radius = [46,42,0,93][m.k]
 				fx("nova",m.aim,RED,.28,radius)
+				if m.k==3:
+					fx("slash",m.p-Vector2(0,51),RED,.29,[m.dir,114,1])
+					illuminate(m.aim,RED,.68)
+				else:
+					fx("claw",m.aim-Vector2(0,41),RED,.19,m.dir)
 				if hero.distance_to(m.aim)<radius: hurt(damage)
 				if m.k==3:
 					for i in 10: projectile(m.p,Vector2.from_angle(i*TAU/10+clock),126,12,VIOLET,true)
 			m.wait = 1.15 if m.k!=3 else .88
 		return
+	if m.recover>0: return
 	if m.k==3 and area and m.phase<=clock:
 		m.phase = clock+3.4
 		for i in 8:
@@ -396,42 +541,47 @@ func enemy_turn(m,dt):
 			if other == m: continue
 			var diff = m.p-other.p
 			if diff.length_squared()<1600: v += diff.normalized()*54
-		m.p = bounded(m.p+v*dt)
+		var next = bounded(m.p+v*dt)
+		m.running = next.distance_to(m.p)>.01
+		m.stride += m.p.distance_to(next)/53.
+		m.p = next
 
 func _process(elapsed):
 	if screen!="": return
 	queue_redraw()
 	var dt = minf(elapsed,.05)
-	clock += dt
 	if frozen>0:
-		frozen -= dt
-		return
+		var stop = minf(dt,frozen)
+		frozen -= stop
+		dt -= stop
+		if dt<=0: return
+	clock += dt
 	var v = Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized()
-	if stick.length()>.11: v = stick
+	if stick.length()>.09: v = stick.normalized()*clampf((stick.length()-.09)*1.18,0.,1.)
 	if v.length()>.1: started = true
 	if not started: return
 	shake = maxf(0,shake-21*dt)
 	swing -= dt
 	invul -= dt
 	notice -= dt
-	moving = v.length()>.1
-	if dash_time>0:
-		fx("spark",hero-Vector2(0,12),ICE,.24,7.)
-		hero = bounded(hero+dash*minf(dt,dash_time))
-		dash_time -= dt
-	elif moving:
-		if swing<=0: face = v.angle()
-		walk += dt*14
-		hero = bounded(hero+v*(162+mini(gear.rank_at(3),10)*3+gear.equipped[3]*8)*dt)
-	for i in 3:
-		cooldown[i] -= dt
+	chain_left -= dt
+	pulse = maxf(0.,pulse-dt*3.4)
+	for i in 3: cooldown[i] -= dt
+	advance_hero(v,dt)
+	if buffered>=0:
+		buffer_left -= dt
+		if buffer_left<=0: buffered = -1
+		elif cooldown[buffered]<=0 and dash_time<=0 and not pending and swing<=duration*.53:
+			cast(buffered)
+			buffered = -1
+	for i in [2,1,0]:
 		if touches.values().has(i) or Input.is_key_pressed(KEYS[i]): cast(i)
 	if storm>0:
 		storm -= dt
 		storm_tick -= dt
 		if storm_tick<=0:
 			storm_tick = .5
-			fx("nova",hero,VIOLET,.4,185)
+			fx("storm",hero,VIOLET,.35,185)
 			for m in mobs:
 				if hero.distance_to(m.p)<185: hit(m,15)
 	for m in mobs:
@@ -448,12 +598,14 @@ func _process(elapsed):
 			for m in mobs:
 				if m.hp>0 and s.p.distance_to(m.p)<(44 if m.k==3 else 24):
 					hit(m,s.dmg,63)
+					illuminate(m.p-Vector2(0,38),s.c,.62)
+					sound.play(1)
 					s.t = 0
 					break
 		if s.t<=0: shots.erase(s)
 		if screen!="": return
 	echo_timer -= dt
-	if moving and echo_timer<=0:
+	if moving and echo_timer<=0 and dash_time<=0:
 		echo_timer = .14
 		fx("spark",hero,Color("ffe2aa"),.25,4.,-v*40)
 	for f in effects.duplicate():
