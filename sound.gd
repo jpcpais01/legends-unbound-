@@ -1,8 +1,8 @@
 extends Node2D
 # World voices inherit the arena's camera transform. UI and the stereo score
 # bypass distance attenuation and the regional room.
-const TRACKS = ["dawn","vault","king","hollow"]
-const BEDS = ["leaves","wind","river","embers"]
+const TRACKS = ["dawn","vault","king","hollow","sunmeads"]
+const BEDS = ["leaves","wind","river","embers","rye"]
 const BOOTS = ["dirt","stone","splash","bridge"]
 const POOL = 24
 var voices = []
@@ -23,6 +23,7 @@ var pressure = 0.
 var engaged = false
 var age = 0.
 var scan = 0.
+var lark_at = 0.
 var river = Vector2.INF
 var flame = Vector2.INF
 var muted = false:
@@ -79,13 +80,14 @@ func suspend(value):
 
 func score(area):
 	var room = AudioServer.get_bus_effect(AudioServer.get_bus_index(&"World"),0)
-	room.room_size = .8 if area else .42
-	room.wet = .22 if area else .09
-	room.damping = .53 if area else .73
+	room.room_size = .8 if area==1 else .42
+	room.wet = .22 if area==1 else .09
+	room.damping = .53 if area==1 else .73
 	scan = 0.
 	next.clear()
 	for v in voices: v.stop()
-	change_track(area)
+	lark_at = age+1.6
+	change_track(4 if area==2 else area)
 	suspend(muted or get_parent().on_title)
 
 func change_track(index):
@@ -114,7 +116,11 @@ func environment(a):
 			boss = true
 			break
 		if m.p.distance_squared_to(a.hero)<295.*295.: engaged = true
-	change_track(a.area+(2 if boss else 0))
+	change_track(4 if a.area==2 else a.area+(2 if boss else 0))
+	if a.area==2 and age>=lark_at and a.screen=="" and a.world.frost(a.hero)<.22:
+		var offset = Vector2(variation.randf_range(145.,290.)*(1 if variation.randi_range(0,1) else -1),-155.)
+		emit_at("lark"+str(variation.randi_range(0,2)),a.hero+offset,-11.)
+		lark_at = age+variation.randf_range(5.5,10.)
 	flame = Vector2.INF
 	var best = 375.*375.
 	for p in a.grove.braziers:
@@ -156,17 +162,22 @@ func _process(dt):
 	if fade<1.:
 		outgoing.volume_db = db+linear_to_db(maxf(.0001,cos(fade*PI*.5)))
 	elif outgoing.playing: outgoing.stop()
+	var frost = a.world.frost(a.hero)
 	for i in beds.size():
 		var v = beds[i]
-		var point = a.hero if i<2 else (river if i==2 else flame)
-		var audible = point!=Vector2.INF and (i>=2 or i==a.area)
+		var point = a.hero if i<2 or i==4 else (river if i==2 else flame)
+		var audible = point!=Vector2.INF and (i in [2,3] or i==[0,1,4][a.area])
+		var gain = 1.
+		if a.area==2 and i in [1,4]:
+			gain = frost if i==1 else 1.-frost
+			audible = gain>.01
 		if audible:
 			v.position = v.position.lerp(point,1.-exp(-dt*12.)) if v.volume_db>-55. else point
 			if not v.playing: v.play(variation.randf()*v.stream.get_length())
 		elif v.volume_db<=-65.:
 			if v.playing: v.stop()
 			continue
-		var goal = [-9.,-10.,-5.,-6.][i]-(9. if menu else 0.) if audible else -75.
+		var goal = [-9.,-10.,-5.,-6.,-9.][i]+linear_to_db(gain)-(9. if menu else 0.) if audible else -75.
 		v.volume_db = move_toward(v.volume_db,goal,dt*(90. if v.volume_db<-40. else 27.))
 
 # Admission is based on simulation time, never wall time. Reserve the first
@@ -207,7 +218,7 @@ func ui(id,pitch=1.,db=-5.):
 func step(side,speed,wet):
 	if muted or get_parent().on_title: return
 	var a = get_parent()
-	var surface = a.area
+	var surface = 1 if a.area==1 else 0
 	for bridge in a.world.data.bridges:
 		if a.hero.x>=bridge[0] and a.hero.x<=bridge[1] and absf(a.hero.y-bridge[2])<36.: surface = 3
 	if wet: surface = 2

@@ -230,11 +230,15 @@ void fragment() {
 	}
 	else if (textureSize(TEXTURE,0).x == 1920) {
 		// Grass bends about its root in grove.gd.
-		vec4 leaf = texture(grove_sheet,UV);
+		vec4 leaf = meadow && tint.r<.25 ? texture(TEXTURE,UV) : texture(grove_sheet,UV);
+		if (meadow && tint.r>.25 && tint.r<.75) {
+			float front = sin(pivot_y*.026-world.x*.014+time_of_day*2.35);
+			leaf.rgb *= 1.+front*.14*smoothstep(3.,43.,-local.y);
+		}
 		float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
 		leaf.rgb = skylight(leaf.rgb,world,time_of_day,dungeon);
-		leaf.rgb *= 1.05;
-		// Red marks the trees. Green marks burned grass, blue frost.
+		leaf.rgb *= meadow ? .94 : 1.05;
+		// Meadow red identifies gate bars (0), grain (.5) and buildings (1). Green marks burned grass, blue frost.
 		leaf.rgb = mix(leaf.rgb,leaf.rgb*vec3(.31,.17,.12),1.-tint.g);
 		leaf.rgb = mix(leaf.rgb,vec3(.55,.82,1.)*(.28+leaf.g*.84),2.*(1.-tint.b));
 		leaf.rgb += (.23+leaf.g*.53)*(radiance(world,1.,vec2(0.,.26))+flare_color*flare);

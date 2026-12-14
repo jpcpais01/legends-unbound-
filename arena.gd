@@ -2,9 +2,10 @@ extends "res://battle.gd"
 
 const RELIEF = preload("res://art/relief.png")
 var scenery = {}
+const HARVEST = preload("res://art/harvest.png")
 const GROVE = preload("res://art/grove.png")
 const Startup = preload("res://startup.gd")
-const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/vault_light.png")]
+const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/vault_light.png"),preload("res://art/sunmeads_light.png")]
 var ui_offset = Vector2.ZERO
 var drawing_ui = false
 var loaded_area = -1
@@ -70,6 +71,9 @@ func draw_floor():
 
 func update_map():
 	loaded_area = area
+	material.set_shader_parameter("grove_sheet",HARVEST if area==world.MEADOW else GROVE)
+	for shader in [ground.material,material]:
+		shader.set_shader_parameter("meadow",area==world.MEADOW)
 	if area==0:
 		vault = null
 		if not landscape:
@@ -80,7 +84,7 @@ func update_map():
 			landscape.finish()
 	else:
 		landscape = null
-		vault = load("res://art/vault.png")
+		vault = load("res://art/sunmeads.png" if area==world.MEADOW else "res://art/vault.png")
 	var span = vault.get_size() if vault else landscape.span
 	ground.queue_redraw()
 	var spans = PackedVector4Array()
@@ -94,19 +98,19 @@ func update_map():
 	material.set_shader_parameter("map_origin",world.ORIGIN)
 	material.set_shader_parameter("map_span",span)
 	ground.position = world.ORIGIN+span*.5
-	ground.material.set_shader_parameter("dungeon",float(area))
+	ground.material.set_shader_parameter("dungeon",float(area==1))
 
 func _draw():
 	if loaded_area!=area: update_map()
 	var view = Rect2(camera-extra,get_viewport_rect().size)
-	var gate = world.data.exit
+	var gate = world.PASS if area==world.MEADOW else world.data.exit
 	ground.material.set_shader_parameter("gate", Vector3(gate.x,gate.y,float(world.unlocked and view.grow(160.).has_point(gate))))
 	ground.material.set_shader_parameter("walker",Vector3(hero.x,hero.y,feet.speed/170.))
 	material.set_shader_parameter("origin",position)
 	material.set_shader_parameter("eye",view.get_center())
 	material.set_shader_parameter("hero_at",hero)
 	material.set_shader_parameter("time_of_day",clock)
-	material.set_shader_parameter("dungeon",float(area))
+	material.set_shader_parameter("dungeon",float(area==1))
 	material.set_shader_parameter("flare_at",flash_at)
 	ground.material.set_shader_parameter("flare_at",flash_at-ground.position)
 	ground.material.set_shader_parameter("phase",clock)
@@ -197,6 +201,12 @@ func _draw():
 	draw_at(Vector2.ZERO)
 	hud()
 	if screen: menu()
+	elif arrival>0.:
+		var fade = smoothstep(0.,.9,arrival)*(1.-smoothstep(3.,3.8,arrival))
+		draw_rect(Rect2(-extra,get_viewport_rect().size),Color(.99,.88,.62,smoothstep(3.,3.8,arrival)))
+		draw_rect(Rect2(255,97,450,78),Color(INK,fade*.67))
+		label(Vector2(480,122),"The Sunmeads",30,Color(CREAM,fade),true)
+		label(Vector2(480,155),"Ring the three bells to open the mountain pass",15,Color(GOLD,fade))
 	drawing_ui = false
 	ui_offset = Vector2.ZERO
 	draw_at(Vector2.ZERO)
@@ -418,8 +428,34 @@ func draw_hero(shadow_pass,held=null,actors=null):
 		magic.charge(self,focus,progress()/CONTACT)
 	if invul>.55: halo(hero-Vector2(0,51),ICE,52.,.37)
 
+func meadow_air(size):
+	# A flock crosses on a slower plane than the flowers and windblown seeds.
+	var frost = world.frost(hero)
+	for i in 59:
+		var t = clock+i*13.
+		var seed = Vector2(97.*i+t*(16.+i%17),113.*i+t*13.+10.*sin(t+i))
+		var p = (seed-camera*(.82+.13*(i%4))).posmodv(size)+camera-extra
+		var c = Color("fff3b1").lerp(Color("f0fdff"),frost)
+		c.a = .51+.32*sin(t)
+		draw_line(p,p+Vector2(3.-frost,1.+2.*sin(t)),c,1.5)
+		if i<10 and frost<.5:
+			var wing = 1.+3.*absf(sin(t*11.))
+			var q = p+Vector2(6.*sin(t*3.),8.*cos(t*3.1))
+			var butterfly = Color("fff9ca") if i%2 else Color("ff9c25")
+			draw_line(q-Vector2(wing,3),q,butterfly,2.)
+			draw_line(q,q+Vector2(wing,-3),butterfly,2.)
+	for i in 6:
+		var t = clock+i*.31
+		var center = Vector2(fposmod(clock*96.,size.x+1200.)-480.,182.+38.*sin(clock*.65))
+		var q = center+camera-extra+Vector2(-i*34,(-1 if i%2 else 1)*(14+i*9))
+		var w = 3.+5.*sin(t*8.)
+		draw_polyline(PackedVector2Array([q+Vector2(-11,-w),q+Vector2(-5,-w*.86-2),q,q+Vector2(5,-w*.86-2),q+Vector2(11,-w)]),Color(INK,.53),2.,true)
+
 func ambience():
 	var size = get_viewport_rect().size
+	if area==world.MEADOW:
+		meadow_air(size)
+		return
 	# Ash travels at several depths. Flecks crossing a shaft briefly catch firelight.
 	for i in 74:
 		var depth = .79 + .18*(i%4)
@@ -544,7 +580,7 @@ func chart_point(p):
 func overview():
 	panel(Rect2(173,24,614,491))
 	draw_texture_rect(world.chart,Rect2(chart_point(world.ORIGIN),Vector2(world.SIZE)*16.*.145),false)
-	label(Vector2(480,48),"Nightfall Vault" if area else "The Dawnwild",24,GOLD,true)
+	label(Vector2(480,48),["The Dawnwild","Nightfall Vault","The Sunmeads"][area],24,GOLD,true)
 	label(Vector2(756,47),"×",26)
 	# Use the actual land links for the faint road network.
 	for link in world.data.links:
@@ -570,7 +606,7 @@ func overview():
 		draw_colored_polygon(PackedVector2Array([compass,compass+h,tip]),BRASS)
 		draw_colored_polygon(PackedVector2Array([compass,compass-h,tip]),GOLD)
 	label(compass-Vector2(0,35),"N",14,GOLD,true)
-	for i in ([0,3,6] if area else [0,2,6]):
+	for i in [[0,2,6],[0,3,6],[0,4,7]][area]:
 		label(chart_point(world.data.nodes[i])-Vector2(0,22),world.data.names[i],13,CREAM,true)
 	for i in range(0,world.route.size(),3):
 		draw_circle(chart_point(world.route[i]),3.,Color(INK,.66))
@@ -583,11 +619,11 @@ func overview():
 		var q = chart_point(p)
 		diamond(q,9,INK)
 		diamond(q,7,ICE if p in world.lit else GOLD)
-		label(q-Vector2(0,18),"Lit" if p in world.lit else "Shrine",13)
+		label(q-Vector2(0,18),("Rung" if p in world.lit else "Bell") if area==world.MEADOW else ("Lit" if p in world.lit else "Shrine"),13)
 	var boss = chart_point(world.data.exit if world.unlocked else world.data.boss)
 	diamond(boss,10,INK)
-	diamond(boss,8,RED if not world.unlocked else ICE)
-	label(boss-Vector2(0,21),"Gate" if world.unlocked else "King",14)
+	diamond(boss,8,RED if area!=world.MEADOW and not world.unlocked else ICE)
+	label(boss-Vector2(0,21),"Frostmarch" if area==world.MEADOW else ("Gate" if world.unlocked else "King"),14)
 	var you = chart_point(hero)
 	draw_circle(you,8,INK)
 	draw_circle(you,6,Color.WHITE)
@@ -675,11 +711,13 @@ func menu():
 	if can_return:
 		panel(Rect2(354,426,252,48),NAVY)
 		label(Vector2(480,450),"Home",18,CREAM,true)
-	label(Vector2(480,143),{"pause":"Legends Unbound","won":"Victory","lost":"Fallen"}[screen],32,GOLD,true)
+	label(Vector2(480,143),{"pause":"Legends Unbound","won":"Frostmarch","lost":"Fallen"}[screen],32,GOLD,true)
 	var lines = ["Move   ·   Left stick or WASD     Map   ·   M","Hold attack   ·   J      "+Gear.SKILLS[gear.equipped[0]]+"   ·   K",Gear.SUPERS[gear.equipped[2]]+"   ·   L      Relic Vault   ·   I"]
 	if screen!="pause":
 		lines = ["Level %d    ·    %d foes slain" % [level,gear.kills],"All collected relics are yours to keep.",news]
+	if screen=="won":
+		lines = ["The Sunmeads lie behind you.","The bells fall silent in the mountain snow.","Your journey continues here in the next chapter."]
 	for i in 3: label(Vector2(480,200+i*34),lines[i],16)
 	panel(Rect2(354,310,252,55),Color("51402c"))
 	label(Vector2(480,337),{"pause":"Resume","won":"Next Cycle","lost":"Revive at Shrine" if world.lit else "Try Again"}[screen],20,CREAM,true)
-	label(Vector2(480,398),("Sound off" if gear.muted else "Sound on") if screen=="pause" else "Equip Relics",17,GOLD)
+	label(Vector2(480,398),("Sound off" if gear.muted else "Sound on") if screen=="pause" else ("Keep exploring" if screen=="won" else "Equip Relics"),17,GOLD)

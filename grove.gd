@@ -10,6 +10,7 @@ const PATCH = 56.
 const FIRE_LIMIT = 64
 var area = -1
 var spans = []
+var fittings = {}
 var bar_source
 var bar_rect
 
@@ -19,12 +20,18 @@ func bucket(p):
 func load_region(world):
 	area = world.area
 	spans.clear()
+	fittings.clear()
+	if area==world.MEADOW:
+		for key in ["sail","bell"]:
+			var b = world.atlas[key]
+			fittings[key]=[Rect2(b[4],b[5],b[2],b[3]),Rect2(b[0],b[1],b[2],b[3])]
 	for i in world.data.bridges.size():
 		var bridge = world.data.bridges[i]
 		var at = Vector2(bridge[0],bridge[2])
 		var box = Rect2(at-Vector2(49,102),Vector2(bridge[1]-bridge[0]+98,273))
-		spans.append({"p":at,"key":"span%d_%d"%[area,i],"bounds":box})
-	var gate_bars = world.atlas["bars%d"%area]
+		# Both meadow crossings use the 300-pixel day bridge.
+		spans.append({"p":at,"key":"span%d_%d"%[1 if area==1 else 0,i],"bounds":box})
+	var gate_bars = world.atlas["bars%d"%(1 if area==1 else 0)]
 	bar_source = Rect2(gate_bars[0],gate_bars[1],gate_bars[2],gate_bars[3])
 	bar_rect = Rect2(Vector2(gate_bars[4],gate_bars[5]),bar_source.size)
 	buckets.clear()
@@ -44,6 +51,7 @@ func load_region(world):
 			"source":Rect2(Vector2(b[0],b[1]),size),"rect":dest,
 			"bounds":Rect2(point+dest.position,dest.size).grow(55 if key.begins_with("oak") else 30),
 			"bend":0.,"squash":0.,"last":-1.}
+		if item.name=="mill": item.bounds = item.bounds.grow(104)
 		if item.name=="fire": braziers.append(point)
 		if item.name=="grass":
 			item.lit_at = -INF
@@ -172,23 +180,29 @@ func paint(a,m):
 		tint.g = 1.-charred
 		var chill = maxf(0.,m.ice-t)
 		tint.b = 1.-.34*smoothstep(0.,.8,chill)*(1.-smoothstep(2.42,2.7,chill))
-		slant = (.035*gust+.48*m.bend)*(1.-charred)
+		if area==a.world.MEADOW:
+			tint.r = .5
+			gust = sin(t*2.35-p.x*.014+p.y*.026)+.34*sin(t*4.3+p.x*.018+p.y*.04)
+			slant = (-.11+.138*gust+.52*m.bend)*(1.-charred)
+		else:
+			slant = (.035*gust+.48*m.bend)*(1.-charred)
 		height = (1.-.43*m.squash)*(1.-.78*charred)
-	elif m.name in ["oak","pillar","watchman"]:
+	elif m.name in ["oak","pillar","watchman","mill","fir","belfry"]:
 		opacity = lerpf(1.,.14,smoothstep(0.,32.,hero_offset.y))
 	elif m.name=="altar" or m.name=="gate":
 		opacity = lerpf(1.,.25,smoothstep(0.,32.,hero_offset.y))
 	elif m.name=="chest" and p in a.world.opened:
 		return
 	if m.name=="watchman":
-		a.halo(socket(a,m,241.,19.),a.ICE if a.area else a.GOLD,130.,.21+.023*gust)
+		a.halo(socket(a,m,241.,19.),a.ICE if a.area==1 else a.GOLD,130.,.21+.023*gust)
 	if m.name=="gate":
-		a.halo(socket(a,m,283.,0.),a.RED if a.area else a.ICE,100.,.27+.05*gust)
+		a.halo(socket(a,m,283.,0.),a.RED if a.area==1 else a.ICE,100.,.27+.05*gust)
 		a.draw_set_transform(p)
-		if a.world.unlocked:
+		if not a.world.unlocked:
+			a.draw_texture_rect_region(a.GROVE,bar_rect,bar_source,Color(0.,1.,1.,opacity))
+		elif area!=a.world.MEADOW:
+			# The mountain road continues physically through the open arch.
 			a.draw_texture_rect_region(a.GROVE,Rect2(-61,-246,122,246),bar_source,Color(1.,1.,0.))
-		else:
-			a.draw_texture_rect_region(a.GROVE,bar_rect,bar_source,Color(1.,1.,1.,opacity))
 		a.draw_set_transform(Vector2.ZERO)
 		if a.world.unlocked:
 			a.halo(p-Vector2(0,66),a.ICE,147.,.26+.06*gust)
@@ -201,9 +215,42 @@ func paint(a,m):
 		a.draw_mesh(a.scenery[m.key],a.RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 	else:
 		a.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(-slant,height),p))
-		a.draw_texture_rect_region(a.GROVE,m.rect,m.source,Color(tint,opacity))
+		a.draw_texture_rect_region(a.HARVEST if area==a.world.MEADOW else a.GROVE,m.rect,m.source,Color(tint,opacity))
 	a.draw_set_transform(Vector2.ZERO)
 	match m.name:
+		"mill":
+			var hub = p-Vector2(0,151)*m.scale
+			var sail = fittings.sail
+			for i in 4:
+				var turn = .42*t+.087*sin(t*1.6)+p.x*.023+i*PI*.5
+				a.draw_set_transform(hub,turn,Vector2.ONE*m.scale)
+				a.draw_texture_rect_region(a.HARVEST,sail[0],sail[1],Color(1,1,1,opacity))
+			a.draw_set_transform(Vector2.ZERO)
+			a.draw_circle(hub,13.*m.scale,Color(a.INK,opacity))
+			a.draw_circle(hub,9.*m.scale,Color(a.GOLD,opacity))
+			a.draw_circle(hub,5.*m.scale,Color(a.BRASS,opacity))
+		"belfry":
+			var active = p in a.world.lit
+			var pivot = p-Vector2(0,118.)
+			var bell = fittings.bell
+			var age = t-a.ring_times.get(p,-100.)
+			var swing = .72*sin(age*7.2)*exp(-age*.74)+.042*gust
+			a.draw_set_transform(pivot,swing)
+			a.draw_texture_rect_region(a.HARVEST,bell[0],bell[1],Color(1,1,1,opacity))
+			a.draw_set_transform(Vector2.ZERO)
+			var center = pivot+Vector2(0,48).rotated(swing)
+			a.halo(center,a.GOLD,105.,(.68 if active else .23)*opacity)
+			for i in 3:
+				var radius = (age-.36*i)*108.
+				if radius>0 and radius<176.:
+					a.draw_set_transform(center,0.,Vector2(1.,.51))
+					a.ring(Vector2.ZERO,radius,Color(a.CREAM,.82*(1.-radius/176.)),2.)
+					a.draw_set_transform(Vector2.ZERO)
+			if not active:
+				var guide = center+Vector2(0,36+3*sin(t*3))
+				a.diamond(guide,8,Color(a.INK,opacity))
+				a.diamond(guide,6,Color(a.GOLD,opacity))
+				a.diamond(guide,3,Color(a.CREAM,opacity))
 		"grass":
 			if m.lit_at>-INF:
 				var age = t-m.lit_at
@@ -236,7 +283,10 @@ func paint(a,m):
 			a.halo(socket(a,m,18.,15.),a.GOLD,39.,.4+.12*gust)
 			a.diamond(socket(a,m,39.,15.)-Vector2(0,sin(4*t)*3),6,a.GOLD)
 		"gate":
-			if (p-a.camera).y>163.:
+			if area==a.world.MEADOW:
+				if not a.world.unlocked and (p-a.camera).y>161.:
+					a.label(p-Vector2(0,68),"Ring all three bells",16,a.CREAM,true)
+			elif (p-a.camera).y>163.:
 				a.label(p-Vector2(0,56),"Enter" if a.world.unlocked else "Sealed",16,a.CREAM,true)
 		"watchman":
-			a.halo(socket(a,m,222.,19.)+Vector2(4,0),a.RED if a.area else a.ICE,28.,.34+.055*gust)
+			a.halo(socket(a,m,222.,19.)+Vector2(4,0),a.RED if a.area==1 else a.ICE,28.,.34+.055*gust)

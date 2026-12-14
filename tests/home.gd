@@ -176,8 +176,27 @@ func run():
 		await wait_view(home.View.PLAY)
 		check(before==[a.clock,a.hero,a.hp,a.mobs.size()] and a.screen=="","resume preserves encounter, health, time and position")
 		check(a.gear.equipped[0]==1 and not a.sound.music.stream_paused,"equipment and game score restored")
+		# Save at a bell, destroy the whole scene, then resume from a cold start.
+		a.area = a.world.MEADOW
+		a.reset()
+		a.hero = a.world.data.shrines[1]+Vector2(0,39)
+		a.travel()
+		var saved_at = a.hero
+		a.sound.suspend(true)
+		home.queue_free()
+		await create_timer(.3).timeout
+		home = load("res://Home.tscn").instantiate()
+		root.add_child(home)
+		home.skip = true
+		await wait_view(home.View.HOME)
+		choose(0)
+		await wait_view(home.View.PLAY)
+		a = home.arena
+		check(a.hero==saved_at and a.world.lit.size()==1 and a.area==2 and a.loaded_area==2,"cold launch resumes at the saved bell in the Sunmeads")
+		check(a.mobs.is_empty() and a.sound.track==4 and not a.world.unlocked,"quiet meadow and locked pass after resume")
 	home.music.stop()
 	a.sound.music.stop()
+	a.sound.outgoing.stop()
 	for voice in a.sound.voices: voice.stop()
 	await create_timer(.3).timeout
 	home.queue_free()

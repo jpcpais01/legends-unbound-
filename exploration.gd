@@ -1,6 +1,9 @@
 extends RefCounted
 
 # One baked field drives collision, navigation, wading and the parchment map.
+const MEADOW = 2
+const PASS = Vector2(3000,650)
+const TRAILHEAD = Vector2(3000,438)
 const ORIGIN = Vector2(-416,-336)
 const TILE = 16
 const SIZE = Vector2i(256,168)
@@ -25,6 +28,9 @@ func _init():
 	var source = JSON.parse_string(FileAccess.get_file_as_string("res://art/wilds.json"))
 	atlas = source.atlas
 	regions = source.regions
+	var meadow = JSON.parse_string(FileAccess.get_file_as_string("res://art/sunmeads.json"))
+	atlas.merge(meadow.atlas)
+	regions.append(meadow.region)
 	for r in regions:
 		for key in ["shrines","packs","caches","nodes"]:
 			r[key] = r[key].map(func(p): return Vector2(p[0],p[1]))
@@ -51,9 +57,9 @@ func begin(region,retry,defer_upload=false):
 		data = regions[area]
 		var paper = Image.create(SIZE.x,SIZE.y,false,Image.FORMAT_RGB8)
 		var sea = Color("12212d")
-		var ground = Color("514350") if area else Color("70593e")
+		var ground = [Color("70593e"),Color("514350"),Color("b38a3f")][area]
 		var sand = Color("cda76b")
-		var moss = Color("302e40") if area else Color("414534")
+		var moss = [Color("414534"),Color("302e40"),Color("607038")][area]
 		for y in SIZE.y:
 			var row = data.grid[y].to_ascii_buffer()
 			for x in SIZE.x:
@@ -63,6 +69,7 @@ func begin(region,retry,defer_upload=false):
 				var ink = sea
 				if kind>0:
 					ink = ground.lerp(moss,.45+.37*noise)
+					if area==MEADOW and x>190 and y<61: ink = Color("9ab6c5")
 					if kind==2: ink = Color("346368")
 					if x>0 and (row[x-1]==48 or (y>0 and data.grid[y-1][x]=="0")):
 						ink = ink.lerp(sand,.54)
@@ -71,7 +78,17 @@ func begin(region,retry,defer_upload=false):
 				paper.set_pixel(x,y,ink*(1.+.055*noise))
 		chart_image = paper
 		if not defer_upload: upload_chart()
+	if area==MEADOW: pass_gate(lit.size()==data.shrines.size())
 	guide(checkpoint)
+
+func frost(p):
+	return smoothstep(2430.,2790.,p.x)*(1.-smoothstep(460.,765.,p.y)) if area==MEADOW else 0.
+
+func pass_gate(open):
+	unlocked = open
+	last_cell = Vector2i(-1,-1)
+	for i in range(-2,3):
+		nav.set_point_solid(cell(PASS)+Vector2i(i,0),not open)
 
 func upload_chart():
 	chart = ImageTexture.create_from_image(chart_image)
@@ -125,7 +142,7 @@ func guide(p):
 		if d<closest:
 			location = data.names[i]
 			closest = d
-	if lit.size()==2:
+	if lit.size()==data.shrines.size():
 		destination = data.exit if unlocked else data.boss
 		route = path(p,destination)
 	else:
@@ -139,6 +156,9 @@ func guide(p):
 				route = points
 
 func task():
+	if area==MEADOW:
+		if not unlocked: return "BELLS  %d / 3"%lit.size()
+		return "NORTH ROAD" if location=="Frostmarch" else "TO THE PASS"
 	if unlocked: return "ENTER GATE"
-	if lit.size()==2: return "SLAY KING"
+	if lit.size()==data.shrines.size(): return "SLAY KING"
 	return "SHRINES  %d / 2"%lit.size()

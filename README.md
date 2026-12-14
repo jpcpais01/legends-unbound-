@@ -8,7 +8,15 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 ![Legends Unbound home screen](docs/home.png)
 
-An offline, landscape action RPG for ARM64 Android. Explore two connected regions with 24 named locations, 27 enemy camps, eight bridges and six treasure chests. The Dawnwild opens into Nightfall Vault. Defeating the Hollow King and entering his gate lets you start a harder cycle.
+An offline, landscape action RPG for ARM64 Android. Explore three connected regions with 36 named locations, 27 enemy camps, ten bridges and nine treasure chests. The road runs from the Dawnwild through Nightfall Vault and the Sunmeads to the first snows of Frostmarch.
+
+## The Sunmeads in v0.15.0
+
+Step through the Hollow King’s gate into fields of ripe grain. Wind moves through the grass in waves and turns the sails of four mills. Follow the cart tracks over the stone bridges, or wade through the two shallow fords and search for three hidden chests. There are no enemies in these fields.
+
+Approach the bells at Lark Rise, Bell Orchard and Marigold in any order. Each restores health, saves a checkpoint and adds a note to a D major chord. The last bell opens Rimegate. Walk through the arch to the first stretch of Frostmarch. At the snowy trailhead, **Keep exploring** lets you turn back. Walk away and return to the trailhead to choose **Next Cycle** when you’re ready for a harder run.
+
+![The river below Sail Hill in the Sunmeads](docs/sunmeads.png)
 
 ## Camp patrols and Nightfall armor in v0.14.1
 
@@ -41,20 +49,20 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 
 ![Dawnwild gameplay in Legends Unbound](docs/sunspire.png)
 
-- Walk up to both shrines in either order to restore health and awaken the region’s king. Kill him and enter the gate. You can bypass enemy camps or search the side trails for treasure.
+- In the Dawnwild and Nightfall Vault, walk up to both shrines in either order to restore health and awaken the region’s king. Kill him and enter the gate. You can bypass enemy camps or search the side trails for treasure.
 - Tap the compass beside the bag (M) to pause and see your route. Tap anywhere to close the map. A gold arrow points along the path. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
 - Steer with the left stick or WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
 - Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Slide around the target while striking, or release attack and run past a pack. Melee hits follow the blade from the grip to the tip. The sword chains a cut and rising return into a thrust. The pike starts with a thrust, sweeps back and extends again. Heavy blades and axes close their combos with an overhead blow. Rod shots leave the crystal and arrows leave the bow grip. Watch the bowstring draw and snap back on release.
 - The blue button (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Step outside the red warning marks before the enemy strikes.
 - Flame Rush, Cyclone, Aftershock and Solar Flare can ignite dry grass. Flames spread to neighboring clumps and hurt grounded enemies. Tidal Heal extinguishes fires. Ice Cleave and Glacial Seed chill the grass and prevent immediate reignition.
 - Drops tumble to the ground, bounce and hover briefly before flying to the hero. Rarer finds fall from higher up, shine more brightly and hover longer. Epic and Legendary items show a small name banner. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Switch between Arsenal and Relic weapons to see all 12 weapons. Tap a locked item to read its ability. Duplicate drops improve its rank. Bosses drop two weapon ranks.
-- Use pause (P or Escape) for controls and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. Closing the game starts the next session at the Dawnwild entrance.
+- Use pause (P or Escape) for controls and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Resume** returns to the current region’s entrance, last shrine, bell or snowy trailhead. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
 
 ![Routes across the Dawnwild](docs/routes.png)
 
 ## Offline audio
 
-The game plays 152 local Ogg Vorbis files. Six stereo cues cover the loading panorama, home, both regions and each king. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
+The game plays 160 local Ogg Vorbis files. Seven stereo cues cover the loading panorama, home, all three regions and each king. In the Sunmeads, a 24-bar pastoral theme plays under larks and rustling rye. Mountain wind takes over as the path rises into snow. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
 
 Each weapon has a windup, swing, release and contact layer. A miss plays the motion without a hit. Thrown magic and arrows remember the firing item even if you change equipment mid-flight. Damage adds the enemy's material, weight, critical accent and reaction. Footfalls follow the planted foot with separate gravel, stone, bridge and water variations. Each of the 17 abilities has a release cue and delayed effects play when the simulation resolves them.
 
@@ -62,6 +70,7 @@ The original ElevenLabs music and effects recordings live in `tools/masters/`. G
 
 ```sh
 python3 tools/soundtrack.py
+python3 tools/meadow_score.py
 godot --headless --import
 XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/audio.gd
 ```
@@ -69,6 +78,7 @@ XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/audi
 The audio test checks the bank, timing from 20 to 120 FPS, creature responses, boss transitions, muting and voice limits. To record a staged run with the actual game mix, use a graphical display and a temporary save directory.
 
 ```sh
+XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/sunmeads.avi --fixed-fps 30 --resolution 1280x720 -s tests/sunmeads.gd
 XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/journey.avi --fixed-fps 30 --resolution 1280x720 -s tests/soundstage.gd
 ```
 
@@ -82,7 +92,7 @@ godot --headless --import
 godot
 ```
 
-The test uses a temporary Linux data directory. It checks 360 bearings, mesh bounds, ground contact, level soles, airborne running strides, walk–run transitions, stride cadence, hip motion, stopping after reversals, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both regions on foot, objective connectivity, water collision, chest and checkpoint state, loot persistence, equipment skills, defeat and retry. It also checks all four creature families, one hit per melee swing across 16 sampled directions, Flame Rush timing, fire spread, damage, steam and frost. Moving projectile tests cover basic shots and volleys in 16 directions at 20, 60 and 120 FPS. Loot tests cover fall height, hover time and automatic pickup for all four rarities. Attack tests check that a support foot stays planted from rest, that weight shifts through the hips and that the contact drawing appears on release even at lower frame rates.
+The test uses a temporary Linux data directory. It checks 360 bearings, mesh bounds, ground contact, level soles, airborne running strides, walk–run transitions, stride cadence, hip motion, stopping after reversals, strike timing and queued taps at four frame rates, movement while attacking with every weapon, all three regions on foot, objective connectivity, water collision, chest and checkpoint state, loot persistence, equipment skills, defeat and retry. It also checks all four creature families, one hit per melee swing across 16 sampled directions, Flame Rush timing, fire spread, damage, steam and frost. Moving projectile tests cover basic shots and volleys in 16 directions at 20, 60 and 120 FPS. Loot tests cover fall height, hover time and automatic pickup for all four rarities. Attack tests check that a support foot stays planted from rest, that weight shifts through the hips and that the contact drawing appears on release even at lower frame rates.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/patrol.gd` to simulate all camps and both bosses, check terrain and movement bounds, and exercise pause and detection at four frame rates.
 
@@ -90,12 +100,12 @@ With a graphical display, run the following checks from the project root.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/camps.avi --fixed-fps 30 --resolution 1280x720 -s tests/camps.gd` records the opening and the first camp before and after the player moves.
 
-- `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause and resuming a live encounter. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause, resuming a live encounter and restarting at a saved bell. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for all 12 equipped weapons and the four enemy types. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/perspective.gd` checks the scenery meshes, the eight river spans, both sides of each region’s banner pillar, wind and stability when returning to a view. Record a staged walk through both regions with `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/crossings.avi --fixed-fps 30 --resolution 1280x720 -s tests/crossings.gd`.
-- `./tests/layout.sh` checks drag rotation, all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in both regions.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 960x540 -s tests/lighting.gd` checks the rendered hero, enemy, shadow, scenery occlusion, brazier light, inventory and moonlight. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/light.avi --fixed-fps 30 -s tests/sunlight.gd` to capture a walk through the light in both regions.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all 17 abilities in both regions, checks damage, lighting, projected shadows and wave state, and verifies cleanup after reset.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/perspective.gd` checks the scenery meshes, the eight original river spans, both sides of each combat region’s banner pillar, wind and stability when returning to a view. Record a staged walk through both combat regions with `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/crossings.avi --fixed-fps 30 --resolution 1280x720 -s tests/crossings.gd`.
+- `./tests/layout.sh` checks drag rotation, all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in both combat regions.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 960x540 -s tests/lighting.gd` checks the rendered hero, enemy, shadow, scenery occlusion, brazier light, inventory and moonlight. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/light.avi --fixed-fps 30 -s tests/sunlight.gd` to capture a walk through the light in both combat regions.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all 17 abilities in both combat regions, checks damage, lighting, projected shadows and wave state, and verifies cleanup after reset.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/motion.avi --fixed-fps 60 -s tests/motion.gd` runs a scripted walk, turn, run and moving sword combo.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/turntable.avi --fixed-fps 30 -s tests/turntable.gd` shows each solid turning in place, followed by its equipped views and a slowed basic attack.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/grips.avi --fixed-fps 30 -s tests/grips.gd` records a 14-second close-up of both sets of grips through idle, turning, running and slowed attacks.
@@ -143,8 +153,9 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 
 Characters and solid scenery use real-time geometry. The landscapes, grass, surface textures and most interface elements use precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
-- `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Each bridge spans a channel cut between its banks. Open arches preserve the moving water below. The landscape’s alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake. Terrain, scenery, actors and their projected shadows sample the same moving shafts in `art/skylight.gdshaderinc`. The two quarter-resolution light maps store shadow coverage, the height of the object casting the shadow and light from fires and shrines. This lets a character's boots enter shadow while the helmet still catches the sun.
+- `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Each bridge spans a channel cut between its banks. Open arches preserve the moving water below. The landscape’s alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake. Terrain, scenery, actors and their projected shadows sample the same moving shafts in `art/skylight.gdshaderinc`. The quarter-resolution light maps store shadow coverage, the height of the object casting the shadow and light from fires and shrines. This lets a character's boots enter shadow while the helmet still catches the sun.
 - `tools/ancients.py` draws each oak with tapered, curved limbs, ridges of bark, roots, moss and clusters of leaves. `tools/cathedral.py` draws the carved pillars, winged sentinels, gates, bridges and smaller stonework.
+- `tools/sunmeads.py` generates the third 4096 × 2688 landscape, light field, navigation grid and harvest atlas. The river depth field, roads, ford shallows and pass are shared by rendering and traversal. Rebuild all art with `./tests/rebuild-art.sh` to verify byte-for-byte reproduction.
 - `tools/wilds.py` packs grass and gate bars into a sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
 - `tools/relief.py` builds the scenery meshes and paints their textures. Run it after `tools/wilds.py`. The fixed camera pitch is built into the mesh coordinates. `relief.gd` loads each mesh once, encoding its depth in the red vertex channel. `art/actors.gdshader` projects the surfaces relative to the center of the view. Each prop still sorts with the actors at its original ground anchor.
 - `tools/figures.py` builds 65 joint-local parts in `art/cast.meshbin`, a nine-ramp palette and 259 pose samples in `art/rig.json`. The hero has five armor assemblies, five mantles, four sets of greaves and boots and four helmets. The character builder reuses the color ramps and action curves in `tools/draw.py` and the solid geometry in `tools/armory.py`. The 45 earlier character sheets and the old frame table remain available for comparison and are excluded from Android exports.
@@ -158,7 +169,7 @@ Characters and solid scenery use real-time geometry. The landscapes, grass, surf
 - `tools/metal.py` draws the interface medallions and sets the same portrait inside the health bezel. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` and `tools/overture.py` reproduce the earlier synthesized scores in `art/`. Android exports exclude those tracks.
 
-![Weapon skills and cape specials in both regions](docs/abilities.png)
+![Weapon skills and cape specials in both combat regions](docs/abilities.png)
 
 ![The original v0.12.0 equipment sheet, retained for comparison](docs/facings.png)
 

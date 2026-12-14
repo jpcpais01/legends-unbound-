@@ -88,11 +88,17 @@ void fragment() {
 			float bank = min(abs(local.x-7.),abs(local.x-span.z+7.));
 			float flame = pool(vec2((bank+eddy*7.+swell*4.)*2.3,local.y-158.),92.);
 			float fleck = smoothstep(.22,1.42,eddy+broken*.64+crestline);
-			reflected += vec3(1.,.51,.12)*flame*flame*(.12+.85*fleck);
+			if (!meadow) reflected += vec3(1.,.51,.12)*flame*flame*(.12+.85*fleck);
 		}
 		float ripple = length((point-walker.xy)*vec2(1.,1.97));
 		float wake = max(0.,1.-ripple/69.)*smoothstep(.44,.97,sin(ripple*.37-t*6.+eddy*.64))*walker.z;
 		c += vec3(.51,.89,1.)*(shore*(.26+.16*eddy)+shine*surface.a+crestline*.32+wake*.67);
+	}
+	if (meadow && surface.a>.99) {
+		// Traveling silver-gold fronts pick up the tips of the grain.
+		float wavefront = sin(point.x*.014-point.y*.026-phase*2.35);
+		float grain = smoothstep(.10,.32,c.g-c.b);
+		c *= 1.+grain*(.081*wavefront+.048*sin(point.x*.018+point.y*.04+phase*4.3));
 	}
 	float stone = dot(c,vec3(.28,.59,.13));
 	c = skylight(c,point,phase,dungeon);

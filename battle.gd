@@ -88,6 +88,9 @@ var touches = {}
 var stick_id = -10
 var stick = Vector2.ZERO
 var area = 0
+var arrival = 0.
+var ring_times = {}
+var pass_armed = true
 var world
 var exploring = true
 var camera = Vector2.ZERO
@@ -147,6 +150,32 @@ func _ready():
 	reset(true)
 	set_process_input(true)
 
+func remember_journey():
+	gear.journey = {"area":area,"lit":world.lit.duplicate(),"opened":world.opened.duplicate(),
+		"unlocked":world.unlocked,"summit":world.checkpoint==world.TRAILHEAD}
+	gear.save()
+
+func resume_journey():
+	var journey = gear.journey
+	area = journey.area
+	reset()
+	for p in journey.lit:
+		if p in world.data.shrines and p not in world.lit:
+			world.lit.append(p)
+			world.checkpoint = p+Vector2(0,39)
+	for p in journey.opened:
+		if p in world.data.caches: world.opened.append(p)
+	world.unlocked = journey.unlocked
+	if area==world.MEADOW:
+		world.pass_gate(world.lit.size()==world.data.shrines.size())
+		if world.unlocked and journey.get("summit",false): world.checkpoint = world.TRAILHEAD
+	hero = world.checkpoint
+	feet.reset(hero,face)
+	world.last_cell = Vector2i(-1,-1)
+	world.guide(hero)
+	follow(0.)
+	populate()
+
 func reset(prepared=false):
 	hp = gear.max_hp()
 	if prepared:
@@ -160,6 +189,9 @@ func reset(prepared=false):
 	close_grip = 0.
 	recovery = null
 	hero = world.checkpoint
+	arrival = 0.
+	ring_times.clear()
+	pass_armed = true
 	focus_point = hero-CENTER
 	guardian = null
 	face = 1.08
@@ -202,7 +234,7 @@ func follow(dt):
 	var aim = (hero-CENTER+look_ahead).clamp(bounds,limit)
 	# Reveal the high spire on approach. Never pull the camera away from a fight.
 	var reveal = 1.-smoothstep(115.,322.,hero.distance_to(world.data.exit))
-	if guardian!=null and guardian.hp>0: reveal = 0.
+	if area==world.MEADOW or (guardian!=null and guardian.hp>0): reveal = 0.
 	if reveal>0.:
 		for m in mobs:
 			if m.awake and m.hp>0 and hero.distance_to(m.p)<271.:
@@ -222,6 +254,7 @@ func follow(dt):
 	position = extra-camera
 
 func populate():
+	if area==world.MEADOW: return
 	for i in world.data.packs.size():
 		if world.visited.has(i): continue
 		var point = world.data.packs[i]
@@ -243,30 +276,40 @@ func travel():
 			sound.emit_at("chest",p)
 			var part = randi()%5
 			collect({"slot":part,"item":gear.roll_drop(part,drops,true),"boss":true})
-			gear.save()
+			remember_journey()
 	for p in world.data.shrines:
 		if p not in world.lit and hero.distance_to(p)<65:
 			world.lit.append(p)
 			world.last_cell = Vector2i(-1,-1)
 			world.checkpoint = p+Vector2(0,39)
 			hp = gear.max_hp()
-			sound.emit_at("shrine",p,0.,1. if world.lit.size()==1 else 1.12)
+			if area==world.MEADOW:
+				ring_times[p] = clock
+				sound.ui("peal"+str(world.lit.size()-1),1.,-2.)
+				if world.lit.size()==3: world.pass_gate(true)
+				news = "The road to Frostmarch opens" if world.unlocked else "A bell answers across the fields"
+			else:
+				sound.emit_at("shrine",p,0.,1. if world.lit.size()==1 else 1.12)
+				news = "Shrine lit · Health restored" if world.lit.size()==1 else "The King awakens"
 			illuminate(p,ICE,1.)
 			sparks(p-Vector2(0,74),GOLD,38)
-			news = "Shrine lit · Health restored" if world.lit.size()==1 else "The King awakens"
 			notice = 2.
-			gear.save()
-	if world.unlocked and hero.distance_to(world.data.exit)<56:
+			remember_journey()
+	var distance = hero.distance_to(world.data.exit)
+	if distance>110.: pass_armed = true
+	if world.unlocked and distance<56 and pass_armed:
 		collect_all()
-		sound.ui("portal")
-		if area==1:
-			gear.cycle += 1
-			gear.save()
+		if area==world.MEADOW:
+			pass_armed = false
+			world.checkpoint = world.TRAILHEAD
+			remember_journey()
 			change_screen("won")
 		else:
-			gear.save()
-			area = 1
+			sound.ui("portal")
+			area += 1
 			reset()
+			remember_journey()
+			if area==world.MEADOW: arrival = 3.8
 		return
 	populate()
 	world.guide(hero)
@@ -353,7 +396,11 @@ func menu_click(p):
 		if screen == "pause":
 			change_screen("")
 		else:
-			if screen == "won": area = 1-area
+			if screen == "won":
+				gear.cycle += 1
+				gear.journey.clear()
+				gear.save()
+				area = 0
 			reset()
 	elif Rect2(354,373,252,50).has_point(p):
 		if screen == "pause":
@@ -361,8 +408,9 @@ func menu_click(p):
 			sound.muted = gear.muted
 			sound.ui("select")
 			gear.save()
-		elif screen == "won" or screen == "lost":
-			if screen == "won": area = 1-area
+		elif screen=="won":
+			change_screen("")
+		elif screen=="lost":
 			reset()
 			change_screen("bag")
 		queue_redraw()
@@ -536,6 +584,8 @@ func advance_drop(d,dt):
 		if d.p.distance_to(hero)<13. and d.t-d.pickup>.14: collect(d)
 
 func collect(d):
+	# A king stays defeated once the hero claims the reward.
+	if d.boss and world.unlocked and area!=world.MEADOW: remember_journey()
 	news = gear.drop(d.slot,d.item,d.boss)
 	unread = true
 	notice = 2.
@@ -1207,6 +1257,7 @@ func _process(elapsed):
 		dt -= stop
 		if dt<=0: return
 	clock += dt
+	arrival = maxf(0.,arrival-dt)
 	var v = Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized()
 	if stick.length()>.09: v = stick.normalized()*clampf((stick.length()-.09)*1.18,0.,1.)
 	if v.length()>.1: started = true

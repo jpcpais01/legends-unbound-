@@ -381,7 +381,7 @@ func projectile(a,actors,s):
 	light(p,color,76.,lift,.51 if s.enemy else .56)
 	# Keep the moving silhouette on the floor below the raised missile.
 	var shade = frames[key][posmod(int(age*23)+s.lane,frames[key].size())]
-	var offset = Vector2(.32,.23) if a.area else Vector2(.51,.29)
+	var offset = Vector2(.32,.23) if a.area==1 else Vector2(.51,.29)
 	a.draw_set_transform(p+offset*lift,v.angle(),size)
 	a.draw_texture_rect_region(SHEET,shade[1],shade[0],Color("081026",.33))
 	a.draw_set_transform(Vector2.ZERO)

@@ -46,6 +46,7 @@ const PATH = "user://relics.cfg"
 var equipped = [0,0,0,0,0]
 var ranks = []
 var cycle = 0
+var journey = {}
 var kills = 0
 var muted = false
 var reduced_motion = false
@@ -68,6 +69,7 @@ func restore():
 				ranks[s][i] = maxi(ranks[s][i],old[s][i])
 			if s<slots.size() and slots[s]>=0 and slots[s]<ranks[s].size() and ranks[s][slots[s]]>0:
 				equipped[s] = slots[s]
+		journey = file.get_value("hero","journey",{})
 		cycle = file.get_value("hero","cycle",0)
 		kills = file.get_value("hero","kills",0)
 		muted = file.get_value("hero","muted",false)
@@ -78,6 +80,7 @@ func save():
 	file.set_value("hero","slots",equipped)
 	file.set_value("hero","ranks",ranks)
 	file.set_value("hero","cycle",cycle)
+	file.set_value("hero","journey",journey)
 	file.set_value("hero","kills",kills)
 	file.set_value("hero","muted",muted)
 	file.set_value("hero","reduced_motion",reduced_motion)

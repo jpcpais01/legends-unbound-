@@ -1,3 +1,4 @@
+uniform bool meadow = false;
 // The same world-space shafts fall across stone, water and overhanging boughs.
 // Cool skylight in the umbra, amber rim in the sun, silver in the vault.
 // x is direct irradiance and y is the light scattered in the shaft.
@@ -10,6 +11,10 @@ vec2 sky_field(vec2 pos, float time) {
 	float shaft = smoothstep(.18,1.12,streak);
 	float thread = smoothstep(.77,1.27,sin(x*.119+.4*drift)+.39*streak);
 	float beam = gap*(.56+.35*shaft+.18*thread);
+	if (meadow) {
+		float clouds = .5+.5*sin(pos.x*.004+pos.y*.008+time*.29);
+		return vec2(.37+.32*beam+.29*clouds, gap*(.02+.039*shaft));
+	}
 	return vec2(beam, (.015+.075*shaft+.04*thread)*gap);
 }
 
@@ -21,6 +26,7 @@ vec3 skylight(vec3 base, vec2 pos, float time, float night) {
 	vec2 field = sky_field(pos,time);
 	vec3 ambient = mix(vec3(.48,.62,.78),vec3(.57,.59,.79),night);
 	vec3 key = sky_key(night);
+	if (meadow) ambient = vec3(.56,.64,.78);
 	vec3 direct = base*(ambient + field.x*key*.83);
 	return direct + key*field.y + vec3(.009,.014,.026);
 }

@@ -244,6 +244,8 @@ func swap_view():
 	arena.sound.suspend(gear.muted or view!=View.PLAY)
 	music.stream_paused = gear.muted or view==View.PLAY
 	if view==View.PLAY:
+		if not returning and gear.journey:
+			arena.resume_journey()
 		returning = true
 		arena.change_screen("")
 	elif view==View.VAULT:
@@ -550,7 +552,7 @@ func menu(alpha):
 		return
 	var logo = at-Vector2(0,85.)
 	flare(logo-Vector2(0,73),14.,alpha*(.78+.22*sin(clock*2.)))
-	primary(at+buttons()[0].get_center(),"Resume" if returning else "Begin Journey",alpha)
+	primary(at+buttons()[0].get_center(),"Resume" if returning or gear.journey else "Begin Journey",alpha)
 	for j in [1,2]:
 		var pos = at+buttons()[j].get_center()
 		var tint = Color(PALE if j==focus else GOLD,alpha)

@@ -39,7 +39,7 @@ func run():
 		var digest = FileAccess.get_sha256(path)
 		if digest.is_empty(): valid = false
 		hashes[digest] = true
-	check(valid and hashes.size()==152,"152 distinct playable cues with only scores and ambience looping")
+	check(valid and hashes.size()==160,"160 distinct playable cues with only scores and ambience looping")
 	check(AudioServer.get_bus_effect(0,0) is AudioEffectHardLimiter and AudioServer.get_bus_effect(1,0) is AudioEffectReverb,"limiter and room enabled")
 	var initial_room = AudioServer.get_bus_effect(1,0).wet
 	for fps in [20,30,60,120]:
@@ -90,6 +90,15 @@ func run():
 	boss.hp = 0
 	s.environment(a)
 	check(s.track==1,"region resumes on boss death")
+	a.area = 2
+	a.reset()
+	s._process(.8)
+	check(s.track==4 and s.beds[4].playing and s.beds[4].volume_db>-25.,"Sunmeads score and wind in the rye")
+	a.hero = a.world.TRAILHEAD
+	for tick in 35: s._process(.1)
+	check(s.beds[1].playing and not s.beds[4].playing,"wind replaces the rye beyond the pass")
+	a.area = 1
+	a.reset()
 	s._process(.1)
 	s.muted = true
 	check(AudioServer.is_bus_mute(0) and s.music.stream_paused and s.beds.all(func(v):return not v.playing),"mute includes ambience, tails and score")
