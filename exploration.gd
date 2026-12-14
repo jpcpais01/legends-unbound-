@@ -2,6 +2,7 @@ extends RefCounted
 
 # One baked field drives collision, navigation, wading and the parchment map.
 const MEADOW = 2
+const CITY = 3
 # Author terrain and save points in plan coordinates. Simulation and the
 # camera live on the projected plane so stick direction stays screen-relative.
 const START = Vector2(480,293)
@@ -34,9 +35,10 @@ func _init():
 	var source = JSON.parse_string(FileAccess.get_file_as_string("res://art/wilds.json"))
 	atlas = source.atlas
 	regions = source.regions
-	var meadow = JSON.parse_string(FileAccess.get_file_as_string("res://art/sunmeads.json"))
-	atlas.merge(meadow.atlas)
-	regions.append(meadow.region)
+	for path in ["res://art/sunmeads.json","res://art/aurelis.json"]:
+		var field = JSON.parse_string(FileAccess.get_file_as_string(path))
+		atlas.merge(field.atlas)
+		regions.append(field.region)
 	for r in regions:
 		for key in ["shrines","packs","caches","nodes"]:
 			r[key] = r[key].map(func(p): return PLANE*Vector2(p[0],p[1]))
@@ -69,9 +71,17 @@ func begin(region,retry):
 	if area==MEADOW: pass_gate(lit.size()==data.shrines.size())
 	guide(checkpoint)
 
-func frost(p):
+func threshold(p):
+	if area!=MEADOW: return 0.
+	# Follow the northern approach, including both sides of Goldgate.
 	p = inverse*p
-	return smoothstep(2430.,2790.,p.x)*(1.-smoothstep(460.,765.,p.y)) if area==MEADOW else 0.
+	return (1.-smoothstep(130.,540.,absf(p.x-3000.)))*(1.-smoothstep(470.,810.,p.y))
+
+func forecourt():
+	# Continue just outside the gate's trigger, facing the same plaza even
+	# after a cold launch. The last mirror remains the fallback checkpoint.
+	var approach = move(data.exit,data.exit.direction_to(data.boss)*128.)
+	return approach if approach.distance_to(data.exit)>60. else data.shrines.back()+Vector2(0,39)
 
 func pass_gate(open):
 	unlocked = open
@@ -175,7 +185,9 @@ func guide(p):
 func task():
 	if area==MEADOW:
 		if not unlocked: return "BELLS  %d / 3"%lit.size()
-		return "NORTH ROAD" if location=="Frostmarch" else "TO THE PASS"
+		return "TO AURELIS" if location in ["Goldgate","Aurelis"] else "TO GOLDGATE"
 	if unlocked: return "ENTER GATE"
+	if area==CITY:
+		return "SLAY REGENT" if lit.size()==data.shrines.size() else "MIRRORS  %d / 3"%lit.size()
 	if lit.size()==data.shrines.size(): return "SLAY KING"
 	return "SHRINES  %d / 2"%lit.size()

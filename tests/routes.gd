@@ -11,7 +11,7 @@ func check(passed,description):
 
 func _initialize():
 	var world = preload("res://exploration.gd").new()
-	for area in 3:
+	for area in 4:
 		world.begin(area,false)
 		var here = world.START
 		var goal = world.destination

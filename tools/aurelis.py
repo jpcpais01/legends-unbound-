@@ -1,0 +1,386 @@
+"""Aurelis. Carve three terraced precincts out of the lagoon.
+
+All coordinates here are in plan pixels, before the game projects them onto
+its east and south axes. Roads, landings and navigation share the same plan.
+"""
+from math import sin, cos, tau, pi
+from random import Random
+from pathlib import Path
+import json
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+from scipy.ndimage import label
+import sanctuary as s
+import weathering
+import wilds
+from wilds import W, H, OX, OY
+
+MIRRORS = [(765,571), (1720,1519), (2960,1480)]
+TREASURE = [(209,1770), (824,1064), (2025,239), (1460,1960), (3230,1910)]
+CROSSINGS = [(990,1290,630),(990,1290,1580),(2190,2490,1580),(2190,2490,630)]
+REGENT = (2960,695)
+GATE = (2960,198)
+CAMP = [(854,742),(330,1164),(674,1570),(317,1930),
+        (1470,625),(2010,435),(1810,1038),(1510,1470),(2030,1820),
+        (2630,1620),(3140,1660),(2820,1130),(3240,957),(2590,475)]
+# The central processional route and two lateral walks form two loops.
+NODES = [
+    ('Pilgrim Quay',(480,293)),('The Portico',(480,630)),
+    ('First Light', (765,630)),('Choir Bridge',(1140,630)),
+    ('Sun Minster',(1720,630)),('Glasswalk',(1720,1090)),
+    ('Vesper Square',(1720,1580)),('King’s Span',(2340,1580)),
+    ('Ember Court',(2960,1580)),('The Ascension',(2960,1110)),
+    ('Court of Rays',REGENT),('The Inner Sun',GATE),
+    ('Rose Orchard',(480,1150)),('Copper Row',(480,1580)),
+    ('The Cloister',(1140,1580)),('Ivory Bridge',(2340,630)),
+    ('The Scriptorium',TREASURE[0]),('Cistern Steps',TREASURE[1]),
+    ('The Reliquary',TREASURE[2]),('Seers’ Garden',TREASURE[3]),
+    ('Lion’s Rest',TREASURE[4])]
+LINKS = [(i,i+1,92) for i in range(11)] + [
+    (1,12,56),(12,13,56),(13,14,56),(14,6,56),(4,15,56),(15,10,56),
+    (13,16,38),(12,17,38),(4,18,38),(6,19,38),(8,20,38)]
+BUILDINGS = [
+    ('chapel',318,168,1.),('lantern',81,516,.94),('lantern',844,169,1.08),
+    ('chapel',158,997,.91),('lantern',895,1436,.92),('chapel',335,2116,1.),
+    ('minster',1690,389,1.),('lantern',1386,198,.88),('lantern',2094,191,1.),
+    ('chapel',2000,980,.89),('lantern',1408,1285,.88),('chapel',1876,2110,.91),
+    ('lantern',2650,217,1.07),('lantern',3270,217,1.07),('chapel',3282,825,.93),
+    ('chapel',2645,1332,1.),('lantern',3335,1348,1.),('lantern',2717,2034,1.06)]
+SIZES = {'minster':(240,245),'chapel':(118,150),'lantern':(55,110)}
+BASINS = [(575,975),(1420,891),(2130-86,1295),(3210,1180),(748,1850),(2905,1895)]
+ISLANDS = [(-126,990),(1290,2190),(2490,3460)]
+START = (480,293)
+def offset(p):
+    return p[0]+OX,p[1]+OY
+
+def plan():
+    return dict(minster=next(p[1:3] for p in BUILDINGS if p[0]=='minster'),names=[n for n,_ in NODES],nodes=[p for _,p in NODES],
+                links=LINKS,shrines=MIRRORS,exit=GATE,boss=REGENT,bridges=CROSSINGS,
+                caches=TREASURE,packs=CAMP,props=[])
+
+def pack(sprites):
+    sheet=Image.new('RGBA',(2048,2048))
+    atlas={}
+    x=y=4
+    bottom=4
+    for name in sorted(sprites,key=lambda k:-sprites[k][0].height):
+        im,dx,dy=sprites[name]
+        if x+im.width>2044:
+            y=bottom
+            x=4
+        bottom=max(bottom,y+im.height+8)
+        assert bottom<=2048 and x+im.width<=2044
+        sheet.paste(im,(x,y))
+        atlas[name]=[x,y,im.width,im.height,dx,dy]
+        x+=im.width+8
+    sheet.crop((0,0,2048,bottom)).save('art/civic.png')
+    return atlas
+
+def layout(data):
+    rng=Random(31183)
+    y,x=np.ogrid[-OY:H-OY,-OX:W-OX]
+    # Signed distance to the ashlar rim. Cut the corners of each island
+    # and break the long faces into bays between the two bridge landings.
+    edge=np.full((H,W),-W,dtype=np.int16)
+    for left,right in ISLANDS:
+        dx=np.minimum(x-left,right-x)
+        dy=np.minimum(y+88,2165-y)
+        side=dx-np.where((abs(y-1100)<192)|(y<270)|(y>1880),39,0)
+        edge=np.maximum(edge,np.minimum(np.minimum(side,dy),(dx+dy-193)*.7071).astype('i2'))
+    cells=edge[8::16,8::16]>23
+    yy,xx=y[8::16],x[:,8::16]
+    keep=[(*p,92) for p in MIRRORS+TREASURE+CAMP+[START,GATE]]+[(*REGENT,294)]
+    def prop(key,u,v,z=1.,radius=0):
+        data['props'].append((key,u,v,round(z,3)))
+        keep.append((u,v,max(28,radius)))
+        if radius: cells[(xx-u)**2+(yy-v)**2<radius**2]=False
+    for a,b,h in CROSSINGS:
+        cells[(xx>=a-34)&(xx<=b+34)&(abs(yy-h)<=54)]=True
+        for u in [a-31,b+31]:
+            prop('pillar0_0',u,h-92,.78,27)
+            prop('lamp',u,h+91,.87,13)
+    for key,u,v,z in BUILDINGS:
+        w,d=[round(z*k) for k in SIZES[key]]
+        cells[(abs(xx-u)<w+12)&(yy>v-d-9)&(yy<v+9)]=False
+        prop(key,u,v,z)
+        keep.append((u,v-d//2,max(w,d//2)+28))
+    for p in MIRRORS: prop('mirror',*p)
+    for p in TREASURE: prop('chest0',*p)
+    for p in BASINS: prop('basin',*p,1.,76)
+    prop('gate0',*GATE)
+    cells[(abs(xx-GATE[0])<207)&(yy<GATE[1]-14)]=False
+    for sign in (-1,1):
+        prop('watchman0',2960+sign*184,308,.98,55)
+        prop('fire0',2960+sign*122,385,1.,17)
+        prop('watchman0',1690+sign*260,443,.84,48)
+        prop('fire0',1690+sign*135,490,.9,16)
+        for v in [914,1216]:
+            prop('pillar0_2',2960+sign*181,v,.93,34)
+            prop('lamp',2960+sign*136,v+41,.93,12)
+        for v in [811,1179,1375]:
+            prop('lamp',1720+sign*131,v,.93,13)
+        prop('lamp',480+sign*129,466,.93,12)
+    # Taller trees frame public squares. Keep paths and sightlines clear.
+    lanes=Image.new('L',(W,H))
+    pen=ImageDraw.Draw(lanes)
+    for a,b,w in LINKS:
+        pen.line([offset(NODES[a][1]),offset(NODES[b][1])],255,w*2+78)
+    for _ in range(1500):
+        u,v=rng.randint(-112,3430),rng.randint(-60,2130)
+        i,j=offset((u,v))
+        if edge[j,i]<38 or lanes.getpixel((i,j)) or not cells[j//16,i//16]: continue
+        if edge[j,i]>124 and rng.random()<.77: continue
+        z=rng.uniform(.56,1.05)
+        if any((u-a)**2+(v-b)**2<(103*z+r)**2 for a,b,r in keep): continue
+        prop('oak'+str(rng.choice([0,5,6,7,2,1])),u,v,z,round(46*z))
+    zones,_=label(cells)
+    def zone(p):
+        i,j=offset(p)
+        return zones[j//16,i//16]
+    start=zone(START)
+    assert start
+    for p in MIRRORS+CAMP+TREASURE+[GATE,REGENT]+[p for _,p in NODES]+[(u-25,v+31) for u,v in MIRRORS]:
+        assert zone(p)==start,p
+    cells &= zones==start
+    data['grid']=[''.join(map(str,row)) for row in cells.astype(int)]
+    print('Aurelis:',cells.sum(),'connected cells,',len(data['props']),'landmarks',flush=True)
+    return edge
+
+
+def wheel(pen,p,r,petals=12,solar=True):
+    """Sun compass of brass and cloisonné, inset into circular stone courses."""
+    def point(a,t):
+        return round(p[0]+t*r*cos(a)),round(p[1]+t*r*sin(a))
+    for f,c in [(1.025,'56444a'),(1.01,'edcea2'),(1.,'483942'),(.984,'716064'),
+                (.969,'cda97a'),(.955,'463847'),(.937,'2a4850'),(.868,'baa16d'),
+                (.855,'f5da99'),(.838,'463744'),(.816,'857169'),(.79,'b7a283')]:
+        size=round(r*f)
+        pen.ellipse((*np.subtract(p,size),*np.add(p,size)),'#'+c)
+    step=tau/petals
+    for i in range(petals):
+        a=i*step
+        pen.line([point(a,.79),point(a,.865)],'#57443e',2)
+        for k in range(4):
+            q=a+k*step/4
+            pen.line([point(q,.881),point(q,.925)],'#ecca82',2 if k==0 else 1)
+        for sign,c in [(1,'f2d89e'),(-1,'725655')]:
+            pen.line([point(a,.765),point(a+step*sign*.5,.515),point(a+step*sign,.765)],'#'+c,3)
+        pen.polygon([point(a,.777),point(a-step*.47,.42),point(a,.27),point(a+step*.47,.42)],'#76503b','#412e30')
+        pen.polygon([point(a,.737),point(a-step*.36,.42),point(a,.30),point(a+step*.36,.42)],'#284558' if solar else '#8b3c36','#fac76b')
+        pen.line([point(a,.42),point(a,.656)],'#729592' if solar else '#dc7b43',max(1,r//44))
+        pen.line([point(a+.5*step,.53),point(a+.5*step,.76)],'#edd997',2)
+    for f,c in [(.41,'604640'),(.39,'ffe6aa'),(.37,'c79b5a'),(.34,'3e3341'),(.32,'1d3943')]:
+        size=round(f*r)
+        pen.ellipse((*np.subtract(p,size),*np.add(p,size)),'#'+c)
+    for i in range(8):
+        a=i*tau/8
+        tip=point(a,.45 if i%2==0 else .30)
+        for s,col in [(-1,'#ffecaa'),(1,'#be7a33')]:
+            pen.polygon([p,point(a+s*.68,.105),tip],col)
+
+def avenues(im):
+    pen=ImageDraw.Draw(im)
+    for a,b,w in reversed(LINKS):
+        p,q=offset(NODES[a][1]),offset(NODES[b][1])
+        # Body of each road is cut from pale travertine. Smaller alleys have
+        # only a single stringcourse. The main road has paired gold fillets.
+        for inset,ink in [(0,'594743'),(2,'e6cb9e'),(6,'534340'),(8,'796461'),
+                          (13,'f2cb8c'),(15,'4e4442'),(17,'bbaa8c')]:
+            if w<=56 and inset>6: break
+            pen.line([p,q],'#'+ink,2*(w-inset))
+        if w<92: continue
+        dist=np.hypot(q[0]-p[0],q[1]-p[1])
+        ux,uy=(q[0]-p[0])/dist,(q[1]-p[1])/dist
+        for sign in (-1,1):
+            for t in range(22,int(dist),46):
+                i=p[0]+t*ux-sign*uy*(w-10)
+                j=p[1]+t*uy+sign*ux*(w-10)
+                pen.polygon([(i-6,j),(i,j-6),(i+6,j),(i,j+6)],'#266267','#f6cc73')
+    # Bond the stone around crossing approaches and recess the centre into
+    # a well-worn strip of dark blue marble with a brass guilloche.
+    for u,v,h in CROSSINGS:
+        for i,side in ((u,-1),(v,1)):
+            a,b=offset((i,h))
+            for j in range(6):
+                x=a+side*11*j
+                pen.line((x,b-60,x,b+60),'#50404a',3)
+                pen.line((x+1,b-60,x+1,b+60),'#f5d399')
+            for sign in (-1,1):
+                y=b+sign*64
+                pen.line((a,y,a+side*71,y),'#51404a',9)
+                pen.line((a,y,a+side*71,y),'#cd9c59',5)
+                for k in range(6):
+                    x=a+side*(4+12*k)
+                    pen.polygon([(x-6,y),(x,y-4),(x+6,y),(x,y+4)],'#264154','#f7d888')
+    for key,u,v,z in BUILDINGS+[('chapel',*GATE,1.3)]:
+        w=int(SIZES[key][0]*z*.87)
+        x,y=offset((u,v))
+        n=8 if key=='minster' else 5
+        for k in range(n,0,-1):
+            j=y+k*11
+            pen.rectangle((x-w-5*k,j-12,x+w+5*k,j),'#bfa488','#5b4545')
+            pen.line((x-w-5*k,j-9,x+w+5*k,j-9),'#f8deae',2)
+            for i in range(x-w+21*(k%2),x+w+5*k,44):
+                pen.line((i,j-10,i,j),'#867266')
+            pen.line((x-w-5*k,j-2,x+w+5*k,j-2),'#796158',2)
+    for p,r in [(START,114),(REGENT,273),((1720,630),121),((480,1580),113),
+                ((480,630),74)]+[(p,128) for p in MIRRORS]+[(p,106) for p in BASINS]:
+        wheel(pen,offset(p),r,16 if r>200 else 12,p not in BASINS)
+
+def terrain(data,edge,art):
+    rng=Random(17091)
+    ri=rng.randint
+    noise=np.random.default_rng(42)
+    def grain(step):
+        src=noise.random((H//step,W//step),dtype='f')
+        return np.asarray(Image.fromarray(src).resize((W,H),Image.Resampling.BICUBIC))-.5
+    y,x=np.ogrid[-OY:H-OY,-OX:W-OX]
+    clouds,grainy,veins,grit=map(grain,[213,51,13,3])
+    # Small courtyards in the side aisles break up the warm stone palette.
+    garden=Image.new('L',(W,H))
+    brush=ImageDraw.Draw(garden)
+    for u,v,rx,ry in [(211,647,136,188),(739,1190,177,200),(173,1388,166,168),
+                      (662,1930,223,160),(1429,1070,98,265),(1960,1203,190,154),
+                      (1821,1842,284,180),(2604,838,134,191),(3242,1415,111,225),
+                      (2839,1879,243,173),(2004,170,145,98)]:
+        i,j=offset((u,v))
+        brush.rounded_rectangle((i-rx,j-ry,i+rx,j+ry),58,255)
+    # Tuck foliage around stone rims and stairs, never through the bowls.
+    for u,v in BASINS:
+        i,j=offset((u,v))
+        brush.ellipse((i-101,j-101,i+101,j+101),0)
+    for u,v in MIRRORS+TREASURE:
+        i,j=offset((u,v))
+        r=125 if (u,v) in MIRRORS else 44
+        brush.ellipse((i-r,j-r,i+r,j+r),0)
+    for key,u,v,z in BUILDINGS:
+        i,j=offset((u,v))
+        w,h=[round(b*z) for b in SIZES[key]]
+        brush.rectangle((i-w,j-h,i+w,j+55),0)
+    beds=np.asarray(garden.filter(ImageFilter.GaussianBlur(14)))+grainy*68+veins*19
+    beds=np.clip((beds-75)/97,0.,1.)
+    land=edge>0
+    im=Image.new('RGB',(W,H),'#847372')
+    pen=ImageDraw.Draw(im)
+    for j in range(0,H,38):
+        for i in range(-32 if j%76 else 0,W,64):
+            c=ri(-12,10)
+            pen.rectangle((i,j,i+63,j+37),(159+c,141+c,126+c),'#584f52')
+    avenues(im)
+    color=np.array(im,dtype='f')
+    # Worn paving joints continue through the procession and inlaid squares.
+    dx=(x+OX+((y+OY)//38%2)*32)%64
+    dy=(y+OY)%38
+    shade=1.-.27*((dx==0)|(dy==0))+.16*((dx==2)|(dy==2))-.09*((dx>61)|(dy>35))
+    shade*=1+.105*grainy+.086*veins+.07*grit
+    color*=shade[:,:,None]
+    grass=(1+.3*clouds+.38*grainy+.24*veins+.22*grit)[:,:,None]*np.array([87,104,57],dtype='f')
+    color+=(grass-color)*beds[:,:,None]
+    # Two bands of ashlar coping with alternating joint faces.
+    for a,b,c in [(0,3,'49373a'),(3,6,'f9d999'),(6,23,'b89b7b'),(23,25,'4b3b40'),
+                  (25,29,'debc91'),(29,31,'6f5852')]:
+        color[(edge>a)&(edge<=b)]=tuple(bytes.fromhex(c))
+    color[(edge>0)&(edge<30)&((x%59<2)|(y%61<2))]*=.65
+    depth=np.clip((-edge+8*grainy+5*veins)/184.,0,1)
+    alpha=np.where(land,255,217-142*depth).astype('uint8')
+    water=(1+grainy*.12+clouds*.19+veins*.18+grit*.08)[:,:,None]*(
+        np.array([43,159,153],dtype='f')+depth[:,:,None]*np.array([-26,-103,-82],dtype='f'))
+    color[~land]=water[~land]
+    del water,grass,shade,depth
+    drop=wilds.bank_depth(land)
+    height=np.full((H,W),62,dtype='i2')
+    wilds.anchor_banks(height,CROSSINGS)
+    wall=(~land)&(drop<=height)
+    j,i=np.nonzero(wall)
+    d=drop[j,i]
+    # Horizontal courses and keystones follow screen vertical at the quays.
+    foot=(i+.8125*j).astype(int)
+    course=(d-7)%14
+    joint=(foot+((d-7)//14%2)*19)%38
+    light=.98-.55*d/height[j,i]+.19*veins[j,i]+.12*grit[j,i]
+    light+=(d<4)*.37-(d<10)*.22-(course<2)*.28-(joint<2)*.19+(course==2)*.12+(joint==2)*.066
+    color[j,i]=[2,11,22]+light[:,None]*[129,103,87]
+    alpha[wall]=255
+    toe=(~land)&(~wall)&(drop<height+37)
+    color[toe]*=np.clip(.44+(drop-height)[toe]*.016,.36,1)[:,None]
+    base=np.uint8(np.clip(color,0,255))
+    del color
+    s.im=Image.fromarray(base)
+    pen=ImageDraw.Draw(s.im,'RGBA')
+    for a,b,h in CROSSINGS: wilds.crossing(a,b,h,False,alpha)
+    for _ in range(28000):
+        i,j=ri(5,W-6),ri(5,H-6)
+        if not land[j,i]: continue
+        if ri(0,8)==0:
+            pen.line([(i,j),(i+3,j-4),(i+3,j-7),(i+9,j-13)],(36,26,38,53))
+        else:
+            pen.line((i,j,i+ri(1,6),j-1),rng.choice([(253,224,175,60),(54,31,34,68)]),ri(1,2))
+    # Contact, cast shadows and warm spill are separate fields sampled again
+    # at actor height. Stained glass colors land in the shadow of each nave.
+    shade=Image.new('L',(W,H))
+    lamps=Image.new('L',(W,H))
+    glass=Image.new('RGB',(W,H))
+    shadow=ImageDraw.Draw(shade)
+    spots=ImageDraw.Draw(lamps)
+    pools=ImageDraw.Draw(glass)
+    for key,u,v,z in data['props']:
+        i,j=offset((u,v))
+        if key in ['lamp','fire0','mirror']:
+            spots.ellipse((i-60,j-63,i+60,j+65),158)
+        radius=round(z*(SIZES[key][0] if key in SIZES else 72 if key=='basin' else
+                 36 if key.startswith(('oak','watchman','pillar','mirror')) else 18))
+        if key in SIZES:
+            shadow.rectangle((i-radius,j-47,i+radius,j+22),155)
+            for a in range(-radius,radius,7):
+                if ri(0,3)==0: weathering.growth(pen,i+a,j+ri(3,18),rng,False,ri(3,9))
+        if key in ['minster','chapel']:
+            # A foreshortened rose, cast on the steps by leaded panes.
+            rr=(119 if key=='minster' else 63)*z
+            def pane(a,r):
+                return (i+rr*(cos(a)*r-.23*sin(a)*r),j+rr*(1.12+.78*sin(a)*r))
+            for k in range(16):
+                a=tau*k/16
+                pools.polygon([pane(a,.08),pane(a-.155,.72),pane(a,1),pane(a+.155,.72)],
+                              ['#0f7ec2','#e55625','#16509a','#ed9d31'][k%4])
+            pools.ellipse((i-11,j+rr*1.12-11,i+11,j+rr*1.12+11),'#fffcae')
+        shadow.ellipse((i-radius,j-radius*.54,i+radius,j+radius*.54),172)
+        if key in art:
+            source,dx,dy=art[key]
+            mask,_,origin=wilds.cast_shadow(source,z,dx,dy)
+            shade.paste(123,(i+int(origin[0]),j+int(origin[1])),mask)
+        elif key.startswith('oak'):
+            shadow.ellipse((i-27,j-26,i+82*z,j+157*z),115)
+            for _ in range(163):
+                a,b=i+ri(-97,95),j+ri(-98,95)
+                if land[b,a]:
+                    pen.line((a,b,a+ri(1,4),b-2),rng.choice(['#f29a4aaa','#b6421d90','#f8c46b90']),2)
+    for _ in range(3800):
+        i,j=ri(4,W-5),ri(4,H-5)
+        if beds[j,i]<.64 or edge[j,i]<35: continue
+        for _ in range(5):
+            a,b=i+ri(-48,48),j+ri(-39,39)
+            if beds[b,a]<.18 or edge[b,a]<20: continue
+            data['props'].append(('grass0_'+str(ri(0,7)),a-OX,b-OY,round(rng.uniform(.52,1.1),3)))
+            shadow.ellipse((a-17,b-4,a+19,b+6),61)
+    weathering.footings(s.im,land,data['props'],CROSSINGS,(OX,OY),False)
+    sm=shade.filter(ImageFilter.GaussianBlur(7))
+    warmth=lamps.filter(ImageFilter.GaussianBlur(37))
+    light=1+.245*clouds+.065*grainy-.0031*np.asarray(sm,dtype='f')
+    out=np.asarray(s.im)*light[:,:,None]
+    out+=np.asarray(glass.filter(ImageFilter.GaussianBlur(5)))*.57
+    out+=np.asarray(warmth,dtype='f')[:,:,None]*[.24,.104,.03]
+    final=Image.fromarray(np.uint8(np.clip(out,0,255)))
+    final.putalpha(Image.fromarray(alpha))
+    final.save('art/aurelis.png')
+    Image.merge('RGB',(sm,sm.point(lambda v:v*.63),warmth)).resize((W//4,H//4),Image.Resampling.BOX).save('art/aurelis_light.png')
+
+if __name__=='__main__':
+    from basilica import buildings
+    from heliostat import ornaments
+    data=plan()
+    edge=layout(data)
+    sprites=buildings()|ornaments()
+    atlas=pack(sprites)
+    terrain(data,edge,sprites)
+    Path('art/aurelis.json').write_text(json.dumps(dict(atlas=atlas,region=data),separators=(',',':')))

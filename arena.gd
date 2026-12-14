@@ -1,11 +1,12 @@
 extends "res://battle.gd"
 
+const CIVIC = preload("res://art/civic.png")
 const RELIEF = preload("res://art/relief.png")
 var scenery = {}
 const HARVEST = preload("res://art/harvest.png")
 const GROVE = preload("res://art/grove.png")
 const Startup = preload("res://startup.gd")
-const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/vault_light.png"),preload("res://art/sunmeads_light.png")]
+const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/vault_light.png"),preload("res://art/sunmeads_light.png"),preload("res://art/aurelis_light.png")]
 var ui_offset = Vector2.ZERO
 var drawing_ui = false
 var loaded_area = -1
@@ -83,6 +84,7 @@ func update_map():
 	material.set_shader_parameter("grove_sheet",HARVEST if area==world.MEADOW else GROVE)
 	for shader in [ground.material,material]:
 		shader.set_shader_parameter("meadow",area==world.MEADOW)
+		shader.set_shader_parameter("city",area==world.CITY)
 	if area==0:
 		vault = null
 		if not landscape:
@@ -93,7 +95,7 @@ func update_map():
 			landscape.finish()
 	else:
 		landscape = null
-		vault = load("res://art/sunmeads.png" if area==world.MEADOW else "res://art/vault.png")
+		vault = load(["","res://art/vault.png","res://art/sunmeads.png","res://art/aurelis.png"][area])
 	var span = vault.get_size() if vault else landscape.span
 	ground.queue_redraw()
 	var spans = PackedVector4Array()
@@ -114,6 +116,54 @@ func update_map():
 		shader.set_shader_parameter("to_plan",Vector4(inv.x.x,inv.x.y,inv.y.x,inv.y.y))
 		shader.set_shader_parameter("plan_offset",inv.origin)
 	ground.material.set_shader_parameter("dungeon",float(area==1))
+
+# Hold the simulation's normal focus while the camera visits the minster.
+# Returning to the quay needs no long camera interpolation through the city.
+var overlooking = false
+
+func _input(event):
+	# A touch on the picture skips it. Movement and attack presses are
+	# forwarded so the first gesture can also take control of the knight.
+	if overlooking and screen=="" and (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
+		arrival = 0.
+		overlooking = false
+		follow(0.)
+		# The top-corner menu buttons are hidden during the opening.
+		var corner = event.position-extra-top_right
+		if corner.y<86 and corner.x>765: return
+	super(event)
+
+func _process(elapsed):
+	super(elapsed)
+	if area==world.CITY and started: arrival = 0.
+	var show = area==world.CITY and arrival>1.08 and screen=="" and not gear.reduced_motion
+	if show:
+		var facade = world.PLANE*Vector2(world.data.minster[0],world.data.minster[1])
+		var sweep = smoothstep(.95,3.98,arrival)
+		var pixels = get_viewport().get_screen_transform().get_scale()
+		var frame = facade-Vector2(517.+sweep*52.,438.+sweep*263.)
+		camera = (frame*pixels).round()/pixels
+		position = extra-camera
+	elif overlooking:
+		follow(0.)
+	overlooking = show
+
+func arrival_view():
+	var viewport = Rect2(-extra,get_viewport_rect().size)
+	if overlooking:
+		var shade = Color("0d0e19")
+		draw_rect(Rect2(viewport.position,Vector2(viewport.size.x,26)),shade)
+		draw_rect(Rect2(viewport.position.x,viewport.end.y-86,viewport.size.x,86),shade)
+		var y = viewport.end.y-86
+		draw_line(Vector2(viewport.position.x,y),Vector2(viewport.end.x,y),BRASS,1.)
+		for side in [-1,1]:
+			draw_line(Vector2(480+side*97,y+32),Vector2(480+side*162,y+32),BRASS,1.)
+			diamond(Vector2(480+side*102,y+32),4.,GOLD)
+		label(Vector2(480,y+30),"Aurelis",33,CREAM,true)
+		label(Vector2(480,y+62),"Wake the three mirrors to summon the Sun Regent",15,GOLD)
+	if not gear.reduced_motion:
+		var dissolve = maxf(smoothstep(3.41,3.8,arrival),1.-smoothstep(.015,.39,absf(arrival-1.08)))
+		draw_rect(viewport,Color("fff1ce",dissolve))
 
 func _draw():
 	if loaded_area!=area: update_map()
@@ -239,14 +289,15 @@ func _draw():
 	drawing_ui = true
 	ui_offset = camera
 	draw_at(Vector2.ZERO)
-	hud()
+	if not overlooking or screen: hud()
 	if screen: menu()
+	elif arrival>0. and area==world.CITY and not gear.reduced_motion: arrival_view()
 	elif arrival>0.:
 		var fade = smoothstep(0.,.9,arrival)*(1.-smoothstep(3.,3.8,arrival))
-		draw_rect(Rect2(-extra,get_viewport_rect().size),Color(.99,.88,.62,smoothstep(3.,3.8,arrival)))
+		if not gear.reduced_motion: draw_rect(Rect2(-extra,get_viewport_rect().size),Color(.99,.88,.62,smoothstep(3.,3.8,arrival)))
 		draw_rect(Rect2(255,97,450,78),Color(INK,fade*.67))
-		label(Vector2(480,122),"The Sunmeads",30,Color(CREAM,fade),true)
-		label(Vector2(480,155),"Ring the three bells to open the mountain pass",15,Color(GOLD,fade))
+		label(Vector2(480,122),"Aurelis" if area==world.CITY else "The Sunmeads",30,Color(CREAM,fade),true)
+		label(Vector2(480,155),"Wake the three mirrors to summon the Sun Regent" if area==world.CITY else "Ring the three bells to open Goldgate",15,Color(GOLD,fade))
 	drawing_ui = false
 	ui_offset = Vector2.ZERO
 	draw_at(Vector2.ZERO)
@@ -312,7 +363,8 @@ func monster(m,shadow_pass):
 	var lift = [0,20+sin(t*TAU*2.35)*4,8+sin(t*3)*4,0][k]
 	if k==1: lift += m.patrol.attention*(5.*sin(t*2.08)+2.5*sin(t*3.1))
 	var col = (Color(.76,1.27,.85) if m.get("bound",false) else Color(.54,1.3,1.57)) if m.slow>0 else Color.WHITE
-	if area and k==3: col *= Color(1.35,.76,1.17)
+	if area==1 and k==3: col *= Color(1.35,.76,1.17)
+	if area==world.CITY and k==3: col *= Color(1.36,1.15,.84)
 	var point = m.p-Vector2(0,lift)
 	if m.wind>0 or m.recover>0:
 		state = "strike"
@@ -334,6 +386,39 @@ func monster(m,shadow_pass):
 		shadow(m.p,[19,22,22,37][k])
 		cast_silhouette(m.portrait,m.p,point,.35 if k!=1 else .24)
 		return
+	if k==3 and area==world.CITY:
+		# A broken solar crown turns behind the Regent's head. Its outer
+		# lancets open in the second phase, echoing the wider fan below.
+		var center = point-Vector2(0,104.+2.*sin(t*3.))
+		var heat = 1.-m.surge/surge_duration() if m.surge>0. else .14
+		var r = (47. if m.hp*2>m.max else 53.)+4.*heat
+		# Folded, enamelled vanes open with the fan. Sight lines to the
+		# leading feet and the five or seven lanes remain unobstructed.
+		for side in [-1,1]:
+			for i in 4:
+				var spread = .66+heat*.34+.05*sin(t*2.7+float(i))
+				var root = center+Vector2(side*27.,32.+i*5.)
+				var end = center+Vector2(side*(106.-i*9.)*spread,-39.+i*32.)
+				var ridge = root.lerp(end,.48)
+				var edge = (end-root).orthogonal().normalized()*side*(8.-.84*i)
+				var vane = PackedVector2Array([root,ridge-edge,end,ridge+edge])
+				draw_colored_polygon(vane,Color("3b7379"))
+				draw_colored_polygon(PackedVector2Array([root,ridge+edge,end]),Color("172f42"))
+				draw_polyline(PackedVector2Array([root,ridge-edge,end,ridge+edge,root]),INK,4.)
+				draw_polyline(PackedVector2Array([root,ridge-edge,end,ridge+edge,root]),GOLD,1.8)
+				draw_line(root,end,Color(CREAM,.63),1.)
+				diamond(ridge,3.,GOLD)
+		halo(center,GOLD,148.,.26+.2*heat)
+		ring(center,r,Color("5e3028"),5.)
+		ring(center,r,Color("ffd379"),2.)
+		ring(center,r-6.,Color("b3863d"),1.)
+		for i in 12:
+			var dir = Vector2.from_angle(clock*.27+i*TAU/12.)
+			var side = dir.orthogonal()*4.
+			var base = center+dir*r
+			var tip = base+dir*((16. if i%3==0 else 8.)+8.*heat)
+			draw_colored_polygon(PackedVector2Array([base-side,tip,base+side,base-dir*6.]),Color("ae6329"))
+			draw_colored_polygon(PackedVector2Array([base-side,tip,base-dir*6.]),CREAM)
 	cast_piece(m.portrait,point,col)
 	if m.hp<m.max and k!=3:
 		var p = point+Vector2(-20,-[87.,64.,98.,118.][k]*z-7)
@@ -469,28 +554,20 @@ func draw_hero(shadow_pass,held=null,actors=null):
 	if invul>.55: halo(hero-Vector2(0,51),ICE,52.,.37)
 
 func meadow_air(size):
-	# Chaff lifts from the rye and turns edge-on in gusts. Snow takes
-	# over gradually during the climb into Frostmarch.
-	var frost = world.frost(hero)
+	# Chaff turns edge-on and settles as the road reaches the gate.
+	var approach = world.threshold(hero)
 	var span = size+Vector2(80,80)
-	var light = Color("fff3b1").lerp(Color("f0fdff"),frost)
+	var light = Color("fff3b1").lerp(Color("ffb55d"),approach)
 	for i in 59:
 		var t = clock+i*13.
 		var seed = Vector2(97.*i+t*(16.+i%17),113.*i+t*13.+10.*sin(t+i))
 		var p = (seed-camera*(.82+.13*(i%4))).posmodv(span)+camera-extra-Vector2(40,40)
 		var turn = sin(t*2.7+i)
-		var blade = Vector2(3.4-frost,2.*turn+2.*frost)
+		var blade = Vector2(3.4-approach,2.*turn)
 		draw_line(p,p+blade,Color(light,.25+.54*absf(turn)),1.4)
-	if frost>.01:
-		for i in 62:
-			var t = clock+i*7.37
-			var wind = 48.+(i%8)*6.
-			var drift = Vector2((wind+18.)*t+14.*sin(t*1.6),t*wind+7.*sin(t))
-			var p = (drift-camera*(.73+.086*(i%7))).posmodv(span)+camera-extra-Vector2(40,40)
-			draw_line(p,p+Vector2(2,1.8)*(.5+i%3),Color(light,frost*(.4+.22*sin(t))),1.3)
 	# Wingbeats alternate with short glides. The six larks share a
 	# heading, with delayed banking as they cross each patch of wind.
-	if frost>=1.: return
+	if approach>=1.: return
 	var flock = grove.flock_origin(self,size)
 	for i in 6:
 		var t = clock+i*.31
@@ -498,7 +575,7 @@ func meadow_air(size):
 		if absf(q.x-camera.x-CENTER.x)>size.x*.5+22.: continue
 		var lift = lerpf(sin(t*11.)*6.,1.5,smoothstep(.15,.55,sin(t*1.87)))
 		var bank = 2.4*sin(t*2.)
-		var ink = Color(INK,.78*(1.-frost)*smoothstep(42.,112.,q.distance_to(hero-Vector2(0,49))))
+		var ink = Color(INK,.78*(1.-approach)*smoothstep(42.,112.,q.distance_to(hero-Vector2(0,49))))
 		var wing = 12.-absf(lift)*.42
 		draw_polyline(PackedVector2Array([q+Vector2(-wing,-lift-bank),q+Vector2(-5,-lift*.61-2.-bank*.6),q,q+Vector2(6,-lift*.61-2.+bank*.6),q+Vector2(wing,-lift+bank)]),ink,1.7)
 		draw_line(q-Vector2(4,1),q+Vector2(3,-1),ink,2.7)
@@ -516,37 +593,39 @@ func ambience():
 		var depth = .79 + .18*(i%4)
 		var t = clock+i
 		var wind = Vector2(i*173.+clock*27+13*sin(t),i*99.+clock*(8+i%16)+8*sin(i+clock*.61))
-		if area:
+		if area==1:
 			wind = Vector2(i*173.+clock*7.+18.*sin(.75*t),i*99.-clock*(8+i%16)+5.*sin(1.7*t))
 		var p = (wind-camera*depth).posmodv(span)+camera-extra-Vector2(24,24)
 		var fade = smoothstep(44.,125.,p.distance_to(hero-Vector2(0,51)))
 		var pulse = .5+.5*sin(i+clock*2)
-		if i%8==0 and not area:
+		if i%8==0 and area!=1:
 			var u = Vector2.from_angle(t*2.2)*3.9
 			var v = u.orthogonal()*(.07+.47*absf(sin(3.1*t)))
 			draw_colored_polygon(PackedVector2Array([p-u,p+v,p+u,p-v]),Color("ba4b21",.79*fade))
 			draw_line(p-u,p+u,Color("ffb64f",(.28+.55*pulse)*fade),1.)
-		elif area and i%6==0:
+		elif area==1 and i%6==0:
 			halo(p,ICE,13.+6.*pulse,pulse*.21*fade)
 			draw_line(p,p+Vector2(1,3),Color(ICE,pulse*.35*fade),1.)
 			draw_rect(Rect2(p,Vector2(2,2)),Color("e2f6ff",pulse*fade))
 		else:
-			var c = Color(ICE if area else GOLD,(.08+.55*pulse)*fade)
+			var c = Color(ICE if area==1 else GOLD,(.08+.55*pulse)*fade)
 			if i%10==0: halo(p,c,9.,c.a*.29)
 			draw_rect(Rect2(p,Vector2(1+i%2,2)),c)
 
 func warn_surge(m):
-	# Eight spear points show the exact firing lanes. The inner circle
+	# Spear points show the exact firing lanes. The inner circle
 	# closes at release, leaving the gaps between spokes unobstructed.
-	var t = 1.-clampf(m.surge/SURGE_WIND,0.,1.)
-	var c = VIOLET.lerp(GOLD,smoothstep(.64,1.,t))
+	var t = 1.-clampf(m.surge/surge_duration(),0.,1.)
+	var c = GOLD.lerp(CREAM,t) if area==world.CITY else VIOLET.lerp(GOLD,smoothstep(.64,1.,t))
 	ring(m.p,78.-47.*t,Color(c,.48),1.6)
-	for i in 8:
-		var dir = Vector2.from_angle(m.surge_angle+i*PI/4.)
+	for angle in surge_angles(m):
+		var dir = Vector2.from_angle(angle)
 		var normal = dir.orthogonal()
 		var tip = m.p+dir*(99.+47.*t)
 		draw_line(m.p+dir*27.,tip,Color(INK,.7),5.)
 		draw_line(m.p+dir*27.,tip,Color(c,.66),2.)
+		if area==world.CITY:
+			draw_colored_polygon(PackedVector2Array([tip+dir*4.,tip-dir*31.+normal*9.,tip-dir*22.,tip-dir*31.-normal*9.]),INK)
 		for s in [-1,1]:
 			draw_colored_polygon(PackedVector2Array([tip,tip-dir*28.+normal*s*6.,tip-dir*18.]),Color(c if s>0 else CREAM,.71+.29*t))
 
@@ -606,7 +685,7 @@ func hud():
 	draw_colored_polygon(mantle,Color(INK,.87))
 	draw_polyline(mantle,BRASS,2,true)
 	if guardian!=null and guardian.hp>0 and hero.distance_to(guardian.p)<470.:
-		label(Vector2(480,16),"Hollow King" if area else "Briar King",20,CREAM,true)
+		label(Vector2(480,16),"The Sun Regent" if area==world.CITY else ("Hollow King" if area else "Briar King"),20,CREAM,true)
 		for m in mobs:
 			if m.k!=3: continue
 			panel(Rect2(382,31,196,14))
@@ -689,7 +768,7 @@ func hud():
 func overview():
 	panel(Rect2(156,21,648,498))
 	draw_texture_rect_region(CHARTS,Rect2(160,59,640,420),Rect2(0,area*840,1280,840))
-	label(Vector2(480,45),["The Dawnwild","Nightfall Vault","The Sunmeads"][area],23,CREAM,true)
+	label(Vector2(480,45),["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis"][area],23,CREAM,true)
 	label(Vector2(775,45),"×",26)
 	for bridge in world.data.bridges:
 		var start = world.chart_point(world.PLANE*Vector2(bridge[0],bridge[2]))
@@ -725,11 +804,11 @@ func overview():
 		diamond(q,9,INK)
 		diamond(q,7,ICE if p in world.lit else GOLD)
 		diamond(q,3,INK)
-		label(q-Vector2(0,19),("Rung" if p in world.lit else "Bell") if area==world.MEADOW else ("Lit" if p in world.lit else "Shrine"),13)
+		label(q-Vector2(0,19),("Rung" if p in world.lit else "Bell") if area==world.MEADOW else ("Lit" if p in world.lit else ("Mirror" if area==world.CITY else "Shrine")),13)
 	var boss = world.chart_point(world.data.exit if world.unlocked else world.data.boss)
 	diamond(boss,10,INK)
 	diamond(boss,8,RED if area!=world.MEADOW and not world.unlocked else ICE)
-	label(boss-Vector2(0,21),"Frostmarch" if area==world.MEADOW else ("Gate" if world.unlocked else "King"),14)
+	label(boss-Vector2(0,21),"Aurelis" if area==world.MEADOW else ("Gate" if world.unlocked else ("Regent" if area==world.CITY else "King")),14)
 	if marked:
 		var q = world.chart_point(world.pinned)
 		ring(q,13,INK,4)
@@ -842,7 +921,7 @@ func menu():
 	var crest = Vector2(480,78)
 	seal(crest,33,0)
 	divider(Vector2(480,165),170)
-	label(Vector2(480,135),world.location if paused else ("Frostmarch" if won else "Fallen"),29,CREAM,true)
+	label(Vector2(480,135),world.location if paused else ("First Light" if won else "Fallen"),29,CREAM,true)
 	if paused:
 		label(Vector2(480,192),"Perfect Guard",18,GOLD,true)
 		label(Vector2(480,217),"Tap a skill just before a hit to recover 35% of its cooldown.",15)
@@ -857,11 +936,11 @@ func menu():
 	else:
 		var lines = ["Level %d    ·    %d foes slain" % [level,gear.kills],"Your relics are safe.",news]
 		if won:
-			lines = ["The last bell echoes over the pass.","Beyond the fields, the first snow settles on your cloak.","Begin another cycle or return to the Sunmeads."]
+			lines = ["One by one, the windows of Aurelis kindle.","Far across the water, a fourth mirror answers.","Begin a new cycle or linger in the city."]
 		for i in 3: label(Vector2(480,200+i*34),lines[i],16)
 	divider(Vector2(480,297),112)
 	panel(Rect2(354,310,252,55),Color("51402c"))
-	label(Vector2(480,337),"Resume" if paused else ("Next Cycle" if won else ("Revive at Shrine" if world.lit else "Try Again")),20,CREAM,true)
+	label(Vector2(480,337),"Resume" if paused else ("Next Cycle" if won else ("Revive" if world.lit else "Try Again")),20,CREAM,true)
 	label(Vector2(480,398),("Sound off" if gear.muted else "Sound on") if paused else ("Keep exploring" if won else "Equip Relics"),17,GOLD)
 	if can_return:
 		panel(Rect2(354,426,252,48),NAVY)

@@ -22,7 +22,7 @@ func run():
 	var s = a.sound
 	s.set_process(false)
 	var w = a.world
-	for region in 3:
+	for region in [0,1,w.CITY,w.MEADOW]:
 		a.area = region
 		a.reset()
 		var flowing = true
@@ -48,7 +48,20 @@ func run():
 	check(s.duck>=4.,"the score makes space for a bell strike")
 	a.hero = w.trailhead
 	for i in 30: s._process(.1)
-	check(s.duck==0. and not s.beds[2].playing,"the score recovers and water fades at the snowy pass")
+	check(s.duck==0. and not s.beds[2].playing,"the score recovers and water fades at Goldgate")
+	a.area = w.CITY
+	a.reset()
+	for i in w.data.shrines.size():
+		var point = w.data.shrines[i]
+		a.hero = point+Vector2(105.,0.)
+		s._process(.2)
+		check(s.prism==point and s.beds[6].playing,"glass chimes locate Mirror "+str(i+1))
+		w.lit.append(point)
+		s.mirror(point,i)
+		s._process(.2)
+		check(s.prism!=point and s.next.has("mirror"+str(i)),"an awakened Mirror plays its own peal "+str(i+1))
+	s.emit_at("warn_regent",a.hero,-3.,1.,.12,2)
+	check(s.voices.any(func(v):return v.stream==s.sample("warn_regent") and v.pitch_scale==1. and absf(v.stream.get_length()-.9)<.02),"solar fan warning matches its attack window")
 	a.area = 0
 	a.reset()
 	var mob = a.dict_mob(a.hero+Vector2.RIGHT*72.,0,80)

@@ -2,6 +2,8 @@ extends RefCounted
 
 const World = preload("res://exploration.gd")
 
+const Helio = preload("res://heliostat.gd")
+const CIVIC = ["mirror","lamp","basin","minster","chapel","lantern"]
 const CHUNK = 384.
 var buckets = {}
 var fuel = {}
@@ -32,8 +34,8 @@ func load_region(world):
 		var bridge = world.data.bridges[i]
 		var at = world.PLANE*Vector2(bridge[0],bridge[2])
 		var box = Rect2(at,world.EAST*(bridge[1]-bridge[0])).abs().grow(220.)
-		# Both meadow crossings use the 300-pixel day bridge.
-		spans.append({"p":at,"key":"span%d_%d"%[1 if area==1 else 0,i],"bounds":box})
+		# Standard 300-pixel spans share the first two day meshes.
+		spans.append({"p":at,"key":"span%d_%d"%[1 if area==1 else 0,i%2 if area==World.CITY else i],"bounds":box})
 	var gate_bars = world.atlas["bars%d"%(1 if area==1 else 0)]
 	bar_source = Rect2(gate_bars[0],gate_bars[1],gate_bars[2],gate_bars[3])
 	bar_rect = Rect2(Vector2(gate_bars[4],gate_bars[5]),bar_source.size)
@@ -134,7 +136,7 @@ func tick(a):
 func gather(world,actors,view):
 	if world.area!=area: load_region(world)
 	var start = bucket(view.position-Vector2(414,175))
-	var stop = bucket(view.end+Vector2(414,720))
+	var stop = bucket(view.end+(Vector2(640,1040) if area==World.CITY else Vector2(414,720)))
 	for x in range(start.x,stop.x+1):
 		for y in range(start.y,stop.y+1):
 			for item in buckets.get(Vector2i(x,y),[]):
@@ -192,7 +194,7 @@ func crossings(a,view):
 			var q = origin+flock_offset(a.clock+i*.31,i)+Vector2(32.,99.)
 			if view.grow(20.).has_point(q):
 				a.draw_set_transform(q,0.,Vector2(1.,.51))
-				a.halo(Vector2.ZERO,Color("182035"),16.,.32*(1.-a.world.frost(a.hero)))
+				a.halo(Vector2.ZERO,Color("182035"),16.,.32*(1.-a.world.threshold(a.hero)))
 		a.draw_set_transform(Vector2.ZERO)
 
 # Carvings span the east axis. Depth advances south and height stays vertical.
@@ -246,6 +248,8 @@ func paint(a,m):
 		else:
 			slant = (.035*gust+.48*m.bend)*(1.-charred)
 		height = (1.-.43*m.squash)*(1.-.78*charred)
+	elif m.name in CIVIC:
+		opacity = lerpf(1.,.12,smoothstep(-19.,22.,hero_offset.y))
 	elif m.name in ["oak","pillar","watchman","mill","fir","belfry"]:
 		opacity = lerpf(1.,.14,smoothstep(0.,32.,hero_offset.y))
 	elif m.name=="altar" or m.name=="gate":
@@ -260,7 +264,7 @@ func paint(a,m):
 		if not a.world.unlocked:
 			a.draw_texture_rect_region(a.GROVE,bar_rect,bar_source,Color(0.,1.,1.,opacity))
 		elif area!=a.world.MEADOW:
-			# The mountain road continues physically through the open arch.
+			# The road to Aurelis continues physically through the open arch.
 			a.draw_texture_rect_region(a.GROVE,Rect2(-61,-246,122,246),bar_source,Color(1.,1.,0.))
 		a.draw_set_transform(Vector2.ZERO)
 		if a.world.unlocked:
@@ -269,7 +273,10 @@ func paint(a,m):
 				var u = fposmod(t*.32+i*.097,1.)
 				var q = p+Vector2(sin(i*12.+t)*66.,-u*205.)
 				a.draw_rect(Rect2(q,Vector2(2,4)),Color(a.ICE,1.-u))
-	if m.key in a.scenery:
+	if m.name in CIVIC:
+		a.draw_set_transform(p)
+		a.draw_texture_rect_region(a.CIVIC,m.rect,m.source,Color(1.,1.,1.,opacity))
+	elif m.key in a.scenery:
 		if facade(m): a.draw_set_transform_matrix(masonry(m))
 		else: a.draw_set_transform(p,0.,Vector2.ONE*m.scale)
 		a.draw_mesh(a.scenery[m.key],a.RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
@@ -278,6 +285,20 @@ func paint(a,m):
 		a.draw_texture_rect_region(a.HARVEST if area==a.world.MEADOW else a.GROVE,m.rect,m.source,Color(tint,opacity))
 	a.draw_set_transform(Vector2.ZERO)
 	match m.name:
+		"mirror","basin","lamp":
+			Helio.light(a,m,lerpf(1.,opacity,1.-smoothstep(70.,180.,hero_offset.length())))
+		"minster","chapel","lantern":
+			var big = m.name=="minster"
+			var h = 294. if big else (170. if m.name=="chapel" else 185.)
+			var glass = p-Vector2(0,h)*m.scale
+			var intensity = .18+.04*gust+.05*a.world.lit.size()
+			a.halo(glass,Color("67dcff"),(168. if big else 83.)*m.scale,intensity)
+			a.halo(glass,a.CREAM,(61. if big else 29.)*m.scale,intensity+.07)
+			if m.name!="lantern":
+				for side in [-1,1]:
+					var dx = side*(82. if big else 47.)
+					var lamp = p+(World.EAST*dx-Vector2(0,103. if big else 79.))*m.scale
+					a.halo(lamp,a.GOLD,62.,.27+.045*gust)
 		"mill":
 			var hub = p-Vector2(115,308)*m.scale
 			var plane = Transform2D(a.world.SOUTH,Vector2.DOWN,hub)

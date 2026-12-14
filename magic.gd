@@ -488,7 +488,7 @@ func projectile(a,actors,s):
 	elif s.relic==a.Gear.Weapon.DAWNSTRING:
 		key = "blaze"
 	if s.enemy:
-		key = "hex" if s.c==a.RED else "comet"
+		key = "blaze" if s.c==a.GOLD else ("hex" if s.c==a.RED else "comet")
 		color = s.c
 	# Draw directly over the swept collision path, including during launch.
 	var lift = lerpf(s.lift,40.,smoothstep(0.,.16,age))

@@ -29,7 +29,7 @@ bridges = [(970,1270,656),(2070,2370,1460)]
 exit_at = (3000,320)
 chests = [(320,1250),(1760,286),(3040,1630)]
 data = dict(names=['The Sunmeads','Lark Rise','Low Pastures','Flax Ford','Sail Hill',
-    'Honey Brook','Bell Orchard','Longwater','Marigold','Eastmere','Rimegate','Frostmarch'],
+    'Honey Brook','Bell Orchard','Longwater','Marigold','Eastmere','Goldgate','Aurelis'],
     nodes=[(435,300),bells[0],chests[0],(1100,1380),(1470,690),chests[1],
            bells[1],(2220,1460),bells[2],chests[2],(3000,675),exit_at],
     links=[[a,b,46] for a,b in [(0,1),(1,4),(1,2),(2,3),(3,6),(4,6),(4,5),(6,7),(7,8),(8,9),(8,10),(10,11)]],
@@ -180,6 +180,133 @@ def pack():
     return table
 
 
+def goldgate(im,shade):
+    """The cart tracks end on a limestone stair. Brass and verdigris
+    pavement continues from the stair to a rose in the city forecourt."""
+    # Do not consume any draws from the placement stream.
+    rng=Random(28683)
+    r,pick=rng.randint,rng.choice
+    cx=OX+exit_at[0]
+    paint=ImageDraw.Draw(im,'RGBA')
+    shadow=ImageDraw.Draw(shade)
+    iron='#2d2b37'
+    bronze='#664632'
+    brass='#c19352'
+    glint='#f2d68c'
+    jade='#1d5656'
+    stone=['#72625a','#867260','#94806e','#827365','#9f8871','#7e7169']
+
+    def slab(x,y,w,h,base):
+        nick=r(1,5)
+        border=[(x,y+nick),(x+nick,y),(x+w-4,y),(x+w,y+2),(x+w-1,y+h-3),
+                (x+w-4,y+h),(x+1,y+h)]
+        paint.polygon(border,base,outline='#493e3a')
+        paint.line([(x+1,y+h-1),(x+1,y+nick),(x+nick,y+1),(x+w-5,y+1)],'#dfbd859a')
+        paint.line([(x+3,y+h-1),(x+w-4,y+h-1),(x+w-2,y+2)],'#4a3e4374',2)
+        for _ in range(w//2):
+            u,v=x+r(3,w-7),y+r(2,h-2)
+            paint.line((u,v,u+r(1,4),v+r(-1,1)),pick(['#f8eab436','#241c291e','#4e34382a']))
+        if r(0,5)==0:
+            u=x+r(4,w-8)
+            path=[(u,y),(u-3,y+4),(u+3,y+6),(u+5,y+h-2)]
+            paint.line([(a+1,b) for a,b in path],'#f4cc8c67')
+            paint.line(path,'#3c313878')
+
+    # Worn-in stones in the ochre cart track, thickening towards the gate.
+    for j in range(10):
+        y=738+22*j
+        center=cx-int((j+1)**1.39*6.8)
+        for n in range(-4,4):
+            if r(0,10)<j+abs(n): continue
+            u=center+n*26+r(-6,4)
+            slab(u,y+OY+r(-3,4),r(19,30),r(14,22),pick(stone[2:]))
+    for j in range(41):
+        y=OY+650-j*24
+        half=181+int(35*cos(j*.32))
+        for n in range(-6,6):
+            u=38*n+19*(j%2)
+            if abs(u+19)>half+r(-24,22): continue
+            slab(cx+u,y-24,38,24,pick(stone))
+
+    # Polished copper edges with strips of green inlaid stone. Intermittent
+    # rhombi form the same motif seen on the enameled pillars.
+    for side in (-1,1):
+        for band in [69,147]:
+            x=cx+side*band
+            for n in range(25):
+                y=OY+650-n*40
+                paint.rectangle((x-7,y-40,x+7,y),iron)
+                paint.rectangle((x-4,y-39,x+5,y-1),pick([jade,'#194444','#285c5c']))
+                for off,c in [(-6,brass),(-5,glint),(4,bronze),(6,brass)]:
+                    paint.line((x+off,y-39,x+off,y-1),c)
+                points=[(x,y-33),(x+7,y-20),(x,y-7),(x-7,y-20)]
+                paint.polygon(points,bronze,glint)
+                paint.polygon([(x,y-27),(x+3,y-20),(x,y-13),(x-3,y-20)],brass)
+    # Fan of shallow steps, with a bright chamfer and an occluded riser.
+    for j in range(7):
+        y=OY+650+13*j
+        half=171-6*j
+        paint.rectangle((cx-half,y,cx+half,y+12),iron)
+        for i in range(-5,5):
+            x1,x2=[cx+round(half*k/5) for k in (i,i+1)]
+            paint.rectangle((x1+1,y,x2,y+9),pick(stone[1:]))
+            paint.line((x1+1,y+1,x2-1,y+1),'#d0b188')
+            paint.line((x1+1,y+8,x2-1,y+8),'#ecd5a0')
+            paint.line((x1+2,y+10,x2-1,y+10),bronze)
+        for side in (-1,1):
+            x=cx+side*round(half*.73)
+            paint.rectangle((x-6,y,x+6,y+9),jade,brass)
+            paint.line((x-4,y+1,x+4,y+1),glint)
+
+    # A stained-glass rose translated into alternating limestone and
+    # glazed tesserae. The facets share points along every spoke.
+    cy=OY+exit_at[1]
+    def radial(radius,i):
+        t=i*pi/16
+        return round(cx+radius*cos(t)),round(cy+radius*sin(t))
+    def ring(radius,c,width=1):
+        paint.ellipse((cx-radius,cy-radius,cx+radius,cy+radius),outline=c,width=width)
+    for radius,c,width in [(106,iron,4),(105,brass,2),(99,iron,14),(98,glint,2),
+                           (95,jade,9),(87,brass,2),(82,bronze,2),(78,iron,3),(76,glint,1)]:
+        ring(radius,c,width)
+    for i in range(32):
+        paint.line([radial(85,i),radial(99,i)],iron,2)
+        paint.line([radial(86,i+.14),radial(98,i+.14)],brass)
+        paint.polygon([radial(95,i+.5),radial(91,i+.7),radial(87,i+.5),radial(91,i+.3)],brass)
+    for i in range(0,32,2):
+        peak=radial(75 if i%4==0 else 57,i)
+        tip=radial(47,i)
+        a,b=[radial(29,i+v) for v in (-1.35,1.35)]
+        paint.polygon([peak,a,radial(11,i),b],iron,bronze)
+        paint.polygon([peak,a,tip],glint)
+        paint.polygon([peak,b,tip],brass)
+        paint.polygon([tip,b,radial(15,i),a],pick([jade,'#1d474e','#316b69']),brass)
+    for radius,c,width in [(22,iron,5),(21,brass,2),(17,glint,1),(14,jade,13),(10,iron,2)]:
+        ring(radius,c,width)
+    paint.polygon([radial(10,i) for i in (0,8,16,24)],brass,glint)
+
+    # Fallen leaves collect along the edge of the road and in broken
+    # joints. Reserve the middle where feet have swept them aside.
+    for _ in range(420):
+        y=r(-290,956)
+        half=139 if y<740 else 84
+        u=r(half,408)*pick([-1,1])-int(max(0,y-733)*.48)
+        if r(0,8)==0: u=int(u*.29)
+        for n in range(r(6,23)):
+            a=cx+u+r(-18,18)
+            b=OY+y+r(-12,12)
+            dx,dy=r(1,6),r(-4,4)
+            paint.line((a,b+1,a+dx,b+dy+1),'#291a205e',3)
+            paint.line((a,b,a+dx,b+dy),pick(['#6e2923','#bf4726','#a85a20','#df7b26','#b38932']),2)
+            paint.line((a,b-1,a+dx//2,b+dy//2-1),'#ffbc5778')
+    # Long afternoon shadows of the two arcades and gatehouse.
+    for sign in (-1,1):
+        for x,y,h,w in [(127,365,252,31),(148,550,252,31),(114,167,297,43),(119,650,218,49)]:
+            x,y=cx+sign*x,OY+y
+            shadow.polygon([(x-w,y+8),(x+w,y+8),(x+w*2//3,y+h//2),(x-w*2//3,y+h//2)],99)
+            shadow.polygon([(x-w,y+9),(x+w,y+9),(x+w,y-11),(x-w,y-11)],173)
+
+
 def landscape():
     random.seed(1201)
     rng2=np.random.default_rng(35890)
@@ -201,7 +328,7 @@ def landscape():
     field=noise(260,145)
     sunbreak=noise(540,370)
     roll=noise(92,46)
-    frost=blend((700-y+np.sin(x*.021)*26+roll*87+field*160+patch*24)/300)*blend((x-2410)/355)
+    autumn=blend((700-y+np.sin(x*.021)*26+roll*87+field*160+patch*24)/300)*blend((x-2410)/355)
     # Both channels run north to south, narrowing to gravel fords.
     def river(center,level,ford,phase):
         wave=136*np.sin(y*.005+phase)+68*np.sin(y*.009+phase)
@@ -244,8 +371,10 @@ def landscape():
     tones=mix(color('466438'),color('ba962e'),blend(soil*1.6))
     tones=mix(tones,color('d78132'),blend((soil-.61)*2.3))
     tones=mix(tones,color('537743'),blend((130-dist+roll*88)/85)*.85)
-    tones=mix(tones,color('9dbbc6'),frost)
-    tones=mix(tones,mix(color('cda563'),color('a29da4'),frost),path)
+    burnish=mix(color('8c5526'),color('a73b1c'),blend(soil+patch*.85))
+    burnish=mix(burnish,color('d99424'),blend(roll+field+.29))
+    tones=mix(tones,burnish,autumn)
+    tones=mix(tones,mix(color('cda563'),color('ad8556'),autumn),path)
     tones*= (1.-.24*blend((6-rut)/4.)*path+.18*roll+.24*patch+.15*grain)[:,:,None]
     bank=mix(color('dab979'),color('897250'),blend((-dist+14+grain*22)*.039))
     tones=mix(bank,tones,grassland)
@@ -299,7 +428,7 @@ def landscape():
             k=ru(.54,1.3)
             brush.ellipse((i-r,j-r//2,i+r,j+r//2),tuple(np.minimum(255,c*k).astype(int)))
             brush.line((i-r,j,i,j-r//2),tuple(np.minimum(255,c*(k+.23)).astype(int)))
-        elif path[j,i]>.45 or dist[j,i]<10 or frost[j,i]>.6:
+        elif path[j,i]>.45 or dist[j,i]<10 or autumn[j,i]>.6:
             v=ri(1,5)
             brush.line((i,j,i+v,j+1),tuple(np.minimum(255,c*ru(.57,1.3)).astype(int)),ri(1,2))
         else:
@@ -361,10 +490,10 @@ def landscape():
         if abs(u-3000)<92: continue
         v=round(np.interp(u,*zip(*ridge)))
         place('rock0_'+str(ri(0,4)),u,v,1.35,0)
-        if ri(0,3): place('fir1',u,v-18,ru(.69,1.1))
+        if ri(0,3): place('oak1' if u in (2690,3180) else 'fir0',u,v-18,ru(.69,1.1))
         reserved.append((u,v,62))
     for v in range(20,643,57):
-        place('fir3',2620,v,ru(.6,1.16))
+        place('oak6' if v%4==0 else 'fir2',2620,v,ru(.6,1.16))
     place('gate0',3000,650,1,103)
     for i in (-1,1):
         for j in (0,1): place('pillar0_2',3000+i*(127+j*21),365+185*j,.87,34)
@@ -374,32 +503,37 @@ def landscape():
     for _ in range(2350):
         u,v=ri(-264,3516),ri(-174,2220)
         i,j=u+OX,v+OY
-        snow=frost[j,i]>.35
+        grove=autumn[j,i]>.35
         if dist[j,i]<14 or road[j,i]<106 or side[j,i]<62: continue
-        if not snow and border[j,i]>32 and field[j,i]>-.26 and ri(0,13): continue
+        if not grove and border[j,i]>32 and field[j,i]>-.26 and ri(0,13): continue
         z=ru(.53,1.02)
         tree=ri(0,4)>0
         r=round((73 if tree else 44)*z)
         if any((u-a)**2+(v-b)**2<(r+c+27)**2 for a,b,c in reserved+bounds): continue
         if tree:
-            key='fir'+str(pick([1,3])) if snow else 'oak'+str(pick([0,1,2,5,6,7]))
+            key=pick(['oak1','fir2']) if grove else 'oak'+str(pick([0,1,2,5,6,7]))
         else:
             key='rock0_'+str(ri(0,4))
         place(key,u,v,z,r)
     for _ in range(1240):
         u,v=ri(-95,3420),ri(-72,2080)
         i,j=u+OX,v+OY
-        if dist[j,i]<-4 or frost[j,i]>.55 or path[j,i]>.55: continue
+        if dist[j,i]<-4 or autumn[j,i]>.55 or path[j,i]>.55: continue
         color_id=1 if dist[j,i]<82 or soil[j,i]<.39 else (0 if soil[j,i]<.74 else 2)
         flowers=ri(9,13) if ri(0,4)==1 else None
         for n in range(ri(4,10)):
             a=u+ri(-79,79)
             b=v+ri(-35,35)
             i,j=a+OX,b+OY
-            if dist[j,i]<-4 or path[j,i]>.56 or frost[j,i]>.61: continue
+            if dist[j,i]<-4 or path[j,i]>.56 or autumn[j,i]>.61: continue
             if any(max(abs(a-m),abs(b-n))<114*z for m,n,z in mills): continue
             variant=flowers if flowers and ri(0,3) else color_id+pick([0,3,6])
-            place('grass2_'+str(variant),a,b,ru(.63,1.16))
+            z=ru(.63,1.16)
+            # Let grain crowd the broken grassy margins, never the swept
+            # steps, threshold or gold bands of the new processional way.
+            if b<770 and abs(a-3000)<(151 if b<665 else 121): continue
+            place('grass2_'+str(variant),a,b,z)
+    goldgate(s.im,shade)
     weathering.footings(s.im,~water,data["props"],bridges,(OX,OY),False)
     sm=shade.filter(ImageFilter.GaussianBlur(6))
     coverage=np.asarray(sm,dtype='f')/255.

@@ -43,6 +43,7 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 	float glint = smoothstep(.60,1.05,direct);
 	vec3 key = sky_key(dungeon);
 	vec3 ambient = mix(vec3(.58,.68,.86),vec3(.46,.57,.84),dungeon);
+	if (city) ambient = vec3(.633,.728,.895);
 	float lit_edge = max(0.,-dot(normal,vec2(.55,.83)));
 	float bounce = max(0.,normal.x*.68-normal.y*.34);
 	float polish = finish.r;
@@ -52,6 +53,7 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 	float facing = .58+.58*face+.29*lit_edge;
 	float reflection = polish*smoothstep(.28,.86,face);
 	vec3 col = base*(ambient+key*direct*facing);
+	if (city) col += vec3(.013,.079,.084)*max(0.,normal.y)*(.24+polish);
 	col += vec3(.057,.12,.20)*bounce*(.48+polish);
 	col += key*(direct*lit_edge*(.23+.46*polish) + reflection*(.13*direct+.43*glint));
 	// The narrow, bright filaments also scatter across the dark inlay.
@@ -245,6 +247,26 @@ void fragment() {
 			c += vec3(1.,.48,.13)*torch*(.38+.08*glimmer)*(.12+base);
 		}
 		if (tint.a<.99) stone.a *= mix(tint.a,1.,smoothstep(100.,196.,distance(world,hero_at+vec2(0.,-48.))));
+		COLOR = vec4(c,stone.a);
+	}
+	else if (textureSize(TEXTURE,0).x == 2048) {
+		// Aurelis. The baked facets remain crisp as the sun moves over
+		// the tile roofs. Only bright gilding and amber panes catch a glint.
+		vec4 stone = texture(TEXTURE,UV);
+		if (stone.a<.02) discard;
+		vec3 base = stone.rgb;
+		vec3 c = skylight(base,world,time_of_day,dungeon);
+		float amber = smoothstep(.18,.46,base.r-base.b)*smoothstep(.59,.91,base.r);
+		float enamel = smoothstep(.27,.58,base.b-base.r)*smoothstep(.54,.91,base.b);
+		float gleam = sin(world.x*.027-world.y*.019+time_of_day*.68);
+		c += amber*vec3(1.,.71,.31)*(.08+.21*smoothstep(.86,1.,gleam));
+		c += enamel*vec3(.21,.76,1.)*(.09+.18*smoothstep(.88,1.,-gleam));
+		float flash = pulse*max(0.,1.-length(world-flare_at)*.006);
+		c += (.17+.59*base)*(radiance(world,1.,vec2(0.,.26))+flare_color*flash);
+		if (tint.a<.99) {
+			float dist = length((world-hero_at+vec2(0.,48.))*vec2(.86,1.));
+			stone.a *= mix(tint.a,1.,smoothstep(90.,205.,dist));
+		}
 		COLOR = vec4(c,stone.a);
 	}
 	else if (textureSize(TEXTURE,0).x == 1920 && tint.b<.5) {

@@ -51,6 +51,7 @@ void fragment() {
 	vec3 c = surface.rgb;
 	vec3 reflected = vec3(0.);
 	float shelter = 0.;
+	vec3 sun_path = vec3(0.);
 	// Alpha stores the depth of the river bed. Sample refracted strata beneath
 	// the surface, then add narrow ridges of reflected sky and shoreline foam.
 	if (surface.a < .99) {
@@ -58,7 +59,7 @@ void fragment() {
 		// shorter cross ripples stay horizontal in the reflected image.
 		vec2 river = plan(point);
 		vec2 q = floor(point) * vec2(1.,2.15);
-		float t = phase * (meadow ? 1.85 : mix(1.58,1.08,dungeon));
+		float t = phase * (city ? 1.08 : (meadow ? 1.85 : mix(1.58,1.08,dungeon)));
 		float depth = clamp(1.14-surface.a,0.,1.);
 		float current = river.y-t*15.;
 		float surge = sin(current*.047+river.x*.014);
@@ -106,6 +107,17 @@ void fragment() {
 		float sparkle = smoothstep(1.1,1.85,broken+.62*eddy);
 		reflected += mix(vec3(1.,.94,.72),vec3(.64,.83,1.),dungeon)*sheen*
 			(.21*shine*crestline+sparkle*(.12+.40*shine+.23*crestline));
+		if (city) {
+			// A sheltered canal, with dark green depths. The afternoon
+			// reflection stretches toward the camera, broken horizontally
+			// by the same ripples refracting the cobbles beneath.
+			c = c*vec3(.87,1.06,.93)+vec3(.003,.051,.035)*depth;
+			float line = q.x+eddy*8.+swell*6.+displacement.x*2.;
+			float path = smoothstep(.47,1.,sin(line*.012+q.y*.0019+.12*surge));
+			float ripples = smoothstep(.39,1.24,eddy+.39*broken+.22*swell);
+			float gold = path*(.065+.18*ripples+.62*ripples*shine+.32*crestline);
+			sun_path = vec3(1.,.693,.301)*gold;
+		}
 		reflected += water_light*min(wake,1.)*.48;
 		// Read the actual rendered pose around the boots. Horizontal
 		// bands shear with the current and ring waves break the outline.
@@ -184,7 +196,9 @@ void fragment() {
 		vec2 q = (point-gate.xy)*vec2(1.,1.42);
 		float light = pool(q,155.);
 		float flow = .85+.15*sin(phase*3.+q.y*.08);
-		c += mix(vec3(.12,.58,.84),vec3(.46,.29,.88),dungeon)*light*light*flow;
+		vec3 glow = mix(vec3(.12,.58,.84),vec3(.46,.29,.88),dungeon);
+		if (city || meadow) glow = vec3(.12,.69,.59);
+		c += glow*light*light*flow;
 	}
 	float flash = pool(p-flare_at,177.);
 	c += flare_color*flash*flash*.29*pulse;
@@ -192,7 +206,7 @@ void fragment() {
 	vec3 spill = radiance(point,0.,vec2(0.)) + wave_color*crest;
 	c += spill*(.14+.62*stone) - c*(vec3(1.)-min(spill,vec3(1.)))*.19*max(spill.r,max(spill.g,spill.b));
 	c *= mix(vec3(1.),vec3(.19,.35,.48),shelter);
-	c += reflected;
+	c += reflected+sun_path*(1.-shelter);
 	c *= 1.06-.66*dot(SCREEN_UV-.5,SCREEN_UV-.5);
 	COLOR=vec4(c,1.);
 }

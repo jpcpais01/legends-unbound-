@@ -623,7 +623,7 @@ func run():
 	check(a.screen=="pause" and a.hero==pos,"pause")
 	touch(0,Vector2(480,335))
 	a.reset()
-	for region in 3:
+	for region in 4:
 		var w = a.world
 		var reachable = true
 		for point in w.data.caches+w.data.packs+w.data.shrines+([w.data.boss,w.data.exit] if region!=2 else []):
@@ -637,14 +637,19 @@ func run():
 			if not w.clear_line(start,end) or w.wet(mid) or w.walkable(mid+w.SOUTH*112):
 				bridges = false
 		check(bridges,"all bridge approaches connect and the channels block travel in region %d"%region)
-		var shore = w.PLANE*(Vector2(1120,656) if region==2 else Vector2(1060,320))
+		var shore = w.PLANE*[Vector2(1060,320),Vector2(1060,320),Vector2(1120,656),Vector2(1140,630)][region]
 		check(not w.clear_line(shore,shore-w.SOUTH*200) and w.walkable(w.move(shore,-w.SOUTH*200)),"deep water blocks attacks and dashes")
+		if region==w.CITY:
+			check(a.arrival>3. and w.lit.is_empty() and not w.unlocked and w.task()=="MIRRORS  0 / 3","Goldgate opens onto a fresh city")
+			touch(0,Vector2(798,45)+a.top_right)
+			check(a.arrival==0. and not a.overlooking and a.screen=="" and (a.hero-a.camera).distance_to(a.CENTER)<1.,"skip the minster shot without opening a hidden control")
+			touch(0,Vector2(798,45)+a.top_right,false)
 		touch(0,Vector2(798,45)+a.top_right)
 		check(a.screen=="map" and w.route.size()>12,"overview with navigable route")
 		touch(0,Vector2(480,335))
 		if region==2:
 			check(a.guardian==null and a.mobs.is_empty() and not w.unlocked,"quiet fields past the Vault")
-			check(w.path(a.hero,w.data.exit).is_empty(),"mountain road closed before bells")
+			check(w.path(a.hero,w.data.exit).is_empty(),"Goldgate closed before bells")
 			for i in 80: a._process(.05)
 			check(a.arrival==0. and not a.started,"arrival clears without moving the stick")
 			for ford in [Vector2(1120,1380),Vector2(2220,630)]:
@@ -657,7 +662,7 @@ func run():
 		var treasure = false
 		var walked = 0.
 		# Follow the navigation field using the same continuous stick and combat
-		# simulation as the player. Visit a side chest, then clear both shrines.
+		# simulation as the player. Visit a side chest, then clear each objective.
 		for tick in 10800:
 			if a.area!=region or a.screen!="": break
 			if treasure and not w.lit.is_empty() and not check_retry:
@@ -694,14 +699,14 @@ func run():
 				check(false,"hero remained on traversable cells")
 				break
 		print("Region ",region," travel ",walked," HP ",a.hp," kills ",a.gear.kills," result ",a.screen," at ",a.hero," goal ",w.destination)
-		check(treasure and check_retry and walked>3000 and (a.area==region+1 if region<2 else a.screen=="won"),"explore, loot and clear region %d with starting gear"%region)
-	check(a.area==2 and a.world.lit.size()==3 and a.guardian==null and a.world.unlocked,"all three bells open Frostmarch without a boss")
+		check(treasure and check_retry and walked>3000 and (a.area==region+1 if region<w.CITY else a.screen=="won"),"explore, loot and clear region %d with starting gear"%region)
+	check(a.area==a.world.CITY and a.world.lit.size()==3 and a.guardian!=null and a.guardian.hp<=0 and a.world.unlocked,"three mirrors, Sun Regent and First Light")
 	touch(0,Vector2(480,398))
 	a._process(.03)
-	check(a.screen=="" and a.area==2 and a.gear.cycle==0,"keep exploring does not restart the cycle")
+	check(a.screen=="" and a.area==a.world.CITY and a.gear.cycle==0,"keep exploring does not restart the cycle")
 	a.gear.restore()
 	a.resume_journey()
-	check(a.area==2 and a.world.unlocked and a.world.lit.size()==3 and a.world.opened.size()>=1 and a.hero==a.world.trailhead and a.world.walkable(a.hero),"restored bells, opened chests, pass and last checkpoint")
+	check(a.area==a.world.CITY and a.world.unlocked and a.world.lit.size()==3 and a.world.opened.size()>=1 and a.hero==a.world.forecourt() and a.world.walkable(a.hero),"restored mirrors, opened chests, gate and last checkpoint")
 	a.hero = a.world.data.exit
 	a.travel()
 	touch(0,Vector2(480,335))

@@ -160,7 +160,8 @@ func _ready():
 func remember_journey():
 	gear.journey = {"area":area,"lit":world.lit.map(func(p): return (world.inverse*p).round()),
 		"opened":world.opened.map(func(p): return (world.inverse*p).round()),
-		"unlocked":world.unlocked,"summit":world.checkpoint==world.trailhead}
+		"unlocked":world.unlocked,"summit":area==world.MEADOW and world.checkpoint==world.trailhead,
+		"first_light":area==world.CITY and world.unlocked and world.checkpoint==world.forecourt()}
 	gear.save()
 
 func resume_journey():
@@ -178,7 +179,11 @@ func resume_journey():
 	world.unlocked = journey.unlocked
 	if area==world.MEADOW:
 		world.pass_gate(world.lit.size()==world.data.shrines.size())
+		# Older saves end on this same stretch of road. Resume beyond the
+		# bells and let the player walk the final steps into Aurelis.
 		if world.unlocked and journey.get("summit",false): world.checkpoint = world.trailhead
+	elif area==world.CITY and world.unlocked and journey.get("first_light",false):
+		world.checkpoint = world.forecourt()
 	hero = world.checkpoint
 	feet.reset(hero,face)
 	world.last_cell = Vector2i(-1,-1)
@@ -242,6 +247,13 @@ func follow(dt):
 	var lead = (velocity*.11).limit_length(18.)
 	look_ahead = look_ahead.lerp(lead,1.-exp(-dt*5.) if dt else 1.)
 	var aim = (hero-CENTER+look_ahead)
+	# Leave room between the Regent's crown and the health plaque when
+	# approaching from below. Ease back to the knight outside the court.
+	if area==world.CITY and guardian!=null and guardian.hp>0:
+		var offset = guardian.p-hero
+		var share = 1.-smoothstep(256.,417.,offset.length())
+		aim.y -= clampf(43.-offset.y*.55,0.,139.)*share
+		aim.x += clampf(offset.x*.24,-57.,57.)*share
 	# Reveal the high spire on approach. Never pull the camera away from a fight.
 	var reveal = 1.-smoothstep(115.,322.,hero.distance_to(world.data.exit))
 	if area==world.MEADOW or (guardian!=null and guardian.hp>0): reveal = 0.
@@ -265,6 +277,9 @@ func follow(dt):
 
 func populate():
 	if area==world.MEADOW: return
+	# The Sunmeads are a respite. Aurelis is the third combat region.
+	var difficulty = 1.6 if area==world.CITY else float(area)
+	var health_scale = 1.+difficulty*.36+gear.cycle*.44
 	for i in world.data.packs.size():
 		if world.visited.has(i): continue
 		var point = world.data.packs[i]
@@ -273,10 +288,10 @@ func populate():
 		for j in (3+i%3):
 			var k = (j+i)%3
 			var p = world.move(point,Vector2.from_angle(j*2.4+i)*Vector2(70,40))
-			var health = int([35,28,44][k]*(1+area*.36+gear.cycle*.44))
+			var health = int([35,28,44][k]*health_scale)
 			mobs.append(dict_mob(p,k,health))
-	if world.lit.size()==2 and guardian==null and not world.unlocked:
-		guardian = dict_mob(world.data.boss,3,int(380*(1+area*.36+gear.cycle*.44)))
+	if world.lit.size()==world.data.shrines.size() and guardian==null and not world.unlocked:
+		guardian = dict_mob(world.data.boss,3,int(380*health_scale))
 		mobs.append(guardian)
 
 func travel():
@@ -297,11 +312,23 @@ func travel():
 				ring_times[p] = clock
 				sound.ui("peal"+str(world.lit.size()-1),1.,-2.)
 				if world.lit.size()==3: world.pass_gate(true)
-				news = "The road to Frostmarch opens" if world.unlocked else "A bell answers across the fields"
+				news = "Goldgate opens to Aurelis" if world.unlocked else "A bell answers across the fields"
+			elif area==world.CITY:
+				ring_times[p] = clock
+				sound.mirror(p,world.lit.size()-1)
+				# A mirror's first flash opens a moment of shelter even in
+				# a crowded courtyard. Distant shots keep their trajectories.
+				for shot in shots.duplicate():
+					if shot.enemy and p.distance_squared_to(shot.p)<=250.*250.:
+						fx("solar_spark",shot.p,GOLD,.25)
+						shots.erase(shot)
+				invul = maxf(invul,1.1)
+				ward_time = maxf(ward_time,1.1)
+				news = ["A mirror catches the dawn","Light crosses the rooftops","The Sun Regent awakens"][world.lit.size()-1]
 			else:
 				sound.emit_at("shrine",p,0.,1. if world.lit.size()==1 else 1.12)
 				news = "Shrine lit · Health restored" if world.lit.size()==1 else "The King awakens"
-			illuminate(p,ICE,1.)
+			illuminate(p,GOLD if area==world.CITY else ICE,1.)
 			sparks(p-Vector2(0,74),GOLD,38)
 			notice = 2.
 			remember_journey()
@@ -309,9 +336,9 @@ func travel():
 	if distance>110.: pass_armed = true
 	if world.unlocked and distance<56 and pass_armed:
 		collect_all()
-		if area==world.MEADOW:
+		if area==world.CITY:
 			pass_armed = false
-			world.checkpoint = world.trailhead
+			world.checkpoint = world.forecourt()
 			remember_journey()
 			change_screen("won")
 		else:
@@ -319,7 +346,7 @@ func travel():
 			area += 1
 			reset()
 			remember_journey()
-			if area==world.MEADOW: arrival = 3.8
+			if area in [world.MEADOW,world.CITY]: arrival = 3.8
 		return
 	populate()
 	world.guide(hero)
@@ -330,7 +357,7 @@ func dict_mob(p,k,health):
 		"patrol":Patrol.new(p,k,offset),"home":p,"awake":false,"repath":0.,"via":p,
 		"p":p,"k":k,"hp":health,"max":health,"seed":offset,"wait":.6+randf(),
 		"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"reaction":Vector2.ZERO,
-		"phase":0,"surge":0.,"surge_angle":0.,"dir":wrapf(offset*TAU,-PI,PI),"stride":0.,"running":false,"recover":0.
+		"phase":0,"surge":0.,"surge_angle":0.,"rays":0,"turn":1,"rest_until":0.,"dir":wrapf(offset*TAU,-PI,PI),"stride":0.,"running":false,"recover":0.
 	}
 
 func change_screen(s):
@@ -566,12 +593,12 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 	sparks(point,GOLD if crit else element,5)
 	if m.hp <= 0:
 		fx("ashes",m.p,GOLD,.42,[m.k,m.p.angle_to_point(hero)])
-		sparks(m.p-Vector2(0,39),VIOLET if area else GOLD,15)
+		sparks(m.p-Vector2(0,39),VIOLET if area==1 else GOLD,15)
 		if m==guardian:
 			world.unlocked = true
 			world.last_cell = Vector2i(-1,-1)
 			sound.emit_at("gate",m.p)
-			news = "The gate is open"
+			news = "First Light awaits" if area==world.CITY else "The gate is open"
 			notice = 2.
 		gear.kills += 1
 		if gear.kills%12==0:
@@ -581,7 +608,8 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 			fx("text",hero-Vector2(0,80),GOLD,1.3,"LEVEL "+str(level),Vector2(0,-30))
 		if m.k == 3 or gear.kills%3==1:
 			var part = 0 if gear.kills==1 or m.k==3 else randi()%5
-			spawn_drop(m.p,part,gear.roll_drop(part,drops,m.k==3),m.k==3)
+			var item = gear.regent_drop(drops) if area==world.CITY and m==guardian else gear.roll_drop(part,drops,m.k==3)
+			spawn_drop(m.p,part,item,m.k==3)
 
 # The roll stays fixed from the moment the enemy falls through collection.
 # Keep the landing site on walkable ground, with a little room between drops.
@@ -1189,23 +1217,49 @@ func can_telegraph(m):
 		if (m.k==2)==(other.k==2) and other.wind>.20: return false
 	return true
 
+func surge_duration():
+	return .9 if area==world.CITY else SURGE_WIND
+
+# The warning and the actual projectiles sample the same locked angles.
+# The Regent alternates his open flank. At half life, two outer rays
+# unfold without changing the speed or spacing of the inner five.
+func surge_angles(m):
+	var angles = PackedFloat32Array()
+	if area==world.CITY:
+		for i in m.rays: angles.append(m.surge_angle+(i-(m.rays-1)*.5)*.51)
+	else:
+		for i in 8: angles.append(m.surge_angle+i*PI/4.)
+	return angles
+
 func surge_turn(m,dt):
-	# Telegraph the exact lanes; the volley neither tracks the player
-	# during the charge nor changes direction when a frame is dropped.
+	var city = area==world.CITY
 	if m.surge>0.:
-		m.surge = maxf(0.,m.surge-dt)
+		m.surge -= dt
 		if m.surge<=.00001:
 			m.surge = 0.
-			sound.emit_at("pulse",m.p,0.,.72)
-			for i in 8:
-				projectile(m.p,Vector2.from_angle(m.surge_angle+i*PI/4.),98,10,VIOLET,true)
-			m.wait = maxf(m.wait,.48)
+			sound.emit_at("pulse",m.p,0.,1.21 if city else .72)
+			if city:
+				illuminate(m.p-Vector2(0,59),GOLD,.92)
+				m.rest_until = clock+.59
+			for angle in surge_angles(m):
+				var speed = 165. if city else 98.
+				var power = 14+gear.cycle*2 if city else 10
+				projectile(m.p,Vector2.from_angle(angle),speed,power,GOLD if city else VIOLET,true)
+			m.wait = maxf(m.wait,.92 if city else .48)
 		return true
+	if clock<m.rest_until: return true
 	if clock<m.phase or not can_telegraph(m) or not world.clear_line(m.p,hero): return false
-	m.phase = clock+3.4
-	m.surge = SURGE_WIND
+	m.surge = surge_duration()
 	m.surge_angle = m.p.angle_to_point(hero)
-	sound.emit_at("warn3",m.p,-3.,1.33,.12,2)
+	if city:
+		m.rays = 5 if m.hp*2>m.max else 7
+		m.surge_angle += m.turn*.51
+		m.turn *= -1
+		m.phase = clock+4.35
+		sound.emit_at("warn_regent",m.p,-3.,1.,.12,2)
+	else:
+		m.phase = clock+3.4
+		sound.emit_at("warn3",m.p,-3.,1.33,.12,2)
 	return true
 
 func enemy_turn(m,dt):
@@ -1261,8 +1315,11 @@ func enemy_turn(m,dt):
 	m.wait -= dt
 	m.recover -= dt
 	m.running = false
-	if m.wind<=0 and m.recover<=0:
-		m.dir = rotate_toward(m.dir,m.p.angle_to_point(hero),11.*dt)
+	if m.wind<=0 and m.recover<=0 and clock>=m.rest_until:
+		# The Regent turns into the locked fan and holds his finish. A dodge
+		# during the warning should never make him appear to re-aim.
+		var facing = m.surge_angle if m.surge>0. and area==world.CITY else m.p.angle_to_point(hero)
+		m.dir = rotate_toward(m.dir,facing,11.*dt)
 	m.p = world.move(m.p,m.push*dt)
 	m.push = m.push.move_toward(Vector2.ZERO,1200*dt)
 	if m.wind>0:
@@ -1270,7 +1327,7 @@ func enemy_turn(m,dt):
 		if m.wind<=0:
 			m.recover = .29 if m.k==3 else .22
 			sound.emit_at("attack"+str(m.k),m.p,0.,1.,.07,2)
-			var damage = [10,8,13,22][m.k]+area*3+gear.cycle*2
+			var damage = [10,8,13,22][m.k]+(5 if area==world.CITY else area*3)+gear.cycle*2
 			if m.k==2:
 				var socket = oracle_socket(m)
 				var base = Vector2(socket.x,m.p.y+sin(m.dir)*40.)
@@ -1287,12 +1344,12 @@ func enemy_turn(m,dt):
 					fx("claw",m.aim-Vector2(0,41),RED,.19,m.dir)
 				if hero.distance_to(m.aim)<radius and world.clear_line(m.p,hero):
 					incoming(damage,Vector2.from_angle(m.dir),m)
-				if m.k==3:
+				if m.k==3 and area!=world.CITY:
 					for i in 10: projectile(m.p,Vector2.from_angle(i*TAU/10+clock),126,12,VIOLET,true)
 			m.wait = 1.15 if m.k!=3 else .88
 		return
 	if m.recover>0: return
-	if m.k==3 and area==1 and surge_turn(m,dt): return
+	if m.k==3 and area in [1,world.CITY] and surge_turn(m,dt): return
 	if m.k==2 and patrol.sidestep(self,m,dt): return
 	var delta = hero-m.p
 	if m.repath<=0 or m.p.distance_to(m.via)<7:

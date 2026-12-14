@@ -63,6 +63,45 @@ func shot(file):
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(OS.get_environment("XDG_DATA_HOME")+"/"+file+".png")
 
+func check_picker_geometry():
+	var bounds = home.get_viewport_rect()
+	var safe = Rect2(bounds.size*.03,bounds.size*.94)
+	var rects = home.buttons()
+	var valid = true
+	for i in rects.size():
+		var rect = rects[i]
+		var origin = home.to_global(home.title+rect.position)
+		var end = home.to_global(home.title+rect.end)
+		valid = valid and safe.has_point(origin) and safe.has_point(end)
+		valid = valid and home.hit(origin.lerp(end,.5))==i
+		for j in i: valid = valid and not rect.intersects(rects[j])
+	check(valid,"all map touch targets fit the safe area at "+str(bounds.size))
+
+func check_postcards():
+	# Sample the paintings themselves, excluding the moving landscape
+	# around the panel, focus sparkle and text.
+	home.set_process(false)
+	var saved = home.clock
+	var frames = []
+	for t in [0.,.83]:
+		home.clock = t
+		home.queue_redraw()
+		await process_frame
+		await RenderingServer.frame_post_draw
+		frames.append(root.get_texture().get_image())
+	var rows = home.buttons()
+	for region in home.MAP_NAMES.size():
+		var p = home.title+rows[region].position+Vector2(186,3)
+		var crop = Rect2i(Vector2i(p),Vector2i(134,62))
+		var changed = 0
+		for x in range(crop.position.x,crop.end.x):
+			for y in range(crop.position.y,crop.end.y):
+				var color = frames[0].get_pixel(x,y)-frames[1].get_pixel(x,y)
+				if absf(color.r)+absf(color.g)+absf(color.b)>.09: changed+=1
+		check(changed>25,"independent motion in map miniature for "+home.MAP_NAMES[region])
+	home.clock = saved
+	home.set_process(true)
+
 func check_landscape(landscape):
 	var source = Image.new()
 	var valid = source.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/reach.png"))==OK
@@ -135,16 +174,18 @@ func run():
 		choose(0)
 		await shot("maps")
 		press_key(KEY_UP)
-		check(home.focus==3,"keyboard wraps to Back")
+		check(home.focus==4,"keyboard wraps to Back")
 		press_key(KEY_ESCAPE)
 		check(home.view==home.View.HOME,"Escape returns to the title")
 		await check_panorama()
-		for dimensions in [Vector2i(960,720),Vector2i(960,540),Vector2i(1200,540),Vector2i(1350,540)]:
+		for dimensions in [Vector2i(960,720),Vector2i(960,540),Vector2i(1200,540),Vector2i(1620,540),Vector2i(1350,540)]:
 			root.size = dimensions
 			await process_frame
 			await process_frame
 			choose(0)
-			check(home.view==home.View.MAPS and home.map_choices()==[0,1,2,home.BACK],"all maps available at "+str(dimensions))
+			check(home.view==home.View.MAPS and home.map_choices()==[0,1,2,3,home.BACK],"all maps available at "+str(dimensions))
+			check_picker_geometry()
+			if dimensions==Vector2i(960,540): await check_postcards()
 			home._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 			check(home.view==home.View.HOME,"Android back closes picker")
 			choose(2)
@@ -217,17 +258,18 @@ func run():
 		await wait_view(home.View.PLAY)
 		a = home.arena
 		check(a.hero==saved_at and a.world.lit.size()==1 and a.area==2 and a.loaded_area==2,"cold launch resumes at the saved bell in the Sunmeads")
-		check(a.mobs.is_empty() and a.sound.track==4 and not a.world.unlocked,"quiet meadow and locked pass after resume")
+		check(a.mobs.is_empty() and a.sound.track==4 and not a.world.unlocked,"quiet meadow and locked road after resume")
 		var saved = FileAccess.get_file_as_bytes("user://relics.cfg")
-		for region in [1,2,0]:
+		for region in [1,2,3,0]:
 			home.back_home()
 			await wait_view(home.View.HOME)
 			choose(0)
 			if region==1: await shot("resume")
 			if region==2:
 				await shot("testing")
+				check_picker_geometry()
 				press_key(KEY_UP)
-				check(home.focus==5,"keyboard includes both resume options and Back")
+				check(home.focus==6,"keyboard includes both resume options and Back")
 				press_key(KEY_DOWN)
 				press_key(KEY_ENTER)
 				await wait_view(home.View.PLAY)
@@ -238,7 +280,9 @@ func run():
 			choose(home.map_choices().find(region))
 			await wait_view(home.View.PLAY)
 			check(a.area==region and a.loaded_area==region and a.hero==a.CENTER and a.world.lit.is_empty() and not a.world.unlocked,"fresh entrance to "+home.MAP_NAMES[region])
-			check(a.gear.campaign!=null and a.gear.equipped[0]==1 and a.sound.track==[0,1,4][region] and a.mobs.is_empty()==(region==2),"loadout, music and encounters match selected region")
+			check(a.gear.campaign!=null and a.gear.equipped[0]==1 and a.sound.track==[0,1,4,5][region] and a.mobs.is_empty()==(region==2),"loadout, music and encounters match selected region")
+			if region==a.world.CITY:
+				check(a.arrival>0. and a.world.data.shrines.size()==3,"Aurelis starts with its arrival banner and three mirrors")
 			a.hero = a.world.data.shrines[0]
 			a.travel()
 			a.gear.drop(0,0,false)

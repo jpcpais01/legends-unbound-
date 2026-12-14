@@ -146,6 +146,18 @@ func roll_drop(slot,pending,boss=false):
 		if pick<weights[j]: return choices[j]
 	return choices.back()
 
+func regent_drop(pending):
+	# A complete sunrise always awards a legendary weapon. Prioritize a
+	# missing design over ranks, including loot still on the ground.
+	var pool = []
+	var missing = []
+	for i in TIERS[0].size():
+		if TIERS[0][i]!=3: continue
+		pool.append(i)
+		if ranks[0][i]==0 and not pending.any(func(d): return d.slot==0 and d.item==i):
+			missing.append(i)
+	return pool.pick_random() if missing.is_empty() else missing.pick_random()
+
 func drop(slot,index,boss):
 	ranks[slot][index] += 2 if boss else 1
 	save()

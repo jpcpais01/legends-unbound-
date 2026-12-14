@@ -194,9 +194,10 @@ def atlas():
     from scipy.ndimage import distance_transform_edt, gaussian_filter, label
     maps=json.loads(Path('art/wilds.json').read_text())['regions']
     maps.append(json.loads(Path('art/sunmeads.json').read_text())['region'])
+    maps.append(json.loads(Path('art/aurelis.json').read_text())['region'])
     # Atlas pages share an exact mapping with chart_point(). Bake the fine
     # coastline and hachures once instead of uploading the grid at startup.
-    book=Image.new('RGB',(1280,2520))
+    book=Image.new('RGB',(1280,3360))
     y,x=np.mgrid[-420:420,-640:640]
     a=(x-.8125*y/.75)*.75/(.208*1.2578125)+1632
     b=(y+.625*x)/(.208*1.2578125)+1008
@@ -206,7 +207,9 @@ def atlas():
         grid=np.array([list(row) for row in data['grid']])
         u=((a+416)//16).astype(int).clip(0,255)
         v=((b+336)//16).astype(int).clip(0,167)
-        land=(grid[v,u]=='1')&(a>=0)&(a<=3360)&(b>=-50)&(b<2010)
+        city = k==3
+        limits=(a>=-126)&(a<=3460)&(b>=-88)&(b<2165) if city else (a>=0)&(a<=3360)&(b>=-50)&(b<2010)
+        land=(grid[v,u]=='1')&limits
         land=gaussian_filter(land.astype('f'),2.3)>.46
         # Small navigation exclusions are rocks or buildings, not lakes.
         pools,_=label(~land)
@@ -215,14 +218,14 @@ def atlas():
         height=distance_transform_edt(land)-distance_transform_edt(~land)
         jitter=np.random.default_rng(42).normal(0,1,x.shape)
         grain=gaussian_filter(jitter,4)*38+gaussian_filter(jitter,1)*18+3*jitter
-        ink=tint(['102732','181a2a','142d38'][k])
-        parchment=tint(['b2966b','958699','c69d60'][k])
+        ink=tint(['102732','181a2a','142d38','123a44'][k])
+        parchment=tint(['b2966b','958699','c69d60','c9ab7f'][k])
         ocean=ink+np.exp(-abs(height[:,:,None])/46.)*[23,40,44]+grain[:,:,None]*.33
         for n in [8,15,28]:
             ocean[abs(height+n)<.62]+=np.array([17,28,29])*(1.3-n/33)
         ground=parchment+grain[:,:,None]
         ground-=np.exp(-abs(height[:,:,None])/20.)*np.array([57,52,37])
-        if k==2: ground[(a>2610)&(b<663)]+=[-7,29,79]
+        if k==2: ground[(a>2610)&(b<663)]+=[21,12,-9]
         rgb=np.where(land[:,:,None],ground,ocean)
         rgb[(height<0)&(height>-5)]*=.34
         relief=np.roll(height,7,axis=0)
@@ -238,6 +241,20 @@ def atlas():
         for _ in range(2600):
             i,j=r(8,1272),r(15,817)
             if height[j,i]<-36: d.line((i,j,i+r(2,12),j),(160,209,221,r(8,39)))
+        if city:
+            # Scribes mark the skyline on the same ink plate as the canals.
+            for key,u,v,z in data['props']:
+                i,j=pt((u,v))
+                if key=='basin':
+                    d.ellipse((i-6,j-4,i+6,j+4),'#305356','#fce39d')
+                if key not in ('minster','chapel','lantern'): continue
+                count=3 if key=='minster' else 1
+                for n in range(count):
+                    x0=i+12*n-6*(count-1)
+                    h=17 if count==1 else 28+(n%2)*9
+                    d.rectangle((x0-6,j-h+7,x0+6,j+3),'#e2bc73','#432e29',2)
+                    d.polygon([(x0-7,j-h+7),(x0,j-h-5),(x0+7,j-h+7)],'#28525a','#392c32')
+                    d.line((x0,j-h+13,x0,j-1),'#522c2a',3)
         for key,u,v,z in data['props']:
             if not key.startswith(('fir','oak','rock','mill')): continue
             i,j=pt((u,v))

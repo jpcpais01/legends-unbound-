@@ -39,7 +39,7 @@ func run():
 		var digest = FileAccess.get_sha256(path)
 		if digest.is_empty(): valid = false
 		hashes[digest] = true
-	check(valid and hashes.size()==160,"160 distinct playable cues with only scores and ambience looping")
+	check(valid and hashes.size()==168,"168 distinct playable cues with only scores and ambience looping")
 	check(AudioServer.get_bus_effect(0,0) is AudioEffectHardLimiter and AudioServer.get_bus_effect(1,0) is AudioEffectReverb,"limiter and room enabled")
 	var initial_room = AudioServer.get_bus_effect(1,0).wet
 	for fps in [20,30,60,120]:
@@ -96,7 +96,19 @@ func run():
 	check(s.track==4 and s.beds[4].playing and s.beds[4].volume_db>-25.,"Sunmeads score and wind in the rye")
 	a.hero = a.world.trailhead
 	for tick in 35: s._process(.1)
-	check(s.beds[1].playing and not s.beds[4].playing,"wind replaces the rye beyond the pass")
+	check(s.beds[5].playing and not s.beds[4].playing,"the city replaces the sound of rye at Goldgate")
+	a.area = a.world.CITY
+	a.reset()
+	s._process(.25)
+	check(s.track==5 and s.beds[5].playing,"Aurelis score and cathedral air")
+	var regent = a.dict_mob(a.hero+Vector2.RIGHT*88.,3,200)
+	regent.awake = true
+	a.mobs = [regent]
+	s.environment(a)
+	check(s.track==6 and s.outgoing.stream==s.sample("aurelis"),"the Regent enters over the city score")
+	regent.hp = 0
+	s.environment(a)
+	check(s.track==5,"city score restored on a quick victory")
 	a.area = 1
 	a.reset()
 	s._process(.1)

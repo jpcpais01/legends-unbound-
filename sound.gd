@@ -1,11 +1,13 @@
 extends Node2D
 # World voices inherit the arena's camera transform. UI and the stereo score
 # bypass distance attenuation and the regional room.
-const TRACKS = ["dawn","vault","king","hollow","sunmeads"]
-const BEDS = ["leaves","wind","river","embers","rye"]
+const TRACKS = ["dawn","vault","king","hollow","sunmeads","aurelis","regent"]
+const EXPLORATION = [0,1,4,5]
+const CONFRONTATION = [2,3,4,6]
+const BEDS = ["leaves","wind","river","embers","rye","cloister","prism"]
 const BOOTS = ["dirt","stone","splash","bridge"]
 const POOL = 24
-const BED_DB = [-9.,-10.,-5.,-6.,-9.]
+const BED_DB = [-9.,-10.,-5.,-6.,-9.,-7.,-4.]
 const FLOW_RANGE = 310.
 const FLAME_RANGE = 375.
 var voices = []
@@ -36,6 +38,7 @@ var scan = 0.
 var lark_at = 0.
 var river = Vector2.INF
 var flame = Vector2.INF
+var prism = Vector2.INF
 var muted = false:
 	set(value):
 		muted = value
@@ -90,9 +93,11 @@ func suspend(value):
 
 func score(area):
 	var room = AudioServer.get_bus_effect(AudioServer.get_bus_index(&"World"),0)
-	room.room_size = .8 if area==1 else .42
-	room.wet = .22 if area==1 else .09
-	room.damping = .53 if area==1 else .73
+	# The open stone galleries in Aurelis return a bright, diffuse echo.
+	room.room_size = [.42,.8,.42,.71][area]
+	room.wet = [.09,.22,.09,.16][area]
+	room.damping = [.73,.53,.73,.38][area]
+	room.predelay_msec = 36. if area==3 else 24.
 	scan = 0.
 	threat = 0.
 	pressure = 0.
@@ -109,7 +114,7 @@ func score(area):
 	next.clear()
 	for v in voices: v.stop()
 	lark_at = age+1.6
-	change_track(4 if area==2 else area)
+	change_track(EXPLORATION[area])
 	suspend(muted or get_parent().on_title)
 
 func change_track(index):
@@ -179,7 +184,7 @@ func scan_fire(a):
 
 func country(a):
 	if a.screen!="": return
-	if age>=lark_at and a.world.frost(a.hero)<.22:
+	if age>=lark_at and a.world.threshold(a.hero)<.22:
 		var offset = Vector2(variation.randf_range(145.,290.)*(1 if variation.randi_range(0,1) else -1),-155.)
 		emit_at("lark"+str(variation.randi_range(0,2)),a.hero+offset,-11.)
 		lark_at = age+variation.randf_range(5.5,10.)
@@ -215,8 +220,18 @@ func environment(a):
 		respite = age+.85
 	elif age>=respite:
 		threat = 0.
-	change_track(4 if a.area==2 else a.area+(2 if boss else 0))
-	if a.area==2: country(a)
+	change_track(CONFRONTATION[a.area] if boss else EXPLORATION[a.area])
+	if a.area==a.world.MEADOW: country(a)
+	# Follow one unawakened Mirror. Once lit, its peal takes over and
+	# the guide tone falls away, even if the player stands still.
+	prism = Vector2.INF
+	if a.area==a.world.CITY:
+		var closest = 325.*325.
+		for p in a.world.data.shrines:
+			var d = p.distance_squared_to(a.hero)
+			if d<closest and p not in a.world.lit:
+				closest = d
+				prism = p
 	scan_fire(a)
 	scan_water(a)
 
@@ -244,14 +259,14 @@ func _process(dt):
 	if fade<1.:
 		outgoing.volume_db = db+linear_to_db(maxf(.0001,cos(fade*PI*.5)))
 	elif outgoing.playing: outgoing.stop()
-	var frost = a.world.frost(a.hero)
+	var approach = a.world.threshold(a.hero)
 	for i in beds.size():
 		var v = beds[i]
 		var point = a.hero
 		var gain = 0.
 		match i:
 			0: gain = 1. if a.area==0 else 0.
-			1: gain = 1. if a.area==1 else sin(frost*PI*.5)
+			1: gain = 1. if a.area==1 else 0.
 			2:
 				point = river
 				gain = flow
@@ -262,7 +277,14 @@ func _process(dt):
 				if a.area==2:
 					# Gusts follow the same wave that bends the grain.
 					var gust = sin(a.clock*2.35-a.hero.x*.014+a.hero.y*.026)
-					gain = cos(frost*PI*.5)*(1.+.17*gust)
+					gain = cos(approach*PI*.5)*(1.+.17*gust)
+			5:
+				# Hear the city across Goldgate before crossing the threshold.
+				gain = 1. if a.area==a.world.CITY else sin(approach*PI*.5)
+			6:
+				point = prism
+				if point!=Vector2.INF:
+					gain = 1.-smoothstep(80.,325.,a.hero.distance_to(point))
 		var audible = gain>.01 and point!=Vector2.INF
 		if audible:
 			v.position = v.position.lerp(point,1.-exp(-dt*12.)) if v.volume_db>-55. else point
@@ -313,7 +335,10 @@ func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group=""):
 	chosen.position = p
 	chosen.stream = sample(id)
 	chosen.volume_db = db+variation.randf_range(-1.,.6)
-	chosen.pitch_scale = pitch*variation.randf_range(.94,1.055)
+	# Preserve the chord progression and the timed buildup before the
+	# Regent's solar fan. Random detuning remains on ordinary foley.
+	var tuned = id.begins_with("mirror") or id=="warn_regent"
+	chosen.pitch_scale = pitch if tuned else pitch*variation.randf_range(.94,1.055)
 	chosen.play()
 
 func ui(id,pitch=1.,db=-5.):
@@ -329,7 +354,7 @@ func ui(id,pitch=1.,db=-5.):
 func step(side,speed,wet):
 	if muted or get_parent().on_title: return
 	var a = get_parent()
-	var surface = 1 if a.area==1 else 0
+	var surface = 1 if a.area in [1,a.world.CITY] else 0
 	var contact = a.feet.sole[side]
 	var foot = a.world.inverse*contact
 	for bridge in a.world.data.bridges:
@@ -406,3 +431,7 @@ func perfect_guard(at):
 	emit_at("crit",at,-2.,1.24,.08,4,"parry")
 	emit_at("resonate",at,-5.,1.05,.08,4,"overtone")
 	accent(3.8,.11)
+
+func mirror(at,index):
+	emit_at("mirror"+str(index),at,1.,1.,.1,4)
+	accent(4.5,.57)

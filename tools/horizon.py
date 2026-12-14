@@ -521,24 +521,143 @@ def wordmark():
     shadow.alpha_composite(mark)
     shadow.save('art/logotype.png')
 
+def aurelis(scene, rng):
+    """Afternoon from the canal looking up at the Regent's rose window."""
+    p,l,e,r=paint(scene,(0,0))
+    ink='2e253f'
+    gold='ffc054'
+    cream='fff1b1'
+    # Light cuts across successive banks of haze behind the white towers.
+    for j in range(136):
+        sky=mix('488caf','ffbf74',j/66)
+        l(sky,(0,j),(679,j))
+    sun_x,sun_y=446,42
+    # Thin horizontal wisps cross the edge of the solar halo.
+    pixels=scene.load()
+    for x in range(sun_x-102,sun_x+102):
+        for y in range(103):
+            radius=((x-sun_x)**2+(y-sun_y)**2)**.5
+            opacity=max(0.,1.-radius/102.)**1.25
+            pixels[x,y]=tuple(round(v+(c-v)*opacity) for c,v in zip((255,235,153),pixels[x,y]))
+    for j in range(83):
+        a,b=rng.randint(300,670),rng.randrange(62)
+        l(mix('a9bcc3','ffe5a0',b/43),(a,b),(a+rng.randrange(4,32),b))
+    e('fff6b8',sun_x,sun_y,26,26)
+    e('fffddf',sun_x,sun_y,24,24)
+    for distance in range(2):
+        for x in range(275,680,11):
+            y=rng.randint(51,76)+distance*14
+            h=rng.randint(8,28)
+            r(['cc8675','9f5c5e'][distance],x-6,y,x+6,111)
+            r(['f8b479','d98d65'][distance],x-6,y,x-2,105)
+            p(['966b70','675272'][distance],(x-8,y),(x,y-h),(x+8,y))
+            l('ffd98b',(x-8,y),(x,y-h))
+    # Multi-tiered belfries with verdigris spires. Keep broad strokes
+    # at thumbnail scale, reserving the brightest highlights for the front.
+    def tower(x,y,w,bottom):
+        h=int(2.5*w)
+        r(ink,x-w,y,x+w,bottom)
+        r('f4be74',x-w+2,y,x+w//3,bottom)
+        r('a7584f',x+w//3,y,x+w-1,bottom)
+        for i in [-.67,.12,.58]:
+            a=x+int(i*w)
+            d=int(w*.21)
+            p('503759',(a-d,y+11),(a,y+6),(a+d,y+11),(a+d,y+31),(a-d,y+31))
+            l(cream,(a-d-1,y+32),(a-d-1,y+11),(a,y+6))
+            l('498699',(a,y+13),(a,y+27))
+        for v in [y,y+4,y+33,y+38]:
+            r(ink,x-w-2,v,x+w+2,v+2)
+            l(cream,(x-w-2,v),(x+w+2,v))
+        p('134359',(x-w-3,y-1),(x,y-h),(x+w+4,y-1))
+        p('319290',(x-w-2,y-2),(x,y-h),(x-1,y-2))
+        l('87d4bb',(x-w,y-3),(x,y-h))
+        l('f5b746',(x,y-1),(x,y-h-5))
+        e(cream,x,y-h-3,1,1)
+    for x,y,w in [(392,63,12),(420,86,9),(475,67,13),(596,62,18),(621,45,11)]:
+        tower(x,y,w,106)
+    # North transept. Its rose and the roofline become live light
+    # sources in home.gd, so keep the bearings registered between builds.
+    x=536
+    p('6d3c4c',(493,110),(493,49),(x,16),(577,49),(577,110))
+    p('f6c67e',(496,106),(496,51),(x,19),(569,48),(569,106))
+    p('287879',(493,52),(x,13),(582,47),(581,57),(x,24))
+    for z,col in [(13,gold),(18,ink),(23,'ffed98')]:
+        l(col,(491,34+z),(x,z),(581,34+z),w=2)
+    for j in range(3):
+        l('75454b',(x-34,86+6*j),(x+33,86+6*j),w=3)
+        l(cream,(x-34,85+6*j),(x+33,85+6*j))
+    for a in range(506,570,10):
+        p('49314a',(a-3,104),(a-3,91),(a,86),(a+3,91),(a+3,104))
+        l('fff490',(a,91),(a,97))
+    tower(500,44,13,105)
+    tower(574,40,13,105)
+    for offset in (-1,1):
+        a=x+offset*23
+        tower(a,63,6,104)
+    for radius,col in [(22,'b16b3f'),(21,cream),(19,ink),(17,'d38a35'),(16,'242853')]:
+        e(col,x,61,radius,radius)
+    for j in range(12):
+        t=pi*j/6
+        a,b=x+11*cos(t),61+11*sin(t)
+        l(['64e6e2','ec5266','73b9ff'][j%3],(x+6*cos(t),61+6*sin(t)),(a,b),w=4)
+        l(gold,(x+6*cos(t+.26),61+6*sin(t+.26)),(x+16*cos(t+.26),61+16*sin(t+.26)))
+        e('fff7ac',a,b,1,1)
+    e(ink,x,61,6,6)
+    e(gold,x,61,5,5)
+    e('fff8b6',x,61,3,3)
+    # Reflected masonry breaks into small, uneven ribbons downstream.
+    pixels=scene.load()
+    for j in range(103,136):
+        for a in range(264,680):
+            b=round(a+sin(j*2.7+a*.044)*6+rng.uniform(-2,2))
+            wall=pixels[min(679,b),205-j]
+            sea=mix('5dbfb2','124661',(j-103)/32)
+            pixels[a,j]=tuple(round(u*.34+v*.66) for u,v in zip(wall,sea))
+        for _ in range(4):
+            a=sun_x+rng.randint(-23,27)
+            l(cream,(a,j),(a+rng.randint(2,12),j))
+    # Two arcades emerge from the dark banks, framing an open canal.
+    for a in [354,412,559,617]:
+        for i in range(-29,30):
+            y=119-round(20*max(0.,1-(i/25)**2)**.5)
+            l('623946',(a+i,87),(a+i,y))
+            l('e69751',(a+i,91),(a+i,y-4))
+            l(cream,(a+i,y-5),(a+i,y-4))
+        for v,c in [(86,ink),(87,gold),(90,'854351')]:
+            l(c,(a-29,v),(a+29,v))
+    for x,y in [(353,54),(637,60)]:
+        for i in range(400):
+            u,v=rng.uniform(-1,1),rng.uniform(-1,1)
+            if u*u+v*v>1: continue
+            a,b=x+u*52,y+v*42
+            e(rng.choice(['7c2430','bd3227','df491c','ee681d']),a,b,7,5)
+            l(rng.choice(['f96a28','ffc04a']),(a-4,b-4),(a+1,b-4))
+        for i in range(45):
+            a,b=x+rng.randint(-56,56),rng.randint(89,136)
+            e(rng.choice(['642235','c43922','e77521']),a,b,6,3)
+
+
 def landscapes():
-    """Miniature paintings for the three map choices. Text sits on the left."""
+    """Miniature paintings for the four map choices. Text sits on the left."""
     rng = Random(538)
-    canvas = Image.new("RGB",(680,3*136))
-    for k in range(3):
+    canvas = Image.new("RGB",(680,4*136))
+    for k in range(4):
         scene=Image.new("RGB",(680,136))
         p,l,e,r=paint(scene,(0,0))
-        a,b=[('539fbd','ffd38c'),('130e29','7654a4'),('499abd','ffe6a3')][k]
-        for j in range(136):
-            l(mix(a,b,j/80),(0,j),(679,j))
-        for _ in range(170):
-            x,y=rng.randint(230,680),rng.randrange(65)
-            l(mix(a,b,y/80+.18),(x,y),(x+rng.randint(5,68),y))
-        e('fff6cd',470,47,24,24)
-        for row,c in enumerate(['948097','625a79','30425b']):
-            for x in range(200,680):
-                y=round(58+row*14+16*sin(x/48+row)+7*cos(x/20)+rng.uniform(-2,2))
-                l(c,(x,y),(x,136))
+        if k==3:
+            aurelis(scene,rng)
+        else:
+            a,b=[('539fbd','ffd38c'),('130e29','7654a4'),('499abd','ffe6a3')][k]
+            for j in range(136):
+                l(mix(a,b,j/80),(0,j),(679,j))
+            for _ in range(170):
+                x,y=rng.randint(230,680),rng.randrange(65)
+                l(mix(a,b,y/80+.18),(x,y),(x+rng.randint(5,68),y))
+            e('fff6cd',470,47,24,24)
+            for row,c in enumerate(['948097','625a79','30425b']):
+                for x in range(200,680):
+                    y=round(58+row*14+16*sin(x/48+row)+7*cos(x/20)+rng.uniform(-2,2))
+                    l(c,(x,y),(x,136))
         if k==0:
             # Turquoise water, twin arches and scarlet pennants.
             for j in range(91,136):
@@ -592,7 +711,7 @@ def landscapes():
                     r('947499',u-14,y,u+14,y+3)
                 p('e35825',(u-6,88),(u-2,76),(u,64),(u+7,85),(u,91))
                 e('ffe283',u,85,4,7)
-        else:
+        elif k==2:
             for i,c in enumerate(['a2aa40','eca745','af5c26']):
                 for x in range(200,680):
                     y=round(79+21*i+9*sin(x/54+i))

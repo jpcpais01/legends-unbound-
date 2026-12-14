@@ -19,7 +19,7 @@ func _initialize():
 func _process(_dt):
 	if not is_instance_valid(a):
 		frame+=1
-		return frame>finish+68
+		return frame>finish+141
 	if frame==0:
 		a.set_process(false)
 		road = a.world.PLANE*PackedVector2Array(road)
@@ -38,10 +38,10 @@ func _process(_dt):
 		a.stick = a.hero.direction_to(p)*lerpf(.54,.91,smoothstep(20.,134.,dist))
 	a._process(1./30.)
 	if frame%120==0: print(frame," ",a.hero," heading to ",road[0]," Bells ",a.world.lit.size())
-	if a.screen=="won" and finish<0:
+	if a.area==a.world.CITY and finish<0:
 		finish = frame
-		print("Reached Frostmarch at frame ",finish)
-	if frame==finish+56 and finish>=0:
+		print("Reached Aurelis at frame ",finish)
+	if frame==finish+129 and finish>=0:
 		a.sound.suspend(true)
 		a.sound.music.stop()
 		a.sound.outgoing.stop()
