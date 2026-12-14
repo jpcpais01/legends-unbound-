@@ -599,6 +599,10 @@ def landscape(dark, data):
     grid[land & (dist < 10) & (np.roll(cliff, -11, axis=0))] = 0
     props = []
     shade = mask()
+    # Elevated receivers need the shadow silhouettes without the contact
+    # ellipses, and the height of the object that blocks each ray.
+    coverage = mask()
+    blocker = mask()
     light = mask()
     sh = ImageDraw.Draw(shade)
     gl = ImageDraw.Draw(light)
@@ -628,6 +632,13 @@ def landscape(dark, data):
                 Image.Transform.AFFINE,
                 (1, -1, 0, 0, 1, 0),
             )
+            # Each row of the projection travels .38 pixels down the
+            # ground per pixel of caster height. Encode 0..382.5 pixels.
+            heights = np.arange(silhouette.height) / (.38 * 1.5)
+            ramp = Image.fromarray(np.uint8(np.clip(heights[:, None], 0, 255)))
+            at = (x + int(dx * scale * 0.9), y)
+            coverage.paste(255, at + (at[0]+silhouette.width, at[1]+silhouette.height), silhouette)
+            blocker.paste(ramp.resize(silhouette.size), at, silhouette)
             shade.paste(
                 156,
                 (
@@ -913,7 +924,14 @@ def landscape(dark, data):
     illumination = 1 + cloud * 0.53 + grain * 0.12 + patches * 0.18 + rough * 0.085
     illumination -= np.asarray(shade.filter(ImageFilter.GaussianBlur(3))) * 0.00338
     c *= illumination[:, :, None]
-    c += np.asarray(light.filter(ImageFilter.GaussianBlur(44)))[:, :, None] * np.array(
+    glow = light.filter(ImageFilter.GaussianBlur(44))
+    # Filter premultiplied height with coverage to avoid dark seams along
+    # branches. A quarter-resolution field keeps mobile texture traffic low.
+    channels = [coverage.filter(ImageFilter.GaussianBlur(3)),
+                blocker.filter(ImageFilter.GaussianBlur(3)), glow]
+    field = Image.merge("RGB", channels).resize((W//4, H//4), Image.Resampling.BOX)
+    field.save("art/" + ["reach", "vault"][dark] + "_light.png")
+    c += np.asarray(glow)[:, :, None] * np.array(
         [0.87, 0.35, 0.055], dtype="f"
     )
     out = Image.fromarray(np.uint8(np.clip(c, 0, 255)))

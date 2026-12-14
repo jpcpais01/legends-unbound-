@@ -4,6 +4,7 @@ const SHEET = preload("res://art/grove.png")
 const CHUNK = 384.
 var buckets = {}
 var fuel = {}
+var braziers = PackedVector2Array()
 var burning = []
 var next_heat = 0.
 var next_crackle = 0.
@@ -23,6 +24,7 @@ func load_region(world):
 	bar_rect = Rect2(Vector2(gate_bars[4],gate_bars[5]),bar_source.size)
 	buckets.clear()
 	fuel.clear()
+	braziers.clear()
 	burning.clear()
 	next_heat = 0.
 	next_crackle = 0.
@@ -38,6 +40,7 @@ func load_region(world):
 			"source":Rect2(Vector2(b[0],b[1]),size),"rect":dest,
 			"bounds":Rect2(point+dest.position,dest.size).grow(24),
 			"bend":0.,"squash":0.,"last":-1.}
+		if item.name=="fire": braziers.append(point)
 		if item.name=="grass":
 			item.lit_at = -INF
 			item.blackened = -INF

@@ -1213,8 +1213,17 @@ def build():
     # (especially legs and helmets) without sharing their attachment offsets.
     colors = sorted({c for piece, _, _ in tiles for _, c in piece.getcolors()})
     assert colors[0] == (0, 0, 0, 0) and len(colors) <= 256
-    palette = Image.new("RGBA", (256, 1))
+    palette = Image.new("RGBA", (256, 2))
     palette.putdata(colors)
+    # Row two stores polish and the painted facet level. Metal picks up
+    # the sharp core of a beam, while dyed cloth keeps a diffuse response.
+    materials = {}
+    for ramp, polish in [(iron, 210), (silver, 255), (gold, 243), (blue, 148),
+                         (green, 66), (bone, 59), (hide, 20), (blood, 14), (wine, 18)]:
+        for i, swatch in enumerate(ramp):
+            materials[tuple(bytes.fromhex(swatch[1:]))] = (polish, round(255*i/6), 0, 255)
+    for i, color in enumerate(colors[1:], 1):
+        palette.putpixel((i, 1), materials[color[:3]])
     palette.save(art / "palette.png")
     lookup = np.zeros(1 << 24, dtype=np.uint8)
     for i, (r, g, b, a) in enumerate(colors):

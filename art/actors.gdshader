@@ -14,7 +14,67 @@ uniform vec3 flare_color;
 varying vec4 tint;
 varying vec2 world;
 
+// The same silhouettes used to shade the path, stored at quarter scale.
+// Red is coverage, green is premultiplied blocker height, blue is brazier spill.
+uniform sampler2D light_field : filter_linear, repeat_disable;
+uniform vec2 map_origin;
+uniform vec2 map_span;
+varying float pivot_y;
+
+vec2 environment_at(vec2 point, float height) {
+	// Intersect the ray through the raised pixel with the floor. A short
+	// obstruction below the receiving surface cannot shade that surface.
+	vec2 floor_point = point + height * vec2(.38,1.38);
+	vec2 mask = texture(light_field,(floor_point-map_origin)/map_span).rg;
+	float blocker = mask.g*382.5/max(.01,mask.r);
+	float shade = mask.r*smoothstep(-8.,12.,blocker-height);
+	float fire = texture(light_field,(point+vec2(0.,height)-map_origin)/map_span).b;
+	return vec2(1.-.94*shade,fire);
+}
+
+vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
+	vec2 sky = sky_field(world,time_of_day);
+	vec2 env = environment_at(world,height);
+	float direct = sky.x*env.x;
+	float glint = smoothstep(.60,1.05,direct);
+	vec3 key = sky_key(dungeon);
+	vec3 ambient = mix(vec3(.58,.68,.86),vec3(.46,.57,.84),dungeon);
+	float lit_edge = max(0.,-dot(normal,vec2(.55,.83)));
+	float bounce = max(0.,normal.x*.68-normal.y*.34);
+	float polish = finish.r;
+	float face = finish.g;
+	// Painted facets carry the relief even on the interior of a breastplate.
+	// Open edges get warm rim light on the upper left and cool reflected sky.
+	float facing = .58+.58*face+.29*lit_edge;
+	float reflection = polish*smoothstep(.28,.86,face);
+	vec3 col = base*(ambient+key*direct*facing);
+	col += vec3(.057,.12,.20)*bounce*(.48+polish);
+	col += key*(direct*lit_edge*(.23+.46*polish) + reflection*(.13*direct+.43*glint));
+	// The narrow, bright filaments also scatter across the dark inlay.
+	col += key*sky.y*env.x*(.81+.57*face+.46*glint);
+	col += key*glint*(.045+.08*polish)*smoothstep(.0,.48,face);
+	if (env.y>.002) {
+		// Follow the local gradient of the baked pool, so the warm rim
+		// changes sides when a character walks past a brazier.
+		vec2 fire_uv = (world+vec2(0.,height)-map_origin)/map_span;
+		vec2 step_uv = vec2(10.)/map_span;
+		vec2 slope = vec2(texture(light_field,fire_uv+vec2(step_uv.x,0.)).b,
+			texture(light_field,fire_uv+vec2(0.,step_uv.y)).b)-env.y;
+		float fire_edge = max(0.,dot(normal,slope)*inversesqrt(.0005+dot(slope,slope)));
+		float fire = env.y*(.95+.05*sin(time_of_day*6.));
+		col += vec3(1.,.41,.10)*fire*(.29+.68*face+.93*fire_edge);
+	}
+	// Local light stays visible under tree cover, including on the dark rim.
+	float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
+	vec3 emission = flare_color*flare*.94 + radiance(world,1.,normal)*.74;
+	col += emission*(.23+dot(base,vec3(.27,.58,.15)));
+	// Compress bright facets without flattening the dark engraved seams.
+	vec3 excess = max(col-.78,vec3(0.));
+	return min(col,vec3(.78)) + excess/(1.+excess*3.7);
+}
+
 void vertex() {
+	pivot_y = MODEL_MATRIX[3].y - origin.y;
 	tint = COLOR;
 	local = VERTEX;
 	world = (MODEL_MATRIX * vec4(VERTEX,0.,1.)).xy - origin;
@@ -52,26 +112,47 @@ void fragment() {
 		int idx = int(texture(TEXTURE,UV).r * 255.0 + .5);
 		vec4 tex = texelFetch(palette,ivec2(idx,0),0);
 		if (tint.r < .001) {
-			COLOR = vec4(.04,.04,.095,tex.a*tint.a);
-		} else {
-			vec2 edge = TEXTURE_PIXEL_SIZE * vec2(.95,1.);
-			float rim = step(texture(TEXTURE,UV-edge).r, .001);
-			float cold_edge = step(texture(TEXTURE,UV+vec2(edge.x,-edge.y)).r,.001);
-			float luma = dot(tex.rgb,vec3(.27,.58,.15));
-			vec3 key = mix(vec3(1.,.79,.45),vec3(.43,.69,1.),dungeon);
-			float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
-			vec3 light = key*(.075 + rim*.39) + vec3(.12,.23,.33)*cold_edge
-				+ flare_color*flare*.94;
-			vec2 normal = vec2(0.);
-			if (lamp_count>0 || wave.w>0.) {
-				// Derivatives follow rotated armor, boots and held items.
-				vec2 dx = normalize(dFdx(UV)/TEXTURE_PIXEL_SIZE)*TEXTURE_PIXEL_SIZE;
-				vec2 dy = normalize(dFdy(UV)/TEXTURE_PIXEL_SIZE)*TEXTURE_PIXEL_SIZE;
-				normal.x = step(.001,texture(TEXTURE,UV-dx).r)-step(.001,texture(TEXTURE,UV+dx).r);
-				normal.y = step(.001,texture(TEXTURE,UV-dy).r)-step(.001,texture(TEXTURE,UV+dy).r);
+			float opacity = tex.a*tint.a;
+			if (tint.g > .5) {
+				// Interpolate coverage after decoding indices. Filtering the
+				// indices directly would introduce unrelated palette entries.
+				vec2 pixel = UV/TEXTURE_PIXEL_SIZE-.5;
+				ivec2 cell = ivec2(floor(pixel));
+				vec2 w = fract(pixel);
+				vec4 taps = vec4(texelFetch(TEXTURE,cell,0).r,
+					texelFetch(TEXTURE,cell+ivec2(1,0),0).r,
+					texelFetch(TEXTURE,cell+ivec2(0,1),0).r,
+					texelFetch(TEXTURE,cell+ivec2(1,1),0).r);
+				taps = step(vec4(.001),taps);
+				opacity = tint.a*mix(mix(taps.x,taps.y,w.x),mix(taps.z,taps.w,w.x),w.y);
+				// Shade only the light the actor actually intercepts. Contact
+				// patches are drawn independently and remain in deep shade.
+				vec2 sky = sky_field(world,time_of_day);
+				vec3 env = texture(light_field,(world-map_origin)/map_span).rgb;
+				float sun = sky.x*(1.-env.r);
+				vec3 incident = radiance(world,0.,vec2(0.));
+				float local_light = max(incident.r,max(incident.g,incident.b));
+				local_light += pulse*max(0.,1.-length(world-flare_at)*.006)+env.b;
+				opacity *= .26+1.54*sun+.80*min(1.,local_light);
 			}
-			light += radiance(world,1.,normal)*.74;
-			COLOR = vec4(tex.rgb*tint.rgb + light*(.23+luma),tex.a*tint.a);
+			COLOR = vec4(.035,.043,.095,opacity);
+		} else if (tint.g<.001) {
+			// Static key for inventory, paper doll and HUD icons.
+			COLOR = vec4(tex.rgb*1.08+vec3(.022,.019,.016),tex.a);
+		} else {
+			// UV derivatives put the silhouette normals in world axes even
+			// on rotating equipment and the independently posed leg plates.
+			vec2 dx = normalize(dFdx(UV)/TEXTURE_PIXEL_SIZE)*TEXTURE_PIXEL_SIZE;
+			vec2 dy = normalize(dFdy(UV)/TEXTURE_PIXEL_SIZE)*TEXTURE_PIXEL_SIZE;
+			if (idx==0) { discard; }
+			vec2 normal = vec2(0.);
+			normal.x = step(.001,texture(TEXTURE,UV-dx).r)-step(.001,texture(TEXTURE,UV+dx).r);
+			normal.y = step(.001,texture(TEXTURE,UV-dy).r)-step(.001,texture(TEXTURE,UV+dy).r);
+			bool hero = abs(tint.a-.875)<.005;
+			float h = max(0.,(hero ? hero_at.y : pivot_y)-world.y);
+			vec2 finish = texelFetch(palette,ivec2(idx,1),0).rg;
+			vec3 result = shade_actor(tex.rgb,finish,normal,h);
+			COLOR = vec4(result*tint.rgb,tex.a*(hero ? 1. : tint.a));
 		}
 	}
 	else if (textureSize(TEXTURE,0).x == 1920 && tint.b<.5) {

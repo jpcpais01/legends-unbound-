@@ -1,7 +1,9 @@
 extends "res://battle.gd"
 
 const MAPS = ["res://art/reach.png","res://art/vault.png"]
+const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/vault_light.png")]
 var ui_offset = Vector2.ZERO
+var drawing_ui = false
 var loaded_area = -1
 const FIGURES = [
 	preload("res://art/figures0.png"),
@@ -66,6 +68,9 @@ func _ready():
 func update_map():
 	loaded_area = area
 	ground.texture = load(MAPS[area])
+	material.set_shader_parameter("light_field",LIGHT_FIELDS[area])
+	material.set_shader_parameter("map_origin",world.ORIGIN)
+	material.set_shader_parameter("map_span",ground.texture.get_size())
 	ground.position = world.ORIGIN+ground.texture.get_size()*.5
 	ground.material.set_shader_parameter("dungeon",float(area))
 
@@ -160,10 +165,12 @@ func _draw():
 	for f in effects:
 		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
 	ambience()
+	drawing_ui = true
 	ui_offset = camera
 	draw_at(Vector2.ZERO)
 	hud()
 	if screen: menu()
+	drawing_ui = false
 	ui_offset = Vector2.ZERO
 	draw_at(Vector2.ZERO)
 
@@ -181,6 +188,8 @@ func diamond(p,r,c):
 
 func piece(id,p,scale_factor=1.,color=Color.WHITE,rot=0.,pivot=Vector2.ZERO):
 	var src = sources[id]
+	# Inventory figures use neutral studio light, independent of the camera.
+	if drawing_ui: color = Color(1,0,1)
 	draw_at(p,rot,Vector2.ONE*scale_factor)
 	draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]-pivot,src.size),src,color)
 	draw_at(Vector2.ZERO)
@@ -192,12 +201,22 @@ func shadow(p,r):
 	draw_at(Vector2.ZERO)
 
 func shadow_plane(feet):
-	var light = Vector2(.51,.29) if not area else Vector2(.32,.23)
+	# Use the same projection as the trees and pillars in tools/wilds.py.
+	var light = Vector2(.38,.38)
 	# Project away from each light on the floor plane. A light directly
 	# overhead shortens the silhouette without flipping its direction.
 	var from_fire = feet-flash_at
 	var weight = pulse*maxf(0.,1.-from_fire.length()/215.)
 	var cast = from_fire/maxf(49.,from_fire.length())*weight*.76
+	# These static fires have baked pools. Leave the four dynamic light
+	# slots available for attacks, even at a shrine.
+	for point in grove.braziers:
+		var offset = feet-point
+		if offset.length_squared()>19600.: continue
+		var dist = (offset*Vector2(1.,1.45)).length()
+		var strength = 1.18*(1.-smoothstep(25.,140.,dist))
+		cast += offset/maxf(40.,dist)*strength
+		weight += strength
 	for i in magic.count:
 		var lamp = magic.lamps[i]
 		var offset = feet-Vector2(lamp.x,lamp.y)
@@ -209,12 +228,16 @@ func shadow_plane(feet):
 	light = (light+cast)/(1.+weight)
 	return Transform2D(Vector2.RIGHT,-light,feet)
 
+# Green distinguishes projected silhouettes from flat black icon outlines.
+func cast_ink(opacity):
+	return Color(0,1,0,opacity)
+
 func cast_shadow(id,feet,point,z,opacity,angle=0.,pivot=Vector2.ZERO):
 	var floor_plane = shadow_plane(feet)
 	var pose = Transform2D(angle,Vector2.ONE*z,0.,point-feet)
 	draw_set_transform_matrix(floor_plane*pose)
 	var src = sources[id]
-	draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]-pivot,src.size),src,Color(0,0,0,opacity))
+	draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]-pivot,src.size),src,cast_ink(opacity))
 	draw_at(Vector2.ZERO)
 
 func mob_piece(k,row,animation,t):
@@ -362,14 +385,14 @@ func carried(hand,weapon,row,angle,z,tint,shadow_pass=false,draw=0.,string_hand=
 	var pivot = Vector2(0,-34)
 	# A turn changes the projected length, not the width of the grip.
 	# Scale along the blade's local axis before rotating it into the hand.
-	if weapon%Gear.FAMILIES<4 and swing>0.:
+	if not drawing_ui and weapon%Gear.FAMILIES<4 and swing>0.:
 		var width = 1.03 if weapon%Gear.FAMILIES==2 else .91
 		var matrix = Transform2D(angle,Vector2(width,z),0.,hand)*Transform2D(-grip_data[0],Vector2.ZERO)
 		var color = tint
 		if shadow_pass:
 			matrix.origin -= hero
 			matrix = shadow_plane(hero)*matrix
-			color = Color(0,0,0,.25)
+			color = cast_ink(.25)
 		draw_set_transform_matrix(matrix)
 		draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]-pivot,sources[id].size),sources[id],color)
 		draw_at(Vector2.ZERO)
@@ -408,7 +431,7 @@ func leg_piece(id,start,end,tint,plane):
 func draw_feet(boot,tint,shadow_pass):
 	var plane = Transform2D.IDENTITY
 	if shadow_pass:
-		tint = Color(0,0,0,.24)
+		tint = cast_ink(.24)
 		plane = shadow_plane(hero)*Transform2D(0.,-hero)
 	# Side views keep the nearer thigh in front as the feet pass each other.
 	var depth = feet.hip[0].y-feet.hip[1].y+feet.sole[0].y-feet.sole[1].y
@@ -444,6 +467,9 @@ func draw_hero(shadow_pass):
 	var cape = base+SLOT_START[2]+e[2]
 	var head = base+SLOT_START[4]+e[4]
 	var tint = Color.WHITE.lerp(Color(1.58,1.39,1.16),minf(1.,maxf(invul-.39,0.)*4))
+	# Opaque hero layers have separate pivots. Mark them so the shader
+	# uses a single floor height for the body, carried item and moving feet.
+	tint.a = .875
 	var wrist = frames.hands[pose]
 	var transform_at_pose = upper_pose(state,u)
 	var tilt = transform_at_pose.get_rotation()
