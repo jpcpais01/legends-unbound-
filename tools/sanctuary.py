@@ -7,7 +7,8 @@ import random
 from math import sin, cos, pi
 from functools import lru_cache
 
-W, H = 960, 540
+W, H = 1320, 540
+CX = W // 2
 Y, X = np.mgrid[:H, :W]
 
 
@@ -54,7 +55,7 @@ def gem(x, y, w, h, c):
 
 
 def rp(r, a):
-    return (480 + round(r * cos(a)), 292 + round(0.56 * r * sin(a)))
+    return (CX + round(r * cos(a)), 292 + round(0.56 * r * sin(a)))
 
 
 def arc(r, a, b, c, w=1):
@@ -62,7 +63,7 @@ def arc(r, a, b, c, w=1):
 
 
 def compass():
-    x, y = 480, 292
+    x, y = CX, 292
     for r in [241, 210, 162, 100, 78]:
         for dr, c in [
             (4, shade),
@@ -122,7 +123,7 @@ def pave():
     box(0, 0, W, H, shade)
     # staggered, diamond-cut limestone blocks
     for j in range(28):
-        for i in range(-1, 15):
+        for i in range(-1, W // 82 + 2):
             x = 82 * i + (j % 2) * 41
             y = 20 * j
             pts = [
@@ -172,7 +173,7 @@ def pave():
             x, y = u, v
     # irregular patches of mineral stain, grass and lichen
     field = noise(16) * 0.36 + noise(4) * 0.23 + noise(1) * 0.12 + noise(0) * 0.05
-    edge = np.maximum(abs(X - 480) / 485, abs(Y - 288) / 187)
+    edge = np.maximum(abs(X - CX) / CX, abs(Y - 288) / 187)
     mask = np.clip((field + edge - 1.42) * 2.8, 0, 1)[:, :, None]
     fill = np.array(rgb("29373d" if night else "677242")) * (
         1 + noise(1)[:, :, None] * 0.17
@@ -181,12 +182,12 @@ def pave():
         Image.fromarray(np.uint8(np.array(im) * (1 - mask * 0.84) + fill * mask * 0.84))
     )
     for i in range(1500):
-        x = rand(0, 959)
+        x = rand(0, W - 1)
         y = rand(100, 539)
         if field[y, x] + edge[y, x] > 1.45:
             grass(x, y)
     for i in range(950):
-        x = rand(0, 959)
+        x = rand(0, W - 1)
         y = rand(100, 539)
         if U(0, 1) > 0.15 + edge[y, x] ** 3:
             continue
@@ -377,10 +378,10 @@ def backdrop():
             box(x + 1, y + 2, 1, 12, tone(c, 1.3))
     im.paste(floor, (0, 100))
     # gateway and arcades
-    steps(480, 86, 78, 8)
+    steps(CX, 86, 78, 8)
     for s in [-1, 1]:
-        for i in range(4):
-            x = 480 + s * (148 + i * 112)
+        for i in range(6):
+            x = CX + s * (148 + i * 112)
             for j in range(10):
                 block(x - 58, j * 13, 116, 14, tone(stone, U(0.36, 0.6)))
             box(x - 32, 0, 64, 114, shade)
@@ -396,17 +397,17 @@ def backdrop():
             steps(x, 110, 40, 4)
             column(x + s * 56, 144, 16, 203)
             flag(x + s * 56, -17, 14, 107)
-        column(480 + s * 94, 130, 19, 165)
-        column(480 + s * 70, 113, 8, 148)
+        column(CX + s * 94, 130, 19, 165)
+        column(CX + s * 70, 113, 8, 148)
         for i in range(9):
-            x = 480 + s * rand(65, 102)
+            x = CX + s * rand(65, 102)
             y = rand(110, 135)
             block(x, y, rand(6, 15), rand(3, 8), tone(stone, U(0.61, 0.9)))
             grass(x, y)
-    arch(480, 92, 55, 111)
+    arch(CX, 92, 55, 111)
     if night:
         for i in range(8, 0, -1):
-            box(480 - i * 6, 0, 12 * i, 86, tone("384779", 1.26 - i * 0.105))
+            box(CX - i * 6, 0, 12 * i, 86, tone("384779", 1.26 - i * 0.105))
         for r, c in [
             (27, "142237"),
             (24, bronze),
@@ -414,22 +415,23 @@ def backdrop():
             (17, gilt),
             (16, "303956"),
         ]:
-            oval(480, 47, r, r, c)
-        gem(480, 47, 5, 23, accent)
+            oval(CX, 47, r, r, c)
+        gem(CX, 47, 5, 23, accent)
     for i in range(94):
         x = rand(0, W)
         y = rand(129, 149)
-        if abs(x - 480) > 115:
+        if abs(x - CX) > 115:
             grass(x, y)
     for s in [-1, 1]:
-        x = 480 + s * 435
+        x = CX + s * (CX - 45)
         column(x, 263, 25, 332)
         flag(x, 0, 19, 171)
-        tree(480 + s * 359, 145, 67, False)
-        tree(480 + s * 254, 89, 87)
-        tree(480 + s * 470, 189, 102)
+        tree(CX + s * 359, 145, 67, False)
+        tree(CX + s * 254, 89, 87)
+        tree(CX + s * 476, 128, 83)
+        tree(CX + s * 627, 189, 102)
         for i in range(21):
-            x = 480 + s * rand(382, 479)
+            x = CX + s * rand(CX - 98, CX - 1)
             y = rand(154, 245)
             block(x, y, rand(6, 22), rand(6, 11), tone(stone, U(0.55, 1)))
             grass(x, y)
@@ -438,7 +440,7 @@ def backdrop():
 def wreath():
     for s in [-1, 1]:
         for i in range(80):
-            x = 480 + s * rand(94, 477)
+            x = CX + s * rand(94, CX - 3)
             y = rand(125, 149)
             for _ in range(rand(2, 18)):
                 u = x + rand(-17, 17)
@@ -446,7 +448,7 @@ def wreath():
                 oval(u, v, rand(3, 8), rand(2, 5), pick(grasses[:2]))
                 grass(u, v)
         for i in range(50):
-            x = 480 + s * rand(80, 475)
+            x = CX + s * rand(80, CX - 5)
             for y in range(rand(3, 76)):
                 x += rand(-1, 1)
                 if i % 2:
@@ -455,7 +457,7 @@ def wreath():
                     path(pick(grasses), x, y, x + rand(-4, 4), y + 3, w=2)
         for i in range(310):
             a = U(0, 1)
-            x = 480 + s * int(466 - 340 * a * a)
+            x = CX + s * int(CX - 14 - 520 * a * a)
             y = rand(121, 469)
             if rand(0, 2) and y > 184 and y < 406:
                 continue
@@ -472,16 +474,16 @@ def wreath():
 def border():
     # Overlook above a chasm
     for x in range(W):
-        b = round(509 - 123 * (abs(x - 480) / 480) ** 2)
+        b = round(509 - 123 * (abs(x - CX) / CX) ** 2)
         c = shade if night else "365a5c"
         box(x, b, 1, 145, tone(c, 0.56 + 0.42 * sin(x * 0.07) ** 2))
         box(x, b - 4, 1, 11, shade)
         box(x, b + 3, 1, 2, bronze)
         box(x, b - 5, 1, 2, light)
     for s in [-1, 1]:
-        for i in range(14):
-            x = 480 + s * (490 - i * 26)
-            y = round(509 - 123 * (abs(x - 480) / 480) ** 2)
+        for i in range(21):
+            x = CX + s * (CX + 10 - i * 26)
+            y = round(509 - 123 * (abs(x - CX) / CX) ** 2)
             if i % 4 == 1:
                 column(x, y, 13, rand(39, 81))
             else:
@@ -489,12 +491,13 @@ def border():
                 block(x - 13, y - 25, 27, 9, stone)
             for j in range(4):
                 grass(x + rand(-12, 12), y - 2)
-        tree(480 + s * 439, 568, 93, False)
-        tree(480 + s * 323, 592, 77)
-        tree(480 + s * 189, 587, 53, False)
-        column(480 + s * 457, 510, 26, 183)
+        tree(CX + s * 584, 537, 103)
+        tree(CX + s * 439, 568, 93, False)
+        tree(CX + s * 323, 592, 77)
+        tree(CX + s * 189, 587, 53, False)
+        column(CX + s * (CX - 23), 510, 26, 183)
         for i in range(12):
-            x = 480 + s * rand(65, 142)
+            x = CX + s * rand(65, 142)
             y = rand(481, 508)
             block(x, y, rand(4, 15), rand(5, 13), stone)
             grass(x, y)
@@ -533,7 +536,7 @@ def vault_seal():
     # Silver, interlocking heptagrams over the crypt's tessellated burial seal.
     for radius in (226, 219, 192, 185, 158, 135, 81, 62, 38):
         for dr, c in [(4, shade), (2, bronze), (0, shade), (-1, light)]:
-            ring(480, 292, radius + dr, c)
+            ring(CX, 292, radius + dr, c)
     for j in range(7):
         a = j * 2 * pi / 7 - pi / 2
         for shift in range(3):
@@ -560,8 +563,8 @@ def vault_seal():
 def crypt_wall():
     # Mirrored funerary monuments and chain-hung votives
     for s in [-1, 1]:
-        for n in range(3):
-            x = 480 + s * (204 + n * 112)
+        for n in range(4):
+            x = CX + s * (204 + n * 112)
             for i in range(-2, 3):
                 u = x + i * 8
                 block(u - 5, 0, 10, 117 + abs(i) * 6, tone(stone, 0.57))
@@ -595,26 +598,26 @@ def crypt_wall():
             for j in range(3):
                 block(x - 24 - 3 * j, 119 + j * 6, 48 + j * 6, 7, stone)
         for j in range(2):
-            for i in range(78):
-                x = 480 + s * (70 + 5 * i)
+            for i in range(116):
+                x = CX + s * (70 + 5 * i)
                 y = round(37 * sin(i * pi / 42) + i * 0.53 - 12 + j * 23)
                 oval(x, y, 4, 3, shade)
                 oval(x, y, 2, 1, bronze)
                 path(light, x - 2, y - 2, x + 1, y - 2)
         for i in range(45):
-            x = 480 + s * rand(111, 440)
+            x = CX + s * rand(111, CX - 40)
             y = rand(123, 143)
             h = rand(4, 17)
             box(x, y - h, 3, h, "af9077")
             box(x, y - h, 1, h, "ecd4a0")
             gem(x + 1, y - h - 3, 1, 3, "fff899")
         for i in range(15):
-            x = 480 + s * rand(405, 496)
+            x = CX + s * rand(CX - 95, CX + 16)
             y = rand(365, 536)
             column(x, y, rand(6, 14), rand(40, 100))
-        for j in range(19):
-            x = 480 + s * (170 + j * 17)
-            y = round(527 - 137 * (abs(x - 480) / 480) ** 2)
+        for j in range(30):
+            x = CX + s * (170 + j * 17)
+            y = round(527 - 137 * (abs(x - CX) / CX) ** 2)
             poly(shade, x - 7, y + 24, x, y - 46, x + 7, y + 24)
             path(light, x - 6, y + 24, x, y - 44)
             gem(x, y - 20, 4, 7, bronze)
@@ -628,8 +631,8 @@ def lightpass():
     )
     m = Image.new("L", im.size)
     b = ImageDraw.Draw(m)
-    for x, y, w, h in [(44, 262, 36, 320), (912, 263, 27, 270)] + [
-        (100 + i * 112, 144, 20, 140) for i in range(8) if i != 3
+    for x, y, w, h in [(44, 262, 36, 320), (W - 48, 263, 27, 270)] + [
+        (CX - 604 + i * 112, 144, 20, 140) for i in range(12) if i != 5
     ]:
         b.polygon(
             [
@@ -644,17 +647,17 @@ def lightpass():
     sh = np.asarray(m.filter(ImageFilter.GaussianBlur(2))) / 255.0
     sh *= np.clip((Y - 115) / 46, 0, 1)
     sh += np.clip(
-        noise(13) * 0.18 + noise(2) * 0.08 + abs(X - 480) / 340 - 0.97, 0, 0.8
+        noise(13) * 0.18 + noise(2) * 0.08 + abs(X - CX) / 490 - 0.97, 0, 0.8
     )
     sh += np.exp(-abs(Y - 135) / 15) * 0.64
-    x = (X - 480) / 480
+    x = (X - CX) / CX
     y = (Y - 268) / 270
     sh = np.clip(sh, 0, 1)
     color *= (1 + field)[:, :, None]
     color *= 1 - sh[:, :, None] * np.array([0.56, 0.43, 0.28])
     color += sh[:, :, None] * np.array([2, 10, 20])
     # Honeyed light and glacial moonlight
-    beam = np.exp(-(((X - 373 - Y * 0.46) / 201) ** 2)) * np.exp(
+    beam = np.exp(-(((X - CX + 107 - Y * 0.46) / 201) ** 2)) * np.exp(
         -(((Y - 194) / 296) ** 2)
     )
     color *= 1 + beam[:, :, None] * np.array(
@@ -663,17 +666,17 @@ def lightpass():
     color += beam[:, :, None] * np.array([6, 12, 18] if night else [15, 10, 4])
     color *= np.clip(1.11 - 0.34 * (x * x + y * y), 0.35, 1)[:, :, None]
     for u, v, r in [
-        (480, 43, 89),
-        (170, 116, 49),
-        (790, 116, 49),
-        (62, 315, 57),
-        (898, 315, 57),
-        (260, 423, 47),
-        (700, 423, 47),
+        (CX, 43, 89),
+        (CX - 310, 116, 49),
+        (CX + 310, 116, 49),
+        (CX - 576, 315, 57),
+        (CX + 576, 315, 57),
+        (CX - 220, 423, 47),
+        (CX + 220, 423, 47),
     ]:
         g = np.exp(-((X - u) ** 2 + (Y - v) ** 2) / (r * r))
         bright = (
-            ([38, 69, 105] if night else [67, 53, 20]) if u == 480 else [116, 53, 8]
+            ([38, 69, 105] if night else [67, 53, 20]) if u == CX else [116, 53, 8]
         )
         color += g[:, :, None] * bright
     color += np.maximum(0, gaussian_filter(color, (3, 3, 0)) - 157) * 0.26
@@ -717,6 +720,6 @@ for night in [False, True]:
     border()
     if night:
         crypt_wall()
-    for x, y in [(170, 156), (790, 156), (62, 355), (898, 355), (260, 463), (700, 463)]:
+    for x, y in [(CX - 310, 156), (CX + 310, 156), (CX - 576, 355), (CX + 576, 355), (CX - 220, 463), (CX + 220, 463)]:
         brazier(x, y)
     lightpass()

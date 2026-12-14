@@ -12,7 +12,7 @@ func check(ok,msg):
 func touch(id,pos,pressed=true):
 	var e = InputEventScreenTouch.new()
 	e.index = id
-	e.position = pos
+	e.position = pos+a.position
 	e.pressed = pressed
 	a._input(e)
 
@@ -40,14 +40,14 @@ func run():
 			if a.direction_index(theta+delta)!=i: valid=false
 	check(valid,"nearest facing over all eight sectors")
 	var pos = a.hero
-	touch(0,a.STICK+Vector2(45,12))
-	touch(1,a.BUTTONS[0])
+	touch(0,a.STICK+a.bottom_left+Vector2(45,12))
+	touch(1,a.BUTTONS[0]+a.bottom_right)
 	a._process(.03)
 	check(a.hero.x>pos.x and a.hero.y>pos.y and a.swing>0,"analog movement while attacking")
-	touch(1,a.BUTTONS[0],false)
-	touch(0,a.STICK,false)
+	touch(1,a.BUTTONS[0]+a.bottom_right,false)
+	touch(0,a.STICK+a.bottom_left,false)
 	check(a.stick.is_zero_approx() and a.touches.is_empty(),"touch release")
-	touch(0,Vector2(921,45))
+	touch(0,Vector2(921,45)+a.top_right)
 	pos = a.hero
 	a._process(.05)
 	check(a.screen=="pause" and a.hero==pos,"pause")
@@ -55,7 +55,7 @@ func run():
 	a.reset()
 	for room in 2:
 		var waves = {}
-		touch(1,a.BUTTONS[0])
+		touch(1,a.BUTTONS[0]+a.bottom_right)
 		for i in 7200:
 			waves[a.wave] = true
 			if a.screen!="": break
@@ -79,7 +79,7 @@ func run():
 		check(a.screen=="won" and waves.size()==3 and a.gear.kills==18*(room+1),"room cleared with default gear")
 		touch(0,Vector2(480,335))
 	check(a.gear.cycle==1 and a.area==0,"cycle advance")
-	touch(0,Vector2(860,45))
+	touch(0,Vector2(860,45)+a.top_right)
 	var idx = 1
 	while idx<6 and a.gear.ranks[0][idx]==0: idx+=1
 	touch(0,Vector2(600,172+idx*49))

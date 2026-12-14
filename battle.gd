@@ -1,5 +1,6 @@
 extends Node2D
 const Gear = preload("res://gear.gd")
+const DESIGN_SIZE = Vector2(960,540)
 const CENTER = Vector2(480,293)
 const STICK = Vector2(106,434)
 const KEYS = [KEY_J,KEY_K,KEY_L]
@@ -51,7 +52,36 @@ var storm = 0.
 var storm_tick = 0.
 var level = 1
 
+# Keep simulation and menus in the original coordinate system. The camera reveals
+# extra floor to either side. HUD anchors and their hit tests share the same offsets.
+var extra = Vector2.ZERO
+var top_left = Vector2.ZERO
+var top_right = Vector2.ZERO
+var bottom_left = Vector2.ZERO
+var bottom_right = Vector2.ZERO
+
+func update_layout():
+	var viewport = get_viewport_rect()
+	extra = (viewport.size-DESIGN_SIZE)*.5
+	position = extra
+	var safe = viewport
+	if OS.get_name() in ["Android","iOS"]:
+		var pixels = Rect2(DisplayServer.get_display_safe_area())
+		if pixels.has_area():
+			safe = viewport.intersection(get_viewport().get_screen_transform().affine_inverse()*pixels)
+	top_left = safe.position-position
+	top_right = Vector2(safe.end.x-position.x-DESIGN_SIZE.x,top_left.y)
+	bottom_left = Vector2(top_left.x,safe.end.y-position.y-DESIGN_SIZE.y)
+	bottom_right = Vector2(top_right.x,bottom_left.y)
+	# A rotation or window resize invalidates positions of held touches.
+	touches.clear()
+	stick_id = -10
+	stick = Vector2.ZERO
+	queue_redraw()
+
 func _ready():
+	get_viewport().size_changed.connect(update_layout)
+	update_layout()
 	gear.restore()
 	sound.muted = gear.muted
 	add_child(sound)
@@ -122,6 +152,7 @@ func menu_click(p):
 			change_screen("")
 		elif p.x > 229 and p.x < 418 and p.y >= 177 and p.y < 437:
 			slot = int((p.y-177)/52)
+			queue_redraw()
 		elif p.x > 438 and p.x < 805 and p.y >= 155:
 			var idx = int((p.y-155)/49)
 			if idx < gear.ranks[slot].size() and gear.ranks[slot][idx] > 0:
@@ -130,6 +161,7 @@ func menu_click(p):
 				hp = maxi(1,gear.max_hp()-lost)
 				sound.play(4)
 				gear.save()
+				queue_redraw()
 		return
 	if Rect2(354,310,252,55).has_point(p):
 		if screen == "pause":
@@ -163,9 +195,9 @@ func _input(e):
 	var mouse = e is InputEventMouseButton or e is InputEventMouseMotion
 	if not mouse and not (e is InputEventScreenTouch or e is InputEventScreenDrag): return
 	var id = -1 if mouse else e.index
-	var p = e.position
+	var p = e.position-position
 	if e is InputEventScreenDrag or e is InputEventMouseMotion:
-		if id == stick_id: stick = ((p-STICK)/47.).limit_length()
+		if id == stick_id: stick = ((p-bottom_left-STICK)/47.).limit_length()
 		return
 	if not e.pressed:
 		touches.erase(id)
@@ -176,15 +208,16 @@ func _input(e):
 	if screen != "":
 		menu_click(p)
 		return
-	if p.y < 86 and p.x > 823:
-		change_screen("pause" if p.x > 894 else "bag")
+	var corner = p-top_right
+	if corner.y < 86 and corner.x > 823:
+		change_screen("pause" if corner.x > 894 else "bag")
 		return
-	if p.distance_to(STICK)<105 and stick_id == -10:
+	if p.distance_to(STICK+bottom_left)<105 and stick_id == -10:
 		stick_id = id
-		stick = ((p-STICK)/47.).limit_length()
+		stick = ((p-bottom_left-STICK)/47.).limit_length()
 		started = true
 	for i in 3:
-		if p.distance_to(BUTTONS[i]) < RADII[i]+11:
+		if p.distance_to(BUTTONS[i]+bottom_right) < RADII[i]+11:
 			touches[id] = i
 			started = true
 			cast(i)
@@ -195,7 +228,8 @@ func bounded(p):
 	var inset = maxf(0,absf(y-300)-87)*1.53
 	var left = maxf(92+inset,192-sqrt(maxf(0.,439-y))*9.)
 	var right = minf(868-inset,797-clampf(y-340,0,95)*.99+clampf(340-y,0,80)*.89)
-	return Vector2(clampf(p.x,left,right),y)
+	var extension = minf(extra.x,180.)
+	return Vector2(clampf(p.x,left-extension,right+extension),y)
 
 func fx(kind,p,c,life,extra=0.,vel=Vector2.ZERO):
 	effects.append({"kind":kind,"p":p,"c":c,"t":life,"life":life,"extra":extra,"v":vel})

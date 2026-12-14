@@ -20,7 +20,7 @@ func _ready():
 		sources.append(Rect2(b[0],b[1],b[2],b[3]))
 		offsets.append(Vector2(b[4],b[5]))
 	ground.z_index = -1
-	ground.centered = false
+	ground.centered = true
 	ground.material = ShaderMaterial.new()
 	ground.material.shader = preload("res://art/light.gdshader")
 	add_child(ground)
@@ -28,15 +28,15 @@ func _ready():
 
 func update_map():
 	ground.texture = MAPS[area]
-	ground.scale = Vector2(960,540)/ground.texture.get_size()
 	ground.material.set_shader_parameter("dungeon",float(area))
 
 func _draw():
 	if ground.texture != MAPS[area]: update_map()
 	var offset = Vector2(sin(clock*135),cos(clock*169))*shake
-	ground.position = offset.round()
-	ground.scale = Vector2.ONE*(1.+shake*.004)
-	ground.position -= Vector2(480,270)*shake*.004
+	ground.position = DESIGN_SIZE*.5 + offset.round()
+	var cover = get_viewport_rect().size/ground.texture.get_size()
+	var zoom = maxf(1.,maxf(cover.x,cover.y))
+	ground.scale = Vector2.ONE*zoom*(1.+shake*.004)
 	ambience()
 	for m in mobs:
 		if m.wind>0:
@@ -174,7 +174,9 @@ func draw_hero():
 	if invul>.55: glow(hero-Vector2(0,51),ICE,36)
 
 func ambience():
-	for brazier in [Vector2(170,116),Vector2(790,116),Vector2(62,315),Vector2(898,315),Vector2(260,423),Vector2(700,423)]:
+	for brazier in [Vector2(170,116),Vector2(790,116),Vector2(-96,315),Vector2(1056,315),Vector2(260,423),Vector2(700,423)]:
+		brazier = ground.position + (brazier-DESIGN_SIZE*.5)*ground.scale
+		if brazier.x < -extra.x-16 or brazier.x > 976+extra.x: continue
 		for j in 9:
 			var u = fposmod(clock*1.45+j*.111,1.)
 			var x = sin(j*12.23+brazier.x+clock*3)*7
@@ -183,7 +185,7 @@ func ambience():
 			draw_line(q,q+Vector2(sin(j+clock*7)*4,-h),Color(1.,.46+.47*u,.09,.55*(1.-u)),4.)
 			if j%3==0: draw_rect(Rect2(q-Vector2(x,u*20),Vector2(1.5,2.5)),Color(GOLD,1.-u))
 	for i in 56:
-		var p = Vector2(fposmod(i*173.+clock*17+10*sin(clock+i),960),fposmod(i*99.+clock*(12+i%14),540))
+		var p = Vector2(fposmod(i*173.+clock*17+10*sin(clock+i),960+extra.x*2),fposmod(i*99.+clock*(12+i%14),540+extra.y*2))-extra
 		var c = Color(ICE if area else GOLD,.48+sin(i+clock*3)*.44)
 		if i%4==0 and not area:
 			draw_line(p,p+Vector2(cos(clock*3+i),sin(clock*4+i))*5,Color(.83,.29,.07,.87),2)
@@ -263,6 +265,7 @@ func seal(p,r,k):
 
 func hud():
 	var e = gear.equipped
+	draw_set_transform(top_left)
 	# Health gauge set into a tapered metal rail.
 	var points = PackedVector2Array([Vector2(45,24),Vector2(250,24),Vector2(228,58),Vector2(45,58)])
 	draw_colored_polygon(points,INK)
@@ -280,6 +283,7 @@ func hud():
 	diamond(Vector2(52,79),13,GOLD)
 	diamond(Vector2(52,79),12,INK)
 	label(Vector2(52,79),str(level),13)
+	draw_set_transform(Vector2(0,top_left.y))
 	var mantle = PackedVector2Array([Vector2(349,0),Vector2(611,0),Vector2(591,39),Vector2(554,43),Vector2(547,54),Vector2(413,54),Vector2(406,43),Vector2(369,39)])
 	draw_colored_polygon(mantle,Color(INK,.87))
 	draw_polyline(mantle,BRASS,2,true)
@@ -295,6 +299,7 @@ func hud():
 			panel(Rect2(382,59,196,20))
 			draw_rect(Rect2(386,63,188.*m.hp/m.max,12),Color("98182a"))
 			label(Vector2(480,69),"Hollow King" if area else "Briar King",13,CREAM,true)
+	draw_set_transform(top_right)
 	for x in [860,921]: seal(Vector2(x,45),27,1)
 	for x in [915,924]: draw_rect(Rect2(x,37,4,16),CREAM)
 	draw_arc(Vector2(860,41),6,PI,TAU,12,GOLD,2)
@@ -305,6 +310,7 @@ func hud():
 	if unread:
 		draw_circle(Vector2(878,26),8,RED)
 		label(Vector2(878,26),"!",12)
+	draw_set_transform(bottom_left)
 	draw_circle(STICK,65,Color(INK,.52))
 	ring(STICK,64,Color(INK,.86),4)
 	ring(STICK,65,Color(CREAM,.63),1)
@@ -321,8 +327,9 @@ func hud():
 	diamond(knob,10,GOLD)
 	diamond(knob,8,NAVY)
 	diamond(knob,3,CREAM)
+	draw_set_transform(Vector2.ZERO)
 	for i in 3:
-		var p = BUTTONS[i]
+		var p = BUTTONS[i]+bottom_right
 		var r = RADII[i]
 		seal(p,r+5,i+2)
 		if i==0: blade(p+Vector2(-17,17),e[0],.785,.92)
@@ -359,7 +366,7 @@ func equipped_preview():
 	label(Vector2(130,429),str(hp)+" / "+str(gear.max_hp())+" HP",14,GOLD)
 
 func menu():
-	draw_rect(Rect2(0,0,960,540),Color(.02,.025,.09,.68))
+	draw_rect(Rect2(-extra,get_viewport_rect().size),Color(.02,.025,.09,.68))
 	if screen=="bag":
 		panel(Rect2(28,58,817,424),Color("14161b"))
 		draw_line(Vector2(221,153),Vector2(221,437),BRASS)

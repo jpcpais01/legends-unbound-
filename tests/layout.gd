@@ -1,0 +1,89 @@
+extends SceneTree
+# Run with a fresh XDG_DATA_HOME and a graphical Godot display.
+var arena
+var failures = 0
+
+func check(ok, description):
+	if not ok:
+		printerr("FAIL: ",description)
+		failures += 1
+	else:
+		print("PASS: ",description)
+
+func tap(point):
+	for down in [true,false]:
+		var touch = InputEventScreenTouch.new()
+		touch.index = 0
+		touch.position = point
+		touch.pressed = down
+		root.push_input(touch,true)
+
+func snapshot():
+	await process_frame
+	await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
+
+func _initialize():
+	run.call_deferred()
+
+func run():
+	if FileAccess.file_exists("user://relics.cfg"):
+		quit(2)
+		return
+	arena = load("res://Arena.tscn").instantiate()
+	root.add_child(arena)
+	for ranks in arena.gear.ranks:
+		ranks.fill(1)
+	await snapshot()
+	tap(Vector2(860,45))
+	var before = await snapshot()
+	check(arena.screen=="bag","open inventory")
+	tap(Vector2(650,222))
+	var after = await snapshot()
+	var preview = Rect2i(105,225,164,258)
+	check(arena.gear.equipped[0]==1,"weapon selection stored")
+	check(before.get_region(preview).get_data()!=after.get_region(preview).get_data(),"equipped weapon visibly updates without closing")
+	tap(Vector2(326,249))
+	var slots = await snapshot()
+	var list = Rect2i(594,209,458,380)
+	check(arena.slot==1 and after.get_region(list).get_data()!=slots.get_region(list).get_data(),"armor list visibly updates")
+	tap(Vector2(801,91))
+	check(arena.screen=="","inventory closes")
+	for width in [960,1080,1170,1200,1260,1320]:
+		root.size = Vector2i(width,540)
+		await process_frame
+		await process_frame
+		var frame = await snapshot()
+		var center = Vector2((width-960)*.5,0)
+		var filled = frame.get_size()==root.size and arena.position.is_equal_approx(center)
+		for x in [0,width-1]:
+			var sample = frame.get_pixel(x,90)
+			filled = filled and frame.get_pixel(x,269)!=sample and frame.get_pixel(x,460)!=sample
+		check(filled,"arena fills %dx540" % width)
+		frame.save_png(OS.get_environment("XDG_DATA_HOME")+"/view-%d.png" % width)
+		tap(Vector2(width-100,45))
+		var responsive = arena.screen=="bag"
+		for s in 5:
+			tap(center+Vector2(314,196+s*52))
+			var idx = 1-arena.gear.equipped[s]
+			tap(center+Vector2(648,176+idx*49))
+			await snapshot()
+			responsive = responsive and arena.slot==s and arena.gear.equipped[s]==idx
+		tap(center+Vector2(801,91))
+		check(responsive and arena.screen=="","all five equipment slots work at width %d" % width)
+		tap(Vector2(width-39,45))
+		check(arena.screen=="pause","pause button at right edge")
+		tap(center+Vector2(480,335))
+		var stick = InputEventScreenTouch.new()
+		stick.index = 1
+		stick.position = Vector2(151,434)
+		stick.pressed = true
+		root.push_input(stick,true)
+		tap(Vector2(width-97,446))
+		check(arena.stick.x>.9 and arena.swing>0,"joystick and attack at opposite edges")
+		arena.reset()
+	arena.sound.music.stop()
+	await create_timer(.3).timeout
+	arena.queue_free()
+	await create_timer(.2).timeout
+	quit(failures)

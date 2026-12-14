@@ -26,7 +26,7 @@ godot --headless --import
 godot
 ```
 
-The test uses a temporary Linux data directory and simulates movement, simultaneous attacks, evasive play through both arenas, loot persistence, a death and retry, and the equipment abilities. A graphical run of `godot -s tests/capture.gd` writes reference frames in /tmp. For a scripted showcase, use a fresh save and run `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd`. The showcase cuts from the inventory to a staged dungeon boss encounter.
+The test uses a temporary Linux data directory and simulates movement, simultaneous attacks, evasive play through both arenas, loot persistence, a death and retry, and the equipment abilities. With a graphical display, run `./tests/layout.sh` to check inventory redraws and input across six landscape aspect ratios. A graphical run of `godot -s tests/capture.gd` writes reference frames in /tmp. For a scripted showcase, use a fresh save and run `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd`. The showcase cuts from the inventory to a staged dungeon boss encounter.
 
 - battle.gd owns the simulation, targeting and input. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
 - gear.gd defines 17 items in five slots. sound.gd generates short combat sounds once and plays the looping scores.
@@ -36,7 +36,7 @@ The test uses a temporary Linux data directory and simulates movement, simultane
 
 The runtime loads precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
-- `tools/sanctuary.py` draws the plazas, portals, stonework, foliage and lighting into two 960 × 540 backgrounds. The Godot shader animates light rays, and the game draws flames, sparks and falling leaves.
+- `tools/sanctuary.py` draws the plazas, portals, stonework, foliage and lighting into two 1320 × 540 backgrounds. The Godot shader animates light rays, and the game draws flames, sparks and falling leaves.
 - `tools/draw.py` projects articulated figures from local coordinates. Each hero direction has four idle, eight running and seven attack frames. Separate cape, helmet, torso and leg layers share a packed atlas with the monsters and weapons. The frame table includes wrist positions for weapon attachment.
 - `tools/metal.py` draws the interface medallions and launcher crest. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` synthesizes the music with NumPy and ffmpeg.
@@ -65,7 +65,7 @@ apksigner verify --verbose ../build/LegendsUnbound.apk
 adb install -r ../build/LegendsUnbound.apk
 ```
 
-Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The 16:9 playfield is letterboxed on other aspect ratios. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
+Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The landscape viewport expands to reveal more of the arena on wide phones. Controls follow the safe screen edges. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
 
 ## Publish a tested Android build
 
