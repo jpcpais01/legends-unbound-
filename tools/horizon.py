@@ -601,18 +601,31 @@ def landscapes():
                         j=y+rng.randrange(20)
                         l(rng.choice(['ffdd67','cc8322','fff1aa']),(x,j),(x+3,j-6))
             for x,y,z in [(423,88,.58),(567,110,1.)]:
-                p('693d33',(x-25*z,y),(x-13*z,y-65*z),(x+14*z,y-65*z),(x+23*z,y))
-                p('ffdc9b',(x-21*z,y),(x-12*z,y-65*z),(x+5*z,y-65*z),(x+9*z,y))
-                p('263249',(x-22*z,y-62*z),(x,y-93*z),(x+22*z,y-62*z))
-                r('4a2434',x-5*z,y-19*z,x+5*z,y)
-                for n in range(4):
-                    angle=n*pi*.5+.52
-                    def tip(t,d):
-                        return x+z*(t*cos(angle)-d*sin(angle)),y+z*(-54+t*sin(angle)+d*cos(angle))
-                    p('743c29',tip(0,-2),tip(54,-2),tip(54,13),tip(16,10),tip(16,1))
-                    p('fff3c1',tip(19,1),tip(52,1),tip(52,11),tip(19,8))
-                    l('b64827',tip(47,0),tip(47,11),w=2)
-                e('482735',x,y-54*z,5,5)
+                # Ochre render, dark return, timber braces and a copper roof.
+                # home.gd turns each sail around its own bearing at y-54*z.
+                def at(u,v):
+                    return x+z*u,y+z*v
+                p('543238',at(-25,0),at(-13,-65),at(14,-65),at(23,0))
+                p('ffd78c',at(-22,0),at(-12,-65),at(-3,-63),at(-2,-4))
+                p('ac6843',at(-2,-4),at(-3,-63),at(11,-65),at(19,-12))
+                for u,v in [(-13,-17),(-6,-18),(10,-23),(9,-39)]:
+                    l('442636',at(u,v),at(u,v-8),w=4)
+                    l('ffe79c',at(u,v-2),at(u,v-7))
+                for side in (-1,1):
+                    l('693537',at(-3,-35),at(12*side,-59),w=3)
+                for v in [-31,-27]:
+                    l('412536',at(-25,v),at(-2,v+6),at(22,v-3),w=3)
+                    l('ffb346',at(-25,v-1),at(-2,v+5),at(22,v-4))
+                for i in range(-4,5):
+                    l('583036',at(i*5-2,-38+7-abs(i)*2),at(i*5-2,-21-abs(i)*2))
+                p('263249',at(-23,-62),at(0,-95),at(22,-62),at(-2,-54))
+                p('685167',at(-23,-62),at(0,-95),at(-2,-54))
+                l('ffbb60',at(-23,-62),at(0,-95),at(-2,-54))
+                p('492335',at(-10,-2),at(-10,-15),at(-7,-19),at(-4,-15),at(-4,-1))
+                e('422639',x,y-54*z,5*z,5*z)
+            for i in range(225):
+                u,v=rng.randint(275,679),rng.randint(110,140)
+                l(rng.choice(['a64b34','e69536','fdc35a']),(u,v),(u+3,v-rng.randrange(3,10)))
         # Keep a softly vignetted edge beneath the map title.
         y,x=np.ogrid[:136,:680]
         f=np.clip((x-240)/195,0,1)*np.clip((683-x)/49,0,1)*(.99-.38*((y-60)/80)**2)

@@ -74,6 +74,7 @@ static func carry(a,k,preview):
 	var run = 0. if preview else a.feet.run_mix
 	var beat = 0. if preview else a.feet.phase*TAU
 	var breath = 0. if preview else sin(a.clock*2.7-.41)*(1.-stride)
+	var turn = 0. if preview else a.feet.turn_lag/15.
 	var local = Local.new()
 	# Counter-swing on the opposite leg. The point lags the gauntlet and
 	# rebounds a little on the second harmonic of the supporting foot.
@@ -89,15 +90,22 @@ static func carry(a,k,preview):
 	if not preview:
 		hand.y -= a.feet.bank.dot(front)*3.1
 		hand.x -= a.feet.bank.dot(front.orthogonal())*2.7
+		# A carried mass follows the torso through a pivot. The wrist
+		# folds in and the tip catches up last, with longer lag for poles.
+		hand.x += 3.4*turn
+		hand.y -= 2.2*turn
+		hand.z += absf(turn)*2.1
 	local.lead = hand
 	local.free = Vector3(-17,6,45).lerp(Vector3(-17,12,55),run)
 	local.free.y += stride*(5.+13.*run)*sin(beat-.38)*a.feet.direction
 	local.free.z += stride*(3.+7.*run)*sin(beat-.76)-breath*.8
+	local.free.x -= 2.4*absf(turn)
+	local.free.y += 3.3*turn
 	local.angles = GUARD[k]
-	local.angles.x += .018*arc*cos(beat-lag)+.036*breath
+	local.angles.x += .018*arc*cos(beat-lag)+.036*breath+.22*turn*lag
 	local.angles.y -= [.17,.18,.09,.16,.22,.11][k]*run
 	local.angles.y += arc*.018*sin(beat-lag)+.04*breath+.031*stride*sin(beat*2.-lag)
-	local.angles.z += .14*stride*sin(beat-.61)+.055*breath
+	local.angles.z += .14*stride*sin(beat-.61)+.055*breath-.17*turn
 	return local
 
 static func channel(frame,offset):
@@ -169,9 +177,10 @@ static func pose(a,item,state,t,facing,preview=false):
 		var effort = a.feet.run_mix
 		var stride = smoothstep(0.,75.,a.feet.speed)
 		var beat = TAU*a.feet.phase
-		var turn = -.31*sin(beat+.18*effort)*(.48+.52*effort)
-		var gait_twist = lerpf(.028*sin(a.clock*2.7),turn,stride)
+		var turn = -.31*sin(beat+.18*effort)*(.48+.52*effort)*a.feet.direction
+		var gait_twist = lerpf(.028*sin(a.clock*2.7),turn,stride)-.009*a.feet.turn_lag
 		var gait_lean = stride*(2.4+4.2*effort+1.05*sin(beat*2.-.4))*.8
+		gait_lean *= lerpf(.25,1.,maxf(a.feet.direction,0.))
 		var blend = smoothstep(0.,.155,t)*(1.-smoothstep(.72,1.,t)) if active else 0.
 		lean = lerpf(gait_lean,lean,blend)
 		twist = lerpf(gait_twist,twist,blend)

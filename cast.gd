@@ -66,7 +66,8 @@ func tile(a):
 		used = 0
 		slot = 0
 		paint.set_shader_parameter("wind",a.clock)
-		paint.set_shader_parameter("pace",a.feet.run_mix)
+		paint.set_shader_parameter("drape",a.feet.drape)
+		paint.set_shader_parameter("footbeat",a.feet.phase*2.*TAU)
 		paint.set_shader_parameter("sweep",sin(a.progress()*TAU) if a.swing>0 else 0.)
 		render_target_update_mode = UPDATE_ONCE
 	var corner = Vector2(slot%4,int(slot/4))*TILE
@@ -138,10 +139,15 @@ func knight(a,held,body,face,preview=false):
 	var floor_basis = Basis(Vector3.RIGHT,Vector3(0,-.75,1.),Vector3(0,1,.5))
 	var belt = at(base(rect)+Vector3(feet.shift.x,-feet.shift.y*.75,feet.shift.y),floor_basis)
 	skeleton(belt,feet,e[3])
-	put("skirt%d"%e[1],belt*at(Vector3(0,0,45.-feet.dip),heading(feet.facing+feet.hip_turn)))
+	put("skirt%d"%e[1],belt*at(Vector3(0,0,45.-feet.dip),heading(feet.hip_angle())))
 	put("chest%d"%e[1],chest*at(Vector3(0,lean*1.03,70),plate*Basis(Vector3.RIGHT,-lean/28.))*at(Vector3(0,0,-70)))
-	put("cape%d"%e[2],chest*at(Vector3(0,lean,73),spin(twist*.46)))
-	put("helm%d"%e[4],chest*at(Vector3(0,lean*1.24,84),spin(twist*.16)*Basis(Vector3.RIGHT,lean*.014)))
+	# Keep the clasp with the armor. Stabilize the head over the neck
+	# while the shoulders roll, with a slight gaze into a change of heading.
+	var look = 0. if preview else .006*feet.turn_lag
+	var nod = 0. if preview else .018*sin(a.clock*2.7-.64)+.013*feet.dip
+	var neck = spin(twist*.16+look)*Basis(Vector3.RIGHT,lean*.014-nod)
+	put("cape%d"%e[2],chest*at(Vector3(0,lean,73),spin(twist*.63)))
+	put("helm%d"%e[4],chest*at(Vector3(0,lean*1.24,84),neck))
 	var weapon = root*at(unproject(held.grip),turn*held.model)
 	put("weapon%d"%e[0],weapon)
 	for i in 2:
@@ -160,8 +166,15 @@ func knight(a,held,body,face,preview=false):
 	if e[0]%6==5:
 		var mid = weapon*Vector3(-18,0,0)
 		var pull = root*unproject(held.rig[1][2])
-		var draw = not preview and a.swing>0 and a.clip=="draw" and a.pending
-		if draw: mid = mid.lerp(pull,smoothstep(0.,.26,a.progress()))
+		var shooting = not preview and a.swing>0 and a.clip=="draw"
+		var draw = shooting and a.pending
+		if draw:
+			mid = mid.lerp(pull,smoothstep(0.,.26,a.progress()))
+		elif shooting:
+			# Vibrate only the free center after release. Both limb tips
+			# and the projectile socket stay attached to the same solid.
+			var age = maxf(0.,a.progress()-a.CONTACT)
+			mid += weapon.basis.x*(6.*sin(55.*age)*exp(-14.*age))
 		for s in [-1,1]: put("string",aim(mid,weapon*Vector3(-18,45*s,0),1.))
 		if draw: put("arrow",aim(mid,weapon*Vector3(12,0,0),1.))
 	return rect
@@ -192,26 +205,42 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null):
 	var reach = smoothstep(.31,.625,u)*(1.-smoothstep(.625,1.,u)) if state=="strike" else 0.
 	var finish = sin(maxf(0.,u-.625)*PI/.375) if state=="strike" else 0.
 	var flinch = sin(u*PI) if state=="recoil" else 0.
-	var sway = lerpf(2.*sin(t*3.),breath*(1.15-.72*move),calm)-move*1.9*cos(phase*2.)-wind*4.
-	var balance = (shift*2.2+sin(phase)*move*1.6)*calm
+	# A heavier stance gives the King a slower load before the blow.
+	# During pursuit the hips still move over the supporting boot.
+	var king = k==3
+	var support = sin(phase)*move
+	var load = wind*(1.45 if king else 1.)
+	var impact = reach*(1.3 if king else 1.)
+	var sway = lerpf(1.7*breath,breath*(1.15-.72*move),calm)
+	sway -= move*1.9*cos(phase*2.-.42)+load*4.+impact*2.4
+	var balance = shift*2.2*calm+support*(2.1 if king else 1.65)
+	balance += 2.6*load-3.1*impact+1.6*finish
 	var root = at(base(rect),PROJECTION*heading(face)*scale_factor)
-	var twist = -.22*stride+.32*gaze-.63*wind+.45*reach+.76*finish
-	var lean = calm*(.035*breath-.085*move-.06*float(k==0))+.16*wind-.25*reach+.22*flinch
+	var twist = -.22*stride+.32*gaze-.63*wind+.45*reach+.61*finish
+	var lean = .035*breath-.085*move-.06*float(k==0)+.16*load-.25*impact+.22*flinch
 	var torso = root*at(Vector3(balance,0,42+sway),spin(twist)*Basis(Vector3.RIGHT,lean)*Basis(Vector3.UP,.022*shift*calm))*at(Vector3(0,0,-42))
 	if k==1:
+		# Compress the upstroke and sweep the wrist back during recovery.
+		# Aim follows the target while the wings fold for the dive.
+		var flap = t*TAU*2.35
+		var glide = smoothstep(.44,1.,sin(t*1.92))*.35*calm
 		var pitch = -.18-.43*reach+.25*wind+calm*(.08*breath-.16*move)
+		pitch += .085*cos(flap-.35)*(1.-reach)+.33*flinch
 		var body = root*at(Vector3(0,7.*reach,34.-reach*6.),spin(.36*gaze)*Basis(Vector3.UP,bank*.73)*Basis(Vector3.RIGHT,pitch))
 		put("bat",body)
 		for s in [-1,1]:
-			var beat = sin(t*TAU*2.35)*(.73+.11*breath*calm)-.88*reach+.68*wind
-			var wing = spin(-s*(.14+.88*reach))*Basis(Vector3.UP,-s*beat)*Basis.from_scale(Vector3(s,1,1))
+			var beat = sin(flap+.21*cos(flap))*(.73+.11*breath*calm-glide)
+			beat = beat*(1.-.81*reach)-.88*reach+.58*wind-.14*s*bank
+			var fold = .21+.17*cos(flap)+.88*reach+.12*finish
+			var wing = spin(-s*fold)*Basis(Vector3.UP,-s*beat)*Basis.from_scale(Vector3(s,1,1))
 			put("wing",body*at(Vector3(s*5,0,3),wing))
 		return rect
-	var king = k==3
 	var mage = k==2
 	var power = 1.53 if king else 1.
 	put("king" if king else ("robe" if mage else "ribs"),torso)
-	var head = torso*at(Vector3(0,4 if not mage else 0,81 if king else 74),spin(-twist*.72+.76*gaze)*Basis(Vector3.RIGHT,calm*(.07*sin(1.9*t)-.09*absf(gaze)))*(1.27 if king else 1.))
+	var nod = .07*sin(1.9*t)*calm-.09*absf(gaze)+.18*flinch-.53*lean
+	var gaze_pose = spin(-twist*.72+.76*gaze)*Basis(Vector3.RIGHT,nod)
+	var head = torso*at(Vector3(0,4 if not mage else 0,81 if king else 74),gaze_pose*(1.27 if king else 1.))
 	put("hood" if mage else "skull",head)
 	if king: put("crown",head)
 	var staff = Transform3D.IDENTITY
@@ -222,15 +251,22 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null):
 		put("staff",root*staff)
 	for s in [-1,1]:
 		var shoulder = Vector3(s*(21 if king else 11),1,65)
-		var elbow = Vector3(s*(16.+6.*wind)*power,1.+s*(12.*stride+12.*reach),47.+17.*wind+12.*reach)
-		var claw = Vector3(s*17*power-15.*reach-21.*finish,13.+s*14.*stride+28.*reach,34.+30.*wind+14.*reach)
+		# The leading arm travels across the body and the other arm
+		# counterbalances. Both hands drive a two-bone elbow solve.
+		var lead = 1. if s>0 else .44
+		var claw = Vector3(s*17*power-lead*(15.*reach+21.*finish),
+			13.+s*14.*stride+lead*28.*reach-s*8.*wind,
+			34.+lead*(30.*wind+14.*reach)+absf(stride)*5.)
 		if mage:
 			claw = (torso.affine_inverse()*root*staff).origin if s==1 else Vector3(-21,17.+19.*reach,50.+16.*wind)
-			elbow.z += 4.
 		var drift = sin(1.85*t+s*.72)*calm
-		elbow += Vector3(s*.7*drift,1.6*drift,1.4*breath*calm)
+		var length = 18.*power
 		if not mage or s<0:
 			claw += Vector3(drift*1.8,drift*2.9,calm*(2.*breath+absf(gaze)*4.))
+			claw = shoulder+(claw-shoulder).limit_length(2.*length-.2)
+		var axis = claw-shoulder
+		var pole = Vector3(s*(1.14+.54*load),-.97,-1.)
+		var elbow = (shoulder+claw)*.5+pole.slide(axis.normalized()).normalized()*sqrt(maxf(0.,length*length-.25*axis.length_squared()))
 		put("shoulder%d"%(2 if king else 0),torso*at(shoulder,Basis.from_scale(Vector3(s,1,1))*power))
 		put("arm",torso*aim(shoulder,elbow,15.6)*at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1))))
 		put("bracer" if king else "bone",torso*aim(elbow,claw,15.6)*at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1))))
@@ -243,7 +279,9 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null):
 		var swing = clampf((step-.5)*2.,0.,1.)
 		var cycle = lerpf(56.,preload("res://patrol.gd").CYCLE,calm)
 		var travel = cycle*(.25-step if step<.5 else .5*smoothstep(0.,1.,swing)-.25)
-		var h = Vector3(s*9,lerpf(s*5.,travel,move),6.*power+sin(PI*swing)*move*(10.-4.*calm))
+		var lift_arc = sin(PI*swing)*move
+		var h = Vector3(s*9,lerpf(s*5.,travel,move),
+			6.*power+lift_arc*(10.-4.*calm)*(1.+.24*sin(TAU*swing)))
 		if patrol and calm>0.:
 			# Unweight alternate boots through a pivot before striding out.
 			var lift = maxf(0.,s*sin(patrol.pivot_phase))*patrol.pivot*calm
@@ -254,7 +292,8 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null):
 		var width = at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1)))
 		put("thigh",root*aim(p,q,20.25)*width)
 		put("shin2" if king else "bone",root*aim(q,h,20.25 if king else 16.)*width)
-		put("boot2" if king else "boot0",root*at(h,spin(-s*.19)*power))
+		var roll = lift_arc*(.46-.65*smoothstep(.22,.74,swing))
+		put("boot2" if king else "boot0",root*at(h,spin(-s*.19)*Basis(Vector3.RIGHT,-roll)*power))
 	return rect
 
 # The vault and loot use the same solids and material ramps as the rig.

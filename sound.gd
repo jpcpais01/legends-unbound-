@@ -5,6 +5,9 @@ const TRACKS = ["dawn","vault","king","hollow","sunmeads"]
 const BEDS = ["leaves","wind","river","embers","rye"]
 const BOOTS = ["dirt","stone","splash","bridge"]
 const POOL = 24
+const BED_DB = [-9.,-10.,-5.,-6.,-9.]
+const FLOW_RANGE = 310.
+const FLAME_RANGE = 375.
 var voices = []
 var interface = []
 var bank = {}
@@ -20,7 +23,14 @@ var fade = 1.
 var duck = 0.
 var menu_duck = 0.
 var pressure = 0.
-var engaged = false
+var threat = 0.
+var respite = 0.
+var flow = 0.
+var heat = 0.
+var mills = PackedVector2Array()
+var mill = Vector2.INF
+var sail_phase = 0
+var cue_hold = 0.
 var age = 0.
 var scan = 0.
 var lark_at = 0.
@@ -84,6 +94,18 @@ func score(area):
 	room.wet = .22 if area==1 else .09
 	room.damping = .53 if area==1 else .73
 	scan = 0.
+	threat = 0.
+	pressure = 0.
+	respite = 0.
+	duck = 0.
+	cue_hold = 0.
+	mill = Vector2.INF
+	# Cache the four axle locations once instead of searching every
+	# nearby sheaf of wheat during a walk through the fields.
+	if area==2 and mills.is_empty():
+		var w = get_parent().world
+		for prop in w.data.props:
+			if prop[0]=="mill": mills.append(w.PLANE*Vector2(prop[1],prop[2]))
 	next.clear()
 	for v in voices: v.stop()
 	lark_at = age+1.6
@@ -107,42 +129,100 @@ func change_track(index):
 	music.volume_db = -80. if fade==0. else -5.
 	music.play()
 
-func environment(a):
-	var boss = false
-	engaged = false
-	for m in a.mobs:
-		if not m.awake or m.hp<=0: continue
-		if m.k==3:
-			boss = true
-			break
-		if m.p.distance_squared_to(a.hero)<295.*295.: engaged = true
-	change_track(4 if a.area==2 else a.area+(2 if boss else 0))
-	if a.area==2 and age>=lark_at and a.screen=="" and a.world.frost(a.hero)<.22:
+func scan_water(a):
+	# A bridge is solid to navigation. Its river still sounds through the
+	# arches, even at midspan where neither bank has a shallow cell.
+	var w = a.world
+	var total = 0.
+	var center = Vector2.ZERO
+	flow = 0.
+	for span in w.data.bridges:
+		var mid = w.PLANE*Vector2((span[0]+span[1])*.5,span[2])
+		var half = w.SOUTH*125.
+		var at = Geometry2D.get_closest_point_to_segment(a.hero,mid-half,mid+half)
+		var gain = 1.-smoothstep(70.,FLOW_RANGE,a.hero.distance_to(at))
+		center += at*gain*5.
+		total += gain*5.
+		flow = maxf(flow,gain)
+	# Sample a stable lattice in plan space. Weight shores by proximity
+	# so a bend in the road doesn't snap the stereo image between banks.
+	var id = w.cell(a.hero)
+	var x0 = maxi(0,id.x-id.x%3-18)
+	var y0 = maxi(0,id.y-id.y%3-18)
+	for y in range(y0,mini(w.SIZE.y,id.y+19),3):
+		var row = w.data.grid[y]
+		for x in range(x0,mini(w.SIZE.x,id.x+19),3):
+			if row[x]!="2": continue
+			var at = w.PLANE*(w.ORIGIN+(Vector2(x,y)+Vector2(.5,.5))*w.TILE)
+			var gain = 1.-smoothstep(32.,FLOW_RANGE,a.hero.distance_to(at))
+			center += at*gain*gain
+			total += gain*gain
+			flow = maxf(flow,gain)
+	river = center/total if total>.0001 else Vector2.INF
+
+func scan_fire(a):
+	var center = Vector2.ZERO
+	var total = 0.
+	for p in a.grove.braziers:
+		var gain = 1.-smoothstep(42.,FLAME_RANGE,p.distance_to(a.hero))
+		center += p*gain*gain
+		total += gain*gain
+	for patch in a.grove.burning:
+		var gain = 1.-smoothstep(42.,FLAME_RANGE,patch.p.distance_to(a.hero))
+		gain *= a.grove.intensity(a.clock-patch.lit_at)
+		center += patch.p*gain*gain
+		total += gain*gain
+	flame = center/total if total>.0001 else Vector2.INF
+	# A line of burning grass broadens the fire without adding a stream
+	# for each blade. Saturate gently before hitting the master limiter.
+	heat = minf(1.38,sqrt(total))
+
+func country(a):
+	if a.screen!="": return
+	if age>=lark_at and a.world.frost(a.hero)<.22:
 		var offset = Vector2(variation.randf_range(145.,290.)*(1 if variation.randi_range(0,1) else -1),-155.)
 		emit_at("lark"+str(variation.randi_range(0,2)),a.hero+offset,-11.)
 		lark_at = age+variation.randf_range(5.5,10.)
-	flame = Vector2.INF
-	var best = 375.*375.
-	for p in a.grove.braziers:
+	# Follow the four canvas sails through the low point of their arc.
+	# Switching mills or resuming after a pause never queues missed beats.
+	var nearest = Vector2.INF
+	var best = 360.*360.
+	for p in mills:
 		var d = p.distance_squared_to(a.hero)
 		if d<best:
-			flame = p
 			best = d
-	for patch in a.grove.burning:
-		var d = patch.p.distance_squared_to(a.hero)
-		if d<best and patch.lit_at<=a.clock:
-			flame = patch.p
-			best = d
-	# Probe the same shallow banks as collision, including under bridges.
-	river = Vector2.INF
-	best = 260.*260.
-	for x in range(-8,9):
-		for y in range(-8,9):
-			var p = a.hero+Vector2(x,y)*32.
-			var d = p.distance_squared_to(a.hero)
-			if d<best and a.world.wet(p):
-				best = d
-				river = p
+			nearest = p
+	if nearest!=Vector2.INF:
+		var phase = floori((.42*a.clock+.087*sin(a.clock*1.6)+nearest.x*.023)/(PI*.5))
+		if nearest==mill and phase==sail_phase+1:
+			emit_at("move1",nearest-Vector2(115,76),-12.,.56,.5,0)
+			emit_at("move0",nearest,-18.,.53,.5,0)
+		sail_phase = phase
+	mill = nearest
+
+func environment(a):
+	var boss = false
+	var intensity = 0.
+	for m in a.mobs:
+		if not m.awake or m.hp<=0: continue
+		if m.k==3: boss = true
+		var distance = m.p.distance_to(a.hero)
+		intensity += (1.-smoothstep(85.,345.,distance))*(.67 if m.k!=3 else 1.)
+	# Let the score breathe through a short retreat instead of pumping
+	# at the edge of the encounter.
+	if intensity>0.:
+		threat = minf(1.,intensity)
+		respite = age+.85
+	elif age>=respite:
+		threat = 0.
+	change_track(4 if a.area==2 else a.area+(2 if boss else 0))
+	if a.area==2: country(a)
+	scan_fire(a)
+	scan_water(a)
+
+func accent(amount,hold):
+	duck = maxf(duck,amount)
+	cue_hold = maxf(cue_hold,hold)
 
 func _process(dt):
 	age += dt
@@ -152,12 +232,14 @@ func _process(dt):
 	if scan<=0.:
 		scan = .12
 		environment(a)
-	duck = move_toward(duck,0.,dt*6.)
+	# Keep the transient and the opening of a bell or spell clear.
+	cue_hold = maxf(0.,cue_hold-dt)
+	if cue_hold==0.: duck = move_toward(duck,0.,dt*6.)
 	fade = minf(1.,fade+dt*(.85 if track>=2 else .54))
 	var menu = a.screen!=""
 	menu_duck = move_toward(menu_duck,7. if menu else 0.,dt*26.)
-	pressure = move_toward(pressure,1. if engaged and track<2 else 0.,dt*.9)
-	var db = -5.-duck-menu_duck+pressure*1.5
+	pressure = move_toward(pressure,threat,dt*(1.15 if pressure<threat else .49))
+	var db = -5.-duck-menu_duck+pressure*(1.5 if track<2 else .5)
 	music.volume_db = db+linear_to_db(maxf(.0001,sin(fade*PI*.5)))
 	if fade<1.:
 		outgoing.volume_db = db+linear_to_db(maxf(.0001,cos(fade*PI*.5)))
@@ -165,39 +247,67 @@ func _process(dt):
 	var frost = a.world.frost(a.hero)
 	for i in beds.size():
 		var v = beds[i]
-		var point = a.hero if i<2 or i==4 else (river if i==2 else flame)
-		var audible = point!=Vector2.INF and (i in [2,3] or i==[0,1,4][a.area])
-		var gain = 1.
-		if a.area==2 and i in [1,4]:
-			gain = frost if i==1 else 1.-frost
-			audible = gain>.01
+		var point = a.hero
+		var gain = 0.
+		match i:
+			0: gain = 1. if a.area==0 else 0.
+			1: gain = 1. if a.area==1 else sin(frost*PI*.5)
+			2:
+				point = river
+				gain = flow
+			3:
+				point = flame
+				gain = heat
+			4:
+				if a.area==2:
+					# Gusts follow the same wave that bends the grain.
+					var gust = sin(a.clock*2.35-a.hero.x*.014+a.hero.y*.026)
+					gain = cos(frost*PI*.5)*(1.+.17*gust)
+		var audible = gain>.01 and point!=Vector2.INF
 		if audible:
 			v.position = v.position.lerp(point,1.-exp(-dt*12.)) if v.volume_db>-55. else point
 			if not v.playing: v.play(variation.randf()*v.stream.get_length())
 		elif v.volume_db<=-65.:
 			if v.playing: v.stop()
 			continue
-		var goal = [-9.,-10.,-5.,-6.,-9.][i]+linear_to_db(gain)-(9. if menu else 0.) if audible else -75.
-		v.volume_db = move_toward(v.volume_db,goal,dt*(90. if v.volume_db<-40. else 27.))
+		# Fade in amplitude so quiet sources become audible within a step.
+		var level = BED_DB[i]-pressure*3.-duck*.55-(9. if menu else 0.)
+		var target = db_to_linear(level)*gain if audible else 0.
+		var current = db_to_linear(v.volume_db)
+		var rate = 7.5 if target>current else 4.5
+		v.volume_db = linear_to_db(maxf(.0001,lerpf(current,target,1.-exp(-dt*rate))))
 
 # Admission is based on simulation time, never wall time. Reserve the first
 # channel for the player's planted boot and protect foreground transients.
-func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1):
+func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group=""):
 	if muted or get_parent().on_title: return
 	if p.distance_squared_to(get_parent().hero)>660.*660.: return
-	if age<next.get(id,-1.): return
+	# Reused samples have independent cooldowns. A guard must still
+	# sound immediately after a critical hit or a cape invocation.
+	var cue = id if group=="" else group
+	var warning = id.begins_with("warn")
+	if warning:
+		# Two monsters flanking the player can warn in the same frame.
+		if p.x<get_parent().hero.x: cue += "_left"
+		priority = 4
+	if age<next.get(cue,-1.): return
 	var chosen = null
+	var lowest = priority
 	var oldest = INF
 	for i in range(1,voices.size()):
 		var v = voices[i]
 		if not v.playing:
 			chosen = v
 			break
-		if v.get_meta("priority",0)<=priority and v.get_meta("start",0.)<oldest:
+		var rank = v.get_meta("priority",0)
+		if rank<lowest or (rank==lowest and v.get_meta("start",0.)<oldest):
 			chosen = v
+			lowest = rank
 			oldest = v.get_meta("start",0.)
 	if not chosen: return
-	next[id] = age+gap
+	if warning: accent(1.65,.14)
+	elif id=="pain": accent(2.,.09)
+	next[cue] = age+gap
 	chosen.set_meta("priority",priority)
 	chosen.set_meta("start",age)
 	chosen.position = p
@@ -208,6 +318,7 @@ func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1):
 
 func ui(id,pitch=1.,db=-5.):
 	if muted: return
+	if id.begins_with("peal"): accent(4.,.46)
 	var v = interface.pop_front()
 	interface.append(v)
 	v.stream = sample(id)
@@ -219,19 +330,34 @@ func step(side,speed,wet):
 	if muted or get_parent().on_title: return
 	var a = get_parent()
 	var surface = 1 if a.area==1 else 0
-	var foot = a.world.inverse*a.hero
+	var contact = a.feet.sole[side]
+	var foot = a.world.inverse*contact
 	for bridge in a.world.data.bridges:
 		if foot.x>=bridge[0] and foot.x<=bridge[1] and absf(foot.y-bridge[2])<68.: surface = 3
 	if wet: surface = 2
 	var id = BOOTS[surface]
 	var pick = (last.get(id,0)+variation.randi_range(1,2))%3
 	last[id] = pick
-	boots.position = a.feet.sole[side]
+	boots.position = contact
 	boots.stream = sample(id+str(pick))
 	boots.pitch_scale = variation.randf_range(.9,1.)+.04*side+minf(speed,200.)*.00055
 	boots.volume_db = -13.+minf(speed,200.)*.033
 	boots.play()
-	emit_at("mail",boots.position,-17.+a.gear.equipped[1],1.1-.08*a.gear.equipped[1],.12,0)
+	var armor = a.gear.equipped[1]
+	var force = smoothstep(45.,195.,speed)
+	emit_at("mail",contact,[-21.,-15.,-16.,-16.,-14.][armor]+force*2.,1.1-.08*armor,.12,0)
+	# Brush the same standing stalks the foot bends. Charred grass
+	# remains quiet. Use the existing short foliage foley from move2.
+	if surface!=0: return
+	var low = Vector2i(((contact-Vector2(34.,24.))/a.grove.PATCH).floor())
+	var high = Vector2i(((contact+Vector2(34.,24.))/a.grove.PATCH).floor())
+	for x in range(low.x,high.x+1):
+		for y in range(low.y,high.y+1):
+			for stalk in a.grove.fuel.get(Vector2i(x,y),[]):
+				if stalk.lit_at>-INF or stalk.blackened>a.clock: continue
+				if ((stalk.p-contact)*Vector2(1.,1.43)).length_squared()<34.*34.:
+					emit_at("move2",contact,-17.+force*5.,.83+force*.23,.16,0,"rustle")
+					return
 
 func windup(item,action,cape,span):
 	var p = get_parent().hero
@@ -248,7 +374,7 @@ func release(item,action,cape,combo):
 	if action==0:
 		emit_at("release"+str(item),p,-2.,[.87,1.,1.09][combo],.025,2)
 	else:
-		duck = 3.
+		accent(3.,.13)
 		emit_at("skill"+str(item if action==1 else 12+cape),p,1.,1.,.03,3)
 
 func impact(m,damage,critical,item,heavy):
@@ -260,7 +386,7 @@ func impact(m,damage,critical,item,heavy):
 	if critical: emit_at("crit",m.p,-4.,1.,.1,2)
 	if m.hp<=0:
 		emit_at("death"+str(m.k),m.p,1.,1.,.095,3)
-		if m.k==3: duck = 5.
+		if m.k==3: accent(5.,.35)
 	else:
 		emit_at("hurt"+str(m.k),m.p,-6.,pitch,.17)
 
@@ -272,3 +398,11 @@ func motion(m,old,dt):
 	elif not m.running or floor(old*2.)==floor(m.stride*2.): return
 	var db = -11. if m.k!=3 else -5.
 	emit_at("move"+str(m.k),m.p,db if m.awake else db-5.,1.,.13,0)
+
+func perfect_guard(at):
+	# A hard catch, then a short rising interval. Keep the transient above
+	# the incoming attack and let the existing regional reverb carry its tail.
+	emit_at("ricochet",at,-3.,.78,.08,4,"catch")
+	emit_at("crit",at,-2.,1.24,.08,4,"parry")
+	emit_at("resonate",at,-5.,1.05,.08,4,"overtone")
+	accent(3.8,.11)

@@ -10,6 +10,20 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore three connected regions with 36 named locations, 27 enemy camps, ten bridges and nine treasure chests. The road runs from the Dawnwild through Nightfall Vault and the Sunmeads to the first snows of Frostmarch.
 
+## Reading the fight in v0.17.0
+
+**Perfect Guard** rewards a last-second skill or cape activation. Tap either ability in the 160 milliseconds before impact. A gold flash and a chime mark the catch. It returns 35% of the ability’s full cooldown once per activation. Holding a button still repeats the action, but only a fresh press can earn a guard.
+
+In Nightfall Vault, watch the eight rays at the Hollow King’s feet. Once they appear, he commits to those directions. You have 0.7 seconds to move into a gap before the volley. Other enemies now stagger their attacks. Nightwings bank into their approaches and Oracles look for a clear line around the terrain.
+
+![A crossing at Amber Ford with the new ability seals](docs/amber-ford.png)
+
+Turn sharply to see the knight’s weight shift before the cape catches up. Wade through a ford to see individual footsteps break the reflection. The sound of the current follows you onto the bridge. The sky, embers, birds, windmills and butterflies move at different rhythms across the three regions.
+
+The Relic Vault and combat buttons now share a set of 17 illustrated ability seals. Look for the same emblem when you equip a weapon or cape.
+
+![The new Relic Vault with skill emblems](docs/relic-vault.png)
+
 ## Along the river in v0.16.0
 
 Start in **The Sunmeads** and follow the cart tracks from Lark Rise toward Sail Hill. The road climbs diagonally across the water. Wind turns the sails over the gallery of a timber mill, and the tracks break into worn paving at each end of the bridge. Look through the arches for the current curling around the piers.
@@ -70,15 +84,27 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 ![Dawnwild gameplay in Infinite Kingdom](docs/sunspire.png)
 
 - In the Dawnwild and Nightfall Vault, walk up to both shrines in either order to restore health and awaken the region’s king. Kill him and enter the gate. You can bypass enemy camps or search the side trails for treasure.
-- Tap the compass beside the bag (M) to pause and see your route. Tap anywhere to close the map. A gold arrow points along the path. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
+- Tap the compass beside the bag (M) to pause and see your route. Tap a gold shrine or bell, or an amber chest, to follow a route to it. Tap the ring again to clear the route. Tapping elsewhere closes the map. Guidance returns to the main objective when you reach the landmark. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
 - Steer with the left stick or WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
 - Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Slide around the target while striking, or release attack and run past a pack. Melee hits follow the blade from the grip to the tip. The sword chains a cut and rising return into a thrust. The pike starts with a thrust, sweeps back and extends again. Heavy blades and axes close their combos with an overhead blow. Rod shots leave the crystal and arrows leave the bow grip. Watch the bowstring draw and snap back on release.
-- The blue button (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Step outside the red warning marks before the enemy strikes.
+- The button left of Attack (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Step outside the red warning marks before the enemy strikes.
 - Flame Rush, Cyclone, Aftershock and Solar Flare can ignite dry grass. Flames spread to neighboring clumps and hurt grounded enemies. Tidal Heal extinguishes fires. Ice Cleave and Glacial Seed chill the grass and prevent immediate reignition.
 - Drops tumble to the ground, bounce and hover briefly before flying to the hero. Rarer finds fall from higher up, shine more brightly and hover longer. Epic and Legendary items show a small name banner. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Switch between Arsenal and Relic weapons to see all 12 weapons. Tap a locked item to read its ability. Duplicate drops improve its rank. Bosses drop two weapon ranks.
-- Use pause (P or Escape) for controls and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Resume** returns to the current region’s entrance, last shrine, bell or snowy trailhead. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
+- Use pause (P or Escape) for the equipped skill names, guard timing and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Resume** returns to the current region’s entrance, last shrine, bell or snowy trailhead. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
 
 ![Routes across the Dawnwild](docs/routes.png)
+
+## Recording and checking v0.17.0
+
+To record the demonstration from the project directory, run `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --write-movie /tmp/journey.avi --fixed-fps 30 -s tests/showcase.gd`. The reel uses scripted movement, staged encounters and live ability activations.
+
+The new checks cover landmark guidance, motion at different frame rates, ability timing, guard rewards, enemy volleys and the sound mix.
+
+```sh
+for check in routes kinetics encounters mix; do
+  XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s "tests/$check.gd" || exit 1
+done
+```
 
 ## Offline audio
 
@@ -209,6 +235,7 @@ python tools/sanctuary.py
 python tools/wilds.py
 python tools/sunmeads.py
 python tools/relief.py
+python tools/illuminations.py
 ./tests/rebuild-art.sh
 ```
 

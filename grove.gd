@@ -12,6 +12,7 @@ const PATCH = 56.
 const FIRE_LIMIT = 64
 var area = -1
 var spans = []
+var ripples = PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
 var fittings = {}
 var bar_source
 var bar_rect
@@ -61,6 +62,10 @@ func load_region(world):
 			item.damp = -INF
 			item.ice = -INF
 			item.spread = false
+			# Flowers carry a small fraction of the animated pollinators.
+			if area==world.MEADOW and int(key.get_slice("_",1))>=9 and int(entry[1]+entry[2])%7==0:
+				item.flight = 0.
+				item.side = 1. if sin(point.x)>0. else -1.
 			var patch = Vector2i((point/PATCH).floor())
 			if not patch in fuel: fuel[patch] = []
 			fuel[patch].append(item)
@@ -135,13 +140,60 @@ func gather(world,actors,view):
 			for item in buckets.get(Vector2i(x,y),[]):
 				if item.bounds.intersects(view): actors.append(item)
 
+func flock_origin(a,size):
+	# Extend the loop beyond the view by a full flock length. The
+	# position is world anchored so the birds travel if the camera turns.
+	var x = fposmod(a.clock*98.-a.camera.x*.77,size.x+1740.)-480.
+	return a.camera-a.extra+Vector2(x,180.+37.*sin(a.clock*.65))
+
+func flock_offset(t,i):
+	var side = -1 if i%2 else 1
+	return Vector2(-i*34+5.*sin(t*1.3),side*(13+i*8)+4.*sin(1.52*t))
+
+func pollinator(a,m,t,contact,dt):
+	# Rest on a flower head, then flutter away from a nearby footstep.
+	# Hold the side of departure through the landing to avoid flipping.
+	var phase = t+m.p.x*.29
+	var close = 1.-smoothstep(31.,105.,contact)
+	if close>.1 and m.flight<.1: m.side = 1. if m.p.x>a.hero.x else -1.
+	m.flight = lerpf(m.flight,close,1.-exp(-dt*(9. if close>m.flight else .72)))
+	var flight = m.flight
+	var range_y = m.rect.size.y*.91
+	var p = m.p+Vector2(sin(phase*1.3)*13.+m.side*48.*flight,-range_y-6.-flight*55.+sin(phase*2.)*5.)
+	var beat = sin(phase*17.)
+	var spread = 1.6+absf(beat)*4.3
+	var wing = Color("fff7cb") if m.side>0 else Color("f49e27")
+	var fade = smoothstep(24.,72.,p.distance_to(a.hero-Vector2(0,52)))
+	for sign_x in [-1,1]:
+		var tip = p+Vector2(sign_x*spread,-3.3+beat*1.9)
+		a.draw_line(p,tip,Color("5c3619",fade),3.7)
+		a.draw_line(p,tip,Color(wing,fade),2.1)
+	a.draw_line(p-Vector2(0,1.6),p+Vector2(0,1.6),Color("372f26",fade),1.1)
+
 func crossings(a,view):
+	# A boot's wave remains at its contact point after the hero moves on.
+	var count = 0
+	for effect in a.effects:
+		if effect.kind!="ripple": continue
+		ripples[count] = Vector3(effect.p.x,effect.p.y,effect.life-effect.t)
+		count+=1
+		if count==ripples.size(): break
+	a.ground.material.set_shader_parameter("print_count",count)
+	if count>0: a.ground.material.set_shader_parameter("footprints",ripples)
 	if area!=a.area: load_region(a.world)
 	for span in spans:
 		if view.intersects(span.bounds):
 			a.draw_set_transform(span.p)
 			a.draw_mesh(a.scenery[span.key],a.RELIEF)
 	a.draw_set_transform(Vector2.ZERO)
+	if area==World.MEADOW:
+		var origin = flock_origin(a,view.size)
+		for i in 6:
+			var q = origin+flock_offset(a.clock+i*.31,i)+Vector2(32.,99.)
+			if view.grow(20.).has_point(q):
+				a.draw_set_transform(q,0.,Vector2(1.,.51))
+				a.halo(Vector2.ZERO,Color("182035"),16.,.32*(1.-a.world.frost(a.hero)))
+		a.draw_set_transform(Vector2.ZERO)
 
 # Carvings span the east axis. Depth advances south and height stays vertical.
 func facade(m):
@@ -160,12 +212,13 @@ func paint(a,m):
 	var t = a.clock
 	var slant = 0.
 	var height = 1.
+	var dt = 0.
 	# The grass tint carries burn and frost state to the shader.
 	var tint = Color.WHITE
 	var opacity = 1.
 	var gust = sin(t*2.7-p.x*.014+p.y*.021)+.4*sin(t*5.2-p.x*.032)
 	if m.name=="grass":
-		var dt = maxf(0.,t-m.last)
+		dt = maxf(0.,t-m.last)
 		m.last = t
 		var distance = (hero_offset*Vector2(1.,1.43)).length()
 		var contact = 1.-smoothstep(8.,56.,distance)
@@ -229,14 +282,24 @@ func paint(a,m):
 			var hub = p-Vector2(115,308)*m.scale
 			var plane = Transform2D(a.world.SOUTH,Vector2.DOWN,hub)
 			var sail = fittings.sail
+			var spin = .42*t+.087*sin(t*1.6)+p.x*.023
 			for i in 4:
-				var turn = .42*t+.087*sin(t*1.6)+p.x*.023+i*PI*.5
+				var turn = spin+i*PI*.5
 				a.draw_set_transform_matrix(plane*Transform2D(turn,Vector2.ZERO).scaled_local(Vector2.ONE*m.scale))
 				a.draw_texture_rect_region(a.HARVEST,sail[0],sail[1],Color(1,1,1,opacity))
+			# The axle projects out from the wall. The brass cap and
+			# rivets turn with the cloth while the upper rim catches sun.
+			a.draw_set_transform_matrix(plane.scaled_local(Vector2.ONE*m.scale))
+			a.draw_circle(Vector2.ZERO,17.,Color(a.INK,opacity))
+			a.draw_circle(Vector2.ZERO,14.,Color("824635",opacity))
+			a.draw_arc(Vector2.ZERO,14.,2.55,5.51,20,Color(a.GOLD,opacity),2.6)
+			a.draw_circle(Vector2.ZERO,9.,Color(a.INK,opacity))
+			a.draw_circle(Vector2.ZERO,6.,Color(a.BRASS,opacity))
+			a.draw_arc(Vector2.ZERO,5.,2.76,4.76,12,Color(a.CREAM,opacity),1.6)
+			for j in 4:
+				var pin = Vector2.from_angle(spin+j*PI*.5)*11.
+				a.draw_circle(pin,1.9,Color(a.GOLD,opacity))
 			a.draw_set_transform(Vector2.ZERO)
-			a.draw_circle(hub,13.*m.scale,Color(a.INK,opacity))
-			a.draw_circle(hub,9.*m.scale,Color(a.GOLD,opacity))
-			a.draw_circle(hub,5.*m.scale,Color(a.BRASS,opacity))
 		"belfry":
 			var active = p in a.world.lit
 			var pivot = p-Vector2(0,181.)
@@ -254,12 +317,21 @@ func paint(a,m):
 					a.draw_set_transform(center,0.,Vector2(1.,.51))
 					a.ring(Vector2.ZERO,radius,Color(a.CREAM,.82*(1.-radius/176.)),2.)
 					a.draw_set_transform(Vector2.ZERO)
-			if not active:
+			if active:
+				for i in 9:
+					var light = fposmod(t*.28+i*.381,1.)
+					var spark = center+Vector2(33.*sin(i*7.+t*.84),34.-115.*light)
+					var glow = sin(light*PI)*opacity
+					a.halo(spark,a.GOLD,11.,.4*glow)
+					a.diamond(spark,1.8,Color(a.CREAM,glow))
+			else:
 				var guide = center+Vector2(0,44+3*sin(t*3))
 				a.diamond(guide,8,Color(a.INK,opacity))
 				a.diamond(guide,6,Color(a.GOLD,opacity))
 				a.diamond(guide,3,Color(a.CREAM,opacity))
 		"grass":
+			if area==World.MEADOW and "flight" in m and m.lit_at==-INF and m.blackened<t:
+				pollinator(a,m,t,hero_offset.length(),dt)
 			if m.lit_at>-INF:
 				var age = t-m.lit_at
 				var heat = intensity(age)
@@ -282,14 +354,38 @@ func paint(a,m):
 			a.diamond(q,9,c)
 			a.diamond(q,7,Color.WHITE if active else a.INK)
 			a.diamond(q,4,c)
-			if not active: a.label(q-Vector2(0,37),"Light shrine",15,a.CREAM)
+			if active:
+				# Rays emerge from the spokes of the lit solar wheel.
+				for i in 8:
+					var v = Vector2.from_angle(PI*.25*i)
+					v.y -= v.x*.3
+					var pulse = .5+.5*sin(t*2.5+i*PI*.25)
+					a.draw_line(q+v*18.,q+v*(25.+pulse*9.),Color(c,.45*pulse),1.5)
+					a.diamond(q+v*26.,1.4,Color(a.CREAM,.77*pulse))
+			else: a.label(q-Vector2(0,37),"Light shrine",15,a.CREAM)
 		"fire":
 			var q = socket(a,m,36.,0.)
 			a.halo(q,Color("ff801f"),96.,.41+.065*gust)
 			a.magic.stamp(a,"flame",q,t*20+p.x,Vector2(.55,.79))
+			# Short-lived sparks lift from the coals into the crosswind.
+			for i in 7:
+				var life = fposmod(t*(.67+i*.057)+p.x*.06+i*.617,1.)
+				var drift = 5.*sin(7.*life+p.y+i*2.)+18.*life*gust
+				var spark = q+Vector2(drift+12.*sin(i*4.),-life*(73.+6.*i))
+				var heat = (1.-life)*(1.-life)
+				var col = Color("ff6726").lerp(a.CREAM,heat)
+				a.draw_line(spark,spark+Vector2(-gust,2.+heat),Color(col,1.-life),1.+heat)
 		"chest":
 			a.halo(socket(a,m,18.,15.),a.GOLD,39.,.4+.12*gust)
-			a.diamond(socket(a,m,39.,15.)-Vector2(0,sin(4*t)*3),6,a.GOLD)
+			var glint = socket(a,m,39.,15.)-Vector2(0,sin(4*t)*3)
+			var shine = smoothstep(.72,1.,sin(t*2.7+p.y))
+			a.diamond(glint,7,a.INK)
+			a.diamond(glint,5,a.GOLD)
+			a.diamond(glint,2,a.CREAM)
+			if shine>0.:
+				a.halo(glint,a.GOLD,44.,shine*.66)
+				a.draw_line(glint-Vector2(16,0)*shine,glint+Vector2(16,0)*shine,Color(a.CREAM,shine),1.)
+				a.draw_line(glint-Vector2(0,10)*shine,glint+Vector2(0,10)*shine,Color(a.CREAM,shine),1.)
 		"gate":
 			if area==a.world.MEADOW:
 				if not a.world.unlocked and (p-a.camera).y>161.:

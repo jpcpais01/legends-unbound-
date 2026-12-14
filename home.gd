@@ -28,6 +28,7 @@ var woods: Sprite2D
 var ridge: Sprite2D
 var boughs: Sprite2D
 var flowers: Sprite2D
+var flock = Node2D.new()
 var pennants = Node2D.new()
 var leaves = Node2D.new()
 var gust = 0.
@@ -77,6 +78,9 @@ func _ready():
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sky = layer(preload("res://art/horizon.png"),-4,preload("res://art/dawn.gdshader"))
 	sky.material.set_shader_parameter("clouds",preload("res://art/clouds.png"))
+	flock.z_index = -4
+	flock.draw.connect(draw_flock)
+	add_child(flock)
 	pennants.z_index = -4
 	pennants.draw.connect(draw_pennants)
 	add_child(pennants)
@@ -265,7 +269,7 @@ func swap_view():
 	focus = 0
 	age = 0.
 	var in_game = view in [View.PLAY,View.VAULT]
-	for node in [sky,pennants,woods,ridge,boughs,flowers,knight,silk,leaves,lettering]: node.visible = not in_game
+	for node in [sky,flock,pennants,woods,ridge,boughs,flowers,knight,silk,leaves,lettering]: node.visible = not in_game
 	arena.visible = in_game
 	arena.on_title = view!=View.PLAY
 	arena.process_mode = Node.PROCESS_MODE_INHERIT if in_game else Node.PROCESS_MODE_DISABLED
@@ -283,7 +287,7 @@ func animate_scene():
 	# Settle the camera on the castle while the worker runs, then pull
 	# through the foreground trees with zero velocity at both endpoints.
 	var u = reveal*reveal*reveal*(10.+reveal*(-15.+6.*reveal))
-	var zoom = lerpf(1.30+.1*exp(-age*1.12),1.,u)
+	var zoom = lerpf(1.30+(.0 if gear.reduced_motion else .1*exp(-age*1.12)),1.,u)
 	var drift = Vector2(3.*sin(clock*.21),2.*sin(clock*.34))
 	var pan = Vector2(625,218).lerp(CENTER,u)+drift
 	sky.scale = Vector2.ONE*zoom
@@ -316,6 +320,8 @@ func animate_scene():
 		node.material.set_shader_parameter("breath",breath)
 	pennants.scale = sky.scale
 	pennants.position = sky.position+Vector2(300,90)*sky.scale
+	flock.transform = pennants.transform
+	flock.queue_redraw()
 	pennants.queue_redraw()
 	leaves.queue_redraw()
 	var alpha = smoothstep(.47,.94,reveal)
@@ -401,7 +407,7 @@ func activate(index):
 			gear.reduced_motion = not gear.reduced_motion
 		else:
 			view = View.HOME
-			focus = 0
+			focus = 2
 			arena.sound.ui("close")
 			return
 		arena.sound.ui("select")
@@ -538,19 +544,36 @@ func windblown_leaves():
 		leaves.draw_colored_polygon([at-axis,at+side,at+axis,at-side],Color(c,alpha))
 		leaves.draw_line(at-axis,at+side,Color(GOLD,alpha*.67),.65,true)
 
+func draw_flock():
+	# Two arms of a loose migrating flock. Far wings bank on a different
+	# beat and foreshorten as each bird banks into the sun.
+	var lead = 440.+fposmod(clock*17.+161.,604.)
+	for i in 9:
+		var t = clock+i*.71
+		var distance_back = 13.*i+8.*sin(t)
+		var x = lead-distance_back
+		var y = 124.+sin(t*.72)*5.5+17.*sin(lead*.016)+i*(4.4 if i%2 else -3.4)
+		var fade_in = smoothstep(410.,472.,x)
+		var fade_out = 1.-smoothstep(869.,924.,x)
+		var dark = Color(INK,.84*fade_in*fade_out)
+		if dark.a<.02: continue
+		var beat = sin(clock*5.6+i*2.35)
+		var weight = .85+.24*cos(i*2.)
+		var body = Vector2(x,y-.8*beat)
+		var bank = cos(t*.91)*.26
+		for side in [-1,1]:
+			var span = weight*(1.-bank*side)
+			var elbow = body+Vector2(side*2.,bank*side-1.45+beat*1.5)*span
+			var tip = body+Vector2(side*4.8,bank*2.*side+beat*3.1)*span
+			flock.draw_polyline([body,elbow,tip],dark,weight,true)
+		flock.draw_line(body-Vector2(1.7,0),body+Vector2(1.6,0),dark,weight,true)
+
 func atmosphere():
 	# A migrating flock with independent wing beats and depth.
 	var origin = sky.position+Vector2(300,90)*sky.scale
 	for point in [Vector2(641,215),Vector2(638,311)]:
 		var shine = .35+.15*sin(clock*1.6+point.y)
 		glow(origin+point*sky.scale,28.*sky.scale.x,Color(1.,.51,.08,shine))
-	for i in 9:
-		var t = clock+i*1.7
-		var x = 415.+fposmod(clock*13.+122.,502.)+i*10.
-		var at = origin+Vector2(x,144.-i*4.4+sin(t*.77)*8.-absf(i-4)*1.5)*sky.scale
-		var wing = sin(t*5.)*2.35
-		var c = Color(INK,.84*smoothstep(415.,455.,x-i*10.)*(1.-smoothstep(792.,905.,x)))
-		draw_polyline([at+Vector2(-4,wing),at+Vector2(-1,-1),at,at+Vector2(2,-1),at+Vector2(4,wing)],c,1.,true)
 	for m in motes:
 		var t = clock*m.z
 		var at = Vector2(fposmod(m.x+t*21.,1950.)-475.+12.*sin(t+m.w),
@@ -573,17 +596,49 @@ func plate(center,half,cut,c):
 		points.append(b if xy.x!=xy.y else a)
 	draw_colored_polygon(points,c)
 
+# Stained glass in a bevelled bronze setting. Use the same geometry for
+# focus, progress stops and the two ends of the journey button.
+func cabochon(p,r,c,alpha=1.):
+	diamond(p,r,Color(INK,alpha))
+	diamond(p,r*.88,Color(GOLD,alpha))
+	diamond(p,r*.7,Color("3b2022",alpha))
+	diamond(p,r*.55,Color(c.darkened(.38),alpha))
+	draw_colored_polygon([p-Vector2(r*.55,0),p-Vector2(0,r*.55),p+Vector2(r*.55,0),p],Color(c,alpha))
+	diamond(p-Vector2(.065,.13)*r,r*.19,Color(PALE,alpha))
+
+func tracery(center,half):
+	# A dark enamel frame with narrow gilded corners, leaving the center
+	# quiet enough that the smaller text remains readable on a phone.
+	plate(center+Vector2(0,4),half+Vector2(2,2),21,Color("070811",.78))
+	plate(center,half,20,Color("55352a"))
+	plate(center,half-Vector2(1,1),20,GOLD)
+	plate(center,half-Vector2(2.5,2.5),19,Color("0c1222"))
+	plate(center,half-Vector2(6,6),17,Color("806349"))
+	plate(center,half-Vector2(7,7),16,Color("0d1426"))
+	draw_texture_rect(halo,Rect2(center-Vector2(174,half.y-8),Vector2(348,116)),false,Color("63547b",.45))
+	for sx in [-1,1]:
+		for sy in [-1,1]:
+			var corner = center+half*Vector2(sx,sy)
+			var dx = Vector2(-sx,0)
+			var dy = Vector2(0,-sy)
+			draw_polyline([corner+dx*50+dy*6,corner+dx*27+dy*6,corner+dx*6+dy*27,corner+dx*6+dy*50],GOLD,1.,true)
+			diamond(corner+(dx+dy)*16,3,PALE)
+			draw_line(corner+dx*64+dy*12,corner+dx*23+dy*12,Color(GOLD,.3))
+			cabochon(corner+dx*50+dy*6,4,GOLD)
+
 func primary(at,text,alpha):
 	var active = focus==(2 if view==View.OPTIONS else 0)
 	var down = pressed==focus and active
 	var half = Vector2(148,26) if view!=View.OPTIONS else Vector2(139,23)
 	var light = .5+.5*sin(clock*2.)
-	if active: glow(at,118.,Color(1.,.47,.07,alpha*(.23+light*.12)))
+	if active:
+		draw_texture_rect(halo,Rect2(at-Vector2(210,69),Vector2(420,138)),false,Color(1.,.51,.13,alpha*(.54+light*.23)))
 	plate(at+Vector2(0,3),half+Vector2(3,3),15,Color(INK,alpha))
+	if down: at.y+=2.
 	plate(at,half+Vector2(2,2),15,Color(GOLD,alpha))
 	plate(at,half+Vector2(1,1),15,Color("3c2016",alpha))
-	plate(at,half-Vector2(2,2),13,Color("f7c26a" if active else "cc9753",alpha))
-	plate(at-Vector2(0,1),half-Vector2(4,4),12,Color("ffdc91" if active else "ecbb78",alpha))
+	plate(at,half-Vector2(2,2),13,Color("b87933",alpha))
+	plate(at-Vector2(0,1),half-Vector2(4,4),12,Color("ffdc91" if active else "e5b975",alpha))
 	var w = half.x-16.
 	var tint = Color("bc5c14",alpha*.49)
 	draw_polygon([at+Vector2(-w,0),at+Vector2(w,0),at+Vector2(w,half.y-4),at+Vector2(-w,half.y-4)],
@@ -592,31 +647,73 @@ func primary(at,text,alpha):
 	if down: plate(at,half,15,Color(.18,.06,.02,.22*alpha))
 	for side in [-1,1]:
 		var gem = at+Vector2(side*(half.x-4.),0.)
-		diamond(gem,12.,Color(GOLD,alpha))
-		diamond(gem,10.,Color(INK,alpha))
-		diamond(gem,6.,Color("b84919",alpha))
-		diamond(gem,3.5,Color(PALE,alpha))
+		for j in 3:
+			var delta = Vector2(-side*(10.+j*7.),0)
+			var h = Vector2(0,13.-j*3.)
+			draw_polyline([gem+delta-h,gem+delta-Vector2(9*side,0),gem+delta+h],Color("8b411d",alpha*(.57-.14*j)),1.5,true)
+		cabochon(gem,13,Color("ee6430"),alpha)
 		if active: flare(gem,8.,alpha*(.37+light*.58))
-	label(at+Vector2(0.,1. if down else 0.),text,21,Color("2a160f"),alpha)
+	# Short specular gleam along the upper edge of the bevel.
+	if active and not gear.reduced_motion:
+		var age_s = fposmod(clock*.17,1.)
+		var x = (1.-2.*age_s)*w
+		flare(at+Vector2(x,4.-half.y),10.,alpha*pow(sin(age_s*PI),8))
+	label(at,text,21,Color("281510"),alpha)
+
+func postcard(at,region):
+	# Detail coordinates are half the source image's pixel dimensions.
+	# Everything stays inside the card even when the wind peaks.
+	match region:
+		0:
+			for i in 12:
+				var p = at+Vector2(219+56*(i%2)+14.*sin(i*4.3+clock*.61),49.+fposmod(i*2.7,15.))
+				var a = .5+.5*sin(i*3.1+clock*2.8)
+				draw_line(p,p+Vector2(2.+a*6.,0),Color(PALE,a*.85))
+			for j in 5:
+				var t = fposmod(j*.201+clock*.13,1.)
+				var p = at+Vector2(179.+29.*t+6.*sin(clock+j*2.),9.+48.*t)
+				draw_line(p,p+Vector2(2.*cos(j+t*21.),2.),Color("fabe52",sin(t*PI)),1.4)
+		1:
+			for x in [194.5,232.5,272.5,312.5]:
+				var p = at+Vector2(x,41)
+				var h = sin(clock*6.+x)+.55*sin(clock*13.+x)
+				glow(p,18.+1.8*h,Color(1.,.36,.06,.74+.14*h))
+				draw_colored_polygon([p+Vector2(-2,1),p+Vector2(h,-9.-h*2.),p+Vector2(2,1)],Color("ffd974",.83))
+				var t = fposmod(clock*.61+x*.67,1.)
+				draw_circle(p+Vector2(1.7*sin(t*4.),-7.-17.*t),.8,Color(PALE,1.-t))
+			for x in [213,253,293]:
+				var p = at+Vector2(x,22)
+				glow(p,16.,Color("81beff",.46+.22*cos(clock*1.3+x)))
+				if x==253: flare(p,8.,.54+.35*sin(clock*1.85))
+		2:
+			var sun = at+Vector2(235,24)
+			glow(sun,31.,Color(1.,.58,.16,.38+.1*sin(clock*2.)))
+			for spec in [Vector3(211.5,28.34,.58),Vector3(283.5,28.,1.)]:
+				var hub = at+Vector2(spec.x,spec.y)
+				for i in 4:
+					var v = Vector2.from_angle(clock*(.44+.09*spec.z)+.08*sin(clock*1.7)+spec.z+i*PI*.5)*spec.z
+					var crossbar = v.orthogonal()
+					draw_line(hub,hub+v*26.,Color("5b2b26"),1.8*spec.z)
+					draw_colored_polygon([hub+v*8.,hub+v*26.,hub+v*26.+crossbar*5.,hub+v*9.+crossbar*3.],Color("ffe7b0"))
+					draw_line(hub+v*23.,hub+v*23.+crossbar*4.6,Color("ac3823"),spec.z)
+				draw_circle(hub,2.6*spec.z,Color("45253a"))
+				draw_circle(hub,spec.z,GOLD)
 
 func map_menu(at):
 	var choices = map_choices()
 	var rows = buttons()
 	var has_resume = choices.front()==RESUME
-	var half = Vector2(189,216 if has_resume else 192)
-	plate(at,half,20,GOLD)
-	plate(at,half-Vector2(2,2),19,Color("0c1222",.98))
+	var half = Vector2(191,216 if has_resume else 192)
+	tracery(at,half)
 	var profile = gear.campaign if gear.campaign else gear
-	var hint = "Map tests leave your save unchanged." if profile.journey else "Start in the Dawnwild to save your journey."
-	label(at+Vector2(0,half.y-21),hint,13,Color("d9cfb8"),1.,ThemeDB.fallback_font)
-	var header = at-Vector2(0,half.y-33)
+	var hint = "Map tests keep your campaign save intact." if profile.journey else "Start in the Dawnwild to save your journey."
+	label(at+Vector2(0,half.y-25),hint,14,Color("eadbc4"),1.,ThemeDB.fallback_font)
+	var header = at-Vector2(0,half.y-36)
 	label(header,"Choose a Map",25,PALE)
 	for s in [-1,1]:
 		var ornament = header+Vector2(139*s,0)
 		draw_line(ornament-Vector2(27,0),ornament+Vector2(27,0),GOLD)
-		diamond(ornament,6,GOLD)
-		diamond(ornament,4,INK)
-		diamond(ornament,2,PALE)
+		cabochon(ornament,8,GOLD)
 	for i in choices.size():
 		var action = choices[i]
 		var rect = Rect2(at+rows[i].position,rows[i].size)
@@ -626,14 +723,25 @@ func map_menu(at):
 		if action>=0:
 			draw_rect(rect.grow(1.),trim)
 			draw_texture_rect_region(REGIONS,rect,Rect2(0,136*action,680,136))
+			postcard(rect.position,action)
+			# Shade the left half independently for bright glass and skies.
+			var extent = Vector2(220,0)
+			var shade = Color("070e1f",.66)
+			var left = rect.position+Vector2(135,0)
+			draw_rect(Rect2(rect.position,Vector2(135,68)),shade)
+			draw_polygon([left,rect.position+extent,rect.end-Vector2(120,0),left+Vector2(0,68)],
+				[shade,Color(shade,0),Color(shade,0),shade])
 			if active:
-				draw_rect(rect.grow(-2),Color(GOLD,.47),false,1.)
-				flare(rect.position+Vector2(0,34),10,.9)
-			var line_at = rect.position+Vector2(15,27)
-			draw_string(FACE,line_at,MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,17,PALE)
-			var detail = ["Shrines and ruins","The Hollow King","Fields and rivers"][action]
+				draw_rect(rect.grow(-2),Color(GOLD,.6),false,1.)
+				var p = rect.position+Vector2(0,34)
+				cabochon(p,10,GOLD)
+				flare(p,8,.64+.32*sin(clock*2.5))
+			var line_at = rect.position+Vector2(17,28)
+			draw_string(FACE,line_at+Vector2(0,1),MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
+			draw_string(FACE,line_at,MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,18,PALE)
+			var detail = ["Test  ·  Ancient shrines","Test  ·  The Hollow King","Test  ·  Peaceful fields"][action]
 			if action==0 and not profile.journey: detail = "Start campaign"
-			draw_string(ThemeDB.fallback_font,line_at+Vector2(0,22),detail,HORIZONTAL_ALIGNMENT_LEFT,-1,13,GOLD)
+			draw_string(ThemeDB.fallback_font,line_at+Vector2(0,22),detail,HORIZONTAL_ALIGNMENT_LEFT,-1,14,GOLD)
 		else:
 			plate(center,rect.size*.5,10,trim)
 			plate(center,rect.size*.5-Vector2(1.5,1.5),9,Color("402931" if active else "141d2e"))
@@ -647,22 +755,35 @@ func map_menu(at):
 			label(center,text,16,PALE if active else GOLD)
 		if i==pressed: draw_rect(rect,Color(INK,.34))
 
+func options(at):
+	tracery(at,Vector2(179,178))
+	label(at-Vector2(0,123),"Options",29,PALE)
+	var detail = "Music and effects" if focus==0 else "Title screen animation"
+	if focus==2: detail = "Changes are saved automatically"
+	label(at-Vector2(0,67),detail,15,Color("eadbc4"),1.,ThemeDB.fallback_font)
+	for s in [-1,1]:
+		var p = at+Vector2(s*112,-123)
+		draw_line(p-Vector2(27,0),p+Vector2(27,0),GOLD)
+		cabochon(p,8,GOLD)
+	for j in 2:
+		var row = at+buttons()[j].get_center()
+		var active = j==focus
+		plate(row,Vector2(141,23),9,GOLD if active else Color("775439"))
+		plate(row,Vector2(140,22),8,Color("402931" if active else "161e30"))
+		var enabled = not (gear.muted if j==0 else gear.reduced_motion)
+		cabochon(row-Vector2(116,0),9,Color("8df0e3") if enabled else Color("6c4a39"))
+		label(row-Vector2(53,0),"Sound" if j==0 else "Motion",17,PALE)
+		label(row+Vector2(76,0),("On" if enabled else "Off") if j==0 else ("Full" if enabled else "Reduced"),16,GOLD)
+		if pressed==j: plate(row,Vector2(140,22),8,Color(INK,.34))
+	primary(at+buttons()[2].get_center(),"Back",1.)
+
 func menu(alpha):
 	var at = title+Vector2(0,(1.-alpha)*22.)
 	if view==View.MAPS:
 		map_menu(at)
 		return
 	if view==View.OPTIONS:
-		plate(at,Vector2(179,178),25,Color(GOLD,.84))
-		plate(at,Vector2(177,176),24,Color(INK,.98))
-		label(at-Vector2(0,112),"Options",32,GOLD)
-		diamond(at-Vector2(0,72),5,GOLD)
-		for j in 2:
-			var row = at+buttons()[j].get_center()
-			plate(row,Vector2(141,23),7,Color("383043" if j==focus else "161e30"))
-			label(row-Vector2(45,0),"Sound" if j==0 else "Motion",17,PALE)
-			label(row+Vector2(81,0),("Off" if gear.muted else "On") if j==0 else ("Reduced" if gear.reduced_motion else "Full"),15,GOLD)
-		primary(at+buttons()[2].get_center(),"Back",1.)
+		options(at)
 		return
 	var logo = at-Vector2(0,85.)
 	flare(logo-Vector2(0,73),14.,alpha*(.78+.22*sin(clock*2.)))
@@ -670,41 +791,64 @@ func menu(alpha):
 	for j in [1,2]:
 		var pos = at+buttons()[j].get_center()
 		var tint = Color(PALE if j==focus else GOLD,alpha)
+		if j==focus:
+			draw_texture_rect(halo,Rect2(pos-Vector2(87,32),Vector2(174,64)),false,Color("d98733",alpha*.38))
+		if j==pressed: pos.y += 2.
 		var sign_at = pos-Vector2(65 if j==1 else 45,0)
 		if j==1:
-			diamond(sign_at,10,tint)
-			diamond(sign_at,8,Color(INK,alpha))
-			diamond(sign_at,5,tint)
+			cabochon(sign_at,12,Color("68d2d7"),alpha)
+			draw_arc(sign_at,9,0.,TAU,24,tint,1.,true)
 		else:
 			draw_arc(sign_at,7,0.,TAU,24,tint,2.,true)
 			for k in 8:
 				var v = Vector2.from_angle(k*PI/4.)
 				draw_line(sign_at+v*6.,sign_at+v*10.,tint,2.,true)
 			draw_circle(sign_at,2.,tint)
-		label(pos+Vector2(11,0),"Relic Vault" if j==1 else "Options",16,PALE,alpha)
+		var text = "Relic Vault" if j==1 else "Options"
+		label(pos+Vector2(12,1),text,17,INK,alpha)
+		label(pos+Vector2(12,0),text,17,PALE,alpha)
 		if j==focus:
 			draw_line(pos+Vector2(-54,18),pos+Vector2(54,18),tint)
 	diamond(at+Vector2(7,138),2.5,Color(GOLD,alpha))
+	# Make the next action clear when the temporary picker stands between
+	# the player and a live run. Never imply map tests are permanent saves.
+	if MAP_PICKER and (returning or gear.journey):
+		var place = MAP_NAMES[arena.area if returning else gear.journey.area]
+		var status = ("Map test" if gear.campaign else "Journey")+"  ·  "+place
+		label(at+Vector2(0,192),status,14,Color("f1d7ad"),alpha,ThemeDB.fallback_font)
 
 func loading(rect):
 	var u = smoothstep(0.,.55,reveal)
 	var alpha = 1.-u
-	var height = size.y*.067*alpha
+	var height = size.y*.06*alpha
 	draw_rect(Rect2(rect.position,Vector2(size.x,height)),INK)
 	draw_rect(Rect2(rect.end-Vector2(size.x,height),Vector2(size.x,height)),INK)
-	var at = Vector2(480,rect.end.y-size.y*.14+u*24.)
+	var at = Vector2(480,rect.end.y-size.y*.166+u*24.)
 	draw_texture_rect(halo,Rect2(at-Vector2(340,103),Vector2(680,176)),false,Color(INK,alpha))
 	if view==View.FAILED:
 		label(at,"Unable to load the world. Tap to retry.",19,PALE)
 		return
-	var span = Vector2(167,0)
-	draw_line(at-span,at+span,Color(GOLD,.44*alpha),2.)
-	draw_line(at-span,at+span*(2.*progress-1.),Color(GOLD,alpha),2.)
+	var span = Vector2(161,0)
+	var front = at+span*(progress*2.-1.)
+	var bronze = Color(GOLD,.72*alpha)
+	draw_line(at-span,at+span,Color(INK,alpha),5.)
 	for side in [-1,1]:
-		diamond(at+side*span,5.,Color(GOLD,alpha))
-		diamond(at+side*span,3.,Color(INK,alpha))
-	flare(at+span*(progress*2.-1.),11.,alpha)
-	label(at-Vector2(0,23),"Infinite Kingdom" if progress>=1. else "Loading the kingdom",16,PALE,alpha)
+		var edge = Vector2(0,side*3.)
+		draw_line(at-span+edge,at+span+edge,bronze)
+		var end = at+side*span
+		draw_line(end,end+Vector2(side*31,0),bronze)
+		diamond(end+Vector2(side*31,0),2.,Color(PALE,alpha))
+		cabochon(end,10,GOLD,alpha)
+	if progress>0.:
+		draw_line(at-span,front,Color(GOLD,alpha),2.)
+		draw_line(at-span,front,Color(PALE,alpha))
+	for i in [-1,0,1]:
+		var lit = progress*4.>=i+2.
+		cabochon(at+span*i*.5,5.,PALE if lit else INK,alpha)
+	flare(front,12.,alpha)
+	label(at-Vector2(0,27),"Infinite Kingdom",21,PALE,alpha)
+	var hint = "Loading" if skip else "Loading  ·  Tap to skip the opening"
+	label(at+Vector2(0,22),hint,14,GOLD,alpha,ThemeDB.fallback_font)
 
 func _draw():
 	var rect = Rect2(CENTER-size*.5,size)

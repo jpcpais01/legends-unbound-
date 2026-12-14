@@ -70,7 +70,11 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 	}
 	// Local light stays visible under tree cover, including on the dark rim.
 	float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
-	vec3 emission = flare_color*flare*.94 + radiance(world,1.,normal)*.74;
+	// A polished facet responds with a narrow specular lobe to passing
+	// projectiles. Cloth absorbs more of the spill and holds its dye.
+	vec3 local_light = radiance(world,1.,normal);
+	vec3 emission = flare_color*flare*.84 + local_light*(.56+.22*face);
+	col += min(vec3(.30),local_light*local_light*reflection*.15);
 	col += emission*(.23+dot(base,vec3(.27,.58,.15)));
 	// Compress bright facets without flattening the dark engraved seams.
 	vec3 excess = max(col-.78,vec3(0.));
@@ -181,6 +185,14 @@ void fragment() {
 			int tone = clamp(int(code.g*7.+.5),0,6);
 			vec3 base = ink ? vec3(.035,.035,.071) : texelFetch(livery,ivec2(tone,ramp),0).rgb;
 			vec2 normal = vec2(neighbors.x-neighbors.y,neighbors.z-neighbors.w);
+			// Depth runs toward the eye. Use centered differences only on
+			// continuous surfaces to turn the local light around the helm,
+			// metal, feathers, and sleeves without brightening deep seams.
+			vec4 dz = vec4(left.b,right.b,above.b,below.b)-code.b;
+			vec4 same_plate = neighbors*(1.-smoothstep(vec4(.012),vec4(.026),abs(dz)));
+			dz *= same_plate;
+			vec2 slope = vec2(dz.x-dz.y,dz.z-dz.w);
+			normal += clamp(slope*31.,vec2(-.39),vec2(.39));
 			// Single-pixel recesses along depth breaks define the layered
 			// armor even where two adjacent plates use the same metal.
 			float overlap = max(max(left.b,right.b),max(above.b,below.b))-code.b;
@@ -191,7 +203,7 @@ void fragment() {
 			vec3 col = tint.g<.001 ? base : shade_actor(base,finish,normal,h)*tint.rgb;
 			if (tint.g>.001) {
 				col *= 1.-.30*recess;
-				col -= .39*max(col-.56,vec3(0.));
+				col -= .25*max(col-.62,vec3(0.));
 				if (ink) col *= .66;
 			}
 			COLOR = vec4(col,split ? 1. : tint.a);

@@ -1,7 +1,10 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
 uniform float wind;
-uniform float pace;
+// Shared by the hero's mantle and crest. x is lateral drag, y is the
+// airspeed along the spine and z is the last braking impulse.
+uniform vec3 drape;
+uniform float footbeat;
 uniform float sweep;
 varying vec2 metal;
 varying float distance_out;
@@ -15,15 +18,25 @@ void vertex() {
 	if (tag == 1.) {
 		float t = clamp(-p.z/62.,0.,1.);
 		float v = wind*3.1 - t*4.6 + p.x*.09;
-		float drag = pace*t*t;
-		p.x += t*(sin(v)*3.+sin(v*1.72)*1.6)+t*t*(4.+12.*sweep);
-		p.y -= drag*29.+t*t*(3.+4.*cos(v)+6.*abs(sweep));
-		p.z += drag*18.+t*t*(1.9*sin(v*1.7)+4.*abs(sweep));
+		float drag = clamp(drape.y,0.,1.08);
+		float wave = sin(footbeat - t*3.1);
+		float curl = drape.x*(.52+.48*t);
+		float braking = drape.z*(1.-t*.32);
+		float edge = t*t;
+		// Arc the cloth around the turn. The outside corner flares,
+		// the inside corner tucks, and the neck seam never moves.
+		p.z += edge*(drag*(18.+3.7*wave)+1.9*sin(v*1.7)+4.*abs(sweep)
+			+ curl*p.x*.27 + braking*6.);
+		p.x += t*(sin(v)*3.+sin(v*1.72)*1.6)+edge*(4.+12.*sweep
+			+ 19.*curl + 2.8*drag*cos(.5*footbeat-t*1.9));
+		p.y -= edge*(3.+4.*cos(v)+6.*abs(sweep)
+			+ drag*(28.+3.4*wave) - 6.*braking);
 	}
 	if (tag == 2.) {
 		float t = clamp((-p.y-3.)/26.,0.,1.);
-		p.x += t*(2.5*sin(4.*wind-3.*t)+sweep*6.);
-		p.z += t*t*(3.3*sin(5.*wind-4.*t)+10.*pace);
+		p.x += t*(2.5*sin(4.*wind-3.*t)+sweep*6.)+t*t*10.*drape.x;
+		p.z += t*t*(3.3*sin(5.*wind-4.*t)+drape.y*(9.+3.*sin(footbeat-2.*t))
+			+ 4.*drape.z);
 	}
 	if (tag == 4.) {
 		float t = max(0.,1.-p.z/45.);

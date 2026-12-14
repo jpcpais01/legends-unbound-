@@ -106,6 +106,25 @@ class Building:
         self.stroke(INK,[f(x-r-9,b-2),f(x+r+9,b-2)],5)
         self.stroke(GOLD,[f(x-r-9,b),f(x+r+9,b)],2)
 
+    def garden(self,f,u,v,length):
+        # Flowering ivy clings to the cool sides of the timber joints.
+        rng=Random(u*135+v)
+        for j in range(5):
+            n=rng.randrange(9,length)
+            x=u+rng.randint(-6,6)
+            for i in range(n):
+                x+=rng.randint(-1,1)
+                a,b=f(x,v-i)
+                self.pen.point((a,b),'#393021')
+                if i%2: continue
+                sign=rng.choice((-1,1))
+                self.fill('172726',[(a-3,b),(a+4*sign,b-2),(a+2*sign,b+6),(a-3,b+2)])
+                self.fill(rng.choice(['576738','90843b','3d572d','879345']),[(a-2,b),(a+4*sign,b-2),(a+2*sign,b+4)])
+                self.stroke('bbac58',[(a-2,b),(a+1,b-1)])
+                if rng.randrange(9)==0:
+                    self.pen.ellipse((a-2,b-2,a+2,b+1),'#aa3326')
+                    self.pen.point((a,b-1),'#ffe190')
+
     def roof(self,r,b,h,at=0):
         self.course(r,b,9,OAK,at)
         peak=self.xy(at,0,b+h)
@@ -124,6 +143,10 @@ class Building:
                     pts=[tile(low,l),tile(low,rr),tile(high,rr),tile(high,l)]
                     self.fill(['405163','2c2a43'][side],pts,self.rng.randint(-12,13))
                     self.stroke('1d1b2b',pts[:3])
+                    if not (i+j)%3:
+                        self.stroke('61757a' if not side else '494562',[tile(low+.35/count,l),tile(low+.35/count,(rr+l)*.5)])
+                    if (i+j)%4==2:
+                        self.stroke('222337',[tile(low+.6/count,l),tile(low+.66/count,rr)])
                     self.stroke(['819593','52485e'][side],[tile(low+.14/count,l),tile(low+.14/count,rr)])
             for p in (a,c):
                 self.stroke(INK,[p,peak],6)
@@ -181,7 +204,28 @@ def mill(table):
         for h in (191,216,224):
             a.stroke(INK,[f(-118,h),f(118,h)],5)
             a.stroke('d59656',[f(-118,h+2),f(118,h+2)],2)
+    # Castellated corbels and bolted iron brackets pick out the gallery.
+    for s in range(2):
+        f=a.face(s,118)
+        for u in (-116,-60,0,60,116):
+            for c,w in [(INK,8),(OAK,5),(EDGE,2)]:
+                a.stroke(c,[f(u,183),f(u,236)],w)
+            for c,w in [(INK,6),(BRASS,4),(GOLD,2)]:
+                a.fill(c,[f(u,233-w),f(u+w,233),f(u,233+w),f(u-w,233)])
+        for k in (-1,1):
+            a.garden(f,k*81,207,48)
+        g=a.face(s,78)
+        for u in range(-73,77,18):
+            a.stroke(INK,[g(u,377),g(u,395)],7)
+            a.stroke(EDGE,[g(u-2,381),g(u-2,390)],3)
+        a.garden(a.face(s,94),63 if not s else -69,132,75)
     a.roof(95,393,132)
+    # Hammered copper pennon and compass finial.
+    x,y=a.xy(0,0,550)
+    a.fill(INK,[(x,y-8),(x+50,y-15),(x+37,y-6),(x+43,y+1),(x,y+5)])
+    a.fill('934532',[(x+2,y-7),(x+46,y-14),(x+34,y-6),(x+40,y),(x+2,y+3)])
+    a.stroke(GOLD,[(x,y-7),(x+45,y-14)])
+    a.fill(GOLD,[(x+10,y-4),(x+18,y-9),(x+26,y-6),(x+18,y-1)])
     for c,w in [(INK,33),(OAK,26),(EDGE,8)]:
         a.stroke(c,[a.xy(-78,0,380),a.xy(-115,0,380)],w)
     a.put('mill',table)
@@ -222,4 +266,6 @@ def belfry(table):
         a.stroke('ae242c',[f(0,154),f(0,63)],10)
         for h,w,c in [(24,9,GOLD),(17,6,BRASS),(11,4,'307680')]:
             a.fill(c,[f(0,113+h),f(w,113),f(0,113-h),f(-w,113)])
+    for u in (-61,61):
+        a.garden(a.face(0,17,u),-12,145,67)
     a.put('belfry',table)

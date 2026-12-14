@@ -19,8 +19,7 @@ var regions
 var data = {}
 var area = -1
 var nav = AStarGrid2D.new()
-var chart
-var chart_image
+var pinned = Vector2.INF
 var lit = []
 var opened = []
 var visited = {}
@@ -51,7 +50,8 @@ func _init():
 	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	nav.update()
 
-func begin(region,retry,defer_upload=false):
+func begin(region,retry):
+	pinned = Vector2.INF
 	if not retry or region!=area:
 		lit.clear()
 		opened.clear()
@@ -62,29 +62,10 @@ func begin(region,retry,defer_upload=false):
 	if area!=region:
 		area = region
 		data = regions[area]
-		var paper = Image.create(SIZE.x,SIZE.y,false,Image.FORMAT_RGB8)
-		var sea = Color("12212d")
-		var ground = [Color("70593e"),Color("514350"),Color("b38a3f")][area]
-		var sand = Color("cda76b")
-		var moss = [Color("414534"),Color("302e40"),Color("607038")][area]
 		for y in SIZE.y:
 			var row = data.grid[y].to_ascii_buffer()
 			for x in SIZE.x:
-				var kind = row[x]-48
-				nav.set_point_solid(Vector2i(x,y),kind==0)
-				var noise = sin(x*.23+y*.08)*cos(y*.32)+.41*sin(y*13.+x*3.1)
-				var ink = sea
-				if kind>0:
-					ink = ground.lerp(moss,.45+.37*noise)
-					if area==MEADOW and x>190 and y<61: ink = Color("9ab6c5")
-					if kind==2: ink = Color("346368")
-					if x>0 and (row[x-1]==48 or (y>0 and data.grid[y-1][x]=="0")):
-						ink = ink.lerp(sand,.54)
-				elif y>1 and data.grid[y-1][x]!="0":
-					ink = Color("091320")
-				paper.set_pixel(x,y,ink*(1.+.055*noise))
-		chart_image = paper
-		if not defer_upload: upload_chart()
+				nav.set_point_solid(Vector2i(x,y),row[x]==48)
 	if area==MEADOW: pass_gate(lit.size()==data.shrines.size())
 	guide(checkpoint)
 
@@ -98,9 +79,25 @@ func pass_gate(open):
 	for i in range(-2,3):
 		nav.set_point_solid(cell(pass_at)+Vector2i(i,0),not open)
 
-func upload_chart():
-	chart = ImageTexture.create_from_image(chart_image)
-	chart_image = null
+func chart_point(p):
+	var middle = PLANE*(ORIGIN+Vector2(SIZE)*TILE*.5)
+	return Vector2(480,269)+(p-middle)*.104
+
+func choose_route(p,here):
+	# A second tap on the same landmark restores automatic guidance.
+	var nearest = 23.
+	var target = Vector2.INF
+	for landmark in data.caches+data.shrines:
+		if landmark in opened or landmark in lit: continue
+		var distance = p.distance_to(chart_point(landmark))
+		if distance<nearest:
+			target = landmark
+			nearest = distance
+	if target==Vector2.INF: return false
+	pinned = target if target!=pinned else Vector2.INF
+	last_cell = Vector2i(-1,-1)
+	guide(here)
+	return true
 
 func cell(p):
 	return Vector2i(((inverse*p-ORIGIN)/TILE).floor())
@@ -145,6 +142,9 @@ func waypoint(p,points,look):
 	return points[0]
 
 func guide(p):
+	if pinned in opened or pinned in lit:
+		pinned = Vector2.INF
+		last_cell = Vector2i(-1,-1)
 	if cell(p)==last_cell: return
 	last_cell = cell(p)
 	var closest = INF
@@ -153,6 +153,12 @@ func guide(p):
 		if d<closest:
 			location = data.names[i]
 			closest = d
+	if pinned!=Vector2.INF:
+		route = path(p,pinned)
+		if not route.is_empty():
+			destination = pinned
+			return
+		pinned = Vector2.INF
 	if lit.size()==data.shrines.size():
 		destination = data.exit if unlocked else data.boss
 		route = path(p,destination)

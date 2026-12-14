@@ -1,0 +1,267 @@
+"""Pigmented enamel, gilt tracery and ink maps for the player's field guide."""
+import json
+from math import sin, cos, pi, tau
+from random import Random
+from pathlib import Path
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+def tint(c):
+    return np.array(tuple(bytes.fromhex(c)))
+
+def raster(a):
+    return Image.fromarray(np.uint8(np.clip(a,0,255)))
+
+def radial(p,a,r):
+    return (p[0]+r*cos(a),p[1]+r*sin(a))
+
+def signet(i):
+    # Work in the same 160-unit frame as the copper seal on the action bar.
+    glow=['ea5223','3dabe7','478cff','f78c22','7c55fc','379c8d',
+          'd11649','f6541c','347bd9','9d3cce','5597ea','e7a235',
+          'f49222','24aaaa','844ce2','639331','4e69c6'][i]
+    light=['ffdf82','bcffff','bffafa','ffc457','ffd9ff','acfce4',
+           'ff9599','ffb84e','98ffff','ffbef9','c4ffff','ffda74',
+           'ffe56c','abffff','d19bff','cdf581','a7bdff'][i]
+    rng=Random(i*37)
+    y,x=np.mgrid[-80:80,-80:80]
+    r=np.hypot(x,y)
+    a=np.arctan2(y,x)
+    noise=np.random.default_rng(i).uniform(-4,4,r.shape)
+    vignette=(1-r/79).clip(0,1)
+    rays=np.maximum(0,np.cos(15*a+r*.052))**9
+    grain=.085*np.sin(3*a+.084*r)+.043*rays+.036*np.sin(8*a+.034*r)
+    field=raster([10,9,21]+(vignette**1.7*.48+grain*vignette)[:,:,None]*tint(glow)+noise[:,:,None])
+    field.putalpha(Image.fromarray(np.uint8(r<=54)*255))
+    etching=Image.new('RGBA',(160,160))
+    d=ImageDraw.Draw(etching)
+    p=(80,80)
+    hot='#fff9df'
+    def line(points,w=3,c=hot):
+        d.line(points,'#'+glow,w+6,joint='curve')
+        d.line(points,'#'+light,w+3,joint='curve')
+        d.line(points,c,w,joint='curve')
+    def edge(points):
+        d.polygon(points,'#'+light)
+        d.polygon([points[0],points[1],points[-1]],hot)
+    def star(q,r,n=4):
+        pts=[radial(q,j*pi/n,r if j%2==0 else r*.27) for j in range(2*n)]
+        d.polygon(pts,'#'+light)
+        d.polygon([radial(q,j*pi/n,r*.7 if j%2==0 else r*.12) for j in range(2*n)],hot)
+    def arc(radius,start,end,w=2):
+        line([radial(p,start+(end-start)*j/34,radius) for j in range(35)],w)
+    def bolt(x,y,scale):
+        edge([(x+18*scale,y-39*scale),(x-22*scale,y+3*scale),(x-3*scale,y+3*scale),
+              (x-13*scale,y+36*scale),(x+18*scale,y-6*scale),(x+1*scale,y-6*scale)])
+    if i==0:
+        edge([(114,47),(86,100),(85,80),(46,111),(74,74),(58,74)])
+        line([(49,80),(62,63),(86,55)])
+        line([(80,112),(99,99),(111,75)])
+        star((109,50),13)
+    elif i in [1,10]:
+        if i==1:
+            for j in range(6):
+                a=j*pi/3-pi/2
+                line([p,radial(p,a,41)],2)
+                for k in [-1,1]:
+                    line([radial(p,a,21),radial(p,a+k*.41,34)],2)
+        else:
+            for j in [-1,0,1]:
+                q=radial((80,108),-pi/2+j*.64,68 if not j else 48)
+                edge([q,(q[0]+10,q[1]+22),(80,109),(q[0]-10,q[1]+22)])
+            line([(48,103),(80,117),(112,103)])
+        star(p,17)
+    elif i in [2,8,14]:
+        if i==2:
+            line([(48,91),(65,67),(74,66)])
+            line([(92,96),(108,73)])
+        elif i==8:
+            for q in [(54,91),(105,65)]:
+                star(q,16)
+                line([q,p],2)
+        else:
+            arc(32,-.78,1.3)
+            arc(32,2.4,4.4)
+            for q in [(45,79),(115,79)]: star(q,9)
+        bolt(80,80,1.16)
+    elif i in [3,9]:
+        for j in range(3):
+            a=j*tau/3+.15
+            pts=[radial(p,a+t*.16,41-t*1.7) for t in range(15)]
+            edge(pts+[radial(p,a+t*.16,41-t*1.7-sin(t*.22)*10) for t in range(14,-1,-1)])
+        if i==9:
+            arc(13,0,tau)
+            d.ellipse((70,70,90,90),'#17132a')
+        else: star(p,16)
+    elif i in [4,5,11]:
+        for j in [-1,0,1]:
+            a=-.8+j*(.48 if i==5 else 0)
+            q=radial((65,95),a+pi*.5,j*18 if i!=5 else 0)
+            end=radial(q,a,60-11*abs(j))
+            line([radial(q,a,-16+10*abs(j)),end],2)
+            if i==5:
+                edge([end,radial(end,a+2.7,20),radial(end,a+pi,13),radial(end,a+3.6,20)])
+            else: star(end,15 if not j else 9)
+        if i==11: arc(31,1.94,2.84)
+    elif i==6:
+        edge([radial(p,1.52+j*.132,36) for j in range(26)]+[radial((91,71),1.87+j*.099,31) for j in range(25,-1,-1)])
+        star((94,70),20)
+    elif i==7:
+        for j in [-1,1]:
+            line([(80+j*5,107),(80+j*17,91),(80+j*27,94),(80+j*38,79)],3)
+            edge([(80+j*7,87),(80+j*26,53),(80+j*22,77)])
+        star((80,72),27)
+    elif i==12:
+        for j in range(12):
+            a=j*pi/6
+            edge([radial(p,a,44 if not j%3 else 34),radial(p,a-.2,23),radial(p,a+.2,23)])
+        arc(18,0,tau)
+        star(p,12)
+    elif i==13:
+        line([(80,46),(56,82),(55,95),(62,106),(80,114),(98,106),(105,95),(104,82),(80,46)])
+        line([(68,88),(92,88)],5)
+        line([(80,76),(80,100)],5)
+    elif i==15:
+        for j in [-1,1]:
+            line([(80,112),(80+j*23,85),(80+j*27,61)],2)
+            for t in (0,1):
+                edge([(80+j*(10+14*t),93-t*17),(80+j*(17+22*t),88-t*17),(80+j*(28+10*t),80-t*21)])
+        edge([(80,43),(91,65),(80,88),(69,65)])
+    else:
+        line([(80,44),(114,60),(105,95),(80,117),(55,95),(46,60),(80,44)])
+        star(p,24)
+    aura=etching.getchannel('A').filter(ImageFilter.GaussianBlur(8))
+    coat=Image.new('RGBA',field.size,'#'+glow)
+    coat.putalpha(aura.point(lambda v:min(180,v)))
+    field.alpha_composite(coat)
+    field.alpha_composite(etching)
+    d=ImageDraw.Draw(field)
+    for _ in range(20):
+        q=radial(p,rng.random()*tau,rng.randint(35,51))
+        d.line([q,(q[0]+1,q[1]+1)],'#'+light,rng.choice([1,1,2]))
+    for j in range(12):
+        d.arc((25,25,135,135),j*30+6,j*30+24,'#'+light,1)
+    return field
+
+
+def lancet():
+    # A miniature triptych. Light caught by each leaded panel graduates
+    # towards a warm horizon, leaving a quiet centre behind the knight.
+    rng=Random(76)
+    im=Image.new('RGBA',(196,312))
+    d=ImageDraw.Draw(im)
+    for x,w,y in [(31,29,60),(165,29,60),(98,64,5)]:
+        def curve(s,k,h):
+            return [(x+s*(w-k)*(1-(j/28)**2),y+h+(1-j/28)*w*1.42) for j in range(29)]
+        for k,c in enumerate(['161724','644635','cca466','5c3a2a','212330','a38356','382c29','0e121f']):
+            pts=[(x-w+k,297)]+curve(-1,k,k)+curve(1,k,k)[::-1]+[(x+w-k,297)]
+            d.polygon(pts,'#'+c)
+        for j in range(50,484,12):
+            for u in range(-w+9,w-8,3):
+                top=int(y+8+w*1.42*(1-(1-abs(u)/(w-8))**.5))
+                v=j+int(u*.54)
+                if v<top or v>283: continue
+                q=rng.randrange(10)
+                lum=(1-abs(180-v)/220)*(.72+q*.044)
+                rgb=np.array([35,62,81]) if v<198 else np.array([59,51,59])
+                d.line([(x+u,v),(x+u,v+10)],tuple((rgb*lum).astype(int)),3)
+        for s in [-1,1]:
+            for j in (0,4,7):
+                a=x+s*(w-j)
+                d.line([(a,y+w*1.42),(a,288)],['#a37d52','#594735'][s==1],2)
+            for v in [y+w*1.42,267,279]:
+                a=x+s*(w-4)
+                d.rectangle((a-5,v-4,a+5,v+4),'#402f2b','#927147')
+                d.line([(a-6,v-3),(a+6,v-3)],'#d6b677')
+    for radius,c in [(71,'8c6544'),(68,'574639'),(53,'8b704e'),(34,'715136')]:
+        d.ellipse((98-radius,137-radius,98+radius,137+radius),outline='#'+c)
+    for j in range(32):
+        a=j*tau/32
+        d.line([radial((98,137),a,39),radial((98,137),a,79 if not j%4 else 59)],'#a68251')
+    for y,c in enumerate(['c4975a','604d42','27232b','56443c','202126']):
+        d.line([(4,285+y*2),(192,285+y*2)],'#'+c,2)
+    return im
+
+def ornaments():
+    sheet=Image.new('RGBA',(800,960))
+    for j in range(17):
+        sheet.paste(signet(j),(160*(j%5),160*(j//5)))
+    sheet.paste(lancet(),(0,640))
+    sheet.save('art/enamel.png')
+
+
+def atlas():
+    from scipy.ndimage import distance_transform_edt, gaussian_filter, label
+    maps=json.loads(Path('art/wilds.json').read_text())['regions']
+    maps.append(json.loads(Path('art/sunmeads.json').read_text())['region'])
+    # Atlas pages share an exact mapping with chart_point(). Bake the fine
+    # coastline and hachures once instead of uploading the grid at startup.
+    book=Image.new('RGB',(1280,2520))
+    y,x=np.mgrid[-420:420,-640:640]
+    a=(x-.8125*y/.75)*.75/(.208*1.2578125)+1632
+    b=(y+.625*x)/(.208*1.2578125)+1008
+    for k,data in enumerate(maps):
+        rng=Random(311+k)
+        r=rng.randint
+        grid=np.array([list(row) for row in data['grid']])
+        u=((a+416)//16).astype(int).clip(0,255)
+        v=((b+336)//16).astype(int).clip(0,167)
+        land=(grid[v,u]=='1')&(a>=0)&(a<=3360)&(b>=-50)&(b<2010)
+        land=gaussian_filter(land.astype('f'),2.3)>.46
+        # Small navigation exclusions are rocks or buildings, not lakes.
+        pools,_=label(~land)
+        sizes=np.bincount(pools.ravel())
+        land|=sizes[pools]<3400
+        height=distance_transform_edt(land)-distance_transform_edt(~land)
+        jitter=np.random.default_rng(42).normal(0,1,x.shape)
+        grain=gaussian_filter(jitter,4)*38+gaussian_filter(jitter,1)*18+3*jitter
+        ink=tint(['102732','181a2a','142d38'][k])
+        parchment=tint(['b2966b','958699','c69d60'][k])
+        ocean=ink+np.exp(-abs(height[:,:,None])/46.)*[23,40,44]+grain[:,:,None]*.33
+        for n in [8,15,28]:
+            ocean[abs(height+n)<.62]+=np.array([17,28,29])*(1.3-n/33)
+        ground=parchment+grain[:,:,None]
+        ground-=np.exp(-abs(height[:,:,None])/20.)*np.array([57,52,37])
+        if k==2: ground[(a>2610)&(b<663)]+=[-7,29,79]
+        rgb=np.where(land[:,:,None],ground,ocean)
+        rgb[(height<0)&(height>-5)]*=.34
+        relief=np.roll(height,7,axis=0)
+        rgb[(height<0)&(relief>0)]=tint('543f33')
+        rgb[(height<0)&(relief>=1)&(relief<2)]=tint('987252')
+        rgb[(height>0)&(height<=2.1)]=tint('e7cb8f')
+        rgb *= (1-.52*np.clip((np.hypot(x*.75,y)-368)/103.,0,1))[:,:,None]
+        canvas=raster(rgb)
+        d=ImageDraw.Draw(canvas,'RGBA')
+        def pt(p):
+            x,y=p[0]-1632,p[1]-1008
+            return round(640+.208*(x+.8125*y)),round(420+.208*(y*.75-x*.625))
+        for _ in range(2600):
+            i,j=r(8,1272),r(15,817)
+            if height[j,i]<-36: d.line((i,j,i+r(2,12),j),(160,209,221,r(8,39)))
+        for key,u,v,z in data['props']:
+            if not key.startswith(('fir','oak','rock','mill')): continue
+            i,j=pt((u,v))
+            if i<9 or i>=1271 or j<22 or j>=829 or height[j,i]<3: continue
+            ink=(42,29,35,162)
+            if key=='mill':
+                d.rectangle((i-6,j-15,i+6,j),fill='#e8ca85',outline=ink,width=2)
+                d.polygon([(i-9,j-14),(i,j-22),(i+9,j-14)],ink)
+                for s in [-1,1]: d.line((i-9,j-12-s*9,i+9,j-12+s*9),ink,2)
+            elif key.startswith('rock'):
+                d.line([(i-6,j),(i,j-8),(i+6,j)],ink,2)
+                d.line([(i,j-8),(i-1,j),(i+5,j)],ink,2)
+            elif r(0,4):
+                d.line((i,j,i,j-12),ink,2)
+                for h in range(3):
+                    w=h+2
+                    d.line([(i-w,j-9+3*h),(i,j-14+3*h),(i+w,j-9+3*h)],ink,2)
+        for start,end,_ in data['links']:
+            l,h=pt(data['nodes'][start]),pt(data['nodes'][end])
+            d.line([l,h],(68,45,38,158),4)
+            d.line([l,h],(248,208,135,176),2)
+        book.paste(canvas,(0,k*840))
+    book.save('art/charts.png')
+
+if __name__=='__main__':
+    ornaments()
+    atlas()

@@ -11,6 +11,7 @@ const CYCLE = 40.
 
 var rng = RandomNumberGenerator.new()
 var goal: Vector2
+var flank_point = Vector2.INF
 var remaining = 0.
 var pace = 0.
 var velocity = 0.
@@ -32,6 +33,7 @@ func _init(p,k,offset):
 	remaining = rng.randf_range(.08,REST[k])
 
 func rest(p,k):
+	flank_point = Vector2.INF
 	goal = p
 	velocity = 0.
 	remaining = REST[k]*rng.randf_range(.58,1.42)
@@ -113,3 +115,34 @@ func tick(a,m,dt):
 	m.running = true
 	m.stride += travel/(CYCLE*SCALE[k])
 	if distance-travel<.45: rest(m.p,k)
+
+# Oracles drift into a fresh firing lane after recovery. Commit to one
+# open side instead of flipping direction as nearby enemies move.
+func flank(a,m):
+	flank_point = Vector2.INF
+	var away = a.hero.direction_to(m.p)
+	var retreat = 1.-smoothstep(75.,149.,a.hero.distance_to(m.p))
+	var side = 1. if rng.randi()%2 else -1.
+	for sign in [side,-side]:
+		var move = away.orthogonal()*sign*36.+away*(retreat*23.-6.)
+		var point = m.p+move
+		if not free_route(a,m,point) or not a.world.clear_line(point,a.hero): continue
+		flank_point = point
+		break
+
+func sidestep(a,m,dt):
+	if flank_point==Vector2.INF: return false
+	if m.wait<.18 or m.p.distance_to(flank_point)<2. or not a.world.clear_line(m.p,a.hero):
+		flank_point = Vector2.INF
+		return false
+	var speed = 67.*(.28 if m.slow>0 else 1.)
+	var step = (flank_point-m.p).limit_length(speed*dt)
+	var next = a.world.move(m.p,step)
+	var delta = next-m.p
+	if delta.length_squared()<.25*step.length_squared():
+		flank_point = Vector2.INF
+		return false
+	m.p = next
+	m.running = true
+	m.stride += (delta/PLANE).length()/(56.*SCALE[m.k])
+	return true

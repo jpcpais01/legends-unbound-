@@ -469,6 +469,16 @@ def viaducts(k):
             s.box(0,i,150,1,col)
         for x in [0,75,149]:
             m.finial(x,18,3,17)
+    def pendant():
+        # Hammered sunburst, contrasting enamel and a pointed silhouette.
+        for j in range(58):
+            radius=min(13,1+j*.49,(59-j)*.64)
+            for q,col in enumerate((INK,METAL[4],c[2],c[4])):
+                if radius>q: s.path(col,15-radius+q,j,15+radius-q,j)
+        for r,col in [(12,INK),(10,METAL[3]),(8,METAL[5]),(6,c[1]),(4,m.jewel[2]),(2,c[8])]:
+            s.gem(15,35,r,r+4,col)
+        s.path(METAL[6],15,3,15,19)
+    crown=capture('crown%d'%k,pendant,(0,0,30,58))
     balustrade = capture('rail%d'%k,rail,(0,0,150,18))
     for i,(start,end,y) in enumerate(wilds.REGIONS[k]['bridges']):
         width = end-start
@@ -484,6 +494,14 @@ def viaducts(k):
                     row = (v-158)//9
                     if (v-158)%9==0 or (u+row*13)%26==0:
                         pixels[u,v] = (*s.tone(pixels[u,v][:3],.72),255)
+        # Faint metal inlays guide the eye along the old processional road.
+        d=ImageDraw.Draw(span,'RGBA')
+        for side in (-1,1):
+            edge=80+side*54
+            d.line((16,edge,16+width,edge),(39,25,29,170),3)
+            d.line((16,edge,16+width,edge),(229,183,94,203))
+            for u in range(30,width+12,28):
+                d.polygon([(u-4,edge),(u,edge-4),(u+4,edge),(u,edge+4)],'#403338','#c99848')
         # A horizontal flagstone deck and vertical spandrel meet along
         # their shared edge. The spring line is a full storey above water.
         weathering.creepers(span,width,k)
@@ -536,6 +554,11 @@ def viaducts(k):
                 quad('molding%d'%k,[point(u-9,y-7,h),point(u-9,y+7,h),
                                      point(u-9,y+7,0),point(u-9,y-7,0)],.74)
                 horizontal('lid%d'%k,u-9,u+9,y-7,y+7,h,1.18)
+                if 0<j<n:
+                    if y<0:
+                        vertical(crown,u-12,u+12,y,87,37)
+                    else:
+                        vertical(crown,u-12,u+12,y+10,15,-42,.86)
 
 
 def pack():

@@ -50,7 +50,7 @@ func prepare():
 	frames = JSON.parse_string(FileAccess.get_file_as_string("res://art/rig.json"))
 	if not frames or not frames.has("skeleton") or models.is_empty(): return false
 	world = preload("res://exploration.gd").new()
-	world.begin(0,false,true)
+	world.begin(0,false)
 	grove = preload("res://grove.gd").new()
 	grove.load_region(world)
 	if not landscape.decode(): return false

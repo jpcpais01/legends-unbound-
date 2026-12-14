@@ -71,6 +71,13 @@ var fields = []
 var chain_left = 0.
 var buffered = -1
 var buffer_left = 0.
+const BUFFER = .17
+const GUARD_WINDOW = .16
+const SURGE_WIND = .7
+var guard_until = -1.
+var guard_button = -1
+var guard_flash = 0.
+var ward_time = 0.
 var pulse = 0.
 var flash_at = Vector2.ZERO
 var flash_color = GOLD
@@ -181,9 +188,7 @@ func resume_journey():
 
 func reset(prepared=false):
 	hp = gear.max_hp()
-	if prepared:
-		world.upload_chart()
-	else:
+	if not prepared:
 		world.begin(area,screen=="lost")
 		grove.load_region(world)
 	cut_path.clear()
@@ -218,6 +223,10 @@ func reset(prepared=false):
 	drops.clear()
 	mobs.clear()
 	cooldown.fill(0.)
+	guard_flash = 0.
+	guard_until = -1.
+	guard_button = -1
+	ward_time = 0.
 	swing = 0.
 	notice = 0.
 	invul = 0.
@@ -321,7 +330,7 @@ func dict_mob(p,k,health):
 		"patrol":Patrol.new(p,k,offset),"home":p,"awake":false,"repath":0.,"via":p,
 		"p":p,"k":k,"hp":health,"max":health,"seed":offset,"wait":.6+randf(),
 		"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"reaction":Vector2.ZERO,
-		"phase":0,"dir":wrapf(offset*TAU,-PI,PI),"stride":0.,"running":false,"recover":0.
+		"phase":0,"surge":0.,"surge_angle":0.,"dir":wrapf(offset*TAU,-PI,PI),"stride":0.,"running":false,"recover":0.
 	}
 
 func change_screen(s):
@@ -354,6 +363,9 @@ func _notification(what):
 
 func menu_click(p):
 	if screen=="map":
+		if world.choose_route(p,hero):
+			news = "Following the main road" if world.pinned==Vector2.INF else "Route marked on your map"
+			notice = 1.65
 		change_screen("")
 		return
 	if screen == "bag":
@@ -379,7 +391,9 @@ func menu_click(p):
 				var lost = gear.max_hp()-hp
 				if idx!=gear.equipped[slot] and (slot==0 or slot==2) and swing>0:
 					# Cancel windup if the source item changes while paused.
-					if pending: cooldown[action] = 0.
+					if pending:
+						cooldown[action] = 0.
+						guard_until = -1.
 					pending = false
 					swing = 0.
 					chain_left = 0.
@@ -491,6 +505,30 @@ func sparks(p,c,n):
 	for i in n:
 		fx("spark",p,c,randf_range(.15,.43),randf_range(2,5),Vector2.from_angle(randf()*TAU)*randf_range(40,196))
 
+# Only an actual collision earns a refund. Auto-repeat and pre-existing
+# protection cannot earn one, and a volley spends the window just once.
+func incoming(amount,direction,attacker=null):
+	if invul<=0.:
+		fx("impact",hero-Vector2(0,49),RED,.18,[direction.angle(),false,49.])
+		hurt(amount)
+		return
+	if clock>guard_until+.00001: return
+	guard_until = -1.
+	guard_flash = .55
+	cooldown[guard_button] = maxf(0.,cooldown[guard_button]-.35*delay[guard_button])
+	var at = hero-direction*23.-Vector2(0,52)
+	sound.perfect_guard(at)
+	illuminate(at,GOLD,1.1)
+	fx("impact",at,GOLD,.23,[direction.angle(),true,hero.y-at.y])
+	fx("text",hero-Vector2(0,128),GOLD,.75,"Perfect Guard",Vector2.UP*29.)
+	for i in range(-4,5):
+		fx("spark",at,GOLD,.29,4.,-direction.rotated(i*.29)*(145.-abs(i)*13.))
+	frozen = maxf(frozen,.034)
+	if attacker!=null and attacker.k!=3:
+		attacker.push = -direction*183.
+		attacker.flash = .125
+		attacker.reaction = -direction
+
 func hurt(amount):
 	if invul > 0: return
 	invul = .57
@@ -522,7 +560,7 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 		# still moves mostly away from the blow, keeping the combo in reach.
 		impact_axis = travel.normalized()
 		m.reaction = m.reaction.lerp(impact_axis,.32).normalized()
-	fx("impact",point,element,.15 if travel!=Vector2.ZERO else .19,[impact_axis.angle(),crit,m.p.y-point.y])
+	fx("impact",point,element,.15 if travel!=Vector2.ZERO else .19,[impact_axis.angle(),crit,m.p.y-point.y,m.k])
 	if push>0.: m.push = m.reaction*push*(.24 if m.k==3 else 1.)
 	fx("text",Vector2(m.p.x,m.p.y-(86 if m.k!=3 else 136)),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
 	sparks(point,GOLD if crit else element,5)
@@ -683,12 +721,12 @@ func current_pose(item):
 
 # A press just before recovery ends is retained, even if the finger lifts.
 # Held actions use the same path without enqueuing repeats.
-func cast(index, press=false):
+func cast(index, press=false, queued_age=INF):
 	if screen != "": return
 	if cooldown[index]>0 or dash_time>0 or pending or swing>duration*.53:
-		if press and cooldown[index]<.17:
+		if press and cooldown[index]<=BUFFER:
 			buffered = index
-			buffer_left = .17
+			buffer_left = BUFFER
 		return
 	var item = gear.equipped[0]
 	var weapon = item%Gear.FAMILIES
@@ -747,7 +785,14 @@ func cast(index, press=false):
 			step = aim*clampf(distance-REACH[weapon]*.72,0.,20.)
 		# Fold the elbow to put the blade past the wrist in close quarters.
 		close_grip = 1.-smoothstep(33.,65.,distance-step.length())
-	if index!=0: invul = maxf(invul,.21)
+	if index!=0:
+		# A queued tap keeps its original timestamp, even if the player
+		# held the same button through the previous move's recovery.
+		var age = 0. if press else queued_age
+		if age<=GUARD_WINDOW and invul<=0.:
+			guard_until = clock+GUARD_WINDOW-age
+			guard_button = index
+		invul = maxf(invul,.21)
 	sound.windup(item,index,attack_cape,duration*release_phase)
 
 func release_attack():
@@ -764,11 +809,12 @@ func release_attack():
 		illuminate(hero,tint,1.)
 		fx(["solar","tide","storm","briar","ward"][cape],hero,tint,.52 if cape==2 else .94,320.)
 		sparks(origin,tint,36)
-		invul = .84
+		invul = maxf(invul,.84)
 		shake = 5.
 		if cape==4:
 			shots = shots.filter(func(s): return not s.enemy or s.p.distance_to(hero)>320.)
-			invul = 2.45
+			ward_time = 2.45
+			invul = maxf(invul,ward_time)
 		if cape==1: hp = mini(gear.max_hp(),hp+45)
 		if cape==2:
 			storm = 3.
@@ -776,7 +822,9 @@ func release_attack():
 		for m in mobs:
 			if hero.distance_to(m.p)<320 and world.clear_line(hero,m.p):
 				hit(m,power*[4.,2.,2.6,3.,3.2][cape]+blast,30. if cape==3 else 300.,tint)
-				if cape==3: m.slow = 4.5
+				if cape==3:
+					m.slow = 4.5
+					m.bound = true
 				if cape==2: fx("thunder",m.p,VIOLET,.52)
 		return
 	if index==1 and attack_item>=Gear.FAMILIES:
@@ -794,7 +842,7 @@ func release_attack():
 	if index==0: return
 	var reach = 209.
 	var hue = [GOLD,ICE,Color("61f5ff"),Color("ff8751")][weapon]
-	invul = .43
+	invul = maxf(invul,.43)
 	if weapon in [0,2]:
 		dash = dir*minf(1080.,maxf(0.,dist-23.)/.14)
 		dash_time = .14
@@ -818,7 +866,9 @@ func release_attack():
 		if m.hp<=0: continue
 		if hero.distance_to(m.p)<=reach+(26 if m.k==3 else 0) and world.clear_line(hero,m.p):
 			hit(m,power*3.2,185,hue)
-			if weapon == 1: m.slow = 2.4
+			if weapon==1 and m.slow<2.4:
+				m.slow = 2.4
+				m.bound = false
 			connected = true
 	if connected:
 		shake = 2.8
@@ -921,7 +971,7 @@ func sweep_melee(previous_root,dt):
 
 func relic_skill(dir):
 	var point = hero+dir*minf(168.,hero.distance_to(target.p) if target!=null else 168.)
-	invul = .38
+	invul = maxf(invul,.38)
 	shake = 2.
 	match attack_item:
 		Gear.Weapon.NIGHTGLASS:
@@ -1128,11 +1178,42 @@ func progress():
 		recovery_time *= 1.-drag*(1.-recovery_time)
 	return lerpf(CONTACT,1.,recovery_time)
 
+# Keep close attacks a readable beat apart. The first attacker commits
+# to a point, giving the player the option to move or time a guard.
+func can_telegraph(m):
+	for other in mobs:
+		if is_same(m,other) or other.hp<=0: continue
+		if other.surge>0.: return false
+		if other.wind<=0.: continue
+		if m.k==3 or other.k==3: return false
+		if (m.k==2)==(other.k==2) and other.wind>.20: return false
+	return true
+
+func surge_turn(m,dt):
+	# Telegraph the exact lanes; the volley neither tracks the player
+	# during the charge nor changes direction when a frame is dropped.
+	if m.surge>0.:
+		m.surge = maxf(0.,m.surge-dt)
+		if m.surge<=.00001:
+			m.surge = 0.
+			sound.emit_at("pulse",m.p,0.,.72)
+			for i in 8:
+				projectile(m.p,Vector2.from_angle(m.surge_angle+i*PI/4.),98,10,VIOLET,true)
+			m.wait = maxf(m.wait,.48)
+		return true
+	if clock<m.phase or not can_telegraph(m) or not world.clear_line(m.p,hero): return false
+	m.phase = clock+3.4
+	m.surge = SURGE_WIND
+	m.surge_angle = m.p.angle_to_point(hero)
+	sound.emit_at("warn3",m.p,-3.,1.33,.12,2)
+	return true
+
 func enemy_turn(m,dt):
 	var distance = hero.distance_to(m.p)
 	var patrol = m.patrol
 	if distance>640. and m.awake:
 		m.awake = false
+		m.surge = 0.
 		m.wind = 0.
 		m.recover = 0.
 		m.flash = 0.
@@ -1152,6 +1233,7 @@ func enemy_turn(m,dt):
 		m.repath = 0.
 	if leash or (not m.awake and m.p.distance_to(m.home)>Patrol.RANGE[m.k]+2.):
 		if m.awake:
+			m.surge = 0.
 			m.wind = 0.
 			m.recover = 0.
 			m.repath = 0.
@@ -1194,6 +1276,7 @@ func enemy_turn(m,dt):
 				var base = Vector2(socket.x,m.p.y+sin(m.dir)*40.)
 				var heading = base.direction_to(m.aim) if m.p.distance_to(m.aim)>85. else Vector2.from_angle(m.dir)
 				projectile(m.p,heading,176,damage,RED,true,0,-1,base,socket)
+				patrol.flank(self,m)
 			else:
 				var radius = [46,42,0,93][m.k]
 				fx("rupture",m.aim,RED,.38,radius)
@@ -1203,25 +1286,20 @@ func enemy_turn(m,dt):
 				else:
 					fx("claw",m.aim-Vector2(0,41),RED,.19,m.dir)
 				if hero.distance_to(m.aim)<radius and world.clear_line(m.p,hero):
-					if invul<=0.:
-						fx("impact",hero-Vector2(0,53),GOLD,.18,[m.dir,false,53.])
-					hurt(damage)
+					incoming(damage,Vector2.from_angle(m.dir),m)
 				if m.k==3:
 					for i in 10: projectile(m.p,Vector2.from_angle(i*TAU/10+clock),126,12,VIOLET,true)
 			m.wait = 1.15 if m.k!=3 else .88
 		return
 	if m.recover>0: return
-	if m.k==3 and area and m.phase<=clock:
-		m.phase = clock+3.4
-		sound.emit_at("pulse",m.p,0.,.72)
-		for i in 8:
-			projectile(m.p,Vector2.from_angle(i*PI/4+clock),98,10,VIOLET,true)
+	if m.k==3 and area==1 and surge_turn(m,dt): return
+	if m.k==2 and patrol.sidestep(self,m,dt): return
 	var delta = hero-m.p
 	if m.repath<=0 or m.p.distance_to(m.via)<7:
 		m.repath = .32
 		m.via = hero if world.clear_line(m.p,hero) else world.waypoint(m.p,world.path(m.p,hero),6)
 	if delta.length() < [39,38,274,90][m.k] and world.clear_line(m.p,hero):
-		if m.wait <= 0:
+		if m.wait <= 0 and can_telegraph(m):
 			m.aim = hero
 			m.dir = m.p.angle_to_point(m.aim)
 			m.wind = .74 if m.k==3 else .51
@@ -1229,10 +1307,18 @@ func enemy_turn(m,dt):
 	else:
 		var speed = [45,79,38,56][m.k]*(.28 if m.slow>0 else 1.)
 		var v = m.p.direction_to(m.via)*speed
+		# Nightwings bank around the outside of an open approach. Collapse
+		# to the navigation route on a bridge or around a blind corner.
+		if m.k==1 and distance>65. and world.clear_line(m.p,hero):
+			var bend = smoothstep(65.,185.,distance)*.48*(1. if m.seed>2.5 else -1.)
+			var curved = v.rotated(bend)
+			if world.clear_line(m.p,m.p+curved*.36): v = curved
 		for other in mobs:
-			if other == m: continue
+			if is_same(other,m) or other.hp<=0: continue
 			var diff = m.p-other.p
-			if diff.length_squared()<1600: v += diff.normalized()*54
+			var gap = 54. if m.k==3 or other.k==3 else 40.
+			if diff.length_squared()<gap*gap:
+				v += diff.normalized()*54.*(1.-smoothstep(gap*.54,gap,diff.length()))
 		var next = world.move(m.p,v*dt)
 		m.running = next.distance_to(m.p)>.01
 		var ground_delta = (next-m.p)/Vector2(1.,.5)
@@ -1247,6 +1333,74 @@ func advance_mobs(dt):
 			enemy_turn(m,dt)
 			sound.motion(m,stride,dt)
 		if screen!="": return
+
+# Choose the first surface hit by the swept flight segment, independent
+# of camp spawn order. This also covers a target inside the launch socket.
+func first_contact(s,start,end):
+	var best = INF
+	var victim = null
+	var segment = start.distance_to(end)
+	var limit = (segment+44.)*(segment+44.)
+	for m in mobs:
+		if m.hp<=0 or m.p.distance_squared_to(start)>limit: continue
+		if m in s.struck: continue
+		var radius = 44. if m.k==3 else 24.
+		var t = 0.
+		if start.distance_squared_to(m.p)>radius*radius:
+			if segment<=.001: continue
+			t = Geometry2D.segment_intersects_circle(start,end,m.p,radius)
+		if t<0. or t>=best or not world.clear_line(start,m.p): continue
+		best = t
+		victim = m
+	return victim
+
+func advance_shot(s,dt):
+	var start = s.source if s.launching else s.p
+	var end = s.p if s.launching else s.p+s.v*dt
+	var blocked = not world.clear_line(start,end)
+	if blocked:
+		# A final frame can cross the target and then enter a wall. Resolve
+		# contacts up to its lip before deciding whether to ricochet.
+		var safe = start
+		for i in 6:
+			var mid = safe.lerp(end,.5)
+			if world.clear_line(safe,mid): safe = mid
+			else: end = mid
+		end = safe
+	s.p = end
+	if not s.launching: s.t -= dt
+	s.launching = false
+	if s.enemy:
+		var near = Geometry2D.get_closest_point_to_segment(hero,start,end)
+		if near.distance_squared_to(hero)<441. and world.clear_line(start,hero):
+			if invul<=0.: sparks(hero-Vector2(0,43),s.c,6)
+			incoming(s.dmg,s.v.normalized())
+			s.t = 0.
+			return
+	else:
+		while true:
+			var m = first_contact(s,start,end)
+			if m==null: break
+			hit(m,s.dmg,63,s.c,Vector2.INF,s.item,false,s.v)
+			if s.relic==Gear.Weapon.DAWNSTRING:
+				s.struck.append(m)
+				fx("solar_spark",m.p,GOLD,.25)
+				continue
+			if s.relic==Gear.Weapon.WINTERBLOOM:
+				fx("bloom",m.p,ICE,.79,s.v.angle())
+				for other in mobs:
+					if m.p.distance_to(other.p)<143. and world.clear_line(m.p,other.p):
+						if other.slow<3.2:
+							other.slow = 3.2
+							other.bound = false
+						hit(other,s.dmg*.78,46.,ICE)
+			illuminate(m.p-Vector2(0,38),s.c,.62)
+			s.t = 0.
+			return
+	if blocked:
+		fx("impact",end-Vector2(0,37),s.c,.15,[s.v.angle(),false,37.])
+		sound.emit_at("ricochet",end,-4.)
+		s.t = 0.
 
 func _process(elapsed):
 	if screen!="": return
@@ -1279,6 +1433,8 @@ func _process(elapsed):
 	if pending and swing>0. and 1.-swing/duration>=release_phase:
 		contact_frame = 1.-swing/duration
 	invul -= dt
+	guard_flash = maxf(0.,guard_flash-dt)
+	ward_time = maxf(0.,ward_time-dt)
 	notice -= dt
 	chain_left -= dt
 	pulse = maxf(0.,pulse-dt*3.4)
@@ -1286,11 +1442,15 @@ func _process(elapsed):
 	advance_hero(v,dt)
 	follow(dt)
 	if buffered>=0:
+		# Compare the recovery boundary inside this frame with the queue
+		# deadline. A 20 Hz frame can cross both in a single simulation step.
 		buffer_left -= dt
-		if buffer_left<=0: buffered = -1
-		elif cooldown[buffered]<=0 and dash_time<=0 and not pending and swing<=duration*.53:
-			cast(buffered)
+		var ready = maxf(cooldown[buffered],swing-duration*.53)
+		if ready<=.00001 and ready<=buffer_left+.00001 and dash_time<=0. and not pending:
+			cooldown[buffered] = 0.
+			cast(buffered,false,BUFFER-buffer_left)
 			buffered = -1
+		elif buffer_left<=0.: buffered = -1
 	for i in [2,1,0]:
 		if touches.values().has(i) or Input.is_key_pressed(KEYS[i]): cast(i)
 	if storm>0:
@@ -1308,40 +1468,7 @@ func _process(elapsed):
 	advance_mobs(dt)
 	if screen!="": return
 	for s in shots.duplicate():
-		var previous = s.source if s.launching else s.p
-		var next = s.p if s.launching else s.p+s.v*dt
-		if not world.clear_line(previous,next):
-			fx("impact",previous-Vector2(0,37),s.c,.15,[s.v.angle(),false,37.])
-			sound.emit_at("ricochet",previous,-4.)
-			shots.erase(s)
-			continue
-		s.p = next
-		if not s.launching: s.t -= dt
-		s.launching = false
-		if s.enemy:
-			if Geometry2D.get_closest_point_to_segment(hero,previous,s.p).distance_to(hero)<21:
-				if invul<=0.:
-					fx("impact",hero-Vector2(0,43),s.c,.18,[s.v.angle(),false,43.])
-					sparks(hero-Vector2(0,43),s.c,6)
-				hurt(s.dmg)
-				s.t = 0
-		else:
-			for m in mobs:
-				if m.hp>0 and not m in s.struck and Geometry2D.get_closest_point_to_segment(m.p,previous,s.p).distance_to(m.p)<(44 if m.k==3 else 24):
-					hit(m,s.dmg,63,s.c,Vector2.INF,s.item)
-					if s.relic==Gear.Weapon.DAWNSTRING:
-						s.struck.append(m)
-						fx("solar_spark",m.p,GOLD,.25)
-						continue
-					if s.relic==Gear.Weapon.WINTERBLOOM:
-						fx("bloom",m.p,ICE,.79,s.v.angle())
-						for other in mobs:
-							if m.p.distance_to(other.p)<143. and world.clear_line(m.p,other.p):
-								other.slow = 3.2
-								hit(other,s.dmg*.78,46.,ICE)
-					illuminate(m.p-Vector2(0,38),s.c,.62)
-					s.t = 0
-					break
+		advance_shot(s,dt)
 		if s.t<=0: shots.erase(s)
 		if screen!="": return
 	echo_timer -= dt

@@ -41,6 +41,12 @@ var flex = 0.
 var momentum = Vector2.ZERO
 var bank = Vector2.ZERO
 var direction = 1.
+# One damped response for the loaded shoulder and a slower one for the
+# free hem. Keep all inertia in simulation time, independent of rendering.
+var last_face = 0.
+var turn_lag = 0.
+var drape = Vector3.ZERO
+var drape_rate = Vector3.ZERO
 
 func stance(i):
 	var front = Vector2.from_angle(facing)
@@ -48,7 +54,7 @@ func stance(i):
 	var spread = smoothstep(5.,92.,speed)
 	return (front.orthogonal()*(8.5-3.6*spread-.7*run_mix)+front*(5.5+brace*6.)*(1.-smoothstep(5.,65.,speed)))*FLOOR*side
 
-func reset(point,angle):
+func reset(point,angle,keep_drag=false):
 	active = -1
 	landed = -1
 	next = 0
@@ -67,6 +73,11 @@ func reset(point,angle):
 	momentum = Vector2.ZERO
 	bank = Vector2.ZERO
 	direction = 1.
+	if not keep_drag:
+		last_face = angle
+		turn_lag = 0.
+		drape = Vector3.ZERO
+		drape_rate = Vector3.ZERO
 	u = 0.
 	for i in 2:
 		sole[i] = point+stance(i)
@@ -75,6 +86,31 @@ func reset(point,angle):
 		pitch[i] = 0.
 	solve(point)
 
+func secondary_motion(angle,velocity,dt):
+	# Derive turn velocity along the shortest arc across +/- PI.
+	var yaw = clampf(angle_difference(last_face,angle)/dt,-15.,15.)
+	last_face = angle
+	turn_lag = lerpf(turn_lag,yaw,1.-exp(-dt*17.))
+	var front = Vector2.from_angle(angle)
+	var side = front.orthogonal()
+	var lateral = velocity.dot(side)/170.
+	# Side loading curls the hem outside the turn. Backpedalling reduces
+	# the lift. The two signals continue settling after the boots stop.
+	var target = Vector3(
+		clampf(-lateral-yaw*.067,-1.,1.),
+		clampf((velocity.dot(front)+.4*absf(velocity.dot(side)))/165.,0.,1.),
+		clampf(-bank.dot(front),-.7,.7))
+	# Closed form of x'' + 2*b*x' + (b^2+w^2)*(x-target) = 0.
+	# It remains stable even when several frames are skipped.
+	const B = 12.
+	const W = 15.
+	var offset = drape-target
+	var fade = exp(-B*dt)
+	var c = cos(W*dt)
+	var s = sin(W*dt)/W
+	drape = target+(offset*(c+B*s)+drape_rate*s)*fade
+	drape_rate = (drape_rate*(c-B*s)-offset*((B*B+W*W)*s))*fade
+
 func step_height(rate):
 	return 2.2+3.4*smoothstep(5.,95.,rate)+10.5*run_mix
 
@@ -82,8 +118,13 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 	landed = -1
 	var velocity = delta/dt
 	var rate = velocity.length()
-	# Short teleports in scripted scenes and airborne rushes move both feet.
-	if dashing or minf(sole[0].distance_to(point),sole[1].distance_to(point))>52.:
+	# An airborne burst moves both feet together, but the cloth still
+	# catches air and settles through the landing. Teleports clear both.
+	if dashing:
+		reset(point,angle,true)
+		secondary_motion(angle,velocity,dt)
+		return
+	if minf(sole[0].distance_to(point),sole[1].distance_to(point))>52.:
 		reset(point,angle)
 		return
 	# During a strafing attack the chest aims at the target, but the hips
@@ -109,6 +150,7 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 	var impulse = target-momentum
 	momentum = momentum.lerp(target,1.-exp(-dt*11.))
 	bank = bank.lerp(impulse.limit_length(1.),1.-exp(-dt*15.))
+	secondary_motion(angle,velocity,dt)
 	direction = lerpf(direction,clampf(heading_axis.dot(velocity)/58.,-1.,1.) if rate>5. else 1.,1.-exp(-dt*15.))
 	var intensity = smoothstep(0.,172.,speed)
 	# A longer flight allows a longer step without stretching the planted leg.
@@ -177,6 +219,10 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 		# This delays the passing boot at speed while keeping both endpoints.
 		var passage = u-.078*run_mix*sin(PI*u)
 		var swing = origin.lerp(landing,smoothstep(.07*(1.-run_mix),.96,passage))
+		# The shin unfolds before contact. Sweep the leading boot slightly
+		# ahead, then draw it back toward its fixed mark in late flight.
+		var gather = smoothstep(.49,.81,u)*(1.-smoothstep(.81,1.,u))
+		swing += velocity.limit_length(176.)*(.018*run_mix*gather)
 		var gap = (swing-sole[1-i])/FLOOR
 		var outside = hip_offset(i).normalized()
 		var clearance = maxf(0.,9.-gap.dot(outside))
@@ -184,6 +230,9 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 		# Heel rises first, toe clears the ground, then heel leads into contact.
 		var forward = clampf(velocity.dot(Vector2.from_angle(facing))/95.,-1.,1.)
 		var roll = arc*(1.-smoothstep(.23,.66,u))-.42*arc*smoothstep(.46,.79,u)
+		# Lift the toe just before a walking heel strike and straighten
+		# into a flatter running contact.
+		roll -= .24*(1.-run_mix)*gather
 		# Continue the rear heel's arc through the change of support.
 		var recover = 1.-smoothstep(0.,.42,u)
 		pitch[i] = forward*roll*lerpf(.43,1.14,intensity)
@@ -200,6 +249,8 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 			sole[rear] += delta*smoothstep(0.,.90,takeoff)
 			lift[rear] = 15.*launch_mix*smoothstep(0.,1.,takeoff)
 			pitch[rear] = launch_pitch*smoothstep(0.,.82,takeoff)
+			clear_floor(rear)
+		clear_floor(i)
 		sole[i] = swing
 		heading[i] = rotate_toward(heading[i],facing,dt*23.)
 		phase = fposmod((u+i)*.5-.25,1.)
@@ -220,9 +271,18 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 	shift = shift.lerp(bias,1.-exp(-dt*32.))
 	solve(point,dt)
 
+func clear_floor(i):
+	# The ankle sits six pixels above a sole extending ten forward and
+	# five back. A rolling boot must not sink through the floor at toe-off.
+	var extent = 10. if pitch[i]>0. else 5.
+	var clearance = extent*absf(sin(pitch[i]))-ANKLE_HEIGHT*(1.-cos(pitch[i]))
+	lift[i] = maxf(lift[i],clearance)
+
+func hip_angle():
+	return facing+hip_turn+.18*sin(phase*TAU)*smoothstep(8.,70.,speed)*direction
+
 func hip_offset(i):
-	var turn = hip_turn+.18*sin(phase*TAU)*smoothstep(8.,70.,speed)
-	return Vector2.from_angle(facing+turn).orthogonal()*(5.5 if i==0 else -5.5)
+	return Vector2.from_angle(hip_angle()).orthogonal()*(5.5 if i==0 else -5.5)
 
 # Lower the pelvis at long strides, then rise over the supporting boot.
 # Solve both legs from that same pelvis before projecting the joints.

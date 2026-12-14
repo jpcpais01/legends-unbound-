@@ -15,10 +15,13 @@ vec2 sky_field(vec2 pos, float time) {
 	float streak = sin(x*.042+drift*.74) + .36*sin(x*.085-time*.11);
 	float shaft = smoothstep(.18,1.12,streak);
 	float thread = smoothstep(.77,1.27,sin(x*.119+.4*drift)+.39*streak);
-	float beam = gap*(.56+.35*shaft+.18*thread);
+	// Thin breaks through the canopy drift over the broad light field
+	// at a slightly faster pace. Keep this phase common to all receivers.
+	float penumbra = sin(x*.027-time*.46+drift+streak*.32);
+	float beam = gap*(.56+.35*shaft+.18*thread+.07*penumbra);
 	if (meadow) {
 		float clouds = .5+.5*sin(pos.x*.004+pos.y*.008+time*.29);
-		return vec2(.37+.32*beam+.29*clouds, gap*(.02+.039*shaft));
+		return vec2(.31+.33*beam+.35*clouds, gap*(.018+.032*shaft+.014*thread));
 	}
 	return vec2(beam, (.015+.075*shaft+.04*thread)*gap);
 }
@@ -33,5 +36,9 @@ vec3 skylight(vec3 base, vec2 pos, float time, float night) {
 	vec3 key = sky_key(night);
 	if (meadow) ambient = vec3(.56,.64,.78);
 	vec3 direct = base*(ambient + field.x*key*.83);
-	return direct + key*field.y + vec3(.009,.014,.026);
+	// Gently roll bright grain and silver bevels into the highlights
+	// instead of losing the brightest warm and cool palette steps.
+	vec3 result = direct + key*field.y + vec3(.009,.014,.026);
+	vec3 excess = max(result-.81,vec3(0.));
+	return min(result,vec3(.81)) + excess/(1.+excess*3.1);
 }

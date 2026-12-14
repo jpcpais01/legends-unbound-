@@ -5,7 +5,7 @@ root=$(pwd)
 output=$(mktemp -d)
 mkdir "$output/art"
 cd "$output"
-for builder in draw figures metal icon sanctuary magic wilds sunmeads relief horizon; do
+for builder in draw figures metal icon sanctuary magic wilds sunmeads relief horizon illuminations; do
   python "$root/tools/$builder.py"
 done
 for file in "$root"/art/*.png "$root"/art/rig.json "$root"/art/cast.meshbin "$root"/art/relief.meshbin "$root"/art/magic.json "$root"/art/frames.json "$root"/art/wilds.json "$root"/art/sunmeads.json; do

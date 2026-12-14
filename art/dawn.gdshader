@@ -44,6 +44,19 @@ void fragment() {
 			*(1.-smoothstep(155.,295.,abs(at.x-630.)));
 	}
 	c += vec3(.34,.26,.13)*depth*max(0.,ripple)*smoothstep(.42,.82,c.r);
+	// Gold diffuses along the reflection of the gate. Short, travelling
+	// glints break the vertical column along the surface of the lake.
+	if (at.y>354.) {
+		float surface = floor(at.y*.7);
+		float drift = sin(surface*1.7+time*1.14)+sin(surface*.51-time*1.9);
+		float path = abs(at.x-638.+drift*(4.+12.*depth));
+		float glitter = smoothstep(.62,1.56,drift+ripple*.5);
+		float falloff = 1.-smoothstep(0.,12.+65.*depth,path);
+		c += vec3(.52,.28,.052)*falloff*(.16+glitter)*(1.-depth*.48);
+	}
+	// The cold haze of the opening dissolves as the camera draws back.
+	float dawn = (1.-smoothstep(.0,.68,reveal))*smoothstep(66.,325.,d);
+	c = mix(c,c*vec3(.69,.78,1.07)+vec3(.025,.033,.08),dawn);
 	float shade = 1.-smoothstep(250.,540.,at.x);
 	c = mix(c,vec3(.014,.04,.10),reveal*shade*(.5+.25*smoothstep(0.,125.,at.y)));
 	COLOR = vec4(c,1.);
