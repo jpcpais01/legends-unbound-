@@ -22,8 +22,9 @@ class Gallery extends "res://arena.gd":
 				attack_item = item
 				attack_weapon = k
 				weapon_start = guard_angle(item)
-				clip = ["cut","cut","drive","cut","cast","draw"][k]
-				if sample>4 and k in [0,1,3]: clip = "return"
+				arc_side = -1. if cos(face)<-.28 else 1.
+				combo = (1+int(maxi(0,sample-1)/4))%3
+				clip = BASIC_CLIPS[k][combo]
 				var phase = PHASES[(sample-1)%4+1] if sample else 0.
 				pending = sample>0 and phase<CONTACT
 				swing = duration*(1.-phase) if sample else 0.
@@ -48,7 +49,7 @@ func run():
 		a.group = group
 		for half in 2:
 			a.half = half
-			for sample in 9:
+			for sample in 13:
 				a.sample = sample
 				a.queue_redraw()
 				await RenderingServer.frame_post_draw

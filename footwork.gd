@@ -35,12 +35,14 @@ var launch_mix = 0.
 var launch_pitch = 0.
 var first_step = true
 var brace = 0.
+var hip_turn = 0.
+var flex = 0.
 
 func stance(i):
 	var front = Vector2.from_angle(facing)
 	var side = 1. if i==0 else -1.
 	var spread = smoothstep(5.,92.,speed)
-	return (front.orthogonal()*(8.5-3.6*spread-.7*run_mix)+front*(5.5+brace*4.)*(1.-smoothstep(5.,65.,speed)))*FLOOR*side
+	return (front.orthogonal()*(8.5-3.6*spread-.7*run_mix)+front*(5.5+brace*6.)*(1.-smoothstep(5.,65.,speed)))*FLOOR*side
 
 func reset(point,angle):
 	active = -1
@@ -56,6 +58,8 @@ func reset(point,angle):
 	takeoff = 0.
 	first_step = true
 	brace = 0.
+	hip_turn = 0.
+	flex = 0.
 	u = 0.
 	for i in 2:
 		sole[i] = point+stance(i)
@@ -67,7 +71,7 @@ func reset(point,angle):
 func step_height(rate):
 	return 2.2+3.4*smoothstep(5.,95.,rate)+10.5*run_mix
 
-func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false):
+func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn=0.,bend=0.):
 	landed = -1
 	var velocity = delta/dt
 	var rate = velocity.length()
@@ -85,6 +89,8 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false):
 	var align = smoothstep(25.,95.,rate)*smoothstep(.24,1.3,turning)
 	facing = rotate_toward(facing,lerp_angle(angle,travel,align),dt*17.)
 	brace = move_toward(brace,1. if closing else 0.,dt*9.)
+	hip_turn = lerpf(hip_turn,turn,1.-exp(-dt*39.))
+	flex = lerpf(flex,bend,1.-exp(-dt*40.))
 	speed = move_toward(speed,minf(210.,rate),dt*1190.)
 	# Keep the current stride and its phase through both gait changes.
 	var effort = smoothstep(86.,150.,speed)
@@ -197,7 +203,7 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false):
 	solve(point,dt)
 
 func hip_offset(i):
-	var turn = .18*sin(phase*TAU)*smoothstep(8.,70.,speed)
+	var turn = hip_turn+.18*sin(phase*TAU)*smoothstep(8.,70.,speed)
 	return Vector2.from_angle(facing+turn).orthogonal()*(5.5 if i==0 else -5.5)
 
 # Lower the pelvis at long strides, then rise over the supporting boot.
@@ -206,12 +212,12 @@ func solve(point,dt=0.):
 	# Flex on weight acceptance, then straighten through mid-stance.
 	var walk = 1.+cos(TAU*(u-.09))
 	var run = 1.65+2.9*cos(TAU*(u-.195))
-	var compression = lerpf(walk,run,run_mix)*smoothstep(8.,65.,speed)
+	var compression = lerpf(walk,run,run_mix)*smoothstep(8.,65.,speed)+flex
 	for i in 2:
 		var span = (sole[i]-point)/FLOOR-shift-hip_offset(i)
 		var vertical = sqrt(maxf(0.,4.*BONE*BONE-span.length_squared()))
 		compression = maxf(compression,HIP_HEIGHT-ANKLE_HEIGHT-lift[i]-vertical+.55)
-	dip = lerpf(dip,minf(compression,4.2),1.-exp(-dt*24.) if dt else 1.)
+	dip = lerpf(dip,minf(compression,4.2+flex*.7),1.-exp(-dt*24.) if dt else 1.)
 	weight = shift*FLOOR+Vector2.DOWN*dip
 	for i in 2:
 		var front = Vector2.from_angle(lerp_angle(facing,heading[i],.35))

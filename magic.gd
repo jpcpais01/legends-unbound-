@@ -106,7 +106,7 @@ func ground_pass(a,actors):
 				light(f.p,a.RED,f.extra*1.35,12.,1.-t)
 			"impact":
 				var foot = f.p+Vector2(0,f.extra[2])
-				light(foot,f.c,113.,f.extra[2],(1.-t)*.86)
+				light(foot,f.c,81.,f.extra[2],(1.-t)*.61)
 				actors.append({"k":-5,"p":foot+Vector2.DOWN*8.,"effect":f})
 			"release":
 				var foot = f.p+Vector2.DOWN*f.extra[1]
@@ -127,8 +127,10 @@ func ground_pass(a,actors):
 		var end = a.cut_path[i]
 		if end.start: continue
 		var start = a.cut_path[i-1]
-		var strength = clampf(1.-(a.clock-end.t)/.085,0.,1.)
-		actors.append({"k":-7,"p":end.p,"a":start,"b":end,"strength":strength})
+		var first = start.strength*clampf(1.-(a.clock-start.t)/a.TRAIL_TIME,0.,1.)
+		var last = end.strength*clampf(1.-(a.clock-end.t)/a.TRAIL_TIME,0.,1.)
+		if maxf(first,last)>.01:
+			actors.append({"k":-7,"p":end.p,"a":start,"b":end,"first":first,"last":last})
 	for grass in a.grove.burning:
 		var age = a.clock-grass.lit_at
 		if age>0. and grass.p.distance_squared_to(a.hero)<520.*520.:
@@ -144,17 +146,39 @@ func ground_pass(a,actors):
 			mat.set_shader_parameter("lamps",lamps)
 			mat.set_shader_parameter("hues",hues)
 
+# A tapered, two-tone strip with one fine cutting edge. Follow the moving
+# tip in world space even if the hero strafes or the camera is panning.
 func blade_trail(a,m):
-	var u = m.strength
-	var left = m.a.b.lerp(m.a.a,u*.7)
-	var right = m.b.b.lerp(m.b.a,u*.7)
-	# Triangles are valid even at the reversal of a short backswing.
-	var tint = Color(m.b.c,.24*u*u)
-	for pts in [[left,right,m.b.b],[left,m.b.b,m.a.b]]:
-		if absf((pts[1]-pts[0]).cross(pts[2]-pts[0]))>.1:
-			a.draw_colored_polygon(PackedVector2Array(pts),tint)
-	a.draw_line(m.a.b,m.b.b,Color(m.b.c,.78*u),2.)
-	a.draw_line(m.a.b.lerp(left,.12),m.b.b.lerp(right,.12),Color(Color.WHITE,.82*u*u),1.)
+	var u = (m.first+m.last)*.5
+	var start = m.a.b
+	var end = m.b.b
+	var color = m.b.c
+	if m.b.thrust:
+		# A thrust leaves two short lines along the shaft, never a projectile.
+		var dir = m.b.a.direction_to(end)
+		for side in [-1,1]:
+			var n = dir.orthogonal()*side
+			var from = start+n*(3.+(1.-u)*5.)
+			var to = end+n*(3.+(1.-u)*4.)
+			a.draw_line(from,to,Color(color,.7*u*u),1.25,true)
+		return
+	var left = start.lerp(m.a.a,minf(m.first*1.65,1.))
+	var right = end.lerp(m.b.a,minf(m.last*1.65,1.))
+	var rim = Color(color,.46*u)
+	var core = Color(color,.022*u)
+	var points = [left,right,end,start]
+	# Separate triangles stay valid during foreshortening and reversal.
+	for indices in [[0,1,2],[0,2,3]]:
+		var v = PackedVector2Array()
+		var colors = PackedColorArray()
+		for i in indices:
+			v.append(points[i])
+			colors.append(core if i<2 else rim)
+		if absf((v[1]-v[0]).cross(v[2]-v[0]))>.1:
+			a.draw_polygon(v,colors)
+	a.draw_line(start,end,Color(color,.68*u),2.6,true)
+	a.draw_line(start,end,Color("fffbea",.93*u),1.1,true)
+	a.draw_line(start.lerp(left,.36),end.lerp(right,.36),Color(color,.56*u*u),1.,true)
 
 func field(a,actors,f,t):
 	var gravity = f.kind in ["well","collapse"]

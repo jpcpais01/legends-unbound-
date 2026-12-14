@@ -7,6 +7,12 @@ const STICK = Vector2(106,434)
 const KEYS = [KEY_J,KEY_K,KEY_L]
 const BUTTONS = [Vector2(863,446),Vector2(762,463),Vector2(855,347)]
 const RADII = [46,34,34]
+# Combo is 1, 2, 0. Heavy finishes commit to a downward blow.
+const BASIC_CLIPS = [
+	["drive","cut","return"], ["hew","sweep","return"],
+	["drive","drive","return"], ["hew","sweep","return"],
+	["cast","cast","cast"], ["draw","draw","draw"]
+]
 const REACH = [93,111,144,99,410,460]
 const DELAY = [.32,.45,.36,.51,.39,.29]
 const POWER = [1.,1.5,1.1,1.75,1.13,.83]
@@ -21,6 +27,7 @@ var hero = CENTER
 var hp = 120
 var face = 1.08
 var attack_dir = 0.
+var arc_side = 1.
 var grove = preload("res://grove.gd").new()
 var cut_path = []
 var touched = []
@@ -32,7 +39,9 @@ var weapon_start = 0.
 var moving = false
 var clock = 0.
 const CONTACT = 1./3.
+const TRAIL_TIME = .104
 var swing = 0.
+var contact_frame = CONTACT
 var duration = .32
 var velocity = Vector2.ZERO
 var travel_face = 1.08
@@ -493,6 +502,10 @@ func upper_pose(state,t):
 	else:
 		var front = Vector2.from_angle(attack_dir)
 		var recoil = release_kick(t)
+		var load = smoothstep(0.,.145,t)*(1.-smoothstep(.145,.28,t))
+		var finish = smoothstep(.23,.44,t)*(1.-smoothstep(.44,.84,t))
+		var drive = .16 if state=="hew" else (.025 if state=="draw" else .084)
+		tilt += front.x*(drive*finish-.075*load)
 		tilt += .09*feet.run_mix*front.x
 		tilt -= front.x*recoil*(.065 if attack_weapon>=4 else .033)
 		offset -= front*recoil*(3.3 if attack_weapon>=4 else 1.8)
@@ -571,43 +584,67 @@ func guard_angle(weapon):
 	var breath = sin(clock*2.7-.58)*.043*(1.-effort)
 	return carry_angle(weapon,face)+sway+breath
 
+# The entry, pass through contact and recovery use the same signed arc.
+# Match the angular speed on either side of contact, letting the heavier
+# heads keep moving past the hands. A second strike starts low.
 func weapon_rotation(item,sample=-1.):
 	var weapon = item%Gear.FAMILIES
 	var guard = guard_angle(item)
+	var axis = attack_dir+PI*.5
+	var side = arc_side
+	var low = axis+side*.79
+	var link = clip in ["cut","sweep"] and action==0 and weapon==attack_weapon
 	if swing<=0.:
-		# A cut ends low. The return cut can pick up there on the next press.
-		if clip=="cut" and action==0 and weapon==attack_weapon and chain_left>0.:
-			return lerp_angle(attack_dir+PI*.5+.77,guard,smoothstep(0.,.16,-swing))
+		if link and chain_left>0.:
+			return lerp_angle(low,guard,smoothstep(0.,.16,-swing))
 		return guard
 	var t = progress() if sample<0. else sample
-	var axis = attack_dir+PI*.5
-	if clip=="cut" or clip=="return":
-		var side = -1. if clip=="return" else 1.
-		var arc = 1.09 if weapon==3 else .96
-		if t<.14:
-			return lerp_angle(weapon_start,axis-side*arc,smoothstep(0.,.14,t))
+	if clip in ["cut","return","sweep","hew"]:
+		if clip=="return": side = -side
+		var arc = 1.16
+		var peak = .15
+		var end = .535
+		if clip=="sweep":
+			arc = 1.46
+			end = .57
+		elif clip=="hew":
+			arc = 1.68
+			peak = .18
+			end = .495
+		elif clip=="return":
+			arc = 1.09
+			peak = .13
+		var wind = axis-side*arc
+		var exit_arc = .99 if clip=="hew" else arc
+		var finish = axis+side*exit_arc
+		if t<peak:
+			return lerp_angle(weapon_start,wind,smoothstep(0.,peak,t))
 		if t<CONTACT:
-			var u = (t-.14)/(CONTACT-.14)
-			return axis-side*arc*(1.-u*u*(1.82-.82*u))
-		if t<.54:
-			var u = (t-CONTACT)/(.54-CONTACT)
-			return axis+side*arc*(1.-pow(1.-u,1.34))
-		var rest = axis+.77 if clip=="cut" and action==0 else guard
-		# Let the tip dip past the wrist and settle into the next guard.
-		var settle = (t-.54)/.46
-		var lag = sin(settle*TAU)*(1.-settle)*(.22 if weapon==3 else .15)
-		return lerp_angle(axis+side*arc,rest,smoothstep(.54,1.,t))+lag*side
-	var side = cos(attack_dir)
-	if weapon==5: axis=.08*side
-	if clip=="cast" and weapon==4: axis -= .2*side
+			var u = (t-peak)/(CONTACT-peak)
+			return wind+side*arc*u*u*(1.55-.55*u)
+		if t<end:
+			var u = (t-CONTACT)/(end-CONTACT)
+			var slope = minf(2.6,1.45*arc*(end-CONTACT)/(exit_arc*(CONTACT-peak)))
+			return axis+side*exit_arc*(slope*u+(3.-2.*slope)*u*u+(slope-2.)*u*u*u)
+		var settle = (t-end)/(1.-end)
+		var lag = sin(settle*TAU)*(1.-settle)*(.31 if weapon==3 else .18)
+		return lerp_angle(finish,low if link else guard,smoothstep(0.,1.,settle))+lag*side
+	var lateral = cos(attack_dir)
+	var load = axis-.41*side
+	if clip=="draw":
+		axis = .055*lateral
+		load = axis-.27*side
+	elif clip=="cast":
+		axis -= .26*lateral
+		load = -.42*side
+	if t<.16:
+		return lerp_angle(weapon_start,load,smoothstep(0.,.16,t))
 	if t<CONTACT:
-		var load = guard*.32-.23*side if clip=="cast" else axis-.31*side
-		if clip=="draw": load=axis-.16*side
-		if t<.16: return lerp_angle(weapon_start,load,smoothstep(0.,.16,t))
 		return lerp_angle(load,axis,smoothstep(.16,CONTACT,t))
-	var response = [.14,.15,.11,.2,.29,.16][weapon]
-	var kick = -release_kick(t)*response*(side if absf(side)>.32 else .36)
-	return lerp_angle(axis,guard,smoothstep(.46,.99,t))+kick
+	var response = [.17,.18,.13,.21,.39,.2][weapon]
+	var kick = -release_kick(t)*response*side
+	var fold = .55 if clip=="drive" else .45
+	return lerp_angle(axis,guard,smoothstep(fold,.98,t))+kick
 
 # A press just before recovery ends is retained, even if the finger lifts.
 # Held actions use the same path without enqueuing repeats.
@@ -642,20 +679,20 @@ func cast(index, press=false):
 	touched.clear()
 	previous_cut = .18
 	attack_dir = aim.angle()
+	# Commit to the winding direction even if the target crosses a sector.
+	arc_side = -1. if aim.x<-.28 else 1.
 	delay[0] = DELAY[weapon]
 	cooldown[index] = delay[index]
 	action = index
 	if index==0:
 		combo = (combo+1)%3 if chain_left>0 else 1
 		chain_left = .81
-	clip = "return" if combo==2 else "cut"
-	if combo==0 or weapon==2: clip = "drive"
-	if weapon==3 and combo==0: clip = "cut"
-	if index==1 and weapon<4: clip = ["drive","cut","drive","return"][weapon]
-	if weapon>=4: clip = "draw" if weapon==5 else "cast"
+	clip = BASIC_CLIPS[weapon][combo]
+	if index==1 and weapon<4: clip = ["drive","hew","drive","sweep"][weapon]
 	if index==2: clip = "cast"
 	duration = [delay[0],.35,.41][index]
 	swing = duration
+	contact_frame = CONTACT
 	pending = true
 	attack_item = item
 	attack_weapon = weapon
@@ -780,9 +817,20 @@ func advance_rush(f,t):
 
 func carry_scale(item,state,t):
 	var scale_factor = 1.03 if item%Gear.FAMILIES==2 else .91
-	if state in ["cut","return","drive"]:
-		var extension = smoothstep(.14,CONTACT,t)*(1.-smoothstep(.53,.87,t))
-		scale_factor *= 1.-.33*extension*pow(sin(attack_dir),2)
+	if state in ["cut","return","drive","sweep","hew"]:
+		var extension = smoothstep(.12,CONTACT,t)*(1.-smoothstep(.52,.9,t))
+		var angle = weapon_rotation(item,t)
+		var view = direction_index(face)
+		var grip = frames.grips[item*16+view]
+		var span = [71.,74.,84.,76.,0.,0.,73.,77.,84.,72.][item]
+		var projected = sqrt(1.-.53*pow(cos(angle),2))
+		if item%Gear.FAMILIES==2:
+			projected = 1.03*sqrt(1.-.34*pow(cos(angle),2))
+		# As the cut finishes low, the tip turns away into depth.
+		var low = smoothstep(.36,.51,t)*(1.-smoothstep(.59,.83,t))
+		if state in ["cut","sweep","hew"]:
+			projected *= 1.-low*.23*maxf(0.,-cos(angle))
+		scale_factor = lerpf(scale_factor,span*projected/grip[2],extension)
 	return scale_factor
 
 func direction_index(angle):
@@ -814,7 +862,8 @@ func sweep_melee():
 	var follow_through = ceili((end-split)*48.)
 	var stroke = clip=="drive"
 	var heavy = attack_weapon==3 or combo==0
-	var tint = [GOLD,ICE,Color("fff3dc"),Color("ffb778")][attack_weapon]
+	var tint = [Color("ffdaa2"),ICE,Color("fff3dc"),Color("ffb778"),VIOLET,GOLD,
+		Color("ff90aa"),Color("ff9c5e"),Color("85ebff"),Color("d4a1ff")][attack_item]
 	for j in windup+follow_through:
 		var t = split
 		if j+1<windup: t = lerpf(start,split,float(j+1)/windup)
@@ -830,8 +879,9 @@ func sweep_melee():
 				distance = maxf(0.,distance-6.)
 				depth = hero+hero.direction_to(depth)*distance
 			tip = depth-Vector2.DOWN*height
-		if not stroke:
-			cut_path.append({"p":depth,"a":hand.lerp(tip,.46),"b":tip,"t":clock-(end-t)*duration,"c":tint,"start":previous_cut==.18 and j==0})
+		var strength = smoothstep(.18,.29,t)*(1.-smoothstep(.36,.43 if stroke else .55,t))
+		cut_path.append({"p":depth,"a":hand.lerp(tip,.52),"b":tip,"t":clock-(end-t)*duration,
+			"c":tint,"strength":strength,"thrust":stroke,"start":previous_cut==.18 and j==0})
 		if pending or t<CONTACT: continue
 		for m in mobs:
 			if m.hp<=0 or m in touched or hero.distance_squared_to(m.p)>190.*190.: continue
@@ -845,9 +895,9 @@ func sweep_melee():
 			if not world.clear_line(hero,m.p): continue
 			if touched.is_empty():
 				sound.contact(m.k,heavy,stroke)
-				shake = 2.45 if heavy else 1.45
-				frozen = .038 if heavy else .021
-				illuminate(nearest,tint,.64)
+				shake = 1.95 if heavy else 1.05
+				frozen = .031 if heavy else .014
+				illuminate(nearest,tint,.35)
 			touched.append(m)
 			hit(m,power*POWER[attack_weapon]*(1.55 if combo==0 else 1.),132. if heavy else 88.,tint,nearest)
 	previous_cut = end
@@ -967,7 +1017,7 @@ func advance_hero(input,dt):
 	else:
 		hero = world.move(hero,displacement)
 		if pending:
-			var phase = progress()
+			var phase = 1.-swing/duration
 			var move = smoothstep(0.,CONTACT,phase)-smoothstep(0.,CONTACT,phase-dt/duration)
 			hero = world.move(hero,step*move)
 		close_quarters(start,dt)
@@ -984,19 +1034,42 @@ func advance_hero(input,dt):
 			attack_dir = rotate_toward(attack_dir,hero.angle_to_point(target.p),dt*8.)
 		var returning = moving and progress()>.73 and not repeating
 		face = rotate_toward(face,travel_face if returning else attack_dir,dt*40.)
+	# The hips load before the hands move. Keep vertical knee flexion
+	# separate from the shift across the floor, including when strafing.
 	var melee = swing>0 and action==0 and attack_weapon<4
 	var weight = Vector2.ZERO
-	if melee:
+	var twist = 0.
+	var bend = 0.
+	if swing>0:
 		var t = progress()
-		var load = smoothstep(0.,.135,t)*(1.-smoothstep(.135,CONTACT,t))
-		var drive = smoothstep(.135,CONTACT,t)*(1.-smoothstep(.38,.93,t))
-		var shift = drive*(6. if clip=="drive" else 4.)-load*3.
-		weight = Vector2.from_angle(attack_dir)*shift
-		weight.y += 1.6*load+1.1*drive
-	var closing = (melee or (chain_left>.27 and attack_weapon<4)) and velocity.length()<30.
-	feet.advance(hero,hero-start,face,dt,dashing,weight,closing)
-	if pending and progress()>=CONTACT: release_attack()
-	while cut_path and clock-cut_path[0].t>.085: cut_path.pop_front()
+		var front = Vector2.from_angle(attack_dir)
+		var load = smoothstep(0.,.12,t)*(1.-smoothstep(.12,.30,t))
+		var drive = smoothstep(.105,.32,t)*(1.-smoothstep(.43,.88,t))
+		var settle = smoothstep(.31,.47,t)*(1.-smoothstep(.47,.86,t))
+		var heavy = clip in ["hew","sweep"]
+		var force = 1.18 if heavy else (1. if attack_weapon<4 else .62)
+		var side = -1. if clip=="return" else 1.
+		var reach = 8.6 if clip=="drive" else 6.1
+		weight = front*(reach*drive-4.*load)*force
+		weight += front.orthogonal()*(2.3*load-2.8*settle)*side*force
+		twist = side*force*(.34*drive-.27*load+.22*settle)
+		bend = force*(2.8*load+1.5*drive+3.1*settle)
+		if clip=="hew": bend = 2.*drive+5.4*settle
+		if clip=="draw":
+			twist = .38*drive
+			weight = front*(load-2.*drive)
+	var closing = (swing>0. or chain_left>.27) and velocity.length()<30.
+	feet.advance(hero,hero-start,face,dt,dashing,weight,closing,twist,bend)
+	if pending and progress()>=CONTACT:
+		release_attack()
+		if melee and not world.wet(hero):
+			# Brief grit at the supporting foot tracks the transfer of weight.
+			var support = 1 if feet.lift[0]>feet.lift[1] else 0
+			if feet.lift[support]<1.:
+				for side in [-1,1]:
+					fx("spark",feet.sole[support],Color("c9ac85"),.16,2.,
+						-Vector2.from_angle(attack_dir+side*.56)*61.+Vector2.UP*29.)
+	while cut_path and clock-cut_path[0].t>TRAIL_TIME: cut_path.pop_front()
 	if melee: sweep_melee()
 	if feet.landed>=0 and feet.speed>30.:
 		var foot = feet.sole[feet.landed]
@@ -1009,8 +1082,13 @@ func advance_hero(input,dt):
 			fx("spark",foot,Color("d4b989"),.15,3.,-input*28.)
 		sound.step(feet.landed,feet.speed,splash)
 
+# Present the contact drawing on the first frame that crosses release.
+# Distribute the fractional overshoot across recovery without extending
+# the attack, its cooldown or the buffered input window.
 func progress():
-	return clampf(1.-swing/duration,0.,1.)
+	var phase = clampf(1.-swing/duration,0.,1.)
+	if phase<CONTACT or phase>=1.: return phase
+	return lerpf(CONTACT,1.,maxf(0.,phase-contact_frame)/(1.-contact_frame))
 
 func enemy_turn(m,dt):
 	var distance = hero.distance_to(m.p)
@@ -1117,6 +1195,8 @@ func _process(elapsed):
 	if not started: return
 	shake = maxf(0,shake-21*dt)
 	swing -= dt
+	if pending and swing>0. and 1.-swing/duration>=CONTACT:
+		contact_frame = 1.-swing/duration
 	invul -= dt
 	notice -= dt
 	chain_left -= dt

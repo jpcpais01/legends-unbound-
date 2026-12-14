@@ -3,8 +3,19 @@ extends "res://battle.gd"
 const MAPS = ["res://art/reach.png","res://art/vault.png"]
 var ui_offset = Vector2.ZERO
 var loaded_area = -1
-const FIGURES = [preload("res://art/figures0.png"),preload("res://art/figures1.png"),preload("res://art/figures2.png"),preload("res://art/figures3.png"),
-	preload("res://art/figures4.png"),preload("res://art/figures5.png"),preload("res://art/figures6.png")]
+const FIGURES = [
+	preload("res://art/figures0.png"),
+	preload("res://art/figures1.png"),
+	preload("res://art/figures2.png"),
+	preload("res://art/figures3.png"),
+	preload("res://art/figures4.png"),
+	preload("res://art/figures5.png"),
+	preload("res://art/figures6.png"),
+	preload("res://art/figures7.png"),
+	preload("res://art/figures8.png"),
+	preload("res://art/figures9.png"),
+	preload("res://art/figures10.png"),
+]
 # Per-pose base indices in tools/draw.py, in equipment slot order.
 const LAYERS = 18
 const SLOT_START = [0,4,9,0,14]
@@ -349,6 +360,20 @@ func carried(hand,weapon,row,angle,z,tint,shadow_pass=false,draw=0.,string_hand=
 	var grip_data = frames.grips[index]
 	var turn = angle-grip_data[0]
 	var pivot = Vector2(0,-34)
+	# A turn changes the projected length, not the width of the grip.
+	# Scale along the blade's local axis before rotating it into the hand.
+	if weapon%Gear.FAMILIES<4 and swing>0.:
+		var width = 1.03 if weapon%Gear.FAMILIES==2 else .91
+		var matrix = Transform2D(angle,Vector2(width,z),0.,hand)*Transform2D(-grip_data[0],Vector2.ZERO)
+		var color = tint
+		if shadow_pass:
+			matrix.origin -= hero
+			matrix = shadow_plane(hero)*matrix
+			color = Color(0,0,0,.25)
+		draw_set_transform_matrix(matrix)
+		draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]-pivot,sources[id].size),sources[id],color)
+		draw_at(Vector2.ZERO)
+		return
 	if shadow_pass:
 		cast_shadow(id,hero,hand,z,.25,turn,pivot)
 		return
@@ -418,8 +443,6 @@ func draw_hero(shadow_pass):
 	var torso = base+SLOT_START[1]+e[1]
 	var cape = base+SLOT_START[2]+e[2]
 	var head = base+SLOT_START[4]+e[4]
-	# Let the hem follow the stride while the shoulders aim independently.
-	if moving and swing>0: cape = hero_pose(row,stride,gait)*LAYERS+SLOT_START[2]+e[2]
 	var tint = Color.WHITE.lerp(Color(1.58,1.39,1.16),minf(1.,maxf(invul-.39,0.)*4))
 	var wrist = frames.hands[pose]
 	var transform_at_pose = upper_pose(state,u)

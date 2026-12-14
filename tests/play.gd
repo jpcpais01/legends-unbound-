@@ -318,6 +318,58 @@ func check_battlefield():
 	a.reset()
 	check(a.grove.burning.is_empty() and a.cut_path.is_empty(),"reset clears burning grass and blade trails")
 
+func check_attack_motion():
+	a.reset()
+	a.started = true
+	var planted = true
+	var loaded = true
+	var range_ok = true
+	for item in 6:
+		a.gear.equipped[0] = item
+		a.hero = Vector2(480,293)
+		a.face = 0.
+		a.feet.reset(a.hero,0.)
+		a.stick = Vector2.ZERO
+		a.velocity = Vector2.ZERO
+		a.cooldown.fill(0.)
+		a.swing = 0.
+		a.mobs.clear()
+		a.shots.clear()
+		a.cast(0)
+		var rear = 0.
+		var lead = 0.
+		var turn = 0.
+		var bend = 0.
+		while a.swing>0.:
+			var soles = a.feet.sole.duplicate()
+			a._process(1./120.)
+			var f = a.feet
+			if f.sole[0]!=soles[0] and f.sole[1]!=soles[1]: planted = false
+			rear = minf(rear,f.weight.x)
+			lead = maxf(lead,f.weight.x)
+			turn = maxf(turn,absf(f.hip_turn))
+			bend = maxf(bend,f.dip)
+		if turn<.11 or bend<1. or (item<4 and (rear>-.9 or lead<3.)): loaded = false
+	check(planted,"each attack keeps a support boot grounded from rest")
+	check(loaded,"all families turn and flex the hips and melee transfers weight through contact")
+	a.gear.equipped[0] = 2
+	for row in 16:
+		a.swing = 0.
+		a.frozen = 0.
+		a.cooldown.fill(0.)
+		a.hero = Vector2(480,293)
+		a.face = TAU*row/16.
+		a.feet.reset(a.hero,a.face)
+		a.combo = 1
+		a.chain_left = .4
+		var m = a.dict_mob(a.hero+Vector2.from_angle(a.face)*a.REACH[2]*.9,0,500)
+		m.wait = 10.
+		a.mobs = [m]
+		a.cast(0)
+		for tick in 22: a._process(1./60.)
+		if m.hp>=500: range_ok=false
+	check(range_ok,"pike return reaches a distant target in all 16 directions")
+
 func check_launches():
 	a.exploring = false
 	a.area = 0
@@ -431,7 +483,7 @@ func run():
 	a.set_process(false)
 	# Thigh plus four sets of shin, knee and boot, all directional.
 	var limbs = 16*(1+4*3)
-	check(a.frames.views==16 and a.frames.hands.size()==16*179 and a.sources.size()==16*179*18+4*16*74+12+192+limbs,"every actor pose and weapon is present")
+	check(a.frames.views==16 and a.frames.hands.size()==16*259 and a.sources.size()==16*259*18+4*16*74+12+192+limbs,"every actor pose and weapon is present")
 	check_camera()
 	var held = {}
 	for i in 192:
@@ -454,19 +506,19 @@ func run():
 		if views.size()!=16: valid = false
 	check(valid,"all armor, cloaks, crowns and individual leg pieces turn through 16 views")
 	valid = true
-	for state in ["cut","return","drive","draw","cast"]:
-		for tick in 19:
+	for state in ["cut","return","drive","sweep","hew","draw","cast"]:
+		for tick in 25:
 			for layer in range(4,a.LAYERS):
 				var views = {}
 				for row in 16:
-					var pose = a.hero_pose(row,state,tick/18.)
+					var pose = a.hero_pose(row,state,tick/24.)
 					var id = pose*a.LAYERS+layer
 					views[[a.pages[id],a.sources[id],a.offsets[id]]] = true
 					if layer==4:
 						var wrist = a.frames.hands[pose]
 						if wrist.size()!=5 or not Rect2(a.offsets[id],a.sources[id].size).has_point(Vector2(wrist[0],wrist[1])): valid=false
 				if views.size()!=16: valid=false
-	check(valid,"all 19 frames of five attack clips have directional layers and attached hands")
+	check(valid,"all 25 frames of seven attack clips have directional layers and attached hands")
 	valid = true
 	for i in a.sources.size():
 		var bounds = Rect2(Vector2.ZERO,a.FIGURES[a.pages[i]].get_size())
@@ -480,7 +532,7 @@ func run():
 		for k in 4:
 			var first = a.mob_piece(k,i,"run",0.)
 			if first!=int(a.frames.enemies)+(k*16+i)*74: valid=false
-		if a.hero_pose(i,"cut",a.CONTACT)!=i*179+90: valid=false
+		if a.hero_pose(i,"cut",a.CONTACT)!=i*259+92: valid=false
 	check(valid,"nearest facing and clip offsets over all sixteen sectors")
 	var pos = a.hero
 	touch(0,a.STICK+a.bottom_left+Vector2(45,12))
@@ -598,7 +650,7 @@ func run():
 			if victim.hp!=1000 or a.progress()>=a.CONTACT: timed=false
 			a._process(1./fps)
 		var after_hit = victim.hp
-		check(timed and after_hit<1000 and a.progress()>=a.CONTACT and a.hero.x>initial.x,"contact timing at %d FPS" % fps)
+		check(timed and after_hit<1000 and is_equal_approx(a.progress(),a.CONTACT) and a.hero.x>initial.x,"contact timing at %d FPS" % fps)
 		while a.cooldown[0]>.12: a._process(1./fps)
 		touch(1,button)
 		touch(1,button,false)
@@ -635,6 +687,7 @@ func run():
 	check(a.gear.ranks[0][drop.item]==prior[drop.item]+2,"the displayed boss weapon is awarded at double rank")
 	check_relics()
 	check_battlefield()
+	check_attack_motion()
 	check_launches()
 	check_drops()
 	a.sound.music.stop()

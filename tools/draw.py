@@ -142,23 +142,101 @@ def proj(x, y, z):
 
 
 VIEWS = 16
-# Contact is at sample 6 of 18 intervals. Both ends are neutral so recovery
-# can hand off to another action without resetting the grip.
-CLIPS = {
-    "idle": 32,
-    "walk": 16,
-    "jog": 16,
-    "run": 20,
-    "cut": 19,
-    "return": 19,
-    "drive": 19,
-    "cast": 19,
-    "draw": 19,
+# Frames 0, 3, 6, 8 (contact), 11, 15, 20 and 24. Torso rotation and
+# lean lead a pair of wrist targets in local right, forward and up axes.
+# The arm solver below limits reach and finds the elbow in three dimensions.
+REST = (0, 0, 17, 7, 45, -17, 7, 45)
+BEATS = (0, 3, 6, 8, 11, 15, 20, 24)
+ACTIONS = {
+    "cut": [REST,
+        (-.56,-4, 25,-10,71, -9,21,59),
+        (-.12, 4, 28, 12,75,-18,14,62),
+        ( .47,10,  7, 39,59,-23,-7,54),
+        ( .90,12,-16, 29,45,-19,-22,53),
+        ( .57, 6,-10, 18,41,-21,-13,46),
+        ( .21, 1, 10, 14,40,-18, 3,43), REST],
+    "return": [REST,
+        ( .72,-3, -9, 18,43,-17,-15,56),
+        ( .56, 4, -5, 33,47,-21,-13,51),
+        ( .28, 9,  9, 39,60,-23,-10,48),
+        (-.52, 5, 34, 15,79,-10, 21,59),
+        (-.61, 0, 31, -8,77, -8, 22,58),
+        (-.13,-2, 24,  0,54,-15, 15,50), REST],
+    "drive": [REST,
+        (-.68,-7, 17,-17,56, -5,25,66),
+        (-.06, 3, 13,  6,61,-13,18,62),
+        ( .68,13,  5, 47,57,-25,-14,49),
+        ( .72,15,  4, 48,55,-22,-22,53),
+        ( .34, 8, 10, 25,53,-22, -9,48),
+        (-.16,-1, 21,  1,55,-11, 15,57), REST],
+    "sweep": [REST,
+        (-.85,-5, 20,-20,61, -4,22,58),
+        (-.21, 1, 37,  7,65,-13,17,56),
+        ( .58, 9, 10, 41,56,-23, -8,48),
+        (1.03,11,-18, 28,52,-19,-23,56),
+        ( .84, 6,-16, 15,58,-16,-22,54),
+        ( .31, 1,  5, 19,48,-19, -2,47), REST],
+    "hew": [REST,
+        (-.50,-6, 17, -8,87, -7,11,76),
+        ( .04, 2, 15, 17,89, -4,17,79),
+        ( .49,11,  7, 40,57, -1,27,56),
+        ( .72,15,  0, 33,39, -8,20,45),
+        ( .45,11,  1, 25,38,-15,12,44),
+        (-.09, 1, 20, 12,46,-18, 5,45), REST],
+    "cast": [REST,
+        (-.73,-5, 25,-11,76, -6,21,58),
+        (-.14, 1, 24, 10,83,-12,21,65),
+        ( .45, 8,  7, 39,63,-21,-10,49),
+        ( .63, 7, -2, 34,57,-23,-15,47),
+        ( .13, 1,  9, 24,66,-16, 9,53),
+        (-.25,-3, 23,  3,63,-10,15,59), REST],
+    "draw": [REST,
+        ( .22, 1, 12, 25,62, -3,19,62),
+        ( .79,-1,  5, 36,71, -4, 0,71),
+        ( .97, 0,  3, 41,70, -5, -8,70),
+        ( .99,-3,  4, 37,72,-12,-21,74),
+        ( .75,-1,  9, 32,65,-18,-17,62),
+        ( .19, 1, 16, 17,51,-19,  0,51), REST],
 }
+
+
+def action_pose(clip, frame):
+    keys = ACTIONS[clip]
+    i = next(i for i in range(len(BEATS)-1) if frame <= BEATS[i+1])
+    u = (frame-BEATS[i]) / (BEATS[i+1]-BEATS[i])
+    a, b = keys[i], keys[i+1]
+    prev, after = keys[max(0, i-1)], keys[min(len(keys)-1, i+2)]
+    return [x + .5*u*((y-p) + u*(2*p-5*x+4*y-q + u*(3*(x-y)+q-p)))
+            for p,x,y,q in zip(prev,a,b,after)]
+
+
+def attack_arm(side):
+    global wrist_depth
+    # Match the shoulder in torso(). Bend out and down, including when
+    # the projected hand passes directly in front of the shoulder.
+    root = (side*13*cos(twist), side*13*sin(twist)+lean*.8, 70)
+    target = action[2:5] if side==1 else action[5:8]
+    axis = [x-y for x,y in zip(target,root)]
+    length = max(.01,hypot(*axis))
+    axis = [x/length for x in axis]
+    reach = min(31.,length)
+    hand = [x+a*reach for x,a in zip(root,axis)]
+    pole = (side*.72, -.56, -1.)
+    parallel = sum(x*y for x,y in zip(pole,axis))
+    bend = [x-parallel*y for x,y in zip(pole,axis)]
+    radius = (15.6**2-(reach*.5)**2)**.5 / max(.05,hypot(*bend))
+    mid = [(x+y)*.5+r*radius for x,y,r in zip(root,hand,bend)]
+    if side==1:
+        wrist_depth = round(hand[1]*C-hand[0]*S, 2)
+    return proj(*mid), proj(*hand)
+
+
+CLIPS = {"idle":32, "walk":16, "jog":16, "run":20, **dict.fromkeys(ACTIONS,25)}
 MOB_CLIPS = {"run": 24, "idle": 16, "strike": 25, "recoil": 9}
 
 
 def pose(view, clip, f, count, mob=False):
+    global action, billow
     global \
         S, \
         C, \
@@ -212,6 +290,14 @@ def pose(view, clip, f, count, mob=False):
         if run
         else (sin(phase) * 0.9 if not attack else -2 * wind - 3 * extension - follow)
     )
+    billow = 0.
+    if attack and not mob:
+        action = action_pose(clip, f)
+        twist, lean = action[:2]
+        bob = 0  # The hip solver supplies compression at runtime.
+        # The hem and plume lag the shoulders, then settle past center.
+        billow = action_pose(clip, max(0, f-4))[0] - twist
+        phase = t*2*pi
     if run and not mob:
         # The shoulder on the leading leg travels back as the pelvis turns.
         effort = {"walk": 0., "jog": .5, "run": 1.}[mode]
@@ -246,7 +332,7 @@ def pose(view, clip, f, count, mob=False):
         else:
             twist = .045*sin(phase)
             lean = .85*sin(phase)
-    drift = sin(phase) * 2 + 4 + follow * 3
+    drift = sin(phase) * 2 + 4 + follow * 3 + billow*4
 
 
 def torso(x, y, z, wrist=False):
@@ -374,7 +460,7 @@ def legs(kind, foe=False):
 def mantle(kind):
     m = [blood, blue, wine, green, iron][kind]
 
-    stream = (5 + 8 * effort if run else 0) + 7 * follow
+    stream = (5 + 8 * effort if run else 0) + 11 * follow + 3*abs(billow)
 
     def pt(i, j):
         wave = sin(i * 1.5 + phase - j * 3.5)
@@ -384,6 +470,7 @@ def mantle(kind):
         width = 10 + j * (14 if kind != 2 else 16)
         hem = [7*abs(i), 9*i*i, 9*abs(sin(i*pi*2)), 10*abs(cos(i*pi*3)), 15*(1-abs(i))][kind]
         x = i * width - j*j*(3 + drift + stride*3) + wave*j*3
+        x += 10*j*j*billow
         y = -6 - j*(23 + stream) - j*j*(6-15*i*i) + wave*3*j
         z = 72 - j*(61-stream) + j*j*(hem + wave*5 + 3*abs(sin(i*14)))
         return torso(x, y, z) if z >= 42 else proj(x, y, z + bob)
@@ -441,43 +528,7 @@ def arm(s, m, kind):
         elbow = torso(s * 16, 1, 56)
         hand = torso(s * 17, 7, 45, wrist=s == 1)
     if attack:
-        # Arm arcs oppose the hips. The rear arm pulls back for balance.
-        if s == 1:
-            side = 1 if mode != "return" else -1
-            x = 17 + side * (wind * 7 - follow * 15) - extension * 8
-            y = 7 + 20 * extension + 5 * follow - 6 * wind
-            z = (
-                45
-                + (19 if side > 0 else -3) * wind
-                + extension * 12
-                + (0 if side > 0 else 15) * follow
-            )
-            if mode == "drive":
-                x, y, z = (
-                    17 - 10 * extension,
-                    7 - 11 * wind + 27 * extension,
-                    45 + 10 * extension + 4 * wind,
-                )
-            elif mode == "cast":
-                x, y, z = (
-                    17 + 6 * wind - 10 * extension + 4 * follow,
-                    7 - 12 * wind + 20 * extension - 6 * follow,
-                    45 + 28 * wind + 16 * extension + 9 * follow,
-                )
-            elif mode == "draw":
-                x, y, z = (
-                    17 - 13 * extension + 3 * follow,
-                    7 + 21 * extension - 5 * follow,
-                    45 + 20 * extension + 13 * wind - 4 * follow,
-                )
-            hand = torso(x, y, z, wrist=True)
-        else:
-            hand = torso(-17 - 4 * wind, 7 - 15 * slash, 45 + wind * 10 + follow * 4)
-            if mode == "draw":
-                hand = torso(
-                    -15 + 11 * extension - 6 * follow, 7 - 10 * extension - 9 * follow, 46 + 20 * extension + 10 * follow
-                )
-        elbow = add(mix(shoulder, hand, 0.54), s * 3 * C, 6 + 3 * wind)
+        elbow, hand = attack_arm(s)
     rod(shoulder, elbow, 5, 4, iron)
     joint(elbow, 4, 4, m)
     rod(elbow, hand, 5, 3, m)
