@@ -31,7 +31,8 @@ The test uses a temporary Linux data directory. It checks the 16 facing sectors,
 With a graphical display, run the following checks from the project root.
 
 - `./tests/layout.sh` checks inventory redraws and input across six landscape aspect ratios.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all nine skills through their fade and checks damage.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all nine skills in both arenas, checks damage, light and wave state, and verifies cleanup after reset.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/abilities.avi --fixed-fps 30 -s tests/abilities.gd` stages the six weapon skills and three cape specials with captions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot -s tests/capture.gd` writes reference frames in /tmp.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd` records a scripted showcase. It cuts from the inventory to a staged dungeon boss encounter.
 
@@ -39,6 +40,7 @@ With a graphical display, run the following checks from the project root.
 
 
 - battle.gd owns the simulation, targeting and input. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
+- magic.gd draws effects grounded in the arena. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. The shaders share up to four local lights and use whole-pixel refraction along an expanding wave.
 - gear.gd defines 17 items in five slots. sound.gd generates short combat sounds once and plays the looping scores.
 
 ## Code-drawn art
@@ -50,8 +52,11 @@ The runtime loads precomputed pixel art. The image builders use geometry, palett
 - `tools/sanctuary.py` draws the plazas, portals, stonework, foliage and lighting into two 1320 × 540 backgrounds. The ground shader animates light shafts, firelight and impact flashes. The game projects shadows from the current poses and draws flames, sparks and falling leaves.
 - `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has eight idle frames, 16 running frames and five 13-frame actions covering cuts, return swings, thrusts, spellcasting and bow draws. The frame table stores the wrist position for each pose.
 - Two single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The feet can animate independently of the torso during an attack.
+- `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
 - `tools/metal.py` draws the interface medallions and launcher crest. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` synthesizes the music with NumPy and ffmpeg.
+
+![Six weapon skills and three cape specials](docs/abilities.png)
 
 ![Sixteen views of the hero](docs/facings.png)
 
@@ -61,6 +66,7 @@ The baked assets are included in Git. From the project root, regenerate the visu
 
 ```sh
 python tools/draw.py
+python tools/magic.py
 python tools/metal.py
 python tools/sanctuary.py
 ./tests/rebuild-art.sh

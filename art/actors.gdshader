@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://art/radiance.gdshaderinc"
 uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
 uniform vec2 origin;
 uniform float dungeon = 0.0;
@@ -31,6 +32,8 @@ void fragment() {
 			float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
 			vec3 light = key*(.075 + rim*.39) + vec3(.12,.23,.33)*cold_edge
 				+ vec3(1.,.36,.055)*fire*fire*.72 + flare_color*flare*.94;
+			vec3 spectral = radiance(world,1.);
+			light += spectral*(.41 + .75*rim + .54*cold_edge);
 			COLOR = vec4(tex.rgb*tint.rgb + light*(.23+luma),tex.a*tint.a);
 		}
 	}

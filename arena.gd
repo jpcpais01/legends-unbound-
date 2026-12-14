@@ -7,6 +7,7 @@ var hero_length = 0
 var hero_start = {}
 var mob_length = 0
 var mob_start = {}
+var magic = preload("res://magic.gd").new()
 var falloff = GradientTexture2D.new()
 const SEALS = preload("res://art/seals.png")
 const TITLE = preload("res://Cinzel.ttf")
@@ -70,6 +71,8 @@ func _draw():
 		shader.set_shader_parameter("pulse",pulse)
 		shader.set_shader_parameter("flare_color",Vector3(flash_color.r,flash_color.g,flash_color.b))
 	ambience()
+	var actors = mobs.duplicate()
+	magic.ground_pass(self,actors)
 	for m in mobs: monster(m,true)
 	draw_hero(true)
 	for m in mobs:
@@ -106,37 +109,28 @@ func _draw():
 		diamond(point,11,col)
 		diamond(point,7,NAVY)
 		gear_icon(point,d.slot,gear.equipped[d.slot],.56)
-	var actors = mobs.duplicate()
 	actors.append({"p":hero,"k":-1})
 	actors.sort_custom(func(a,b): return a.p.y<b.p.y)
 	for m in actors:
 		if m.k==-1: draw_hero(false)
+		elif m.k==-2: magic.paint(self,m)
+		elif m.k==-3: magic.orbit(self,m)
 		else: monster(m,false)
-	for s in shots: bolt(s)
 	for f in effects:
-		if f.kind!="text": effect(f)
+		if f.kind!="text": magic.overlay(self,f)
 	for f in effects:
-		if f.kind=="text": effect(f)
+		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
 	hud()
 	if screen: menu()
 
 func halo(p,c,r,opacity):
 	draw_texture_rect(falloff,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(c,opacity))
 
-func glow(p,c,r):
-	halo(p,c,r,.54)
-
 func ring(p,r,c,w=1.):
 	draw_arc(p,r,0,TAU,64,c,w,true)
 
 func diamond(p,r,c):
 	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r,p+Vector2.DOWN*r,p+Vector2.LEFT*r]),c)
-
-func star(p,r,c):
-	if r<.75: return
-	draw_line(p-Vector2(r,0),p+Vector2(r,0),c,1.5)
-	draw_line(p-Vector2(0,r),p+Vector2(0,r),c,1.5)
-	diamond(p,r*.52,c)
 
 func direction_index(angle):
 	return posmod(roundi((PI*.5-angle)*16./TAU),16)
@@ -270,7 +264,6 @@ func draw_hero(shadow_pass):
 	if not behind: blade(hand,e[0],angle,length)
 	if pending:
 		var charge = progress()/CONTACT
-		var hue = ICE if action else GOLD
 		if state=="draw":
 			var aim = Vector2.from_angle(angle)
 			var nock = hand-aim*(17.+14.*charge)
@@ -279,11 +272,7 @@ func draw_hero(shadow_pass):
 				draw_line(nock,hand-aim*17.+aim.orthogonal()*side*43.,Color(CREAM,.83),1.)
 		elif e[0]==4:
 			halo(hand+Vector2.UP.rotated(angle)*59.,VIOLET,24.,.82)
-		halo(hand,hue,12.+14.*charge,.68)
-		if action or e[0]==4:
-			for i in 5:
-				var pos = hand+Vector2.from_angle(i*TAU/5.+charge)*(36.-charge*31.)
-				star(pos,charge*6.,hue)
+		magic.charge(self,hand,charge)
 	if invul>.55: halo(hero-Vector2(0,51),ICE,52.,.37)
 
 
@@ -304,168 +293,6 @@ func ambience():
 		if i%4==0 and not area:
 			draw_line(p,p+Vector2(cos(clock*3+i),sin(clock*4+i))*5,Color(.83,.29,.07,.87),2)
 		else: draw_rect(Rect2(p,Vector2(2,2)),c)
-
-# A pointed streak with a translucent outer edge and a hot centre.
-func streak(p,v,length,width,c):
-	if width<.25 or length<.25: return
-	var w = v.orthogonal()*width
-	var tail = p-v*length
-	var tip = p+v*width*2.
-	draw_colored_polygon(PackedVector2Array([tail,p+w,tip,p-w]),Color(c,c.a*.64))
-	draw_colored_polygon(PackedVector2Array([tail.lerp(p,.25),p+w*.31,tip,p-w*.31]),Color(CREAM,c.a))
-
-func bolt(s):
-	var p = s.p-Vector2(0,38)
-	var v = s.v.normalized()
-	if not s.enemy:
-		# Emerge from the raised hand and settle onto the target line.
-		var age = 2.1-s.t
-		var distance = 33. if s.c==GOLD else 59.
-		p += (v*distance+Vector2.UP*17.)*maxf(0.,1.-age/.16)
-	var size = 10. if s.enemy else 7.
-	halo(s.p,s.c,26.,.28)
-	halo(p,s.c,size*3.,.57)
-	streak(p,v,40. if s.enemy else 54.,size*.67,s.c)
-	if s.enemy:
-		draw_circle(p,size*.81,Color("42192c"))
-		ring(p,size*.83,s.c,2.)
-		star(p,size*.87,CREAM)
-	elif s.c==GOLD:
-		var w = v.orthogonal()*4.
-		draw_polyline(PackedVector2Array([p+w,p+v*11.,p-w]),CREAM,2.)
-	else:
-		star(p,size*1.65,CREAM)
-
-# Follow the cutting edge with a shrinking, tapered band.
-func crescent(p,angle,r,signum,c,t):
-	var ease = 1.-pow(1.-t,3)
-	var tip = angle+signum*(.19+1.6*ease)
-	var sweep = signum*(1.68+sin(t*PI)*.74)*(1.-.56*t)
-	r *= .94+.15*ease
-	var head = p+Vector2.from_angle(tip)*r
-	halo(head,c,32.,c.a*.56)
-	for layer in 4:
-		var path = PackedVector2Array()
-		path.resize(42)
-		var offset = [-6.,-3.,1.,8.][layer]
-		var thickness = [24.,12.,3.,1.4][layer]*clampf(r/93.,1.,1.45)
-		for j in 21:
-			var u = j/20.
-			var v = Vector2.from_angle(tip-sweep*(1.-u))
-			var width = thickness*sqrt(sin(u*PI)*u+.0002)
-			var radius = r+offset-12.*(1.-u)
-			path[j] = p+v*radius
-			path[41-j] = p+v*(radius-width)
-		var tint = [c.darkened(.32),c,Color.WHITE,CREAM][layer]
-		draw_colored_polygon(path,Color(tint,c.a*[.28,.82,1.,.72][layer]))
-	star(head,11.*c.a,Color(CREAM,c.a))
-
-func effect(f):
-	var a = f.t/f.life
-	# Skip subpixel geometry at the end of a fade.
-	if a<.01: return
-	var t = 1.-a
-	var c = Color(f.c,clampf(a*2,0,1))
-	match f.kind:
-		"spark":
-			draw_line(f.p,f.p+f.v*.035+Vector2.ONE,c,maxf(1.,f.extra*.6*a))
-		"text": label(f.p,f.extra,18,c)
-		"claw":
-			for i in [-1,0,1]:
-				var v = Vector2.from_angle(f.extra+.88)
-				var p = f.p+v.orthogonal()*i*9.+v*(41.-78.*a*a)
-				streak(p,v,57.,a*5.,c)
-		"impact":
-			var burst = 1.48 if f.extra[1] else 1.
-			halo(f.p,c,43.*burst,a*.76)
-			star(f.p,20.*a*burst,Color(Color.WHITE,c.a))
-			for j in 7:
-				var v = Vector2.from_angle(f.extra[0]+j*2.39)
-				var reach = (1.-a*a)*burst*(34.+j*3.)
-				streak(f.p+v*reach,v,reach*.71,3.8*a*burst,Color(c,a))
-		"slash":
-			crescent(f.p,f.extra[0],f.extra[1],1 if f.extra[2]==1 else -1,c,t)
-		"pierce":
-			var v = Vector2.from_angle(f.extra[0])
-			var reach = f.extra[1]*(1.18-.32*a*a)
-			var tip = f.p+v*reach
-			halo(tip,c,34.,a*.69)
-			streak(tip,v,reach*.84,9.*a,c)
-			for side in [-1,1]:
-				streak(tip+v.orthogonal()*side*(18.-a*12.)-v*24.,v,reach*.62,2.*a,c)
-		"echo":
-			var pose = hero_pose(direction_index(f.extra[0]),f.extra[1],f.extra[2])
-			var e = gear.equipped
-			for layer in [6+e[2],e[3],3+e[1],9+e[4]]:
-				piece(pose*11+layer,f.p,1.,Color(.64,1.42,1.95,a*.4))
-		"flare":
-			var v = Vector2.from_angle(f.extra+.35*t)
-			var q = f.p+v*(1.-a*a)*292.
-			halo(q,c,44.,a*.74)
-			streak(q,v,112.,12.*a,c)
-			star(q,13.*a,Color(CREAM,c.a))
-		"dash":
-			var v = Vector2.from_angle(f.extra)
-			for i in [-1,0,1]:
-				var q = f.p+v.orthogonal()*i*(14.+t*18.)
-				streak(q+v*(185.-abs(i)*31.),v,163.,6.*a,c)
-		"shard":
-			var q = f.p-Vector2(0,82*sin(PI*a))
-			var w = Vector2(14,0)
-			halo(f.p,c,35.,.36*c.a)
-			draw_colored_polygon(PackedVector2Array([f.p-w,q,f.p+w]),Color("5485b6",.88*c.a))
-			draw_colored_polygon(PackedVector2Array([f.p-w,q,f.p+w*.23]),c)
-			draw_line(f.p+w*.23,q,Color(Color.WHITE,c.a),2)
-			star(q,8.*a,Color(CREAM,a))
-		"tide":
-			var radius = f.extra*(1.-a*a)
-			halo(f.p,Color("2ad6c9"),radius,.3*a)
-			for i in 6:
-				var turn = i*PI/3.+t*1.95
-				var r = radius*(.94+.06*sin(turn*3.))
-				var q = f.p+Vector2.from_angle(turn)*r
-				draw_arc(f.p,r,turn-.98,turn,20,Color("1c9aaf",a*.67),11.*a)
-				draw_arc(f.p,r+4.,turn-.98,turn,20,Color(CREAM,c.a),2.)
-				draw_arc(f.p,r*.91,turn-.56,turn,12,c,3.)
-				star(q,10.*a,c)
-				var bubble = hero+Vector2(cos(turn*2.+i)*32.,-t*152.-i*6.)
-				halo(bubble,ICE,20.,a*.75)
-				star(bubble,9.*a,Color(Color.WHITE,c.a))
-		"storm":
-			var radius = f.extra*(1.-a*a)
-			draw_circle(f.p,radius,Color("1c0c36",a*.29))
-			ring(f.p,radius,Color("762eb6",a*.5),14.*a)
-			ring(f.p,radius,c,2.)
-			for i in 7:
-				var angle = i*TAU/7.-t
-				var path = PackedVector2Array()
-				for j in 10:
-					var v = Vector2.from_angle(angle+.26*(1.-j/9.))
-					var jitter = sin(i*31.+j*23.+floor(t*14.))*9.
-					path.append(f.p+v*radius*(.21+j*.088)+v.orthogonal()*jitter)
-				draw_polyline(path,Color("9e54fd",a*.72),6.)
-				draw_polyline(path,Color("ffdeff",c.a),1.6)
-				halo(path[-1],VIOLET,35.,a*.86)
-				star(path[-1],11.*a,c)
-		"nova":
-			var r = f.extra*(1.-a*a)
-			draw_circle(f.p,r,Color(c,a*.14))
-			ring(f.p,r,Color(c,.31*c.a),6+16*a)
-			ring(f.p,r,c,2+4*a)
-			ring(f.p,r*.95,Color(CREAM,a),2)
-			if f.extra>210:
-				for j in 24:
-					var v = Vector2.from_angle(j*PI/12+a*.25)
-					var w = v.orthogonal()
-					var q = f.p+v*r*.82
-					draw_line(q-w*6,q+v*13,Color(CREAM,a),2)
-					draw_line(q+v*13,q+w*6,Color(CREAM,a),2)
-					draw_line(q-v*7,q+v*17,c,2)
-				for j in 8:
-					var v = Vector2.from_angle(j*PI/4-a*.2)
-					draw_line(f.p+v*r*.85,f.p+v.rotated(PI*.75)*r*.85,Color(c,a*.54),2)
-			for i in 12:
-				star(f.p+Vector2.from_angle(i*PI/6+1-a)*r,a*14,c)
 
 func label(p,s,size=16,c=CREAM,title=false):
 	var ft = TITLE if title else font

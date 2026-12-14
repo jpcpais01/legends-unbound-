@@ -285,17 +285,17 @@ func hurt(amount):
 		gear.save()
 		change_screen("lost")
 
-func hit(m,amount,push=0.):
+func hit(m,amount,push=0.,element=GOLD):
 	if m.hp <= 0: return
 	var crit = randf() < (min(gear.rank_at(4),15)*2+gear.equipped[4]*6)*.01
 	var dmg = maxi(1,roundi(amount*(1.85 if crit else 1.)))
 	m.hp -= dmg
 	m.flash = .125
 	var point = m.p-Vector2(0,46 if m.k!=3 else 78)
-	fx("impact",point,Color.WHITE if crit else GOLD,.23,[hero.angle_to_point(m.p),crit])
+	fx("impact",point,element,.27,[hero.angle_to_point(m.p),crit])
 	m.push = hero.direction_to(m.p)*push*(.24 if m.k==3 else 1.)
 	fx("text",Vector2(m.p.x,maxf(126 if m.k==3 else 92,m.p.y-(86 if m.k!=3 else 136))),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
-	sparks(m.p-Vector2(0,41),GOLD if crit else ICE,5)
+	sparks(m.p-Vector2(0,41),GOLD if crit else element,5)
 	if m.hp <= 0:
 		fx("ashes",m.p,GOLD,.42,[m.k,m.p.angle_to_point(hero)])
 		sparks(m.p-Vector2(0,39),VIOLET if area else GOLD,15)
@@ -318,8 +318,8 @@ func collect(d):
 func collect_all():
 	for d in drops.duplicate(): collect(d)
 
-func projectile(p,dir,speed,amount,c,enemy):
-	shots.append({"p":p,"v":dir*speed,"dmg":amount,"c":c,"enemy":enemy,"t":2.1})
+func projectile(p,dir,speed,amount,c,enemy,lane=0):
+	shots.append({"p":p,"v":dir*speed,"dmg":amount,"c":c,"enemy":enemy,"t":2.1,"lane":lane})
 
 # A press just before recovery ends is retained, even if the finger lifts.
 # Held actions use the same path without enqueuing repeats.
@@ -389,10 +389,7 @@ func release_attack():
 	if index==2:
 		var tint = [GOLD,ICE,VIOLET][cape]
 		illuminate(hero,tint,1.)
-		fx(["nova","tide","storm"][cape],hero,tint,.64,320.)
-		if cape==0:
-			for i in 12:
-				fx("flare",hero,tint,.56,i*PI/6)
+		fx(["solar","tide","storm"][cape],hero,tint,.52 if cape==2 else .94,320.)
 		sparks(origin,tint,36)
 		invul = .84
 		shake = 5.
@@ -402,7 +399,8 @@ func release_attack():
 			storm_tick = .5
 		for m in mobs:
 			if hero.distance_to(m.p)<320:
-				hit(m,power*[4.,2.,2.6][cape]+5*blast_rank,300.)
+				hit(m,power*[4.,2.,2.6][cape]+5*blast_rank,300.,tint)
+				if cape==2: fx("thunder",m.p,VIOLET,.52)
 		return
 	if weapon >= 4:
 		sound.play(7 if weapon==5 else 8)
@@ -410,11 +408,12 @@ func release_attack():
 		var hue = VIOLET if weapon==4 else GOLD
 		illuminate(origin+dir*27,hue,.64)
 		for i in n:
-			projectile(hero,dir.rotated((i-(n-1)*.5)*.135),575,power*POWER[weapon]*(2.2 if index else 1.),hue,false)
+			var lane = i-int(n*.5)
+			projectile(hero,dir.rotated(lane*.135),575,power*POWER[weapon]*(2.2 if index else 1.),hue,false,lane)
 		return
 	var reach = REACH[weapon]
 	var mult = POWER[weapon]*(1.55 if combo==0 else 1.)
-	var hue = [GOLD,ICE,Color("d4f5ff"),Color("ff8751")][weapon]
+	var hue = [GOLD,ICE,Color("61f5ff"),Color("ff8751")][weapon]
 	if index==1:
 		reach = 209
 		mult = 3.2
@@ -423,14 +422,12 @@ func release_attack():
 			dash = dir*minf(1080.,maxf(0.,dist-23.)/.14)
 			dash_time = .14
 			echo_timer = 0.
-			fx("dash",origin,hue,.31,attack_dir)
-		if weapon==1:
-			for i in 12:
-				fx("shard",hero+Vector2.from_angle(i*PI/6)*139,ICE,.57)
-		if weapon==3:
-			for i in [1,2]: fx("slash",origin,hue,.38,[attack_dir+i*TAU/3,reach,2])
-		fx("nova",hero,hue,.41,reach)
-	if clip=="drive":
+			fx("rush" if weapon==0 else "spear",hero,hue,.78,[attack_dir,reach])
+		elif weapon==1:
+			fx("frost",hero,hue,.96,attack_dir)
+		else:
+			fx("cyclone",hero,hue,.61,attack_dir)
+	elif clip=="drive":
 		fx("pierce",origin,hue,.22,[attack_dir,reach])
 	else:
 		fx("slash",origin,hue,.23,[attack_dir,reach,2 if clip=="return" else 1])
@@ -441,7 +438,7 @@ func release_attack():
 			var alignment = dir.dot(hero.direction_to(m.p))
 			if not index and alignment<-.14: continue
 			if index and weapon in [0,2] and alignment<.48 and hero.distance_to(m.p)>63: continue
-			hit(m,power*mult,185 if index else 82)
+			hit(m,power*mult,185 if index else 82,hue)
 			if weapon == 1 and index: m.slow = 2.4
 			connected = true
 	if connected:
@@ -513,7 +510,7 @@ func enemy_turn(m,dt):
 				projectile(m.p,m.p.direction_to(m.aim),176,damage,RED,true)
 			else:
 				var radius = [46,42,0,93][m.k]
-				fx("nova",m.aim,RED,.28,radius)
+				fx("rupture",m.aim,RED,.38,radius)
 				if m.k==3:
 					fx("slash",m.p-Vector2(0,51),RED,.29,[m.dir,114,1])
 					illuminate(m.aim,RED,.68)
@@ -581,9 +578,11 @@ func _process(elapsed):
 		storm_tick -= dt
 		if storm_tick<=0:
 			storm_tick = .5
-			fx("storm",hero,VIOLET,.35,185)
+			fx("storm",hero,VIOLET,.44,185)
 			for m in mobs:
-				if hero.distance_to(m.p)<185: hit(m,15)
+				if hero.distance_to(m.p)<185:
+					hit(m,15,0.,VIOLET)
+					fx("thunder",m.p,VIOLET,.29)
 	for m in mobs:
 		if m.hp>0: enemy_turn(m,dt)
 		if screen!="": return
@@ -597,7 +596,7 @@ func _process(elapsed):
 		else:
 			for m in mobs:
 				if m.hp>0 and s.p.distance_to(m.p)<(44 if m.k==3 else 24):
-					hit(m,s.dmg,63)
+					hit(m,s.dmg,63,s.c)
 					illuminate(m.p-Vector2(0,38),s.c,.62)
 					sound.play(1)
 					s.t = 0
