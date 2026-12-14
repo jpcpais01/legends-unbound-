@@ -10,6 +10,12 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore two connected regions with 24 named locations, 27 enemy camps, eight bridges and six treasure chests. The Dawnwild opens into Nightfall Vault. Defeating the Hollow King and entering his gate lets you start a harder cycle.
 
+## Camp patrols and Nightfall armor in v0.14.1
+
+Watch a camp before moving. Husks pace, Nightwings bank through short arcs, Oracles drift and the Hollow King takes measured steps. Their heads turn toward the next destination before they move. Enemies can patrol while you take in the opening view. They wait for your first input to engage.
+
+The new Nightfall portrait appears on the launcher, startup splash and health bezel. Its gold brow and ember visor carry through to the knight overlooking the castle.
+
 ## World perspective in v0.14.0
 
 Watch the pillars as you cross Amber Ford. You see the right side of a pillar on your left, its face as you pass it, then the left side as it moves to your right. The camera keeps the same bearing. The painted paths, grass and riverbed stay in place.
@@ -78,7 +84,11 @@ godot
 
 The test uses a temporary Linux data directory. It checks 360 bearings, mesh bounds, ground contact, level soles, airborne running strides, walk–run transitions, stride cadence, hip motion, stopping after reversals, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both regions on foot, objective connectivity, water collision, chest and checkpoint state, loot persistence, equipment skills, defeat and retry. It also checks all four creature families, one hit per melee swing across 16 sampled directions, Flame Rush timing, fire spread, damage, steam and frost. Moving projectile tests cover basic shots and volleys in 16 directions at 20, 60 and 120 FPS. Loot tests cover fall height, hover time and automatic pickup for all four rarities. Attack tests check that a support foot stays planted from rest, that weight shifts through the hips and that the contact drawing appears on release even at lower frame rates.
 
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/patrol.gd` to simulate all camps and both bosses, check terrain and movement bounds, and exercise pause and detection at four frame rates.
+
 With a graphical display, run the following checks from the project root.
+
+- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/camps.avi --fixed-fps 30 --resolution 1280x720 -s tests/camps.gd` records the opening and the first camp before and after the player moves.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause and resuming a live encounter. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for all 12 equipped weapons and the four enemy types. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.
@@ -119,6 +129,7 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 - `home.gd` runs the panorama while a low-priority worker in `startup.gd` prepares pose data, navigation, scenery, the first landscape and the sound bank. The worker reads the 3D parts and joint tracks. The renderer receives the 192-row landscape strips over successive frames. Each strip includes 12 extra rows at interior edges so water refraction crosses seams. The camera pulls back into the title over 1.82 seconds as the scores crossfade. One paused Arena instance survives trips back to the title.
 - exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement.
 - grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground canopies fade around the hero. A separate grid tracks grass roots. Fire stops at water and blocked terrain. Up to 64 clumps can burn at once and scorched grass recovers after 26 seconds.
+- patrol.gd gives each creature a local random stream, a home radius, a route and a rest schedule. Only walkable routes qualify. The same stride phase drives the 3D walk and its footstep cues.
 - battle.gd owns the simulation, follow camera, encounters, targeting and input. Melee collision and blade trails sample the same wrist position, angle and projected length as the rendered weapon. Each strike can hit a given enemy once. Camera look-ahead eases toward the direction of travel and is capped at 18 world pixels. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
 - footwork.gd keeps each supporting foot at its planted position, predicts the other foot’s landing and solves each knee in 3D before projecting it onto the sprite. The walk, jog and run share a continuous step phase. At running speed the trailing foot pushes off before the lead foot lands. The pelvis compresses on landing and the heel rises into recovery. The heel lifts first during a stride and the boot settles flat on contact, triggering a footstep sound. The shoulders turn opposite the hips. Acceleration and braking shift the torso over the planted foot. The trailing boot folds higher and later as speed rises.
 - magic.gd draws effects grounded in the world. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. Curved attacks sort in narrow strips around the hero. Four moving lights guide rim highlights, cast shadows and broken reflections on the water. A traveling wave refracts the floor and pushes aside grass.
@@ -143,7 +154,7 @@ Characters and solid scenery use real-time geometry. The landscapes, grass, surf
 - The Husk, Nightwing, Oracle and Hollow King each have a separate set of parts. The shared runtime poses their limbs through pursuit, anticipation, attack, recoil and recovery. Wings fold on the dive and the Oracle's staff passes through the same release pose used by the projectile code.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
 - `tools/horizon.py` draws the castle, lake, foreground, knight, windblown fabric and embossed title. The cloud field moves behind the sunlit towers. A shared gust drives 20 pennants, swaying pines, branches, meadow flowers, the helmet plume and the cape. The knight's shoulder movement carries the cloth and blade while the boots stay planted. Options → Motion → Reduced freezes the panorama.
-- `tools/icon.py` draws the knight portrait for the launcher and startup screen, with separate sky, armor and themed icon layers for Android.
+- `tools/nightfall.cjs` draws the vector layers and `tools/icon.py` renders the knight portrait for the launcher and startup screen, with separate sky, armor and themed icon layers for Android.
 - `tools/metal.py` draws the interface medallions and sets the same portrait inside the health bezel. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` and `tools/overture.py` reproduce the earlier synthesized scores in `art/`. Android exports exclude those tracks.
 
@@ -153,7 +164,7 @@ Characters and solid scenery use real-time geometry. The landscapes, grass, surf
 
 ![Equipped hero in the Relic Vault](docs/vault.png)
 
-The baked assets are included in Git. From the project root, regenerate the visuals with Python, Pillow, NumPy and SciPy.
+The baked assets are included in Git. From the project root, regenerate the visuals with Python, Pillow, NumPy and SciPy. The launcher and HUD builders also need Node.js and the sharp module. This build used Node.js 24 and sharp 0.35.5. If sharp is missing, install it with `npm install --prefix /tmp/lu-art sharp@0.35.5` and run `export NODE_PATH=/tmp/lu-art/node_modules` before rebuilding.
 
 ```sh
 python tools/draw.py

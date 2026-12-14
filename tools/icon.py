@@ -1,313 +1,40 @@
-"""Legends Unbound portrait. All coordinates refer to the 144-unit launcher crop.
-
-Paint at two pixels per unit, with 36 units of overscan on all sides for
-Android. The eye, forehead jewel and cheek plates sit inside the safe circle.
-"""
+"""Render Nightfall once for the Android launcher, boot and health bezel."""
+from base64 import b64decode
 from functools import lru_cache
-from math import cos, sin, pi
-from random import Random
+from io import BytesIO
+import json
+from pathlib import Path
+import subprocess
 
-import numpy as np
 from PIL import Image, ImageDraw
-
-SIZE = 432
-NEAREST = Image.Resampling.NEAREST
-CROP = (72, 72, 360, 360)
-
-
-def xy(x, y):
-    return round(72 + x * 2), round(72 + y * 2)
-
-
-def color(value):
-    return tuple(bytes.fromhex(value))
-
-
-def paint(layer):
-    brush = ImageDraw.Draw(layer)
-
-    def shape(c, *p):
-        brush.polygon([xy(*v) for v in p], color(c))
-
-    def stroke(c, *p, w=1):
-        brush.line([xy(*v) for v in p], color(c), w, joint="curve")
-
-    def disk(c, x, y, r):
-        brush.ellipse((*xy(x-r, y-r), *xy(x+r, y+r)), color(c))
-
-    return shape, stroke, disk
-
-
-def sky():
-    """Warm disk against a blue, wind-streaked sky. Keep light behind the face."""
-    y, x = np.indices((SIZE, SIZE))/2 - 36
-    r = np.hypot(x-88, y-68)
-    theta = np.arctan2(y-68, x-88)
-    rim = np.exp(-abs(r-50)/14)
-    clouds = np.sin(.081*x+.13*y+1.6*np.sin(.043*x-.04*y))
-    rays = np.maximum(0, np.cos(theta*27+.18*clouds))**12
-    light = np.exp(-((x-120)**2+(y-62)**2)/1350)
-    cold = np.exp(-((x-24)**2+(y-87)**2)/1600)
-    rgb = np.zeros((SIZE,SIZE,3)) + [7,10,26]
-    for strength, tint in [(cold, (13,84,131)), (rim, (41,39,66)),
-                           (light, (187,68,31)), (rays*rim, (30,32,28)),
-                           (clouds*rim, (13,13,16))]:
-        rgb += strength[:,:,None]*tint
-    sun = np.clip((98-y)/61, 0, 1)
-    rgb[r<50] = [200,53,24] + sun[r<50,None]*[93,168,101]
-    rgb[abs(r-50)<1] = [255,238,167]
-    rgb[(abs(r-54)<.38) & (np.sin(theta*9)>.15)] = [254,185,96]
-    # Stepped bands and broken flecks keep the same scale as the armor.
-    rng = np.random.default_rng(59)
-    image = Image.fromarray(np.clip(np.round(rgb/5)*5+rng.integers(-2,3,(SIZE,SIZE,1)),0,255).astype('uint8'))
-    _, line, dot = paint(image)
-    rand = Random(53)
-    for i in range(165):
-        a = rand.random()*2*pi
-        d = rand.uniform(49,93)
-        u, v = 88+cos(a)*d, 68+sin(a)*d
-        c = rand.choice(["ff933d","ffdca0","fff0b0","e55129"] if u>50 else ["3ecde9","a6f2fb","ffaa58"])
-        line(c,(u,v),(u+rand.uniform(.3,2.4),v-rand.uniform(.4,2)),w=rand.choice([1,1,2]))
-    for u,v in [(17,64),(124,39),(131,94),(28,90),(102,12)]:
-        line("ffc369",(u-2,v),(u+2,v))
-        line("ffde90",(u,v-3),(u,v+3))
-        dot("fff9d6",u,v,.7)
-    return image
-
-
-def plume(p, l):
-    # The long outside curve and the returning red barbs move in opposite arcs.
-    p("1b0e24",(80,38),(77,19),(68,10),(56,7),(34,11),(13,8),(20,14),(-24,17),
-      (-6,23),(-31,44),(0,32),(-11,46),(12,36),(1,52),(26,45),(14,63),
-      (38,51),(51,33),(62,40))
-    p("79132f",(-15,36),(5,21),(32,15),(21,10),(53,8),(68,12),(76,24),
-      (66,33),(46,30),(19,49),(28,36),(4,46),(17,31),(-3,39),(8,27))
-    p("ca1f32",(-20,17),(14,16),(44,9),(58,8),(68,12),(74,20),(68,29),
-      (52,24),(36,25),(8,42),(17,30),(-6,36),(14,21))
-    p("ff4933",(-12,18),(22,15),(43,9),(58,8),(68,13),(73,19),(59,14),
-      (48,14),(32,19),(0,32),(13,22))
-    p("ff9250",(11,17),(44,9),(57,8),(66,12),(52,10),(36,14))
-    p("ff3329",(47,17),(34,24),(9,40),(24,26))
-    p("4a112c",(64,22),(49,20),(36,24),(10,45),(28,38),(15,55),(45,39))
-    p("a51632",(47,22),(32,29),(15,42),(32,34),(23,49),(43,33))
-    p("f83231",(36,30),(21,36),(33,27),(55,18))
-    l("ff7751",(1,30),(21,20),(40,16))
-    l("ffa13f",(31,11),(54,5),(63,7),(70,12))
-    l("ff372b",(2,36),(17,25),(29,21))
-    l("ffbb65",(33,12),(48,9),(53,9),w=2)
-
-
-def mantle(p,l):
-    # Scarf and the near shoulder. The armor continues into the overscan.
-    p("06091b",(-36,110),(25,91),(42,80),(89,92),(113,113),(180,132),(180,180),(-36,180))
-    p("51102b",(-36,96),(17,101),(35,92),(24,83),(49,85),(84,102),
-      (105,117),(148,129),(129,136),(180,144),(114,153),(-36,154))
-    p("ae1230",(-36,90),(10,100),(43,96),(29,88),(52,88),(76,105),
-      (109,124),(140,129),(110,130),(65,119),(12,116),(-36,123))
-    p("fe402c",(-28,90),(10,99),(44,96),(30,99),(4,105))
-    p("eb1b27",(28,85),(44,86),(67,98),(98,123),(65,105),(40,94))
-    p("ff7842",(27,84),(41,86),(56,91),(45,90),(34,89))
-    p("781129",(37,98),(60,101),(98,125),(70,116))
-    p("ff592e",(59,116),(89,124),(116,129),(98,129),(80,126))
-    p("240f26",(67,118),(104,132),(130,134),(114,138),(130,144),(94,139))
-    p("d51d2d",(89,130),(119,139),(151,137),(116,144))
-    l("ff9c46",(93,124),(112,129),(137,130))
-    p("10172e",(-36,136),(3,113),(30,104),(54,105),(79,117),(98,142),(111,180),(-36,180))
-    p("47313c",(-16,130),(16,109),(35,104),(54,106),(72,113),(92,137),(69,128),(20,115))
-    p("ed9141",(-10,124),(17,108),(32,104),(54,105),(73,114),(84,128),(62,114),(34,108))
-    l("ffe395",(13,110),(33,104),(52,105),(70,113),w=2)
-    p("43587a",(-19,138),(15,114),(35,109),(52,110),(72,120),(91,146),(34,124))
-    p("9db6c6",(-5,127),(18,113),(33,110),(47,110),(23,117),(8,139))
-    p("e9faff",(5,122),(22,113),(40,110),(23,115))
-    p("25314c",(38,113),(55,113),(69,121),(93,150),(64,135),(41,130),(13,157))
-    p("0b1328",(36,119),(57,122),(76,137),(90,157),(55,142),(34,133),(4,161))
-    p("86bce1",(-8,137),(13,119),(0,141))
-    l("ffbf64",(70,122),(82,135),(91,150))
-    l("668ba6",(16,139),(35,119),(56,122),(67,129),w=2)
-    p("b9612e",(47,122),(58,138),(82,147),(60,146),(48,140),(20,161))
-    p("ffe398",(47,122),(51,136),(40,142))
-    p("f7ac47",(47,123),(54,137),(71,144),(51,139))
-
-
-def helm(p,l,dot):
-    # Back fin, dark neck, and the dome of blued plate.
-    p("311425",(101,57),(125,30),(122,57),(109,77))
-    p("f38e28",(106,56),(124,32),(120,53),(110,69))
-    p("fff29c",(110,56),(124,32),(118,51))
-    p("05081a",(36,80),(33,57),(39,40),(51,28),(65,23),(84,20),
-      (99,26),(111,38),(117,54),(115,77),(108,94),(94,116),(73,111),(46,99))
-    p("30476a",(36,76),(36,53),(42,39),(52,30),(65,24),(82,22),(98,27),
-      (110,39),(115,53),(104,63),(57,77))
-    p("6d92b8",(36,59),(41,41),(53,30),(70,24),(84,22),(98,27),(76,27),(62,34),(48,55))
-    p("c9e6ef",(40,45),(50,32),(65,25),(79,23),(62,30),(51,37))
-    p("1c2a48",(43,57),(55,38),(72,29),(62,39),(54,59))
-    p("435a79",(52,57),(68,35),(86,26),(94,28),(86,58),(72,63))
-    p("8fa4b5",(62,49),(74,33),(88,27),(93,29),(80,37),(70,55))
-    p("d9e3dd",(71,44),(78,34),(90,28),(92,31),(82,37))
-    p("7895b1",(73,56),(86,37),(96,35),(104,63))
-    p("eef3e9",(81,55),(88,38),(95,34),(98,46),(92,58))
-    p("ed9847",(93,26),(101,29),(111,40),(115,57),(103,64),(104,47))
-    p("fff7bc",(96,26),(102,30),(112,42),(115,54),(110,50),(105,37))
-    p("743c34",(102,38),(108,46),(110,59),(104,61))
-    l("fff9dc",(73,23),(85,21),(98,26),(105,33),w=2)
-    # Dark face opening. Preserve one large connected negative space.
-    p("06081a",(45,54),(94,67),(116,56),(114,76),(104,94),(78,100),(47,83))
-    p("152139",(44,63),(69,76),(85,94),(66,100),(48,94))
-    p("091124",(40,67),(58,80),(52,98),(39,92))
-    p("445277",(42,71),(49,74),(49,94),(44,88))
-    l("94c7e3",(40,73),(41,84),(47,94),w=2)
-    # Faceted lower mask. A lit edge separates the cheek from the eye slit.
-    p("080b1e",(51,62),(95,80),(117,69),(113,93),(94,121),(67,108),(53,88))
-    p("455d80",(54,65),(92,82),(94,116),(69,106),(55,87))
-    p("192b48",(57,72),(72,85),(94,113),(73,104),(60,91))
-    p("93b4cf",(54,65),(78,79),(94,81),(90,88),(71,81))
-    p("d4eef9",(58,69),(84,79),(95,80),(79,82))
-    p("6a7e9b",(72,83),(93,86),(93,111),(83,101))
-    p("a3b2bb",(83,87),(95,84),(94,106))
-    p("303b57",(94,81),(116,71),(111,92),(94,116))
-    p("985333",(105,80),(116,71),(111,92),(96,114))
-    p("ffaf43",(109,79),(116,71),(111,92),(96,114),(106,92))
-    p("fff295",(113,77),(117,70),(112,92),(100,109),(109,91))
-    for j in range(4):
-        x,y = 64+j*6, 82+j*1.6
-        l("bbd2d9",(x+1,y),(x+6,y+9+j*2))
-        p("0a1028",(x-1,y),(x+2,y+2),(x+5,y+11+j*2),(x+2,y+8+j*2))
-    for j in range(2):
-        p("1c192a",(104+j*5,85-j*3),(107+j*5,83-j*3),(101+j*5,98-j*4))
-    p("442333",(53,80),(69,101),(94,115),(111,95),(94,121),(68,108))
-    p("dc832e",(57,90),(70,102),(94,115),(110,97),(94,119),(68,106))
-    l("ffec97",(66,100),(72,104),(93,115),(106,102),w=2)
-    # Raised golden brow, with a sharply raked center ridge and ruby.
-    p("41192a",(46,45),(94,62),(116,49),(119,60),(97,76),(62,60))
-    p("cd6b24",(47,44),(94,60),(116,48),(117,59),(96,72),(66,59))
-    p("ffbd46",(47,44),(95,60),(116,48),(116,53),(96,67),(68,55))
-    l("fff7b2",(54,46),(95,60),(116,48),w=2)
-    p("ffdf73",(96,69),(117,53),(115,58))
-    p("5c2830",(67,21),(84,17),(98,23),(105,36),(104,61),(100,81),(95,117),
-      (90,78),(89,61),(92,40),(84,27))
-    p("d88428",(68,20),(86,16),(99,23),(104,37),(103,55),(95,117),
-      (92,75),(91,57),(94,37),(84,25))
-    p("ffca4e",(69,20),(85,17),(98,23),(102,33),(98,60),(94,76),(96,38),(85,23))
-    p("fff5b3",(71,20),(85,16),(98,22),(102,32),(95,24),(85,20))
-    p("fff7bf",(98,31),(100,39),(96,70),(94,74))
-    p("ffde72",(94,77),(99,65),(95,115),(93,95))
-    p("fffcce",(94,77),(96,74),(94,107))
-    p("71232c",(88,51),(100,35),(108,48),(97,65))
-    p("ffbd3c",(89,49),(100,34),(107,48),(97,61))
-    p("65152d",(92,49),(100,38),(104,48),(97,57))
-    p("ec2440",(93,48),(100,38),(100,48),(97,55))
-    p("ff9276",(93,48),(100,38),(98,47))
-    dot("fffce0",98,44,1)
-    # The near wing has three tapered flanges, joined at a brass boss.
-    p("091025",(53,80),(34,77),(15,57),(30,61),(11,34),(35,46),
-      (24,23),(53,41),(63,56),(64,72))
-    p("ad5527",(58,67),(41,61),(27,27),(50,42),(60,54))
-    p("ffd057",(59,61),(43,54),(27,27),(49,42))
-    p("fff5c3",(27,27),(49,41),(56,51),(46,43))
-    p("af4a23",(56,72),(33,65),(13,37),(43,52),(58,64))
-    p("fac64d",(57,69),(32,58),(13,37),(43,53))
-    p("fffcbd",(13,37),(42,51),(53,61),(33,51))
-    p("74312b",(52,77),(36,76),(18,59),(47,67))
-    p("f3a332",(53,75),(35,72),(18,59),(43,67))
-    l("ffeb89",(20,60),(38,67),(47,68),w=2)
-    for r,c in [(12,"371629"),(10,"ee992f"),(8,"fff08e"),(7,"7f3827"),(5,"24182b"),(3,"61dffb")]:
-        dot(c,52,68,r)
-    dot("edffff",51,67,1)
-    # Glacial eye light is reflected in the underside of the brass visor.
-    p("006cac",(60,61),(92,72),(93,79),(75,74))
-    p("13d6ff",(62,63),(91,72),(92,77),(78,74))
-    p("ecffff",(66,65),(90,73),(91,76),(80,73))
-    p("00bdff",(101,72),(114,62),(109,72),(100,78))
-    p("f1ffff",(102,72),(113,64),(107,72),(101,75))
-    l("88eafa",(68,77),(82,82),(88,82),w=2)
-
-
-def highlights(fg):
-    """Reflected visor light and small glints on the polished brass."""
-    y, x = np.indices((SIZE, SIZE))/2 - 36
-    rgba = np.array(fg)
-    rgb = rgba[:,:,:3].astype(float)
-    shade = .86 + .15*np.clip((x+y*.3)/110, 0, 1)
-    rgb *= shade[:,:,None]
-    for u,v,angle,width in [(81,71,.34,15),(106,71,-.72,8),(52,68,0,4)]:
-        dx,dy = x-u, y-v
-        along = dx*cos(angle)+dy*sin(angle)
-        across = dy*cos(angle)-dx*sin(angle)
-        reflection = np.exp(-(along/width)**2-(across/5)**2)
-        rgb += reflection[:,:,None]*[0,57,102]
-    for u,v,r in [(98,44,3),(44,62,3),(111,40,6),(54,106,4),(86,17,5)]:
-        dx,dy = abs(x-u),abs(y-v)
-        glow = np.exp(-(dx**2+dy**2)/(r*r))
-        glint = np.maximum(0, 1-np.minimum(dx+.08*dy,dy+.13*dx)/(.13*r))
-        rgb += glow[:,:,None]*[58,36,13] + glint[:,:,None]*[230,205,172]
-    rgba[:,:,:3] = np.clip(rgb,0,255).astype('uint8')
-    rgba[rgba[:,:,3]==0] = 0
-    return Image.fromarray(rgba)
-
-
-def themed():
-    """Cut out the features which must stay legible in a single launcher tint."""
-    mask = Image.new("L", (SIZE,SIZE))
-    draw = ImageDraw.Draw(mask)
-
-    def cut(ink, *points):
-        draw.polygon([xy(*v) for v in points], ink)
-
-    cut(255,(19,37),(33,27),(45,20),(59,16),(73,17),(78,21),(62,25),
-        (48,32),(43,36),(32,31))
-    cut(255,(45,44),(58,33),(77,26),(91,27),(104,33),(116,49),
-        (125,40),(120,72),(111,96),(92,122),(65,111),(40,94),(35,78),
-        (14,58),(31,63),(14,40),(41,52),(32,35))
-    cut(0,(42,41),(62,53),(79,58),(52,54))
-    cut(0,(87,48),(99,32),(106,47),(95,62))
-    cut(0,(58,59),(90,69),(90,81),(73,75))
-    cut(0,(101,69),(119,57),(110,74),(100,80))
-    cut(0,(91,86),(96,87),(92,114))
-    cut(0,(36,80),(53,83),(60,101),(42,93))
-    for j in range(3):
-        x,y = 58+9*j,78+3*j
-        cut(0,(x,y),(x+6,y+3),(x+10,y+19),(x+5,y+14))
-    for r,ink in [(12,0),(6,255)]:
-        draw.ellipse((*xy(47-r,68-r),*xy(47+r,68+r)),ink)
-    white = Image.new("RGBA",mask.size,"white")
-    white.putalpha(mask)
-    return white
-
-
-def medallion(size):
-    badge = portrait().resize((size,size),Image.Resampling.LANCZOS)
-    mask = Image.new("L",badge.size)
-    ImageDraw.Draw(mask).ellipse((0,0,size-1,size-1),255)
-    badge.putalpha(mask)
-    return badge
 
 
 @lru_cache(None)
 def layers():
-    bg = sky().convert("RGBA")
-    fg = Image.new("RGBA",(SIZE,SIZE))
-    p,l,dot = paint(fg)
-    plume(p,l)
-    mantle(p,l)
-    helm(p,l,dot)
-    return bg,highlights(fg)
+    builder = Path(__file__).with_name("nightfall.cjs")
+    data = subprocess.check_output(["node", str(builder)])
+    return tuple(Image.open(BytesIO(b64decode(png))).convert("RGBA") for png in json.loads(data))
 
 
-def portrait():
-    return Image.alpha_composite(*layers()).crop(CROP)
+def medallion(size):
+    badge = layers()[0].resize((size, size), Image.Resampling.LANCZOS)
+    mask = Image.new("L", badge.size)
+    ImageDraw.Draw(mask).ellipse((0, 0, size-1, size-1), 255)
+    badge.putalpha(mask)
+    return badge
 
 
 def build():
-    bg,fg = layers()
-    bg.convert("RGB").save("art/icon_background.png")
-    fg.save("art/icon_foreground.png")
-    themed().save("art/icon_monochrome.png")
+    face, sky, helm, themed = layers()
+    sky.convert("RGB").save("art/icon_background.png")
+    helm.save("art/icon_foreground.png")
+    themed.save("art/icon_monochrome.png")
     splash = medallion(256)
     rim = ImageDraw.Draw(splash)
-    for i,c in enumerate(["743c34","ef9841","ffed99","ef9841","34192b","100b1f"]):
-        rim.ellipse((i,i,255-i,255-i),outline=color(c))
+    for i, c in enumerate(["743c34", "ef9841", "ffed99", "ef9841", "34192b", "100b1f"]):
+        rim.ellipse((i, i, 255-i, 255-i), outline="#"+c)
     splash.save("art/icon_splash.png")
-    portrait().resize((576,576),NEAREST).convert("RGB").save("art/icon.png")
+    face.resize((576, 576), Image.Resampling.LANCZOS).convert("RGB").save("art/icon.png")
 
 
 if __name__ == "__main__":

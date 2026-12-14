@@ -3,6 +3,7 @@ extends Node2D
 signal home_requested
 var on_title = false
 
+const Patrol = preload("res://patrol.gd")
 const Arms = preload("res://arms.gd")
 const Gear = preload("res://gear.gd")
 const DESIGN_SIZE = Vector2(960,540)
@@ -271,7 +272,13 @@ func travel():
 	world.guide(hero)
 
 func dict_mob(p,k,health):
-	return {"home":p,"awake":false,"repath":0.,"via":p,"p":p,"k":k,"hp":health,"max":health,"seed":randf()*5,"wait":.6+randf(),"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"reaction":Vector2.ZERO,"phase":0,"dir":p.angle_to_point(hero),"stride":0.,"running":false,"recover":0.}
+	var offset = randf()*5.
+	return {
+		"patrol":Patrol.new(p,k,offset),"home":p,"awake":false,"repath":0.,"via":p,
+		"p":p,"k":k,"hp":health,"max":health,"seed":offset,"wait":.6+randf(),
+		"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"reaction":Vector2.ZERO,
+		"phase":0,"dir":wrapf(offset*TAU,-PI,PI),"stride":0.,"running":false,"recover":0.
+	}
 
 func change_screen(s):
 	if on_title and screen=="bag" and s=="":
@@ -454,6 +461,7 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 	var dmg = maxi(1,roundi(amount*(1.85 if crit else 1.)))
 	m.hp -= dmg
 	sound.impact(m,dmg,crit,source,heavy)
+	if not m.awake: m.repath = 0.
 	m.awake = true
 	m.flash = .125
 	var height = [43.,48.,55.,76.][m.k]
@@ -1071,28 +1079,49 @@ func progress():
 
 func enemy_turn(m,dt):
 	var distance = hero.distance_to(m.p)
-	if distance>640.:
+	var patrol = m.patrol
+	if distance>640. and m.awake:
 		m.awake = false
 		m.wind = 0.
+		m.recover = 0.
+		m.flash = 0.
+		m.push = Vector2.ZERO
+		m.repath = 0.
 		m.running = false
-		if m.p!=m.home and distance>800.: m.p = m.home
+		patrol.rest(m.p,m.k)
+	if distance>800. and not get_viewport_rect().grow(160.).has_point(m.p+position):
+		m.running = false
+		if m.p.distance_to(m.home)>Patrol.RANGE[m.k] and hero.distance_to(m.home)>800. and not get_viewport_rect().grow(160.).has_point(m.home+position):
+			m.p = m.home
+			patrol.rest(m.p,m.k)
 		return
-	if m.p.distance_to(m.home)>530. and distance>180.:
-		m.wind = 0.
-		m.awake = false
-		m.repath -= dt
-		if m.repath<0 or m.p.distance_to(m.via)<7:
-			m.via = world.waypoint(m.p,world.path(m.p,m.home),8)
-			m.repath = .4
-		m.dir = m.p.angle_to_point(m.via)
-		m.p = world.move(m.p,m.p.direction_to(m.via)*dt*86.)
-		m.running = true
-		m.stride += dt*1.55
-		return
-	if not m.awake:
-		if distance>(355 if m.k==3 else 263) or not world.clear_line(m.p,hero): return
+	var leash = m.p.distance_to(m.home)>530. and distance>180.
+	if not m.awake and not leash and started and distance<=(355 if m.k==3 else 263) and world.clear_line(m.p,hero):
 		m.awake = true
 		m.repath = 0.
+	if leash or (not m.awake and m.p.distance_to(m.home)>Patrol.RANGE[m.k]+2.):
+		if m.awake:
+			m.wind = 0.
+			m.recover = 0.
+			m.repath = 0.
+			m.awake = false
+		m.repath -= dt
+		if m.repath<=0 or m.p.distance_to(m.via)<7:
+			m.via = world.waypoint(m.p,world.path(m.p,m.home),8)
+			m.repath = .4
+		var step = (m.via-m.p).limit_length(dt*86.)
+		var next = world.move(m.p,step)
+		m.dir = rotate_toward(m.dir,(step/Patrol.PLANE).angle(),dt*6.)
+		m.running = next!=m.p
+		m.stride += ((next-m.p)/Patrol.PLANE).length()/(56.*Patrol.SCALE[m.k])
+		m.p = next
+		patrol.alert(dt)
+		patrol.goal = next
+		return
+	if not m.awake:
+		patrol.tick(self,m,dt)
+		return
+	patrol.alert(dt)
 	m.repath -= dt
 	m.flash -= dt
 	m.slow -= dt
@@ -1156,9 +1185,17 @@ func enemy_turn(m,dt):
 		var next = world.move(m.p,v*dt)
 		m.running = next.distance_to(m.p)>.01
 		var ground_delta = (next-m.p)/Vector2(1.,.5)
-		var scale_factor = [.92,.77,.94,1.27][m.k]
+		var scale_factor = Patrol.SCALE[m.k]
 		m.stride += ground_delta.length()/(56.*scale_factor)
 		m.p = next
+
+func advance_mobs(dt):
+	for m in mobs:
+		if m.hp>0:
+			var stride = m.stride
+			enemy_turn(m,dt)
+			sound.motion(m,stride,dt)
+		if screen!="": return
 
 func _process(elapsed):
 	if screen!="": return
@@ -1173,7 +1210,9 @@ func _process(elapsed):
 	var v = Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized()
 	if stick.length()>.09: v = stick.normalized()*clampf((stick.length()-.09)*1.18,0.,1.)
 	if v.length()>.1: started = true
-	if not started: return
+	if not started:
+		advance_mobs(dt)
+		return
 	shake = maxf(0,shake-21*dt)
 	var previous_swing = swing
 	swing -= dt
@@ -1214,12 +1253,8 @@ func _process(elapsed):
 					fx("thunder",m.p,VIOLET,.29)
 	if fields: update_fields(dt)
 	grove.tick(self)
-	for m in mobs:
-		if m.hp>0:
-			var stride = m.stride
-			enemy_turn(m,dt)
-			sound.motion(m,stride,dt)
-		if screen!="": return
+	advance_mobs(dt)
+	if screen!="": return
 	for s in shots.duplicate():
 		var previous = s.source if s.launching else s.p
 		var next = s.p if s.launching else s.p+s.v*dt

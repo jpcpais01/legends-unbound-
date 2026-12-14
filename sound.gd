@@ -258,4 +258,5 @@ func motion(m,old,dt):
 		var t = get_parent().clock+m.seed
 		if floor(t*2.35)==floor((t-dt)*2.35): return
 	elif not m.running or floor(old*2.)==floor(m.stride*2.): return
-	emit_at("move"+str(m.k),m.p,-11. if m.k!=3 else -5.,1.,.13,0)
+	var db = -11. if m.k!=3 else -5.
+	emit_at("move"+str(m.k),m.p,db if m.awake else db-5.,1.,.13,0)

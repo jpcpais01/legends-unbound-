@@ -254,12 +254,13 @@ func cast_ink(opacity):
 func monster(m,shadow_pass):
 	var k = m.k
 	var t = clock+m.seed
-	var facing = m.dir if started else m.p.angle_to_point(hero)
+	var facing = m.dir
 	var state = "run" if m.running or k==1 else "idle"
-	var u = fposmod(t*.82,1.) if state=="idle" else fposmod(m.stride,1.)
+	var u = fposmod(m.stride,1.)
 	if k==1: u = fposmod(t*2.35,1.)
-	var z = [.92,.77,.94,1.27][k]
+	var z = Patrol.SCALE[k]
 	var lift = [0,20+sin(t*TAU*2.35)*4,8+sin(t*3)*4,0][k]
+	if k==1: lift += m.patrol.attention*(5.*sin(t*2.08)+2.5*sin(t*3.1))
 	var col = Color(.54,1.3,1.57) if m.slow>0 else Color.WHITE
 	if area and k==3: col *= Color(1.35,.76,1.17)
 	var point = m.p-Vector2(0,lift)
@@ -278,7 +279,7 @@ func monster(m,shadow_pass):
 			u = 1.-flinch
 		point += m.reaction*sin(flinch*PI)*(4. if k==3 else 8.)
 	if shadow_pass or not m.has("portrait"):
-		m.portrait = stage3d.creature(self,k,facing,t,state,u,z)
+		m.portrait = stage3d.creature(self,k,facing,t,state,u,z,m.patrol)
 	if shadow_pass:
 		shadow(m.p,[19,22,22,37][k])
 		cast_silhouette(m.portrait,m.p,point,.35 if k!=1 else .24)

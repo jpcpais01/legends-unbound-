@@ -28,7 +28,17 @@ func run():
 		if file.get_extension()!="ogg": continue
 		var clip = s.sample(file.get_basename())
 		if not clip or clip.get_length()<.05 or clip.loop!=(file.get_basename() in loops): valid = false
-		hashes[FileAccess.get_sha256("res://audio/"+file)] = true
+		# The Android exporter packs imported streams in place of source Ogg files.
+		var path = "res://audio/"+file
+		if not FileAccess.file_exists(path):
+			var remap = ConfigFile.new()
+			if remap.load(path+".import")!=OK:
+				valid = false
+				continue
+			path = remap.get_value("remap","path","")
+		var digest = FileAccess.get_sha256(path)
+		if digest.is_empty(): valid = false
+		hashes[digest] = true
 	check(valid and hashes.size()==152,"152 distinct playable cues with only scores and ambience looping")
 	check(AudioServer.get_bus_effect(0,0) is AudioEffectHardLimiter and AudioServer.get_bus_effect(1,0) is AudioEffectReverb,"limiter and room enabled")
 	var initial_room = AudioServer.get_bus_effect(1,0).wet
