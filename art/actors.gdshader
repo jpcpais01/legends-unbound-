@@ -135,18 +135,18 @@ void fragment() {
 			}
 			int ramp = clamp(int(code.r*10.+.5),0,8);
 			int tone = clamp(int(code.g*7.+.5),0,6);
-			vec3 base = ink ? vec3(.047,.048,.083) : texelFetch(livery,ivec2(tone,ramp),0).rgb;
+			vec3 base = ink ? vec3(.035,.035,.071) : texelFetch(livery,ivec2(tone,ramp),0).rgb;
 			vec2 normal = vec2(neighbors.x-neighbors.y,neighbors.z-neighbors.w);
 			// Single-pixel recesses along depth breaks define the layered
 			// armor even where two adjacent plates use the same metal.
 			float overlap = max(max(left.b,right.b),max(above.b,below.b))-code.b;
-			float recess = smoothstep(.012,.036,overlap);
-			base *= 1.-.52*recess;
+			float recess = step(.021,overlap);
+			base = mix(base,vec3(.046,.044,.086),.81*recess);
 			float polish = ramp<3 ? .79 : (ramp==3 ? .40 : .06);
 			vec2 finish = ink ? vec2(0.) : vec2(polish,float(tone)/6.);
-			vec3 col = tint.g<.001 ? base*1.08+vec3(.022,.019,.016) : shade_actor(base,finish,normal,h)*tint.rgb;
+			vec3 col = tint.g<.001 ? base : shade_actor(base,finish,normal,h)*tint.rgb;
 			if (tint.g>.001) {
-				col *= 1.-.17*recess;
+				col *= 1.-.30*recess;
 				col -= .39*max(col-.56,vec3(0.));
 				if (ink) col *= .66;
 			}

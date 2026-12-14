@@ -4,12 +4,10 @@ uniform float wind;
 uniform float pace;
 uniform float sweep;
 varying vec2 metal;
-varying vec3 grain;
 varying float distance_out;
 
 void vertex() {
 	vec3 p = VERTEX;
-	grain = p;
 	float tag = floor(UV.x/16.);
 	metal = vec2(mod(UV.x,16.),UV.y);
 	// Attachment vertices at the neckline and crest stay fixed. Travelling
@@ -23,7 +21,7 @@ void vertex() {
 		p.z += drag*18.+t*t*(1.9*sin(v*1.7)+4.*abs(sweep));
 	}
 	if (tag == 2.) {
-		float t = clamp((-p.y-3.)/22.,0.,1.);
+		float t = clamp((-p.y-3.)/26.,0.,1.);
 		p.x += t*(2.5*sin(4.*wind-3.*t)+sweep*6.);
 		p.z += t*t*(3.3*sin(5.*wind-4.*t)+10.*pace);
 	}
@@ -39,15 +37,17 @@ void vertex() {
 void fragment() {
 	vec3 normal = normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
 	if (normal.z<0.) normal *= -1.;
-	float sun = dot(normal,normalize(vec3(-.69,.67,.46)));
-	float spec = pow(max(0.,dot(normal,normalize(vec3(-.46,.36,.83)))),12.);
-	// Tiny, object-space flecks break up the larger facets. They stay
-	// anchored to the material through turns and camera movement.
-	vec3 cell = floor(grain*.78);
-	float patina = fract(dot(cell,vec3(.317,.583,.709)));
-	float texture_bias = step(.87,patina)*.77-step(patina,.22)*.86;
-	float light = 1.95 + 1.86*sun + 1.33*spec + metal.y + texture_bias;
-	if (metal.x==0. || metal.x==6.) light = min(4.4,light);
+	// The large planes take one shadow, midtone or light. Only polished
+	// edges facing the key receive the small, brightest highlight.
+	vec3 key = normalize(vec3(-.72,.8,.36));
+	float sun = dot(normal,key);
+	float shine = dot(normal,normalize(vec3(-.48,.46,.78)));
+	float band = 1.+step(-.23,sun)+step(.26,sun)+step(.73,sun);
+	float polish = step(metal.x,2.1);
+	float light = band + metal.y + polish*(step(.92,shine)+step(.982,shine));
+	// Color keys on the embroidered cloth, eye slit and enamels refer
+	// directly to the palette. World light is applied after compositing.
+	if (metal.y>=10.) light = metal.y-10.;
 	float tone = clamp(floor(light+.5),0.,6.);
 	// Three channels carry ramp, shade and depth to the pixel compositor.
 	vec3 code = vec3(metal.x/10., tone/7., .5+distance_out/384.);

@@ -1,5 +1,6 @@
 """Build the articulated cast in right, forward, up coordinates (one unit per pixel).
-Each part has a joint-local pivot. UV stores a material and a hand-authored shade bias.
+Each part has a joint-local pivot. UV.x stores material + 16 * motion type.
+UV.y is a lighting bias or 10 + a fixed palette step (0..6) for painted details.
 """
 import json
 import struct
@@ -61,134 +62,150 @@ def ring(m,z,w,d,b=.95,bias=1):
 def breast(k,m):
     part('chest%d'%k)
     turn(m,[(44,9,6),(52,9.3,6.6),(61,11,8),(68,14,9.7),(71,12,8),(74,6,6)])
-    for i in range(4):
-        z=48+3.1*i
+    # Stepped fluting with a dark return and a single lit lip on each plate.
+    for i in range(3):
+        z=49+3.45*i
         w=10.4+i*.52
         d=7.5+i*.38
         turn(m,[(z-1,w-.7,d-.4),(z,w,d),(z+3,w-.15,d-.55)],-.6)
-        ring(IRON,z,w+.2,d+.15,.66,-2)
-        ring(m,z+.85,w+.3,d+.24,.55,1.3)
-    # Ribbed cuirass with a deep central keel and inlaid chevrons.
-    trim = [GOLD,GOLD,BONE,GOLD,SILVER][k]
+        ring(IRON,z,w+.2,d+.15,.82,10)
+        ring(m,z+1.1,w+.3,d+.24,.58,14)
+    trim = [GOLD,GOLD,GOLD,GOLD,SILVER][k]
     for s in sides:
-        for j in range(2+(k>1)):
-            y = 10.1-j*.46
-            path=[(0,y,63-3*j),(s*6,y-1.1,66-3*j),(s*12,5,71-2*j)]
-            thread(IRON,path,1.4,-2)
-            thread(trim,[(x,b+.68,z+.5) for x,b,z in path],.83,1)
+        for j in range(1+(k>1)):
+            path=[(0,10.45-j*.46,63-4*j),(s*6,9.24-j*.46,66-4*j),(s*12,5,71-3*j)]
+            thread(IRON,path,1.52,10)
+            thread(trim,[(x,b+.86,z+.5) for x,b,z in path],.95,14)
         thread(HIDE,[(s*10,-5,71),(0,-10,62),(-s*9,-4,49)],1.9)
-        for j in range(k):
-            gem(trim,s*(5+j*1.52),8.6-j*.72,70,.85,1.4,1,1)
-    gem(trim,0,10,66,4.2,5.3,2,1)
-    gem([RED,BLUE,RED,BLUE,VIOLET][k],0,11.8,66,2.4,3.55,1.43,2)
+    gem(IRON,0,10,66,5.25,5.85,2.1,10)
+    gem(trim,0,11,66,4.2,4.78,2,1.35)
+    gem([GOLD,BLUE,RED,BLUE,VIOLET][k],0,12.5,66,2.2,2.74,1.4,2)
+    gem(SILVER,-.52,13.85,66.84,.96,1.26,.66,16,4)
     gem(GOLD,0,-10,62,3,4,1.2)
     for j in range(3):
-        ring(RED,72+j*1.65,10.5-j,8.5-j,1.36,j*.55)
+        ring(RED,71.5+j*1.93,11.25-j,9.5-j,1.38,[12,14,13][j])
     part('shoulder%d'%k)
-    for j in range(3):
-        w=7.7-j*.8+(k>0)*1.1
-        z=-5+j*3
-        turn(m,[(z-2,w-.8,w-.9),(z,w,w),(z+3,w-.4,w-.55),(z+6,3,3)],j*.4-.7,10)
-        ring(trim if j!=1 else IRON,z,w+.25,w+.25,.79,1 if j!=1 else -1)
-    if k==1:
-        for i in range(3):
-            thread(SILVER,[(2,-i*2,4,2),(5,-4-i*2,8,1.5),(7,-8-i*2,11-i,0)])
-    if k in (2,4):
-        for j in range(3):
-            thread(trim,[(3,4-j*4,4,2.4),(6,3-j*4,8,1.45),(9,2-j*4,11+j,0)])
-    if k==3:
-        gem(GOLD,5,1,2,3.5,4.5,3)
-        gem(BLUE,7,1,2,2,3,2,2)
+    w=8.15+min(k,2)*.7
+    turn(m,[(-7,w-.9,w-1),(-4,w,w-.3),(1,w+.22,w),(5,w-1.6,w-1.7),(7,3,3)],.4)
+    for z in (-5,-1):
+        ring(IRON,z,w+.38,w+.23,1.04,10)
+        ring(trim,z+.87,w+.55,w+.35,.65,14)
+    # Enamel pins and swept fins distinguish the suits in silhouette.
+    gem(IRON,w*.78,w*.59,1.8,3.8,4.35,3.74,10,4)
+    gem(trim,w*.87,w*.66,1.8,3.1,3.34,2.94,1.36,4)
+    gem([GOLD,BLUE,RED,BLUE,VIOLET][k],w*1.05,w*.77,1.8,1.44,1.85,1.54,2.6,4)
+    gem(SILVER,w*1.12,w*.86,2.4,.94,1.13,.97,16,4)
+    for j in range([0,2,2,3,3][k]):
+        if k==1:
+            thread(SILVER,[(2,-j*2,4,2),(5,-4-j*2,8,1.5),(7,-8-j*2,11-j,0)])
+        elif k==3:
+            thread(RED,[(5,0,4-j*2,2.4),(10,-4,8-j*4,2),(15,-9,10-j*5,0)],bias=1.4)
+        else:
+            thread(trim,[(4,3-j*3,4,2.6),(8,1-j*4,9,1.8),(12,-1-j*4,13+j,0)])
     part('skirt%d'%k)
-    turn(HIDE,[(-3,11.4,8),(2,11.3,8.6),(4,10,7)])
-    for z in (-2.4,2):
-        ring(GOLD,z,11.7,8.5,.7)
+    turn(HIDE,[(-3,11.4,8),(2,11.3,8.6),(4,10,7)],11)
+    for z in (-2.4,2.8):
+        ring(IRON,z,11.7,8.5,.65,10)
     for i in range(10):
-        gem(GOLD,11.45*cos(i*tau/10),8.45*sin(i*tau/10),0,.87,.94,.87,1)
-    gem(GOLD,0,8.85,0,4,3.55,2,1,4)
-    gem(IRON,0,10.5,0,2.1,2,1.1,-1,4)
+        gem(GOLD,11.46*cos(i*tau/10),8.56*sin(i*tau/10),0,.87,.94,.87,15)
     for s in sides:
-        for j in range(4):
-            w=8+j*1.35
-            z=-3-j*3
-            pts=[(s*5,7+j*.88,z-1),(s*w,7+j*.62,z-1.6),(s*(w+4),1,z),(s*w,-7-j*.7,z-1)]
+        for j in range(3):
+            w=8+j*1.32
+            z=-4-j*4
+            pts=[(s*4,7+j*.88,z-1),(s*w,7+j*.62,z-1.6),(s*(w+3.4),1,z),(s*w,-7-j*.7,z-1)]
             for a,b in zip(pts,pts[1:]):
-                quad(m,a,b,(b[0]*.89,b[1]*.83,b[2]+4),(a[0]*.89,a[1]*.83,a[2]+4),.45*j)
-            thread(trim,pts,.63)
-    for s in sides:
-        quad(RED,(0,9,-2),(s*4,8,-2),(s*4.6,13,-17),(0,14,-22),.5+s*.55)
-        thread(GOLD,[(s*4,8,-2),(s*4.6,13,-17),(0,14,-22)],.52)
+                quad(m,a,b,(b[0]*.89,b[1]*.83,b[2]+5),(a[0]*.89,a[1]*.83,a[2]+5),.2)
+            thread(IRON,pts,.97,10)
+            thread(trim,[(x*1.035,y*1.035,h+.88) for x,y,h in pts],.58,14)
+        quad(RED,(0,10,-1),(s*4.4,9,-1),(s*5,13,-21),(0,14,-23),13-s)
+        thread(IRON,[(s*4.4,9,-1),(s*5,13,-21),(0,14,-23)],.63,10)
+    gem(IRON,0,10,0,5,4.2,2,10,6)
+    gem(GOLD,0,11,0,3.74,3.35,2.4,1.45,6)
+    gem(GOLD,0,13,.44,1.48,1.64,.86,16,4)
 
 def helmet(k,m):
     part('helm%d'%k)
-    turn(m,[(-9,4,5),(-6,7,7),(.4,8.2,8.2),(4,7.7,7.9),(7,5.3,5),(9,.5,.5)],.36,14)
-    # Recessed eye slit, swept cheek plates, vents and raised nasal ridge.
-    turn(IRON,[(-2.2,8,8.6),(1.2,8.2,9)],-3,16)
+    # A lit dome, continuous dark visor and a long gold cross. Give the
+    # slit depth so its silhouette still reads in a profile view.
+    turn(m,[(-7,5,5),(-2,7.6,7.5),(4,7.3,7.8),(7,5.1,5),(9,.5,.5)],.8,14)
+    turn(IRON,[(-6.3,5.6,6),(-2,7.9,8.7),(1.6,7.9,9.3)],10,16)
     for s in sides:
-        thread(BLUE if k!=3 else RED,[(s*.8,9.12,-.64),(s*3.1,8.6,-.14),(s*6,6.33,.81)],.68,3.7)
-        thread(GOLD,[(0,10,1.6),(s*4,8.4,2.63),(s*8.15,2,2.4),(s*7,-4,2)],.94,1.55)
-        quad(m,(0,11,-2),(s*7,6,-1),(s*5.5,4.3,-7),(0,8.2,-9),1)
-        thread(GOLD,[(0,8.5,-9),(s*5.5,4.55,-7),(s*7.5,3,-2)],.63)
-        for j in range(3):
-            x=1.6+1.25*j
-            thread(IRON,[(s*x,11.4-x*.68,-3),(s*x,10.1-x*.68,-6.8+j*.36)],.46,-2)
-        gem(GOLD,s*7.95,0,.24,1.85,3.7,3)
-        if k==1:
+        thread(BLUE if k!=3 else RED,[(s*1.1,9.24,-.26),(s*3,8.94,.04),(s*5.7,6.9,.65)],.64,16)
+        thread(GOLD,[(0,10,1.7),(s*5,7.9,2.44),(s*8.15,2,2.4),(s*7,-4,2)],.92,15)
+        quad(IRON,(0,10.8,-1.7),(s*7,6,-1),(s*5.5,4.3,-7),(0,8.8,-9),11)
+        thread(m,[(s*6,7.1,-1.7),(s*4.8,7.7,-4.5),(s*1,9.2,-8)],.79,14)
+        gem(GOLD,s*7.7,0,.24,1.5,2.7,2.5,.75)
+        if k==0:
+            thread(GOLD,[(s*7.1,0,0,1.55),(s*10,-3,5,1.32),(s*13,-5,13,0)],bias=1.6)
+        elif k==1:
             for j in range(3):
-                thread(SILVER,[(s*8,0,0,2),(s*10,-5,4-j*2,2.6),(s*(13-j),-12,16-j*5,0)])
-        if k==2:
+                thread(SILVER,[(s*8,0,0,1.85),(s*10,-5,5-j*2,1.83),(s*(14-j),-13,18-j*5,0)],bias=1.45)
+        elif k==2:
             for j in range(2):
-                thread(GOLD,[(s*7,0,0,2.6),(s*(10+3*j),-2,6,1.9),(s*(9+6*j),-5,16-4*j,0)])
-        if k==3:
-            thread(VIOLET,[(s*7,0,0,3),(s*12,-6,9,2),(s*12,-10,19,0)])
-    thread(GOLD,[(0,10.7,-6,.43),(0,10,2,1.4),(0,6,7,1.24),(0,-2,9,.96),(0,-8,2,.75)])
-    gem([RED,BLUE,RED,VIOLET][k],0,9,4,1.75,2.4,1.9,2.6)
+                thread(GOLD,[(s*7,0,0,2.5),(s*(10+3*j),-2,6,1.9),(s*(9+6*j),-5,16-4*j,0)])
+        else:
+            thread(VIOLET,[(s*7,0,0,3),(s*12,-6,9,2),(s*10,-10,20,0)])
+    thread(GOLD,[(0,9.3,-9,.45),(0,11.35,-2,.96),(0,10,2,1.12),(0,6,7,1.02),(0,-2,9,.84),(0,-8,2,.75)],bias=15)
+    gem(GOLD,0,8.8,4.5,2.8,3.3,2.5,.65)
+    gem([RED,BLUE,RED,VIOLET][k],0,10.45,4.6,1.55,2.3,1.65,2.1)
+    gem(GOLD,0,11.72,5.3,.96,.98,.69,16,4)
     if k!=2:
-        for j in range(5):
-            x=(j-2)*.82
-            thread([RED,BLUE,GOLD,VIOLET][k]+32,[(0,-2,8,1.5),(x,-6,15+j*.45,2),(x,-14,16+j*.66,2.2),
-                   (x-1,-21,14+j*.68,1.85),(x-2,-25-j,4+j*1.25,0)],bias=.47*j)
+        # Continuous ribbon with a narrow ridge, split into long tapered
+        # vanes at the tip. Both edges share the animated root.
+        plume=[RED,BLUE,GOLD,VIOLET][k]+32
+        for j in range(3):
+            thread(plume,[(0,-2,8,.95),(-.6,-6,15+j*.92,1.15),(-2,-14,16+j*1.17,1.45),
+                          (-3,-21,12+j*1.81,1.26),(-5,-27-j,1+j*2.7,0)],bias=12+j)
+        thread(plume,[(0,-6,16,.91),(0,-14,18.3,.94),(-1,-23,14,.9),(-3,-29,3,0)],bias=13)
     else:
-        for j in range(9):
-            gem(GOLD,6*sin(j*tau/9),6*cos(j*tau/9),7,1.4,5+(j%2)*2,1.4,1)
+        for j in range(7):
+            gem(GOLD,6*sin(j*tau/7),6*cos(j*tau/7),7,1.75,4+(j%2)*2,1.45,.54)
 
 def mantle(k,m):
     part('cape%d'%k)
-    trim = [GOLD,SILVER,GOLD,BONE,GOLD][k]+16
+    # A pair of wide shadow folds frames a quieter central field of
+    # cloth. Paint the embroidery on the surface, even around the folds.
+    trim = [GOLD,SILVER,VIOLET,GOLD,SILVER][k]+16
     def p(i,t):
-        u=i/9
-        taper = max(0,t-.8)*5
-        wave = cos(i*1.74+.34*k)
-        return (u*(12+t*(9+k)), -7.5-9*t-5*t*t+wave*(1.8+t*1.6)+abs(u)*3,
-                -t*(59+2*k)+taper*(abs(u)*6+(i%3)*(1.2+k*.54)+2*wave))
-    levels = [0,.08,.14,.24,.35,.47,.59,.7,.8,.86,.92,.945,.974,1]
-    for i in range(-9,9):
+        u=i/12
+        taper = max(0,t-.78)/.22
+        wave = cos(u*4*pi+.18*k)
+        hem = (9*abs(u),11*u*u,8*abs(sin(u*2*pi)),9*abs(cos(u*3*pi)),14*(1-abs(u)))[k]
+        return (u*(10+t*(14+2*(k==2)))-t*t*4,
+                -8-16*t-9*t*t+wave*(1.15+t*1.6)+u*u*(2+6*t),
+                -t*(63+k)+taper*(hem+1.55*wave))
+    levels = [0,.12,.25,.36,.48,.59,.7,.8,.91,.96,1]
+    for i in range(-12,12):
+        fold=[3,3,2,1,1,2,3,4,3,2,1,2][int(abs(i+.5))]
         for j,(a,b) in enumerate(zip(levels,levels[1:])):
-            edge = i in (-9,8) or j in (10,12)
-            crest = k in (1,2,4) and abs(abs(i+.5)-abs(4-j)*.76)<.59 and 1<=j<=7
-            quad(trim if edge or crest else m+16,p(i,a),p(i+1,a),p(i+1,b),p(i,b),
-                 .6 if edge else .66*cos(i*1.6)+.25)
+            edge = i in (-12,11) or j==8
+            col = 13 if edge else 10+max(1,fold-(j>=7))
+            quad(trim if edge else m+16,p(i,a),p(i+1,a),p(i+1,b),p(i,b),col)
+    def stitch(path,width,color=trim,tone=14):
+        line=[]
+        for (i,t),(n,u) in zip(path,path[1:]):
+            steps=max(1,abs(n-i),round(abs(u-t)*12))
+            for j in range(steps):
+                w=j/steps
+                x,y,z=p(i+(n-i)*w,t+(u-t)*w)
+                line.append((x,y-.85,z))
+        x,y,z=p(*path[-1])
+        thread(color,line+[(x,y-.85,z)],width,tone)
     for s in sides:
-        thread(trim,[p(s*8,t) for t in levels],.48)
-    # Individually drawn sigils travel with the pleats.
-    for side in sides:
-        pts = [[(0,.22),(side*3,.36),(0,.55),(side*2,.68)],
-               [(side*1,.21),(side*5,.43),(side*2,.48),(side*4,.61),(0,.74)],
-               [(side*2,.23),(side*4,.4),(side*1,.55),(0,.64)],
-               [(0,.24),(side*4,.34),(side*2,.45),(side*5,.54),(0,.72)],
-               [(0,.17),(side*5,.39),(side*4,.57),(0,.72)]][k]
-        path=[]
-        for (i,t),(n,u) in zip(pts,pts[1:]):
-            for j in range(abs(n-i)):
-                w=j/abs(n-i)
-                x,y,z=p(round(i+(n-i)*w),t+(u-t)*w)
-                path.append((x,y-.55,z))
-        x,y,z=p(*pts[-1])
-        thread(trim,path+[(x,y-.55,z)],.84)
-    if k in (3,4):
-        for i in range(-8,9,2):
-            x,y,z=p(i,1)
-            gem(16+BLUE if k==4 else trim,x,y,z,1.2,3,1,2)
+        # Five heraldic emblems with different silhouettes.
+        motif = [[(s*7,.29),(s*5,.4),(0,.48),(s*2,.55),(0,.73)],
+                 [(s*2,.28),(s*6,.39),(s*3,.53),(s*5,.58),(0,.73)],
+                 [(0,.25),(s*6,.42),(0,.62),(s*2,.71)],
+                 [(s*6,.28),(s*3,.41),(s*6,.5),(0,.7)],
+                 [(0,.22),(s*5,.32),(s*6,.5),(0,.69)]][k]
+        stitch(motif,.85)
+        if k in (1,3):
+            for j in range(2): stitch([(s*4,.48+j*.065),(0,.56+j*.065)],.57)
+    x,y,z=p(0,.42)
+    gem(IRON+16,x,y-1,z,6,7.3,2,10,4)
+    gem(trim,x,y-2,z,4.9,6.2,2,1.3,4)
+    gem([RED,BLUE,SILVER,GREEN,VIOLET][k]+16,x,y-3.5,z,2.55,3.68,1.37,1.5,4)
+    gem(SILVER+16,x,y-4.9,z+.85,.95,1.24,.8,16,4)
 
 def limbs():
     for name,length,m in [('arm',15.6,HIDE),('bracer',15.6,IRON),('thigh',20.25,IRON),('bone',16,BONE)]:
@@ -196,36 +213,36 @@ def limbs():
         w={'arm':4,'bracer':4.4,'thigh':5.4,'bone':2.8}[name]
         turn(m,[(0,w*.7,w*.7),(3,w,w),(length-4,w*.83,w*.83),(length,w*.66,w*.66)],0,9)
         for j in range(3):
-            ring(GOLD if j==0 else m,3+j*3.25,w+.35,w+.35,.64,1)
+            z=3+j*3.48
+            ring(IRON,z,w+.27,w+.27,.89,10)
+            ring(GOLD if j==0 or (name=='bracer' and j==2) else m,z-.89,w+.42,w+.42,.67,14)
         gem(m,0,0,0,w*.85,w*.88,w*.85)
     part('fist')
     turn(IRON,[(-4,3.6,4),(-2,4.2,4.3),(2,4.35,4.5),(4,3.3,4)],0,9)
-    for i in range(4):
-        z=-2.95+i*1.88
-        ring(SILVER,z,4.6,4.76,.85,.85)
+    for i in range(3):
+        z=-2.64+i*2.42
+        ring(IRON,z,4.5,4.68,1.12,10)
+        ring(IRON,z+.92,4.68,4.78,.74,14)
     gem(GOLD,2.6,2.9,1,1.93,3,2.14)
-    skeleton=[]
-    for clip,count in draw.CLIPS.items():
-        for f in range(count):
-            draw.pose(0,clip,f,count)
-            row=draw.action+draw.action_pose(clip,f,draw.AXES) if draw.attack else (draw.twist,draw.lean)
-            skeleton.append([round(x,4) for x in row])
-    data=dict(hero_clips=draw.CLIPS,skeleton=skeleton)
-    Path('art/rig.json').write_text(json.dumps(data,separators=(',',':'))+'\n')
     for k,m in enumerate([IRON,SILVER,GOLD,BLUE]):
         part('shin%d'%k)
-        turn(m,[(0,4,4),(5,5,4.7),(16,3,3),(20.25,3.8,3.8)],.2,10)
-        for j in (4,8,15,18):
-            ring(GOLD if j in (4,18) else m,j,5.14 if j<10 else 4.12,5 if j<10 else 4.12,.79)
+        turn(m,[(0,3.9,3.8),(5,4.4,4.3),(16,3,3),(20.25,3,3)],.85,9)
+        for j,w in [(6,4.55),(16,3.6)]:
+            ring(IRON,j,w,w,.94,10)
+            ring(GOLD,j-.83,w+.24,w+.24,.54,14)
+        thread(m,[(0,4.2,6,.72),(0,3.34,12,.87),(0,3,15,.36)],bias=15)
         part('knee%d'%k)
-        gem(m,0,1,0,5.4,6.1,5.85,.54)
-        gem(GOLD,0,5,0,3.45,4.5,2.84,.85,4)
+        gem(m,0,1,0,4.85,5.65,5.6,.24)
+        gem(GOLD,0,5,0,2.35,3.3,1.9,.85,4)
         part('boot%d'%k)
-        turn(HIDE,[(-6,4,8.4),(-4.5,4.85,9),(-3.2,4.8,8.8)],-1,10,y=3)
-        turn(m,[(-4,4.7,8.7),(-1,4.55,8),(2,3.8,5.44),(4,3.8,3.86)],.35,10,y=2.7)
+        turn(HIDE,[(-6,3.55,7),(-4.6,4,7.44),(-3.3,4,7.3)],11,10,y=2.8)
+        turn(m,[(-3.5,4,7.4),(-1,4,6.8),(2,3.6,4.32),(4,3,3.26)],-.25,10,y=2.4)
         for i in range(3):
-            thread(GOLD if i==0 else m,[(-4,4+i*2,-3),(0,5+i*2,2-i*.95),(4,4+i*2,-3)],.83)
-        if k>1: thread(m,[(0,-3,0,2),(0,-10,4,0)])
+            path=[(-3.9,2.5+i*2.7,-2.8),(0,4+i*2.7,2.3-i*1.32),(3.9,2.5+i*2.7,-2.8)]
+            thread(IRON,path,1.1,10)
+            thread(m,[(x,y,h+.86) for x,y,h in path],.72,14)
+            thread(m,[(-2.2,3.46+i*2.7,1.34-i*.68),(0,4+i*2.7,3.19-i*1.32)],.61,15)
+        if k>1: thread(m,[(0,-3,0,1.55),(0,-8,3,0)])
     part('string')
     turn(BONE,[(0,.55,.55),(1,.55,.55)],2,4)
     part('arrow')
@@ -368,13 +385,23 @@ def build():
     Path('art/rig.json').write_text(json.dumps(data,separators=(',',':'))+'\n')
     for k,m in enumerate([IRON,SILVER,GREEN,RED,VIOLET]): breast(k,m)
     for k,m in enumerate([SILVER,IRON,GOLD,VIOLET]): helmet(k,m)
-    for k,m in enumerate([RED,BLUE,VIOLET,GREEN,VIOLET]): mantle(k,m)
+    for k,m in enumerate([RED,BLUE,VIOLET,GREEN,IRON]): mantle(k,m)
     limbs()
     bestiary()
     for i in range(12):
         part('weapon%d'%i)
         solid=armory.model(i)
+        # Extend the ice and ember inlay to the reverse face. Keep the
+        # beveled rims crisp at grazing angles, with one continuous glint.
+        if i==1:
+            solid.ridge(BLUE,[(0,16,-2.2,3.4,.74),(0,56,-1.95,2.75,.65),(0,70,-.82,0,0)],-.8)
+            for y in (22,34,46,58):
+                solid.stone(BLUE,0,y,-2.95,1.8,3.1,.77,2)
+        elif i==7:
+            solid.ridge(RED,[(0,14,-2.8,3,1),(0,54,-2.6,2,1),(0,73,-.8,0,0)],1)
         for pts,(m,bias) in zip(solid.faces,solid.paint):
+            if m==SILVER and bias>=2: bias=16
+            elif m==GOLD and bias>=1: bias=1.5
             triangle(m,*pts,bias)
     palette=Image.new('RGB',(7,9))
     for j,ramp in enumerate(ramps):
