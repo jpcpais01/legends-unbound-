@@ -5,6 +5,9 @@ config/quit_on_go_back=false
 config/name="Legends Unbound"
 run/main_scene="res://Arena.tscn"
 config/icon="res://art/icon.png"
+boot_splash/image="res://art/icon_splash.png"
+boot_splash/bg_color=Color(0.02,0.03,0.06,1)
+boot_splash/fullsize=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
 [display]
 window/size/viewport_width=960

@@ -1,6 +1,7 @@
 """Engraved brass bezels and skill medallions."""
 
-from draw import gold, iron, silver, blue, blood
+from draw import gold, iron, blue, blood
+from icon import medallion
 from PIL import Image, ImageDraw
 from math import hypot, atan2, sin, cos, pi
 from functools import lru_cache
@@ -90,44 +91,8 @@ def bezel(kind):
         diamond(x, y, 2, 3, gold[5])
 
 
-def wings(x, y, sign, m):
-    for j in range(7):
-        b = x + sign * (18 + j)
-        v = y + j * 5
-        tip = (x + sign * (62 - j * 4), y - 26 + j * 10)
-        poly(
-            m[1], (x, v), (b, v - 5), tip, (tip[0] - sign * 4, tip[1] + 11), (b, v + 5)
-        )
-        line(m[4], (x, v), (b, v - 5), tip)
-        line(m[5], (b, v - 4), (b + (tip[0] - b) * 0.59, v + (tip[1] - v) * 0.6))
-
-
 def crest():
-    for s in [-1, 1]:
-        wings(0, -29, s, gold)
-    diamond(0, 0, 24, 58, iron[0])
-    diamond(0, 0, 22, 55, gold[4])
-    diamond(0, 0, 20, 50, iron[2])
-    for s in [-1, 1]:
-        poly(
-            silver[5 if s == -1 else 2],
-            (0, -35),
-            (s * 18, -20),
-            (s * 15, 12),
-            (s * 7, 23),
-            (0, 28),
-        )
-        poly(iron[4 if s == -1 else 1], (0, -27), (s * 14, -19), (s * 10, 8), (0, 21))
-        poly(iron[0], (0, -2), (s * 18, -11), (s * 11, 0), (s * 3, 3), (0, 27))
-        line(gold[4], (0, -3), (s * 15, -11), (s * 23, -28), w=3)
-        line(gold[6], (0, -4), (s * 16, -12), (s * 23, -28))
-        for i in range(3):
-            line(iron[0], (s * (5 + i * 3), 5 - i), (s * (4 + i * 3), 17 - i * 3))
-        line(blue[5], (s * 4, 0), (s * 10, -4))
-    diamond(0, -9, 4, 39, gold[4])
-    diamond(0, -10, 2, 31, gold[6])
-    diamond(0, -16, 5, 8, iron[0])
-    diamond(0, -16, 3, 6, blood[5])
+    im.alpha_composite(medallion(121), (20, 20))
 
 
 def surge():

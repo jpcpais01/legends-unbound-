@@ -1,3 +1,5 @@
+<img src="art/icon_splash.png" width="92" align="right" alt="Legends Unbound knight">
+
 # Legends Unbound
 
 **[Download the latest Android APK](https://raw.githubusercontent.com/jpcpais01/legends-unbound-/android-apk/LegendsUnbound.apk)** · [GitHub Releases](https://github.com/jpcpais01/legends-unbound-/releases/latest)
@@ -88,8 +90,8 @@ The runtime loads precomputed pixel art. The image builders use geometry, palett
 - `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has 32 idle frames, 16 walking frames, 16 jogging frames, 20 running frames and seven 25-frame actions covering cuts, rising returns, thrusts, wide sweeps, overhead strikes, spellcasting and bow draws. Each action uses eight key poses. The arms bend in three dimensions between the shoulders and hand targets before projection. The cloak follows the shoulders with a delay at the hem. Each enemy facing has 16 idle, 24 movement, 25 attack and nine recoil frames. The frame table stores both wrist positions and the depth of the carrying hand for each pose, plus crystal positions for both rods and the Oracle’s staff. The torso, held gear and their shadows share a pivot through each stride and attack. All 12 held weapons have 16 views each, separate from the inventory icons. At idle the chest, hand and equipment follow a continuous breathing motion.
 - Eleven single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The thigh plates, greaves, knee plates and boots each have 16 views per equipment style. The feet can animate independently of the torso during an attack.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
-- `tools/icon.py` draws the sun lion, its starry background and the silhouette for Android themed icons.
-- `tools/metal.py` draws the interface medallions. The Relic Vault displays equipped gear on a larger character model.
+- `tools/icon.py` draws the knight portrait for the launcher and startup screen, with separate sky, armor and themed icon layers for Android.
+- `tools/metal.py` draws the interface medallions and sets the same portrait inside the health bezel. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` synthesizes the music with NumPy and ffmpeg.
 
 ![Weapon skills and cape specials in both regions](docs/abilities.png)
