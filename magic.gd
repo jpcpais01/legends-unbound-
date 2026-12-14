@@ -61,7 +61,11 @@ func ground_pass(a,actors):
 	if a.pending and (a.action or a.attack_weapon>=4):
 		var power = a.progress()/a.CONTACT
 		var tint = [GOLD,SURF,PLASMA,SURF,PLASMA][a.attack_cape] if a.action==2 else [FIRE,FROST,GALE,FIRE,PLASMA,GOLD][a.attack_weapon]
-		light(a.hero+Vector2.from_angle(a.attack_dir)*26.,tint,109.,54.,.61*power*power)
+		if a.attack_weapon>=4 and a.action!=2:
+			var socket = a.weapon_socket()
+			light(socket+Vector2.DOWN*54.,tint,109.,54.,.61*power*power)
+		else:
+			light(a.hero+Vector2.from_angle(a.attack_dir)*26.,tint,109.,54.,.61*power*power)
 	for f in a.effects:
 		var t = 1.-f.t/f.life
 		match f.kind:
@@ -104,6 +108,10 @@ func ground_pass(a,actors):
 				var foot = f.p+Vector2(0,f.extra[2])
 				light(foot,f.c,113.,f.extra[2],(1.-t)*.86)
 				actors.append({"k":-5,"p":foot+Vector2.DOWN*8.,"effect":f})
+			"release":
+				var foot = f.p+Vector2.DOWN*f.extra[1]
+				light(foot,f.c,88.,f.extra[1],1.-t)
+				actors.append({"k":-5,"p":foot+Vector2.DOWN*3.,"effect":f})
 			"echo","claw":
 				var depth = 42. if f.kind=="claw" else -1.
 				actors.append({"k":-5,"p":f.p+Vector2(0,depth),"effect":f})
@@ -336,21 +344,24 @@ func projectile(a,actors,s):
 		key = "hex" if s.c==a.RED else "comet"
 		color = s.c
 	# Draw directly over the swept collision path, including during launch.
-	var lift = 38.+17.*maxf(0.,1.-age/.16)
+	var lift = lerpf(s.lift,40.,smoothstep(0.,.16,age))
 	var scale = .68 if s.enemy else (.8 if arrow else .73)
-	if not s.enemy:
+	# Grow the tail behind the moving head. No streak through the caster.
+	var travel = age*s.v.length()
+	var size = Vector2(minf(scale,.074+travel/98.),scale)
+	if not s.enemy and travel>20.:
 		for j in 3:
 			var u = fposmod(age*7.+j*.33+s.lane*.43,1.)
-			var trail = p-v*(18.+u*72.)+v.orthogonal()*sin(u*7.+j)*6.
+			var trail = p-v*minf(travel,18.+u*72.)+v.orthogonal()*sin(u*7.+j)*6.
 			queue(actors,"flash" if arrow else ("shock" if color==FROST else "burst"),trail,lift,1,Vector2.ONE*(.24-.14*u),v.angle(),1.-u)
 	light(p,color,76.,lift,.51 if s.enemy else .56)
 	# Keep the moving silhouette on the floor below the raised missile.
 	var shade = frames[key][posmod(int(age*23)+s.lane,frames[key].size())]
 	var offset = Vector2(.32,.23) if a.area else Vector2(.51,.29)
-	a.draw_set_transform(p+offset*lift,v.angle(),Vector2.ONE*scale)
+	a.draw_set_transform(p+offset*lift,v.angle(),size)
 	a.draw_texture_rect_region(SHEET,shade[1],shade[0],Color("081026",.33))
 	a.draw_set_transform(Vector2.ZERO)
-	queue(actors,key,p,lift,int(age*23)+s.lane,Vector2.ONE*scale,v.angle())
+	queue(actors,key,p,lift,int(age*23)+s.lane,size,v.angle())
 
 func charge(a,hand,u):
 	var key = ["flash","shock","shock","flash","burst","flash"][a.attack_weapon]
@@ -381,6 +392,12 @@ func contact(a,f):
 			if t<.4:
 				var glint = Vector2.from_angle(f.extra[0]-.9)*size*17.*(1.-t*2.)
 				a.draw_line(f.p-glint,f.p+glint,Color("fff3c9"),2.)
+		"release":
+			var axis = Vector2.from_angle(f.extra[0])
+			for i in [-1,1]:
+				var ray = axis.rotated(i*.73)
+				a.draw_line(f.p+ray*22.*t,f.p+ray*(7.+21.*t),Color(f.c,fade),1.6)
+			a.draw_line(f.p-axis*fade*5.,f.p+axis*fade*12.,Color("fff8df",fade),2.)
 		"claw":
 			for i in [-1,0,1]:
 				var v = Vector2.from_angle(f.extra+.88)

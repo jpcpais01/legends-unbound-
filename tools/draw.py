@@ -429,8 +429,10 @@ def arm(s, m, kind):
         # Bring the elbows back and fold the forearms as the stride opens.
         # The hands peak just before landing, then drive through on push-off.
         upper = -.16 - .24 * effort - s * (.31 + .34 * effort) * sin(phase - .1 + .34 * effort)
-        flex = .71 if s == 1 else .48
-        lower = flex + (1.13 - flex) * effort - s * (.32 + .22 * effort) * sin(phase - .36 + .42 * effort)
+        flex = .66 if s == 1 else .48
+        # The loaded wrist trails the elbow, then lifts at the end of the swing.
+        lag = .59 if s == 1 else .36
+        lower = flex + (1.13 - flex) * effort - s * (.39 + .23 * effort) * sin(phase - lag + .34 * effort)
         y = lean * .8 - s * 2.6 * stride + 14 * sin(upper)
         z = 70 - 14 * cos(upper)
         elbow = torso(s * 16, y, z)
@@ -458,22 +460,22 @@ def arm(s, m, kind):
                 )
             elif mode == "cast":
                 x, y, z = (
-                    17 + 7 * wind,
-                    7 + 14 * extension,
-                    45 + 36 * wind + 29 * extension,
+                    17 + 6 * wind - 10 * extension + 4 * follow,
+                    7 - 12 * wind + 20 * extension - 6 * follow,
+                    45 + 28 * wind + 16 * extension + 9 * follow,
                 )
             elif mode == "draw":
                 x, y, z = (
-                    17 - 13 * extension,
-                    7 + 21 * extension,
-                    45 + 20 * extension + 13 * wind,
+                    17 - 13 * extension + 3 * follow,
+                    7 + 21 * extension - 5 * follow,
+                    45 + 20 * extension + 13 * wind - 4 * follow,
                 )
             hand = torso(x, y, z, wrist=True)
         else:
             hand = torso(-17 - 4 * wind, 7 - 15 * slash, 45 + wind * 10 + follow * 4)
             if mode == "draw":
                 hand = torso(
-                    -15 + 11 * extension, 7 - 6 * extension, 46 + 20 * extension
+                    -15 + 11 * extension - 6 * follow, 7 - 10 * extension - 9 * follow, 46 + 20 * extension + 10 * follow
                 )
         elbow = add(mix(shoulder, hand, 0.54), s * 3 * C, 6 + 3 * wind)
     rod(shoulder, elbow, 5, 4, iron)
@@ -806,6 +808,10 @@ def held_weapon(k, view):
                   at(sign * 8 * width, 80 + sign * away * 3)], 5, gold)
         pin(at(0, 65), 10, wine)
         pin(at(0, 65), 5, silver)
+    if k == 4:
+        # Keep the actual crystal centre in grip space, after pixel rounding.
+        gem = at(0, 62 if relic else 65)
+        return [angle, [], round(reach * (82 if relic else 80), 3), [gem[0]-80, gem[1]-100]]
     return [angle, [], round(reach * ([73, 77, 84, 72, 82] if relic else [71, 74, 84, 76, 80])[k], 3)]
 
 
@@ -951,7 +957,8 @@ def oracle():
             rod(staff(-39), staff(30), 2, 3, gold)
             for i in [-1,1]:
                 horn([staff(25), staff(33, i*8), staff(47, i*5)], 3, gold)
-            pin(staff(36), 7, blood)
+            gem = staff(36)
+            pin(gem, 7, blood)
     for j in range(3):
         line(
             gold[3 + j],
@@ -973,6 +980,7 @@ def oracle():
         line(gold[4], add(u, -8, 4), add(u, 0, -9), add(u, 8, 4))
         for i in [-1, 1]:
             dot(add(u, 2 * i, 0), gold[6], 1)
+    return [gem[0]-128, gem[1]-182]
 
 
 def sovereign():
@@ -1092,6 +1100,7 @@ def build():
                         if fn == body and style == 0:
                             hands.append([q[0] - 80, q[1] - 134, wrist_depth, *free_hand])
                         pack()
+    oracle_gems = []
     enemies = len(tiles)
     for fn in [husk, wings, oracle, sovereign]:
         for v in range(VIEWS):
@@ -1099,7 +1108,9 @@ def build():
                 for f in range(count):
                     pose(v, clip, f, count, mob=True)
                     clear(large=True)
-                    fn()
+                    anchor = fn()
+                    if fn == oracle and clip == "strike":
+                        oracle_gems.append(anchor)
                     pack()
     weapons = len(tiles)
     for i in range(12):
@@ -1107,7 +1118,7 @@ def build():
         if i < 6:
             foil(i)
         else:
-            angle, tips, _ = held_weapon(i, 2 if i != 11 else 4)
+            angle, tips, *_ = held_weapon(i, 2 if i != 11 else 4)
             if tips:
                 line(bone[5], *[add((80, 100), *v) for v in tips])
             im.paste(im.rotate(angle * 180/pi, center=(80, 100)))
@@ -1176,7 +1187,8 @@ def build():
                 y += h + 2
                 x = 1
                 h = 0
-            if y + piece.height + 1 > 4096:
+            # The actor shader reserves 4096-square textures for RGBA glyphs.
+            if y + piece.height + 1 >= 4096:
                 y -= previous_h + 2
                 h = previous_h
                 save_page()
@@ -1195,6 +1207,7 @@ def build():
         boxes=boxes,
         hands=hands,
         enemies=enemies,
+        oracle_gems=oracle_gems,
         weapons=weapons,
         held=held,
         grips=grips,

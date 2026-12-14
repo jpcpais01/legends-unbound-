@@ -425,7 +425,45 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF):
 			fx("text",hero-Vector2(0,80),GOLD,1.3,"LEVEL "+str(level),Vector2(0,-30))
 		if m.k == 3 or gear.kills%3==1:
 			var part = 0 if gear.kills==1 or m.k==3 else randi()%5
-			drops.append({"p":m.p,"t":0.,"slot":part,"item":gear.roll_drop(part,drops,m.k==3),"boss":m.k==3})
+			spawn_drop(m.p,part,gear.roll_drop(part,drops,m.k==3),m.k==3)
+
+# The roll stays fixed from the moment the enemy falls through collection.
+# Keep the landing site on walkable ground, with a little room between drops.
+func spawn_drop(origin,slot,item,boss=false):
+	var tier = Gear.TIERS[slot][item]
+	var angle = hero.angle_to_point(origin)+.78+drops.size()*2.4
+	var landing = origin
+	for j in 6:
+		var candidate = world.move(origin,Vector2.from_angle(angle+j*1.05)*Vector2(35.,23.))
+		if drops.all(func(other): return other.landing.distance_to(candidate)>37.):
+			landing = candidate
+			break
+	var fall = .37+.041*tier
+	var pickup = fall+[.49,.62,1.04,1.24][tier]
+	drops.append({"p":origin,"origin":origin,"landing":landing,"tier":tier,"t":0.,
+		"slot":slot,"item":item,"boss":boss,"fall":fall,"pickup":pickup})
+
+func drop_height(d):
+	var age = d.t-d.fall
+	var arc = 24.+12.*d.tier
+	if age<0.:
+		var u = d.t/d.fall
+		return lerpf(39.,16.,u)+arc*4.*u*(1.-u)
+	var bounce = sin(PI*minf(1.,age/.17))*(4.+2.*d.tier)
+	var hover = 25.+(1.7+.35*d.tier)*sin(age*6.3)
+	return lerpf(16.+bounce,hover,smoothstep(.12,.34,age))+20.*smoothstep(0.,.21,d.t-d.pickup)
+
+func advance_drop(d,dt):
+	var previous = d.t
+	d.t += dt
+	if previous<d.fall:
+		d.p = d.origin.lerp(d.landing,minf(1.,d.t/d.fall))
+		if d.t>=d.fall:
+			sound.play(9,1.54-.12*d.tier,-14.+d.tier*2.)
+	if d.t>d.pickup:
+		var speed = 620.*smoothstep(0.,.2,d.t-d.pickup)
+		d.p = d.p.move_toward(hero,dt*speed)
+		if d.p.distance_to(hero)<13. and d.t-d.pickup>.14: collect(d)
 
 func collect(d):
 	news = gear.drop(d.slot,d.item,d.boss)
@@ -437,8 +475,84 @@ func collect(d):
 func collect_all():
 	for d in drops.duplicate(): collect(d)
 
-func projectile(p,dir,speed,amount,c,enemy,lane=0,relic=-1):
-	shots.append({"p":p,"v":dir*speed,"dmg":amount,"c":c,"enemy":enemy,"t":2.1,"lane":lane,"relic":relic,"struck":[]})
+func stride_name():
+	if feet.run_mix>.25: return "run" if feet.run_mix>.75 else "jog"
+	return "walk" if feet.speed>11. else "idle"
+
+# The same pelvis pivot drives the drawn torso, its shadow, the blade
+# sweep and the launch socket. Keep the gait alive through attack clips.
+func upper_pose(state,t):
+	var stride = smoothstep(5.,110.,feet.speed)
+	var beat = feet.phase*TAU
+	var rest = 1.-smoothstep(0.,36.,feet.speed) if state=="idle" else 0.
+	var tilt = .018*sin(clock*1.35)*rest
+	var offset = Vector2(0,-1.42*sin(clock*2.7)*rest)
+	if swing<=0.:
+		var baked = 1. if state=="run" else (.5 if state=="jog" else 0.)
+		tilt += (.105*feet.run_mix+.11*(feet.run_mix-baked))*cos(face)
+	else:
+		var front = Vector2.from_angle(attack_dir)
+		var recoil = release_kick(t)
+		tilt += .09*feet.run_mix*front.x
+		tilt -= front.x*recoil*(.065 if attack_weapon>=4 else .033)
+		offset -= front*recoil*(3.3 if attack_weapon>=4 else 1.8)
+		# Ease toward the actual running wrist at either end of the clip.
+		# Limit the shift so that the belt stays over the planted hips.
+		var blend = 1.-smoothstep(0.,.19,t)+smoothstep(.72,1.,t)
+		offset += front*stride*sin(beat-.4)*2.1*(1.-blend)
+		if blend>0. and stride>0.:
+			var row = direction_index(face)
+			var gait = frames.hands[hero_pose(row,stride_name(),feet.phase)]
+			var neutral = frames.hands[hero_pose(row,state,0.)]
+			var delta = Vector2(gait[0]-neutral[0],gait[1]-neutral[1])
+			offset += delta.limit_length(4.)*stride*blend
+	tilt += stride*(.036+.026*feet.run_mix)*sin(beat-.53)
+	var pivot = hero+feet.weight-Vector2(0,45)
+	return Transform2D(tilt,pivot+(Vector2(0,45)+offset).rotated(tilt))
+
+func release_kick(t):
+	var u = maxf(0.,t-CONTACT)
+	return sin(22.*u)*exp(-7.*u)*(1.-smoothstep(.38,.66,u))
+
+func launch_point(hand,item,row,angle,z):
+	if item%Gear.FAMILIES==5: return hand
+	var grip = frames.grips[item*16+row]
+	var gem = grip[3]
+	return hand+Vector2(gem[0],gem[1]).rotated(angle-grip[0])*z
+
+func weapon_socket():
+	var row = direction_index(face)
+	var t = progress()
+	var pose = upper_pose(clip,t)
+	var wrist = frames.hands[hero_pose(row,clip,t)]
+	var hand = pose*Vector2(wrist[0],wrist[1])
+	return launch_point(hand,attack_item,row,weapon_rotation(attack_item,t)+pose.get_rotation(),carry_scale(attack_item,clip,t))
+
+# Launch every lane from a common point. Sweep the short distance from
+# the caster to the socket too, so close targets and walls cannot be skipped.
+func launch(dir,speed,amount,c,lane=0,relic=-1):
+	var socket = weapon_socket()
+	var depth = (32. if attack_weapon==5 else 71.)*sin(attack_dir)
+	var base = Vector2(socket.x,hero.y+depth)
+	var aim = target.p if target!=null else hero
+	var heading = base.direction_to(aim) if target!=null and (aim-base).dot(dir)>10. else dir
+	var spread = .105 if relic==Gear.Weapon.DAWNSTRING else .135
+	projectile(hero,heading.rotated(lane*spread),speed,amount,c,false,lane,relic,base,socket)
+
+func projectile(p,dir,speed,amount,c,enemy,lane=0,relic=-1,base=Vector2.INF,socket=Vector2.INF):
+	var attached = socket!=Vector2.INF
+	if not attached: base = p
+	var lift = base.y-socket.y if attached else 55.
+	shots.append({"p":base,"v":dir*speed,"dmg":amount,"c":c,"enemy":enemy,"t":2.1,
+		"lane":lane,"relic":relic,"struck":[],"source":p,"launching":attached,"lift":lift})
+	if attached and lane==0:
+		fx("release",socket,c,.145,[dir.angle(),lift])
+
+# The oracle's crystal is stored for each baked strike, in sprite space.
+func oracle_socket(m):
+	var key = direction_index(m.dir)*int(frames.mob_clips.strike)+15
+	var gem = frames.oracle_gems[key]
+	return m.p+Vector2.from_angle(m.dir)*12.-Vector2(0,8+sin((clock+m.seed)*3)*4)+Vector2(gem[0],gem[1])*.94
 
 func carry_angle(weapon,facing):
 	if weapon%Gear.FAMILIES==5: return 1.04*sin(PI*.5-facing+.88)
@@ -451,7 +565,9 @@ func carry_angle(weapon,facing):
 
 func guard_angle(weapon):
 	var effort = smoothstep(0.,148.,feet.speed)
-	var sway = sin(feet.phase*TAU-.35)*.095*effort
+	var phase = feet.phase*TAU
+	var sway = (.16+.09*feet.run_mix)*sin(phase-.91)*effort
+	sway += .054*sin(phase*2.-1.4)*effort
 	var breath = sin(clock*2.7-.58)*.043*(1.-effort)
 	return carry_angle(weapon,face)+sway+breath
 
@@ -477,14 +593,21 @@ func weapon_rotation(item,sample=-1.):
 			var u = (t-CONTACT)/(.54-CONTACT)
 			return axis+side*arc*(1.-pow(1.-u,1.34))
 		var rest = axis+.77 if clip=="cut" and action==0 else guard
-		return lerp_angle(axis+side*arc,rest,smoothstep(.54,1.,t))
-	if weapon==5: axis=.05*cos(attack_dir)
+		# Let the tip dip past the wrist and settle into the next guard.
+		var settle = (t-.54)/.46
+		var lag = sin(settle*TAU)*(1.-settle)*(.22 if weapon==3 else .15)
+		return lerp_angle(axis+side*arc,rest,smoothstep(.54,1.,t))+lag*side
+	var side = cos(attack_dir)
+	if weapon==5: axis=.08*side
+	if clip=="cast" and weapon==4: axis -= .2*side
 	if t<CONTACT:
-		var load = guard*.32 if clip=="cast" else axis-.31*cos(attack_dir)
-		if clip=="draw": load=axis
+		var load = guard*.32-.23*side if clip=="cast" else axis-.31*side
+		if clip=="draw": load=axis-.16*side
 		if t<.16: return lerp_angle(weapon_start,load,smoothstep(0.,.16,t))
 		return lerp_angle(load,axis,smoothstep(.16,CONTACT,t))
-	return lerp_angle(axis,guard,smoothstep(.5,.99,t))
+	var response = [.14,.15,.11,.2,.29,.16][weapon]
+	var kick = -release_kick(t)*response*(side if absf(side)>.32 else .36)
+	return lerp_angle(axis,guard,smoothstep(.46,.99,t))+kick
 
 # A press just before recovery ends is retained, even if the finger lifts.
 # Held actions use the same path without enqueuing repeats.
@@ -587,7 +710,7 @@ func release_attack():
 		illuminate(origin+dir*27,hue,.64)
 		for i in n:
 			var lane = i-int(n*.5)
-			projectile(hero,dir.rotated(lane*.135),575,power*POWER[weapon]*(2.2 if index else 1.),hue,false,lane)
+			launch(dir,575,power*POWER[weapon]*(2.2 if index else 1.),hue,lane)
 		return
 	# Basic melee is resolved after the animated wrist and pelvis advance.
 	if index==0: return
@@ -675,9 +798,10 @@ func hero_pose(row,state,u):
 func blade_at(t):
 	var row = direction_index(face)
 	var wrist = frames.hands[hero_pose(row,clip,t)]
-	var hand = hero+feet.weight+Vector2(wrist[0],wrist[1])
+	var pose = upper_pose(clip,t)
+	var hand = pose*Vector2(wrist[0],wrist[1])
 	var length = frames.grips[attack_item*16+row][2]*carry_scale(attack_item,clip,t)
-	var tip = hand+Vector2.UP.rotated(weapon_rotation(attack_item,t))*length
+	var tip = hand+Vector2.UP.rotated(weapon_rotation(attack_item,t)+pose.get_rotation())*length
 	return [hand,tip]
 
 func sweep_melee():
@@ -775,10 +899,10 @@ func relic_skill(dir):
 				origin = nearest.p
 			if struck.is_empty(): fx("arc",hero,ICE,.29,point)
 		Gear.Weapon.WINTERBLOOM:
-			projectile(hero,dir,490.,power*2.35,ICE,false,0,attack_item)
+			launch(dir,490.,power*2.35,ICE,0,attack_item)
 		Gear.Weapon.DAWNSTRING:
 			for lane in [-1,0,1]:
-				projectile(hero,dir.rotated(lane*.105),720.,power*2.1,GOLD,false,lane,attack_item)
+				launch(dir,720.,power*2.1,GOLD,lane,attack_item)
 
 func update_fields(dt):
 	for field in fields.duplicate():
@@ -860,10 +984,6 @@ func advance_hero(input,dt):
 			attack_dir = rotate_toward(attack_dir,hero.angle_to_point(target.p),dt*8.)
 		var returning = moving and progress()>.73 and not repeating
 		face = rotate_toward(face,travel_face if returning else attack_dir,dt*40.)
-		if pending and progress()>=CONTACT:
-			release_attack()
-	elif pending:
-		release_attack()
 	var melee = swing>0 and action==0 and attack_weapon<4
 	var weight = Vector2.ZERO
 	if melee:
@@ -875,6 +995,7 @@ func advance_hero(input,dt):
 		weight.y += 1.6*load+1.1*drive
 	var closing = (melee or (chain_left>.27 and attack_weapon<4)) and velocity.length()<30.
 	feet.advance(hero,hero-start,face,dt,dashing,weight,closing)
+	if pending and progress()>=CONTACT: release_attack()
 	while cut_path and clock-cut_path[0].t>.085: cut_path.pop_front()
 	if melee: sweep_melee()
 	if feet.landed>=0 and feet.speed>30.:
@@ -932,7 +1053,10 @@ func enemy_turn(m,dt):
 			sound.enemy_swing(m.k)
 			var damage = [10,8,13,22][m.k]+area*3+gear.cycle*2
 			if m.k==2:
-				projectile(m.p,m.p.direction_to(m.aim),176,damage,RED,true)
+				var socket = oracle_socket(m)
+				var base = Vector2(socket.x,m.p.y+sin(m.dir)*40.)
+				var heading = base.direction_to(m.aim) if m.p.distance_to(m.aim)>85. else Vector2.from_angle(m.dir)
+				projectile(m.p,heading,176,damage,RED,true,0,-1,base,socket)
 			else:
 				var radius = [46,42,0,93][m.k]
 				fx("rupture",m.aim,RED,.38,radius)
@@ -1024,14 +1148,16 @@ func _process(elapsed):
 		if m.hp>0: enemy_turn(m,dt)
 		if screen!="": return
 	for s in shots.duplicate():
-		if not world.clear_line(s.p,s.p+s.v*dt):
-			fx("impact",s.p-Vector2(0,37),s.c,.15,[s.v.angle(),false,37.])
+		var previous = s.source if s.launching else s.p
+		var next = s.p if s.launching else s.p+s.v*dt
+		if not world.clear_line(previous,next):
+			fx("impact",previous-Vector2(0,37),s.c,.15,[s.v.angle(),false,37.])
 			if hero.distance_to(s.p)<480.: sound.play(10,1.3,-9.)
 			shots.erase(s)
 			continue
-		var previous = s.p
-		s.p += s.v*dt
-		s.t -= dt
+		s.p = next
+		if not s.launching: s.t -= dt
+		s.launching = false
 		if s.enemy:
 			if Geometry2D.get_closest_point_to_segment(hero,previous,s.p).distance_to(hero)<21:
 				if invul<=0.:
@@ -1066,10 +1192,6 @@ func _process(elapsed):
 		if f.kind in ["rush","spear"]: advance_rush(f,1.-f.t/f.life)
 		f.p += f.v*dt
 		if f.t<=0: effects.erase(f)
-	for d in drops.duplicate():
-		d.t += dt
-		if d.t>.62:
-			d.p = d.p.move_toward(hero,dt*570)
-			if hero.distance_to(d.p)<22: collect(d)
+	for d in drops.duplicate(): advance_drop(d,dt)
 	mobs = mobs.filter(func(m): return m.hp>0)
 	if exploring: travel()

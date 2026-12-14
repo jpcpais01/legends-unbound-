@@ -110,14 +110,11 @@ func _draw():
 				var q = at+Vector2(21*sin(j*4.+a),-fmod(j*23.+(1-a)*50,87))
 				draw_rect(Rect2(q,Vector2(2,3)),Color(GOLD,a))
 	for d in drops:
-		var col = Gear.COLORS[Gear.TIERS[d.slot][d.item]]
-		if d.slot==0:
-			draw_at(d.p,0.,Vector2(1.,.36))
-			halo(Vector2.ZERO,col,48.,.7)
-			ring(Vector2.ZERO,28.+sin(d.t*9.)*3.,col,2.)
-			draw_at(Vector2.ZERO)
-		for width in [14.,6.,2.]:
-			draw_line(d.p,d.p-Vector2(0,84.),Color(col,1.1/width),width)
+		var height = drop_height(d)
+		shadow(d.p,clampf(15.-height*.11,5.,14.))
+		draw_at(d.p,0.,Vector2(1.,.38))
+		halo(Vector2.ZERO,Gear.COLORS[d.tier],28.+5.*d.tier,(.13+.095*d.tier)*(1.-smoothstep(26.,95.,height)))
+		draw_at(Vector2.ZERO)
 	actors.append({"p":hero,"k":-1})
 	# Equal-depth foliage must retain the same order as neighbors enter
 	# or leave the viewport. Godot's sort alone is unstable for ties.
@@ -147,6 +144,8 @@ func _draw():
 			draw_at(Vector2.ZERO)
 		elif f.kind=="spark": magic.contact(self,f)
 	for d in drops: draw_drop(d)
+	var occupied = []
+	for d in drops: drop_banner(d,occupied)
 	for f in effects:
 		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
 	ambience()
@@ -226,7 +225,7 @@ func monster(m,shadow_pass):
 	var point = m.p-Vector2(0,lift)
 	if m.wind>0 or m.recover>0:
 		state = "strike"
-		var wind = m.wind/(.74 if k==3 else .51)
+		var wind = maxf(0.,m.wind)/(.74 if k==3 else .51)
 		var recovery = maxf(m.recover/(.29 if k==3 else .22),0.)
 		u = .625*(1.-wind) if m.wind>0 else 1.-.375*recovery
 		point += Vector2.from_angle(facing)*(recovery*12.-sin(wind*PI)*8.)
@@ -250,34 +249,94 @@ func monster(m,shadow_pass):
 		draw_rect(Rect2(p,Vector2(40*float(m.hp)/m.max,3)),RED)
 
 func draw_drop(d):
-	var col = Gear.COLORS[Gear.TIERS[d.slot][d.item]]
-	var rise = 1.-pow(1.-minf(1.,d.t/.33),3.)
-	var point = d.p-Vector2(0,12+rise*31.+sin(d.t*7.)*4.)
-	if d.slot!=0:
-		diamond(point,13,INK)
-		diamond(point,11,col)
-		diamond(point,7,NAVY)
-		gear_icon(point,d.slot,d.item,.56)
-		return
-	# Reveal the actual reward inside a column of light, then fold the
-	# ornament away as the weapon flies to the hero.
-	var flight = smoothstep(.62,.95,d.t)
-	var size = (.4+.6*rise)*(1.-.52*flight)
-	halo(point,col,56.*size,.56)
-	draw_at(point,0.,Vector2.ONE*size)
-	diamond(Vector2.ZERO,30,Color(INK,.84))
-	halo(Vector2.ZERO,col,25.,.57)
-	for j in 4:
-		var angle = j*PI*.5+clock*.88
-		draw_arc(Vector2.ZERO,24.,angle,angle+1.15,12,col,1.5,true)
-		diamond(Vector2.from_angle(angle)*24.,3,CREAM)
-	for j in 9:
-		var u = fposmod(d.t*1.35+j*.37,1.)
-		var p = Vector2(sin(j*13.+u*2.)*31.,32.-u*83.)
-		diamond(p,1.+sin(PI*u)*1.6,Color(col,sin(PI*u)))
-	draw_at(Vector2.ZERO)
-	var angle = .62+.14*sin(clock*3.)-(1.-rise)*1.3
-	weapon_icon(point,d.item,50.*size,angle,Color(1.38,1.38,1.38))
+	var col = Gear.COLORS[d.tier]
+	var age = d.t-d.fall
+	var u = minf(1.,d.t/d.fall)
+	var pickup = smoothstep(0.,.19,d.t-d.pickup)
+	var point = d.p-Vector2(0,drop_height(d))
+	var pulse = .5+.5*sin(age*6.3)
+	var shine = .16+.14*d.tier
+	var impact = exp(-age*10.) if age>=0. else 0.
+	var bright = shine*(.66+.3*pulse+impact)
+	halo(point,INK,33.,.53)
+	halo(point,col,22.+6.*d.tier,bright)
+	if age>=0. and age<.35:
+		# Short flecks fan out from the landing, close to the floor.
+		var t = age/.35
+		for i in 4+d.tier*3:
+			var dir = Vector2.from_angle(i*2.4)
+			var spread = (16.+6.*d.tier)*(1.-pow(1.-t,2))
+			var p = d.p+dir*Vector2(1.,.4)*spread-Vector2.DOWN*(sin(PI*t)*(6.+i%5*2.))
+			draw_line(p,p+dir*3.,Color(col,1.-t),1.4)
+	var resting = .76 if d.slot==0 else .03
+	var spin = (1.-u)*(1.-u)*(1.55+.6*d.tier)
+	var angle = resting-spin+sin(age*4.)*.057+impact*.19
+	var id = int(frames.weapons)+d.item if d.slot==0 else SLOT_START[d.slot]+d.item
+	var src = sources[id]
+	var height = 43. if d.slot==0 else 31.
+	var scale_factor = height/maxf(src.size.x,src.size.y)*(.63+.37*smoothstep(0.,.18,d.t))*(1.-.52*pickup)
+	var pivot = offsets[id]+src.size*.5
+	var tint = Color.WHITE+Color(col.r,col.g,col.b,0.)*bright
+	for side in [-1,1]:
+		piece(id,point+Vector2(side,1.),scale_factor,Color(0,0,0,.79),angle,pivot)
+	piece(id,point,scale_factor,tint,angle,pivot)
+	# A narrow pass of light follows the actual sprite silhouette.
+	var sweep = fposmod(age*1.26+.04,1.)
+	if age>=0. and sweep<.74:
+		var strip = src
+		strip.size.y = minf(src.size.y,4./scale_factor)
+		strip.position.y += (src.size.y-strip.size.y)*(1.-sweep/.74)
+		draw_at(point,angle,Vector2.ONE*scale_factor)
+		var dest = Rect2(strip.position-src.position-src.size*.5,strip.size)
+		draw_texture_rect_region(FIGURES[pages[id]],dest,strip,Color(2.,2.,1.85,shine))
+		draw_at(Vector2.ZERO)
+	for i in d.tier+1:
+		var t = fposmod(age*1.9+i*.43,1.)
+		var p = point+Vector2(sin(i*11.+age*2.)*16.,12.-32.*t)
+		var radius = pow(sin(PI*t),5)*(1.4+.68*d.tier)
+		if radius<.35: continue
+		draw_line(p-Vector2.UP*radius,p+Vector2.UP*radius,Color(CREAM,.83),1.)
+		draw_line(p-Vector2.RIGHT*radius,p+Vector2.RIGHT*radius,col,1.)
+
+# Reserve the full ribbon, including its end caps. Jump to the edge of
+# each obstruction even when the drops landed at different elevations.
+func banner_box(at,w,view,occupied):
+	var center = (at-Vector2(0,61.)).round()
+	center.x = clampf(center.x,view.position.x+w+4.,view.end.x-w-4.)
+	center.y = maxf(view.position.y+12.,center.y)
+	var half = Vector2(w+3.,10.)
+	for upwards in [true,false]:
+		var box = Rect2(center-half,half*2.)
+		for pass_index in occupied.size()+1:
+			var free = true
+			for rect in occupied:
+				if not rect.intersects(box): continue
+				free = false
+				box.position.y = rect.position.y-box.size.y-2. if upwards else rect.end.y+2.
+			if not view.encloses(box): break
+			if free: return box
+	return Rect2()
+
+func drop_banner(d,occupied):
+	if d.tier<2: return
+	var fade = smoothstep(.015,.16,d.t-d.fall)*(1.-smoothstep(-.13,0.,d.t-d.pickup))
+	if fade<=0.: return
+	var name_text = Gear.NAMES[d.slot][d.item]
+	var col = Gear.COLORS[d.tier]
+	var w = ceilf(TITLE.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x*.5)+12.
+	var view = Rect2(camera-extra,get_viewport_rect().size)
+	if not view.has_point(d.p): return
+	var bounds = banner_box(d.p,w,view,occupied)
+	if not bounds.has_area(): return
+	occupied.append(bounds)
+	var p = bounds.get_center()
+	var ribbon = PackedVector2Array([p+Vector2(-w,0),p+Vector2(-w+7,-9),p+Vector2(w-7,-9),p+Vector2(w,0),p+Vector2(w-7,9),p+Vector2(-w+7,9)])
+	draw_colored_polygon(ribbon,Color(INK,.84*fade))
+	for side in [-1,1]:
+		var edge = p+Vector2(0,side*9)
+		draw_line(edge-Vector2(w-7,0),edge+Vector2(w-7,0),Color(col,.68*fade),1.)
+		diamond(p+Vector2(w*side,0),2.6,Color(col,fade))
+	label(p,name_text,12,Color(col.lerp(CREAM,.32),fade),true)
 
 func weapon_icon(p,weapon,height,angle=.785,tint=Color.WHITE):
 	var id = int(frames.weapons)+weapon
@@ -299,8 +358,15 @@ func carried(hand,weapon,row,angle,z,tint,shadow_pass=false,draw=0.,string_hand=
 		var b = Vector2(tips[1][0],tips[1][1])
 		var nock = (a+b)*.5
 		if draw>0.:
-			nock = nock.lerp(string_hand.rotated(-turn)/z,smoothstep(.15,.86,draw))
+			nock = nock.lerp(string_hand.rotated(-turn)/z,smoothstep(.05,.94,draw))
+		elif swing>0. and clip=="draw" and progress()>=CONTACT:
+			var elapsed = (progress()-CONTACT)*duration
+			nock += Vector2.from_angle(attack_dir-turn)*sin(158.*elapsed)*exp(-25.*elapsed)*8.
 		draw_at(hand,turn,Vector2.ONE*z)
+		if draw>0.:
+			var head = Vector2.from_angle(attack_dir-turn)*9.
+			draw_line(nock,head,Color("d4b674",draw),2.)
+			draw_line(head,head+Vector2.from_angle(attack_dir-turn)*5.,Color(CREAM,draw),3.)
 		draw_polyline(PackedVector2Array([a,nock,b]),Color(CREAM,.83),1.)
 		draw_at(Vector2.ZERO)
 	piece(id,hand,z,tint,turn,pivot)
@@ -343,8 +409,7 @@ func draw_hero(shadow_pass):
 	var e = gear.equipped
 	if not started: feet.reset(hero,face)
 	var row = direction_index(face)
-	var stride = "walk" if feet.speed>11. else "idle"
-	if feet.run_mix>.25: stride = "run" if feet.run_mix>.75 else "jog"
+	var stride = stride_name()
 	var gait = feet.phase if stride!="idle" else fposmod(clock*.62,1.)
 	var state = clip if swing>0 else stride
 	var u = progress() if swing>0 else gait
@@ -357,20 +422,17 @@ func draw_hero(shadow_pass):
 	if moving and swing>0: cape = hero_pose(row,stride,gait)*LAYERS+SLOT_START[2]+e[2]
 	var tint = Color.WHITE.lerp(Color(1.58,1.39,1.16),minf(1.,maxf(invul-.39,0.)*4))
 	var wrist = frames.hands[pose]
-	# Breathe continuously above the belt. The hand, shoulder, helm and
-	# their shadows share one transform, even between baked cloth frames.
-	var rest = 1.-smoothstep(0.,36.,feet.speed) if state=="idle" else 0.
-	var breath = sin(clock*2.7)*rest
-	var tilt = .018*sin(clock*1.35)*rest
-	if swing<=0.:
-		# Compensate for lean already baked into each of the three poses.
-		var baked = 1. if stride=="run" else (.5 if stride=="jog" else 0.)
-		tilt += (.105*feet.run_mix+.11*(feet.run_mix-baked))*cos(face)
-	var waist = hero+feet.weight-Vector2(0,45)
-	var body = waist+Vector2(0,45-1.42*breath).rotated(tilt)
-	var hand = body+Vector2(wrist[0],wrist[1]).rotated(tilt)
+	var transform_at_pose = upper_pose(state,u)
+	var tilt = transform_at_pose.get_rotation()
+	var body = transform_at_pose.origin
+	var hand = transform_at_pose*Vector2(wrist[0],wrist[1])
 	var angle = weapon_rotation(e[0])+tilt
 	var length = carry_scale(e[0],state,u)
+	var finish = tint
+	if swing>0. and action!=2:
+		var glint = exp(-absf(u-CONTACT)*18.)
+		var color = Gear.COLORS[Gear.TIERS[0][e[0]]]
+		finish = tint+Color(color.r,color.g,color.b,0.)*glint*.56
 	var draw = progress()/CONTACT if pending and state=="draw" else 0.
 	var string_hand = body+Vector2(wrist[3],wrist[4]).rotated(tilt)-hand
 	if shadow_pass:
@@ -386,16 +448,15 @@ func draw_hero(shadow_pass):
 	# The projected wrist can pass in front of the chest during a strike.
 	var behind = wrist[2] < -1.
 	if not back: piece(cape,body,1.,tint,tilt)
-	if behind: carried(hand,e[0],row,angle,length,tint,false,draw,string_hand)
+	if behind: carried(hand,e[0],row,angle,length,finish,false,draw,string_hand)
 	draw_feet(e[3],tint,false)
 	piece(torso,body,1.,tint,tilt)
 	if back: piece(cape,body,1.,tint,tilt)
 	piece(head,body,1.,tint,tilt)
-	if not behind: carried(hand,e[0],row,angle,length,tint,false,draw,string_hand)
-	if pending and e[0]%Gear.FAMILIES==4:
-		var spark = hand+Vector2.UP.rotated(angle)*59.
-		halo(spark,VIOLET,24.,.82)
-	if pending and (action or attack_weapon>=4): magic.charge(self,hand,progress()/CONTACT)
+	if not behind: carried(hand,e[0],row,angle,length,finish,false,draw,string_hand)
+	if pending and (action or attack_weapon>=4):
+		var focus = launch_point(hand,e[0],row,angle,length) if attack_weapon>=4 and action!=2 else hand
+		magic.charge(self,focus,progress()/CONTACT)
 	if invul>.55: halo(hero-Vector2(0,51),ICE,52.,.37)
 
 

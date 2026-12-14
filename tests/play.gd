@@ -318,6 +318,105 @@ func check_battlefield():
 	a.reset()
 	check(a.grove.burning.is_empty() and a.cut_path.is_empty(),"reset clears burning grass and blade trails")
 
+func check_launches():
+	a.exploring = false
+	a.area = 0
+	a.reset()
+	a.started = true
+	for item in [4,5,10,11]:
+		a.gear.equipped[0] = item
+		var valid = true
+		var reaction = true
+		for row in 16:
+			for action in 2:
+				for fps in [20,60,120]:
+					a.hero = Vector2(480,293)
+					a.face = PI*.5-row*TAU/16.
+					a.feet.reset(a.hero,a.face)
+					a.velocity = Vector2.ZERO
+					a.stick = Vector2.from_angle(a.face+.85)*.65
+					a.cooldown.fill(0.)
+					a.swing = 0.
+					a.shots.clear()
+					a.effects.clear()
+					a.cast(action)
+					for tick in fps:
+						a._process(1./fps)
+						if not a.pending: break
+					var expected = [5,7,1,3][[4,5,10,11].find(item)] if action else 1
+					if a.shots.size()!=expected: valid = false
+					var t = a.progress()
+					var pose = a.upper_pose(a.clip,t)
+					var w = a.frames.hands[a.hero_pose(row,a.clip,t)]
+					var origin = pose*Vector2(w[0],w[1])
+					if item%6==4:
+						var grip = a.frames.grips[item*16+row]
+						var radius = grip[2]*(65./80. if item==4 else 62./82.)
+						origin += Vector2.UP.rotated(a.weapon_rotation(item)+pose.get_rotation())*radius*a.carry_scale(item,a.clip,t)
+					for shot in a.shots:
+						if (shot.p-Vector2.DOWN*shot.lift).distance_to(origin)>1.: valid = false
+					var released = a.weapon_rotation(item,a.CONTACT)
+					if absf(angle_difference(released,a.weapon_rotation(item,.4)))<.02: reaction = false
+		check(valid,a.Gear.NAMES[0][item]+" launches every lane from the moving weapon across 16 directions at 20, 60 and 120 FPS")
+		check(reaction,a.Gear.NAMES[0][item]+" follows through after release")
+	a.reset()
+	a.started = true
+	a.gear.equipped[0] = 4
+	var enemy = a.dict_mob(a.hero+Vector2.RIGHT*42.,0,500)
+	a.mobs = [enemy]
+	a.cast(0)
+	for i in 12: a._process(1./60.)
+	check(enemy.hp<500 and a.shots.is_empty(),"a target between the caster and staff tip cannot be skipped")
+	a.reset()
+	a.started = true
+	var caster = a.dict_mob(a.hero+Vector2.RIGHT*170.,2,500)
+	caster.wait = 0.
+	a.mobs = [caster]
+	for i in 45:
+		a._process(1./60.)
+		if a.shots: break
+	check(a.shots.size()==1 and (a.shots[0].p-Vector2.DOWN*a.shots[0].lift).distance_to(a.oracle_socket(caster))<.1,"oracle shot leaves its staff crystal")
+
+func check_drops():
+	a.reset()
+	var view = Rect2(0,0,960,540)
+	var occupied = []
+	var spaced = true
+	for p in [Vector2(561,329),Vector2(614,344),Vector2(590,323),Vector2(24,18),Vector2(23,21)]:
+		var box = a.banner_box(p,50.,view,occupied)
+		if not box.has_area() or not view.encloses(box): spaced=false
+		for other in occupied:
+			if other.intersects(box): spaced=false
+		occupied.append(box)
+	check(spaced,"clustered loot banners stay separated at uneven heights and near the screen edge")
+	var last_peak = 0.
+	var last_pickup = 0.
+	var valid = true
+	var delivered = true
+	for item in [0,1,6,8]:
+		var rank = a.gear.ranks[0][item]
+		a.spawn_drop(a.hero+Vector2.RIGHT*80,0,item)
+		var d = a.drops[0]
+		var peak = 0.
+		var low = INF
+		var float_min = INF
+		var float_max = 0.
+		for tick in 360:
+			a.advance_drop(d,1./120.)
+			var height = a.drop_height(d)
+			peak = maxf(peak,height)
+			low = minf(low,height)
+			if d.t>=d.fall+.18 and d.t<d.pickup:
+				float_min = minf(float_min,height)
+				float_max = maxf(float_max,height)
+			if not a.drops: break
+		if peak<=last_peak or d.pickup<=last_pickup or low>17. or float_max-float_min<1.: valid=false
+		last_peak = peak
+		last_pickup = d.pickup
+		if a.drops or a.gear.ranks[0][item]!=rank+1: delivered=false
+	check(valid,"rarity increases arc height and hover time after landing")
+	check(delivered,"all four tiers return the displayed item to the hero exactly once")
+
 func _initialize():
 	run.call_deferred()
 
@@ -536,6 +635,8 @@ func run():
 	check(a.gear.ranks[0][drop.item]==prior[drop.item]+2,"the displayed boss weapon is awarded at double rank")
 	check_relics()
 	check_battlefield()
+	check_launches()
+	check_drops()
 	a.sound.music.stop()
 	for voice in a.sound.voices: voice.stop()
 	await create_timer(.45).timeout
