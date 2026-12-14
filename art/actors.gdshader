@@ -1,6 +1,7 @@
 shader_type canvas_item;
 #include "res://art/radiance.gdshaderinc"
 #include "res://art/skylight.gdshaderinc"
+uniform sampler2D grove_sheet : source_color, filter_linear, repeat_disable;
 uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
 uniform vec2 origin;
 uniform vec2 hero_at;
@@ -82,10 +83,13 @@ void fragment() {
 		float sway = (1.-step(.75,tint.r))*smoothstep(130.,260.,-local.y);
 		float wind = sin(world.x*.022 + world.y*.018 - time_of_day*3.);
 		vec2 flick = vec2(wind,sin(world.x*.06+time_of_day*4.));
-		vec4 leaf = texture(TEXTURE,UV+floor(flick*sway*1.35+.5)*TEXTURE_PIXEL_SIZE);
+		vec4 leaf = texture(grove_sheet,UV+flick*sway*.85*TEXTURE_PIXEL_SIZE);
 		float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
 		leaf.rgb = skylight(leaf.rgb,world,time_of_day,dungeon);
 		leaf.rgb *= 1.05 + .095*wind*sway;
+		// Red marks the trees. Green marks burned grass, blue frost.
+		leaf.rgb = mix(leaf.rgb,leaf.rgb*vec3(.31,.17,.12),1.-tint.g);
+		leaf.rgb = mix(leaf.rgb,vec3(.55,.82,1.)*(.28+leaf.g*.84),2.*(1.-tint.b));
 		leaf.rgb += (.23+leaf.g*.53)*(radiance(world,1.,vec2(0.,.26))+flare_color*flare);
 		// Foreground crowns part around the player while their outer edges
 		// remain solid. Preserve the silhouette of nearby melee targets.

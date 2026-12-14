@@ -229,6 +229,95 @@ func check_relics():
 		for i in 15: a._process(1./60.)
 		check(near.slow>4. if cape==3 else (a.invul>2. and a.shots.is_empty()),a.Gear.SUPERS[cape]+" applies its special effect")
 
+func check_battlefield():
+	a.exploring = false
+	a.area = 0
+	a.stick = Vector2.ZERO
+	a.reset()
+	a.started = true
+	var distinct = true
+	for k in 4:
+		for frame in a.mob_length:
+			var poses = {}
+			for row in 16:
+				var id = int(a.frames.enemies)+(k*16+row)*a.mob_length+frame
+				poses[a.frames.boxes[id]] = true
+			if poses.size()!=16: distinct = false
+	check(distinct,"all 74 poses for each creature have 16 distinct facings")
+	for fps in [20,30,60,120]:
+		var strikes = true
+		var clean = true
+		for weapon in a.Gear.FAMILIES*2:
+			if weapon%a.Gear.FAMILIES>=4: continue
+			a.gear.equipped[0] = weapon
+			for row in 16:
+				for phase in 3:
+					a.cooldown.fill(0.)
+					a.swing = 0.
+					a.frozen = 0.
+					a.velocity = Vector2.ZERO
+					a.hero = Vector2(480,293)
+					a.face = row*TAU/16.
+					a.feet.reset(a.hero,a.face)
+					a.combo = phase
+					a.chain_left = .4
+					a.effects.clear()
+					var dir = Vector2.from_angle(a.face)
+					var foe = a.dict_mob(a.hero+dir*68,(phase+row)%4,5000)
+					var rear = a.dict_mob(a.hero-dir*82,0,5000)
+					foe.wait = 10.
+					rear.wait = 10.
+					a.mobs = [foe,rear]
+					a.cast(0)
+					var hits = 0
+					while a.swing>0.:
+						var before = foe.hp
+						a._process(1./fps)
+						if foe.hp<before: hits += 1
+						if a.pending and hits: strikes = false
+						if a.shots or a.effects.any(func(f): return f.kind=="pierce"): clean = false
+					if hits!=1 or rear.hp!=5000: strikes = false
+		check(strikes,"all melee steps connect once in front in 16 directions at %d FPS"%fps)
+		check(clean,"melee combos produce no projectile or pierce sprite at %d FPS"%fps)
+	a.gear.equipped[0] = 0
+	a.reset()
+	a.started = true
+	a.face = 0.
+	var ahead = a.dict_mob(a.hero+Vector2(145,0),0,1000)
+	var outside = a.dict_mob(a.hero+Vector2(138,-92),0,1000)
+	a.mobs = [ahead,outside]
+	a.cast(1)
+	for i in 8: a._process(1./60.)
+	check(ahead.hp==1000,"a distant enemy takes no advance damage from Flame Rush")
+	for i in 14: a._process(1./60.)
+	check(ahead.hp<1000 and outside.hp==1000,"the leading edge of Flame Rush deals damage only along its path")
+	a.reset()
+	a.started = true
+	a.face = 0.
+	a.cast(1)
+	for i in 16: a._process(1./60.)
+	var initial = a.grove.burning.duplicate()
+	for i in 60: a._process(1./60.)
+	var dry = true
+	for m in a.grove.burning:
+		if a.world.wet(m.p): dry = false
+	check(initial and a.grove.burning.size()>initial.size() and dry and a.grove.burning.size()<=a.grove.FIRE_LIMIT,"Flame Rush spreads through dry grass within the fire budget")
+	if initial:
+		var root_at = initial[0].p
+		var ground = a.dict_mob(root_at,0,500)
+		var flying = a.dict_mob(root_at,1,500)
+		a.mobs = [ground,flying]
+		a.grove.next_heat = a.clock
+		a.grove.tick(a)
+		check(ground.hp<500 and flying.hp==500,"ground fire hurts grounded enemies and spares fliers")
+		a.fx("tide",root_at,a.ICE,.94,320.)
+		a.grove.affect(a,root_at,8.,"fire")
+		check(initial[0].lit_at==-INF and initial[0].damp>a.clock and a.effects.any(func(f): return f.kind=="steam"),"water makes steam and prevents immediate reignition")
+		a.fx("frost",root_at,a.ICE,.96)
+		check(initial[0].ice>a.clock,"frost coats grass at the impact point")
+	a.reset()
+	check(a.grove.burning.is_empty() and a.cut_path.is_empty(),"reset clears burning grass and blade trails")
+
 func _initialize():
 	run.call_deferred()
 
@@ -243,7 +332,7 @@ func run():
 	a.set_process(false)
 	# Thigh plus four sets of shin, knee and boot, all directional.
 	var limbs = 16*(1+4*3)
-	check(a.frames.views==16 and a.frames.hands.size()==16*179 and a.sources.size()==16*179*18+4*16*31+12+192+limbs,"every actor pose and weapon is present")
+	check(a.frames.views==16 and a.frames.hands.size()==16*179 and a.sources.size()==16*179*18+4*16*74+12+192+limbs,"every actor pose and weapon is present")
 	check_camera()
 	var held = {}
 	for i in 192:
@@ -291,7 +380,7 @@ func run():
 			if a.direction_index(theta+delta)!=i: valid=false
 		for k in 4:
 			var first = a.mob_piece(k,i,"run",0.)
-			if first!=int(a.frames.enemies)+(k*16+i)*31: valid=false
+			if first!=int(a.frames.enemies)+(k*16+i)*74: valid=false
 		if a.hero_pose(i,"cut",a.CONTACT)!=i*179+90: valid=false
 	check(valid,"nearest facing and clip offsets over all sixteen sectors")
 	var pos = a.hero
@@ -446,6 +535,7 @@ func run():
 	a.collect(drop)
 	check(a.gear.ranks[0][drop.item]==prior[drop.item]+2,"the displayed boss weapon is awarded at double rank")
 	check_relics()
+	check_battlefield()
 	a.sound.music.stop()
 	for voice in a.sound.voices: voice.stop()
 	await create_timer(.45).timeout

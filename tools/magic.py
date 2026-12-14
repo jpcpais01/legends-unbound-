@@ -175,44 +175,58 @@ def fracture(pal, name):
 
 
 def spark(pal, name):
+    # Tapered shards follow the force of the impact and drop under gravity.
     for i in range(8):
         frame(name, (112, 96), (56, 48))
         t = i / 8
         rng = Random(87)
-        p = (56, 48)
-        for j in range(18):
-            a = 2.4 * j
-            length = rng.uniform(20, 46)
-            tip = polar(p, a, length * (0.25 + 1.1 * (1 - (1 - t) ** 3) * 0.65))
-            start = polar(p, a, length * t)
-            if t > 0.5 and j % 2:
-                continue
-            ray(start, tip, 3 * (1 - t), pal[3])
-            ray(start, tip, 1.7 * (1 - t), pal[6])
-        if i < 6:
-            glint(p, 35 * (1.0 - t) ** 2, pal)
+        p = (56,48)
+        for j in range(16):
+            a = rng.uniform(-1.34,1.34) + (pi if j%4 == 0 else 0)
+            r = rng.uniform(19,49)
+            travel = .16+.81*(1-(1-t)**2)
+            end = polar(p,a,r*travel)
+            start = polar(p,a,r*max(0,travel-.45*(1-t)))
+            drop = 14*t*t
+            tip = (end[0],end[1]+drop)
+            root = (start[0],start[1]+drop*.6)
+            ray(root,tip,2.2*(1-t),pal[3])
+            ray(root,tip,1.25*(1-t),pal[6])
+        if i < 3:
+            for a in (.95, .95+pi, -.6, -.6+pi):
+                ray(p,polar(p,a,(29 if a>0 else 16)*(1-2*t)),3-i,pal[7])
 
 
 def trail(pal, name):
+    # Three distinct moving profiles and a ragged flame tongue. No ball
+    # at the leading end, even on the first frame of a projectile.
     for i in range(6):
-        frame(name, (124, 48), (107, 24))
-        for k in range(6):
-            for x in range(8, 109):
-                u = (x - 8) / 100
-                wobble = (
-                    sin(u * 9 - i * tau / 6 + k) * 4 + sin(u * 24 - i * tau / 3 + k) * 2
-                )
-                y = 24 + (k - 2.5) * 3 * u + wobble * (1 - u)
-                r = 3.7 * u + sin(u * 22 + k + i) * 1.3
-                if r < 0.75:
-                    continue
-                d.line([(x, y - r), (x, y + r)], pal[1 + k % 3][:3] + (int(190 * u),))
-                d.point((x, y), pal[4 + k % 3][:3] + (int(255 * u**0.54),))
-        ray((107, 24), (14, 24), 6, pal[4])
-        ray((107, 24), (28, 24), 3, pal[6])
-        for r, k in [(11, 1), (9, 3), (7, 5), (5, 7)]:
-            d.ellipse((107 - r, 24 - r, 107 + r, 24 + r), pal[k])
-        glint((107, 24), 16 + i % 3, pal)
+        frame(name, (124,48), (108,24))
+        for side in (-1,1):
+            for j in range(3):
+                pts = []
+                for x in range(7+j*12,102):
+                    t = x/102
+                    ripple = sin(t*11+i*tau/6+j*2)+.55*cos(t*25-i*tau/3)
+                    y = 24+side*(1+j*3+ripple*(1-t)*(10 if name=="blaze" else 6))
+                    pts.append((x,y))
+                d.line(pts,pal[2+j][:3]+(75+j*38,),3)
+                d.line(pts[-50:],pal[4+j],1)
+            if name=="hex":
+                d.polygon([(108,24),(78,24+side*13),(86,24+side*3),(55,24)],pal[2])
+                d.line([(70,24+side*5),(85,24+side*9),(108,24)],pal[5],2)
+            elif name=="comet":
+                d.polygon([(111,24),(87,24+side*9),(68,24)],pal[4])
+                d.line([(78,24),(88,24+side*7),(111,24)],pal[6],2)
+            elif name=="pierce":
+                ray((74,24+side*6),(114,24),3,pal[5])
+            else:
+                for j in range(8):
+                    x = rng.randint(55,93)
+                    ray((x,24+side*rng.randint(1,9)),(x-rng.randint(9,43),24+side*rng.randint(6,19)),4,pal[2+j%4])
+        ray((96,24),(13,24),4,pal[4])
+        ray((87,24),(111,24),4,pal[6])
+        d.line([(49,24),(108,24)],pal[7],2)
 
 
 def arrow():

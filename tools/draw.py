@@ -27,16 +27,16 @@ ink = iron[0]
 tiles = []
 
 
-def clear():
+def clear(large=False):
     global im, d
-    im = Image.new("RGBA", (160, 160))
+    im = Image.new("RGBA", (256, 256) if large else (160, 160))
     d = ImageDraw.Draw(im)
 
 
 def pack():
     b = im.getbbox()
-    assert b and b[0] > 0 and b[1] > 0 and b[2] < 160 and b[3] < 160, b
-    tiles.append((im.crop(b), b[0] - 80, b[1] - 134))
+    assert b and b[0] > 0 and b[1] > 0 and b[2] < im.width and b[3] < im.height, b
+    tiles.append((im.crop(b), b[0] - im.width//2, b[1] - (182 if im.width==256 else 134)))
 
 
 def dot(p, c, r=0, h=None):
@@ -138,7 +138,7 @@ def horn(pts, r, m):
 
 
 def proj(x, y, z):
-    return round(80 + x * C + y * S), round(134 + 0.5 * (y * C - x * S) - z)
+    return round(im.width//2 + x*C + y*S), round((182 if im.width==256 else 134) + .5*(y*C-x*S) - z)
 
 
 VIEWS = 16
@@ -155,7 +155,7 @@ CLIPS = {
     "cast": 19,
     "draw": 19,
 }
-MOB_CLIPS = {"run": 16, "idle": 6, "strike": 9}
+MOB_CLIPS = {"run": 24, "idle": 16, "strike": 25, "recoil": 9}
 
 
 def pose(view, clip, f, count, mob=False):
@@ -220,8 +220,32 @@ def pose(view, clip, f, count, mob=False):
         lean = 3 + 4 * effort + 0.7 * sin(2 * phase)
     if not mob and clip == "idle":
         bob = 0  # Breath is continuous in the renderer.
-    if mob and run:
-        bob = 1.65 * cos(phase * 2) - 0.9
+    if mob:
+        # A committed strike peaks at frame 15. The recovery returns both
+        # hands to their idle positions without replaying the windup.
+        if run:
+            bob = 1.85 * cos(phase * 2) - 1.1
+            twist = -.23 * stride
+            lean = 5 + cos(phase * 2)
+        elif clip == "strike":
+            wind = ease(0, .39) * (1 - ease(.4, .59))
+            extension = ease(.4, .625) * (1 - ease(.64, .93))
+            follow = ease(.59, .77) * (1 - ease(.77, 1))
+            twist = .61*wind - .33*extension - .45*follow
+            slash = extension - .75*wind + .35*follow
+            lean = 9*slash
+            bob = -5*wind - 2*extension - 5*follow
+        elif clip == "recoil":
+            wind = 0
+            follow = 0
+            extension = 0
+            slash = -sin(pi * (.25 + .75*t)) * (1-t)**.5
+            twist = .45 * slash
+            lean = 15 * slash
+            bob = 4 * slash
+        else:
+            twist = .045*sin(phase)
+            lean = .85*sin(phase)
     drift = sin(phase) * 2 + 4 + follow * 3
 
 
@@ -327,7 +351,7 @@ def legs(kind, foe=False):
         hip = proj(s * 5, 0, 45 + bob)
         knee = proj(s * 7, 4 + step * 12 + rise * 0.76, 25 + rise * 0.42 + bob)
         u = s * (6 if run else 10)
-        v = step * 14 + s * (2 if run else 4 + slash * 6) - rise * 0.5
+        v = step * 14 + s * (2 if run else 4 + max(0, slash) * 4) - rise * 0.5
         ank = proj(u, v, 6 + rise)
         toe = proj(u + s * 2, v + 7, 2 + rise)
         if not foe:
@@ -675,7 +699,7 @@ def held_weapon(k, view):
                 pin(limb(3, 21), 3, blue)
             dot(tip, gold[6], 1)
         pin(pivot, 5, blood if relic else blue)
-        return [0, tips]
+        return [0, tips, 0]
 
     # Different carrying angles for short, long and top-heavy silhouettes.
     # Carry the tip outside the shoulder silhouette in rear three-quarter views.
@@ -782,7 +806,7 @@ def held_weapon(k, view):
                   at(sign * 8 * width, 80 + sign * away * 3)], 5, gold)
         pin(at(0, 65), 10, wine)
         pin(at(0, 65), 5, silver)
-    return [angle, []]
+    return [angle, [], round(reach * ([73, 77, 84, 72, 82] if relic else [71, 74, 84, 76, 80])[k], 3)]
 
 
 def skull(p, m, s=1):
@@ -814,8 +838,12 @@ def husk():
         dot(q, blood[4], 1)
     for s in [-1, 1]:
         p = torso(s * 11, 8, 64)
-        elbow = torso(s * 17, 1 - 7 * stride * s, 48)
-        claw = torso(s * 16, 18 - 11 * stride * s, 34 + wind * 23 + max(0, slash) * 14)
+        swing = -s * stride
+        elbow = torso(s * (17+wind*5), 1+10*swing+19*s*slash, 48+wind*16+extension*7)
+        x = s*(16+5*wind)-14*extension-13*follow
+        y = 18+15*swing+s*(23*slash-3*wind)
+        z = 34+wind*31+extension*13+3*abs(stride)+3*follow
+        claw = torso(x, y, z)
         rod(p, elbow, 4, 3, hide)
         rod(elbow, claw, 4, 3, bone)
         joint(p, 8, 6, iron)
@@ -824,10 +852,12 @@ def husk():
             q0 = mix(elbow, claw, 0.12 + j * 0.123)
             line(bone[4], add(q0, -2, 0), add(q0, 2, 1))
         if s == 1:
-            u = add(claw, 8, -12)
-            rod(add(claw, -5, 9), u, 2, 2, hide)
-            horn([u, add(u, 5, -11), add(u, 0, -22), add(u, -6, -26)], 5, iron)
-            line(silver[5], add(u, 5, -3), add(u, 8, -10), add(u, 0, -22))
+            def hook(h, curve=0):
+                return torso(x+curve, y+h*(.38+.54*extension), z+h*(.83-.64*extension))
+            u = hook(12)
+            rod(hook(-9), u, 2, 2, hide)
+            horn([u, hook(23, 5), hook(33), hook(36, -7)], 5, iron)
+            line(silver[5], hook(14, 3), hook(23, 7), hook(33))
             pin(u, 3, blood)
         for i in range(3):
             u = add(p, s * i * 2, 0)
@@ -854,29 +884,18 @@ def husk():
 
 
 def wings():
-    # A ribbed patagium with an articulated wrist and clawed tips
-    for s in [-1, 1]:
-
+    # Project each finger of the wing around a moving elbow. During a
+    # dive the wings tuck back and the talons reach ahead of the chest.
+    flap = sin(phase) if run else .33*sin(phase) + wind*.75 - extension
+    spread = 1 - .41*extension - .12*abs(flap)
+    for s in ([1,-1] if S>0 else [-1,1]):
         def wing(x, z):
-            return add(
-                proj(0, 0, 0),
-                s * x * (0.98 - 0.37 * abs(S)) - S * x * 0.28,
-                z + s * S * x * 0.22 - C * x * 0.08,
-            )
-
+            reach = x / 61
+            fold = (13 + 36*extension + 12*max(0, flap))*reach**2
+            return proj(s*x*spread, 8*sin(reach*pi)-fold, -z+reach*flap*27+bob)
         root = wing(3, -34)
-        wrist = wing(29, -55 + stride * 14)
-        tips = [
-            wing(x, y + stride * 23)
-            for x, y in [
-                (61, -40),
-                (52, -24),
-                (40, -16),
-                (30, -10),
-                (21, -15),
-                (6, -23),
-            ]
-        ]
+        wrist = wing(29, -53-8*cos(phase))
+        tips = [wing(x,y) for x,y in [(61,-40),(52,-24),(40,-16),(30,-10),(21,-15),(6,-23)]]
         for i in range(5):
             a = tips[i]
             b = tips[i + 1]
@@ -888,9 +907,9 @@ def wings():
             horn([wrist, mix(wrist, a, 0.68), a], 3, iron)
         horn([root, wing(16, -38 + stride * 5), wrist, add(wrist, s * 2, -9)], 5, iron)
         line(bone[4], root, wrist, tips[0])
-        horn([wing(3, -26), wing(10, -16), wing(6, -6)], 4, iron)
+        horn([wing(3, -26), proj(s*10, 4+extension*21, 16), proj(s*6, 11+extension*28, 8+extension*7)], 4, iron)
     joint(proj(0, 0, 33), 8, 13, iron)
-    h = proj(0, 5, 41)
+    h = proj(0, 5+extension*15, 41+bob-10*extension)
     skull(h, hide)
     for i in [-1, 1]:
         horn([add(h, 4 * i, -2), add(h, i * 11, -15)], 4, bone)
@@ -902,8 +921,8 @@ def oracle():
         x = i * 1.35
         p = torso(x * 0.46, 0, 55)
         q = add(
-            torso(x * 1.51 - drift, 0, 5 + abs(i) + sin(i * 4 + phase) * 6),
-            i * abs(S) * 2,
+            torso(x*1.51-drift, -12*(1-(i/10)**2)-9*run, 5+abs(i)+sin(i*4+phase)*6),
+            0,
             0,
         )
         a = add(q, 4 * sin(phase + i * 0.1), 0)
@@ -920,16 +939,19 @@ def oracle():
         )
     for s in [-1, 1]:
         p = torso(s * 12, 0, 63)
-        q = torso(s * 22, 11, 51 + slash * 11)
+        x, y, z = s*(22+wind*5-12*extension), 11+21*slash+3*s*stride, 51+wind*19+extension*7
+        q = torso(x,y,z)
         rod(p, q, 5, 5, bone)
         rod(p, add(q, -3, 25), 9, 2, m)
         for j in range(3):
             joint(add(p, 0, -3 * j), 7, 4, gold if j == 1 else iron)
         if s == 1:
-            rod(add(q, 0, 39), add(q, 0, -30), 2, 3, gold)
-            for i in [-1, 1]:
-                horn([add(q, 0, -25), add(q, i * 8, -33), add(q, i * 5, -47)], 3, gold)
-            pin(add(q, 0, -36), 7, blood)
+            def staff(h, side=0):
+                return torso(x+side, y+h*(.12+.58*slash), z+h*(1-.28*extension))
+            rod(staff(-39), staff(30), 2, 3, gold)
+            for i in [-1,1]:
+                horn([staff(25), staff(33, i*8), staff(47, i*5)], 3, gold)
+            pin(staff(36), 7, blood)
     for j in range(3):
         line(
             gold[3 + j],
@@ -977,8 +999,11 @@ def sovereign():
         )
     for s in [-1, 1]:
         p = torso(s * 21, 0, 69)
-        q = torso(s * 28, 0, 48)
-        a = torso(s * 30, 12 + extension * 14, 32 + stride * 6 + wind * 15 + slash * 7)
+        q = torso(s*(28+5*wind), s*(15*slash-8*stride), 48+wind*19+extension*8)
+        x = s*(30+wind*4)-22*extension-26*follow
+        y = 12+s*(24*slash-12*stride)
+        z = 32+wind*34+extension*15+6*abs(stride)
+        a = torso(x,y,z)
         rod(p, q, 9, 7, hide)
         rod(q, a, 9, 6, iron)
         joint(a, 7, 7, iron)
@@ -999,14 +1024,19 @@ def sovereign():
                 bone,
             )
         # Forking stag crown
-        b = add(h, s * 18, -13)
-        horn([add(h, s * 5, 0), b, add(h, s * 24, -23), add(h, s * 22, -39)], 5, bone)
-        horn([b, add(h, s * 13, -30)], 3, bone)
-        horn([add(h, s * 21, -20), add(h, s * 35, -26), add(h, s * 39, -36)], 3, bone)
-        horn([add(h, s * 26, -22), add(h, s * 30, -32)], 2, bone)
+        def antler(width, height):
+            return torso(s*width, 5-height*.29, 81+height)
+        b = antler(18,13)
+        horn([antler(5,0),b,antler(24,23),antler(22,39)],5,bone)
+        horn([b,antler(13,30)],3,bone)
+        horn([antler(21,20),antler(35,26),antler(39,36)],3,bone)
+        horn([antler(26,22),antler(30,32)],2,bone)
         if s == 1:
-            rod(add(a, 0, 22), add(a, 7, -54), 4, 4, gold)
-            q = add(a, 7, -49)
+            def mace(h):
+                arc = .18+1.24*extension+.85*follow-.64*wind
+                return torso(x-.52*h*follow, y+h*sin(arc), z+h*cos(arc))
+            rod(mace(-22),mace(54),4,4,gold)
+            q = mace(49)
             joint(q, 11, 15, iron)
             for i in range(8):
                 horn([q, add(q, 18 * cos(i * pi / 4), 24 * sin(i * pi / 4))], 5, gold)
@@ -1068,7 +1098,7 @@ def build():
             for clip, count in MOB_CLIPS.items():
                 for f in range(count):
                     pose(v, clip, f, count, mob=True)
-                    clear()
+                    clear(large=True)
                     fn()
                     pack()
     weapons = len(tiles)
@@ -1077,7 +1107,7 @@ def build():
         if i < 6:
             foil(i)
         else:
-            angle, tips = held_weapon(i, 2 if i != 11 else 4)
+            angle, tips, _ = held_weapon(i, 2 if i != 11 else 4)
             if tips:
                 line(bone[5], *[add((80, 100), *v) for v in tips])
             im.paste(im.rotate(angle * 180/pi, center=(80, 100)))

@@ -58,7 +58,7 @@ func paint(a,m):
 func ground_pass(a,actors):
 	count = 0
 	wave = Vector4.ZERO
-	if a.pending:
+	if a.pending and (a.action or a.attack_weapon>=4):
 		var power = a.progress()/a.CONTACT
 		var tint = [GOLD,SURF,PLASMA,SURF,PLASMA][a.attack_cape] if a.action==2 else [FIRE,FROST,GALE,FIRE,PLASMA,GOLD][a.attack_weapon]
 		light(a.hero+Vector2.from_angle(a.attack_dir)*26.,tint,109.,54.,.61*power*power)
@@ -66,6 +66,10 @@ func ground_pass(a,actors):
 		var t = 1.-f.t/f.life
 		match f.kind:
 			"rush","spear": rush(a,actors,f,t)
+			"steam":
+				for i in 4:
+					var p = f.p+Vector2(9.*sin(i*4.+t*5.),-t*(27.+i*7.))
+					a.halo(p,Color("d4ecfa"),9.+t*19.,.36*(1.-t))
 			"frost","bloom": frost(a,actors,f,t)
 			"cyclone": cyclone(a,actors,f,t)
 			"solar","tide","storm": ritual(a,actors,f,t)
@@ -110,10 +114,17 @@ func ground_pass(a,actors):
 				var key = "rend" if f.c==a.RED else ("cleave" if f.c==a.ICE else "slash")
 				var height = 51. if f.c==a.RED else 49.
 				sweep(actors,key,f.p+Vector2(0,height),height,rot,scale,side,t*6,1.-smoothstep(.46,1.,t))
-			"pierce":
-				var v = Vector2.from_angle(f.extra[0])
-				var reach = f.extra[1]*(1.11-.27*pow(1.-t,2))
-				queue(actors,"pierce",f.p+Vector2(0,49)+v*reach,49.,t*6,Vector2(reach/104.,.84),f.extra[0],minf(1.,(1.-t)*2.))
+	# Short, tapered strips connect only consecutive samples of this blade.
+	for i in range(1,a.cut_path.size()):
+		var end = a.cut_path[i]
+		if end.start: continue
+		var start = a.cut_path[i-1]
+		var strength = clampf(1.-(a.clock-end.t)/.085,0.,1.)
+		actors.append({"k":-7,"p":end.p,"a":start,"b":end,"strength":strength})
+	for grass in a.grove.burning:
+		var age = a.clock-grass.lit_at
+		if age>0. and grass.p.distance_squared_to(a.hero)<520.*520.:
+			light(grass.p,FIRE,87.,21.,.54*a.grove.intensity(age))
 	for s in a.shots: projectile(a,actors,s)
 	a.ground.material.set_shader_parameter("ground_at",a.ground.position)
 	a.ground.material.set_shader_parameter("ground_scale",a.ground.scale)
@@ -124,6 +135,18 @@ func ground_pass(a,actors):
 		if count:
 			mat.set_shader_parameter("lamps",lamps)
 			mat.set_shader_parameter("hues",hues)
+
+func blade_trail(a,m):
+	var u = m.strength
+	var left = m.a.b.lerp(m.a.a,u*.7)
+	var right = m.b.b.lerp(m.b.a,u*.7)
+	# Triangles are valid even at the reversal of a short backswing.
+	var tint = Color(m.b.c,.24*u*u)
+	for pts in [[left,right,m.b.b],[left,m.b.b,m.a.b]]:
+		if absf((pts[1]-pts[0]).cross(pts[2]-pts[0]))>.1:
+			a.draw_colored_polygon(PackedVector2Array(pts),tint)
+	a.draw_line(m.a.b,m.b.b,Color(m.b.c,.78*u),2.)
+	a.draw_line(m.a.b.lerp(left,.12),m.b.b.lerp(right,.12),Color(Color.WHITE,.82*u*u),1.)
 
 func field(a,actors,f,t):
 	var gravity = f.kind in ["well","collapse"]
@@ -168,10 +191,11 @@ func rush(a,actors,f,t):
 	var head = minf(1.,t*5.2)*r
 	var c = FIRE if fire else GALE
 	var fade = 1.-smoothstep(.15,.43,t)
-	for i in 7:
-		var age = t-i*.023
+	for i in f.extra[2]:
+		var age = t-(i*28.+9.)/(r*5.2)
 		if age<=0.: continue
 		var point = f.p+v*(i*28.+9.)+v.orthogonal()*sin(i*4.4)*7.
+		if not a.world.walkable(point) or (fire and a.world.wet(point)): continue
 		stamp(a,"scorch" if fire else "crack",point,0,Vector2(.58,.54),0.,.86*(1.-t))
 		var size = smoothstep(0.,.09,age)*(1.-smoothstep(.25,.84,age))
 		if i%2==0: light(point,c,93.,37.,size*.78)
@@ -189,6 +213,7 @@ func frost(a,actors,f,t):
 		var angle = f.extra+i*TAU/11.
 		var v = Vector2.from_angle(angle)
 		var p = f.p+v*Vector2(158.,112.)*(.72 if f.kind=="bloom" else 1.)*(1.+.12*sin(i*7.1))
+		if not a.world.clear_line(f.p,p): continue
 		var age = t-.076*(1.-cos(angle-f.extra))
 		if age<=0.: continue
 		var height = smoothstep(0.,.14,age)*(1.-smoothstep(.5,.82,age))
@@ -310,13 +335,7 @@ func projectile(a,actors,s):
 	if s.enemy:
 		key = "hex" if s.c==a.RED else "comet"
 		color = s.c
-	else:
-		# Fan outward as the missiles leave the grip. Settle onto their
-		# simulation paths before the volley reaches distant targets.
-		var opening = 1.-smoothstep(.07,.24,age)
-		var stagger = 14. if absi(s.lane)%2 else 0.
-		p += v*((33. if arrow else 49.)-stagger)*opening
-		p -= v.orthogonal()*s.lane*4.*opening
+	# Draw directly over the swept collision path, including during launch.
 	var lift = 38.+17.*maxf(0.,1.-age/.16)
 	var scale = .68 if s.enemy else (.8 if arrow else .73)
 	if not s.enemy:
@@ -349,19 +368,26 @@ func contact(a,f):
 	match f.kind:
 		"spark":
 			var size = maxf(1.,roundf(f.extra*.58*fade))
-			a.draw_rect(Rect2(f.p.round(),Vector2(size,size+1)),Color(f.c,minf(1.,fade*2.)))
+			var point = f.p+Vector2.DOWN*270.*pow(t*f.life,2)
+			var motion = (f.v+Vector2.DOWN*540.*t*f.life)*.033*fade
+			a.draw_line(point-motion,point,Color(f.c,minf(1.,fade*2.)),size)
 		"impact":
 			var key = "flash"
 			if f.c==a.VIOLET: key = "burst"
 			elif f.c.b>f.c.r: key = "shock"
 			var size = 1.27 if f.extra[1] else .92
-			a.halo(f.p,f.c,46.*size,.46*fade)
+			a.halo(f.p,f.c,23.*size,.41*fade*fade)
 			stamp(a,key,f.p,t*8,Vector2.ONE*size,f.extra[0],minf(1.,fade*3.))
+			if t<.4:
+				var glint = Vector2.from_angle(f.extra[0]-.9)*size*17.*(1.-t*2.)
+				a.draw_line(f.p-glint,f.p+glint,Color("fff3c9"),2.)
 		"claw":
 			for i in [-1,0,1]:
 				var v = Vector2.from_angle(f.extra+.88)
 				var p = f.p+v.orthogonal()*i*9.+v*(41.-78.*fade*fade)
-				stamp(a,"hex",p,t*6,Vector2(.59,.22),v.angle(),fade)
+				var tail = p-v*36.*sin(PI*t)
+				a.draw_line(tail,p,Color("902131",fade),4.)
+				a.draw_line(tail.lerp(p,.3),p,Color("ffcc9b",fade),1.)
 		"echo":
 			var pose = a.hero_pose(a.direction_index(f.extra[0]),f.extra[1],f.extra[2])
 			var e = a.gear.equipped

@@ -1,17 +1,14 @@
 extends "res://battle.gd"
 
 const MAPS = ["res://art/reach.png","res://art/vault.png"]
-var grove = preload("res://grove.gd").new()
 var ui_offset = Vector2.ZERO
 var loaded_area = -1
 const FIGURES = [preload("res://art/figures0.png"),preload("res://art/figures1.png"),preload("res://art/figures2.png"),preload("res://art/figures3.png"),
-	preload("res://art/figures4.png"),preload("res://art/figures5.png")]
+	preload("res://art/figures4.png"),preload("res://art/figures5.png"),preload("res://art/figures6.png")]
 # Per-pose base indices in tools/draw.py, in equipment slot order.
 const LAYERS = 18
 const SLOT_START = [0,4,9,0,14]
 var pages = PackedByteArray()
-var hero_length = 0
-var hero_start = {}
 var mob_length = 0
 var mob_start = {}
 var magic = preload("res://magic.gd").new()
@@ -31,6 +28,7 @@ func _ready():
 	super()
 	material = ShaderMaterial.new()
 	material.shader = preload("res://art/actors.gdshader")
+	material.set_shader_parameter("grove_sheet",grove.SHEET)
 	material.set_shader_parameter("palette",preload("res://art/palette.png"))
 	falloff.width = 96
 	falloff.height = 96
@@ -40,9 +38,6 @@ func _ready():
 	falloff.fill = GradientTexture2D.FILL_RADIAL
 	falloff.fill_from = Vector2(.5,.5)
 	falloff.fill_to = Vector2(1.,.5)
-	for state in frames.hero_clips:
-		hero_start[state] = hero_length
-		hero_length += int(frames.hero_clips[state])
 	for state in frames.mob_clips:
 		mob_start[state] = mob_length
 		mob_length += int(frames.mob_clips[state])
@@ -92,10 +87,13 @@ func _draw():
 			else:
 				var radius = [46,42,0,93][m.k]
 				var warning = 1.-m.wind/(.74 if m.k==3 else .51)
-				draw_circle(m.aim,radius,Color(.65,.05,.03,.19+.15*warning))
-				ring(m.aim,radius,Color("641326"),4)
-				ring(m.aim,radius,RED,2)
-				ring(m.aim,radius*warning,Color(CREAM,.78),2)
+				# Broken ground marks leave the floor readable. Each sliver
+				# fills toward the next during the anticipation pose.
+				for j in 8:
+					var arc = j*PI*.25
+					draw_arc(m.aim,radius,arc,arc+.69,8,Color("581124"),4.)
+					draw_arc(m.aim,radius,arc,arc+.69*warning,8,RED,2.)
+					draw_arc(m.aim,radius*(1.18-.18*warning),arc,arc+.28,5,Color(CREAM,warning),1.)
 				for i in 4:
 					var v = Vector2.from_angle(i*PI*.5)
 					var tip = m.aim+v*(radius+2.)
@@ -121,12 +119,16 @@ func _draw():
 		for width in [14.,6.,2.]:
 			draw_line(d.p,d.p-Vector2(0,84.),Color(col,1.1/width),width)
 	actors.append({"p":hero,"k":-1})
-	actors.sort_custom(func(a,b): return a.p.y<b.p.y)
+	# Equal-depth foliage must retain the same order as neighbors enter
+	# or leave the viewport. Godot's sort alone is unstable for ties.
+	for i in actors.size(): actors[i].order = i
+	actors.sort_custom(func(a,b): return a.p.y<b.p.y if a.p.y!=b.p.y else a.order<b.order)
 	for m in actors:
 		if m.k==-1: draw_hero(false)
 		elif m.k==-2: magic.paint(self,m)
 		elif m.k==-3: magic.ribbon(self,m)
 		elif m.k==-5: magic.contact(self,m.effect)
+		elif m.k==-7: magic.blade_trail(self,m)
 		elif m.k==-6:
 			draw_polyline(m.path,Color(magic.GALE,.39*m.fade),7.)
 			draw_polyline(m.path,Color(Color.WHITE,m.fade),2.)
@@ -166,9 +168,6 @@ func ring(p,r,c,w=1.):
 
 func diamond(p,r,c):
 	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r,p+Vector2.DOWN*r,p+Vector2.LEFT*r]),c)
-
-func direction_index(angle):
-	return posmod(roundi((PI*.5-angle)*16./TAU),16)
 
 func piece(id,p,scale_factor=1.,color=Color.WHITE,rot=0.,pivot=Vector2.ZERO):
 	var src = sources[id]
@@ -228,13 +227,17 @@ func monster(m,shadow_pass):
 	if m.wind>0 or m.recover>0:
 		state = "strike"
 		var wind = m.wind/(.74 if k==3 else .51)
-		var recovery = maxf(m.recover/.19,0.)
-		u = .44*(1.-wind) if m.wind>0 else 1.-.56*recovery
+		var recovery = maxf(m.recover/(.29 if k==3 else .22),0.)
+		u = .625*(1.-wind) if m.wind>0 else 1.-.375*recovery
 		point += Vector2.from_angle(facing)*(recovery*12.-sin(wind*PI)*8.)
 		col *= Color(1.+.62*(1.-wind),1.,.96)
 	var flinch = clampf(m.flash/.125,0.,1.)
 	col += Color(.96,.75,.61,0)*pow(flinch,3)
-	point -= Vector2.from_angle(facing)*sin(flinch*PI)*7.
+	if flinch>0.:
+		if m.wind<=0. and m.recover<=0.:
+			state = "recoil"
+			u = 1.-flinch
+		point += m.reaction*sin(flinch*PI)*(4. if k==3 else 8.)
 	var id = mob_piece(k,view,state,u)
 	if shadow_pass:
 		shadow(m.p,[19,22,22,37][k])
@@ -302,11 +305,6 @@ func carried(hand,weapon,row,angle,z,tint,shadow_pass=false,draw=0.,string_hand=
 		draw_at(Vector2.ZERO)
 	piece(id,hand,z,tint,turn,pivot)
 
-func hero_pose(row,state,u):
-	var count = int(frames.hero_clips[state])
-	var frame = int(u*count) if state in ["idle","walk","jog","run"] else roundi(u*(count-1))
-	return row*hero_length+hero_start[state]+clampi(frame,0,count-1)
-
 func leg_piece(id,start,end,tint,plane):
 	var axis = end-start
 	var length = maxf(axis.length(),1.)
@@ -372,13 +370,9 @@ func draw_hero(shadow_pass):
 	var body = waist+Vector2(0,45-1.42*breath).rotated(tilt)
 	var hand = body+Vector2(wrist[0],wrist[1]).rotated(tilt)
 	var angle = weapon_rotation(e[0])+tilt
-	var length = .91 if e[0]%Gear.FAMILIES!=2 else 1.03
+	var length = carry_scale(e[0],state,u)
 	var draw = progress()/CONTACT if pending and state=="draw" else 0.
 	var string_hand = body+Vector2(wrist[3],wrist[4]).rotated(tilt)-hand
-	if swing>0. and state in ["cut","return","drive"]:
-		# Shorten a foreshortened stroke toward or away from the viewer.
-		var extension = smoothstep(.14,CONTACT,u)*(1.-smoothstep(.53,.87,u))
-		length *= 1.-.33*extension*pow(sin(attack_dir),2)
 	if shadow_pass:
 		shadow(hero,21)
 		for i in 2:
@@ -401,7 +395,7 @@ func draw_hero(shadow_pass):
 	if pending and e[0]%Gear.FAMILIES==4:
 		var spark = hand+Vector2.UP.rotated(angle)*59.
 		halo(spark,VIOLET,24.,.82)
-	if pending: magic.charge(self,hand,progress()/CONTACT)
+	if pending and (action or attack_weapon>=4): magic.charge(self,hand,progress()/CONTACT)
 	if invul>.55: halo(hero-Vector2(0,51),ICE,52.,.37)
 
 

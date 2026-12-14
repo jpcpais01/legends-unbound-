@@ -111,6 +111,34 @@ func run():
 	arena.exploring = false
 	arena.reset()
 	arena.set_process(false)
+	# Freeze wind and lighting, then pan by a fractional number of world
+	# units at 4/3 scale. Aligned scenery should retain the same texels.
+	root.size = Vector2i(1280,720)
+	await process_frame
+	await process_frame
+	arena.started = true
+	arena.hero = arena.CENTER
+	arena.follow(0.)
+	arena.queue_redraw()
+	var still = await snapshot()
+	arena.hero += Vector2(5.43,2.21)
+	arena.follow(0.)
+	arena.queue_redraw()
+	var shifted = await snapshot()
+	var delta = arena.camera*root.get_screen_transform().get_scale()
+	var changed = 0
+	var samples = 0
+	for x in range(744,985,2):
+		for y in range(138,473,2):
+			var c = still.get_pixel(x,y)
+			var d = shifted.get_pixel(x-roundi(delta.x),y-roundi(delta.y))
+			if absf(c.r-d.r)+absf(c.g-d.g)+absf(c.b-d.b)>.09: changed+=1
+			samples+=1
+	check(delta.is_equal_approx(delta.round()) and changed<samples*.01,"aligned scenery stays stable during fractional camera movement")
+	root.size = Vector2i(1320,540)
+	await process_frame
+	await process_frame
+	arena.reset()
 	var clumps = []
 	arena.grove.gather(arena.world,clumps,Rect2(560,210,165,204))
 	var grass

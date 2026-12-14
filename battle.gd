@@ -21,6 +21,12 @@ var hero = CENTER
 var hp = 120
 var face = 1.08
 var attack_dir = 0.
+var grove = preload("res://grove.gd").new()
+var cut_path = []
+var touched = []
+var previous_cut = 0.
+var hero_length = 0
+var hero_start = {}
 var feet = preload("res://footwork.gd").new()
 var weapon_start = 0.
 var moving = false
@@ -111,6 +117,9 @@ func update_layout():
 func _ready():
 	get_viewport().size_changed.connect(update_layout)
 	update_layout()
+	for state in frames.hero_clips:
+		hero_start[state] = hero_length
+		hero_length += int(frames.hero_clips[state])
 	gear.restore()
 	sound.muted = gear.muted
 	add_child(sound)
@@ -120,6 +129,9 @@ func _ready():
 func reset():
 	hp = gear.max_hp()
 	world.begin(area,screen=="lost")
+	grove.load_region(world)
+	cut_path.clear()
+	touched.clear()
 	hero = world.checkpoint
 	focus_point = hero-CENTER
 	guardian = null
@@ -175,7 +187,11 @@ func follow(dt):
 	focus_point = focus_point.lerp(aim,1.-exp(-dt*9.) if dt else 1.)
 	# Keep the boots above the bottom edge even during a sudden reversal.
 	focus_point.y = maxf(focus_point.y,hero.y-479.)
-	camera = (focus_point+Vector2(sin(clock*135),cos(clock*169))*shake).round()
+	# Snap the world translation to display pixels, including at fractional
+	# screen scales. Nearest sampling then stays locked to the same texels.
+	var pixels = get_viewport().get_screen_transform().get_scale()
+	var pan = focus_point+Vector2(sin(clock*135),cos(clock*169))*shake
+	camera = (pan*pixels).round()/pixels
 	position = extra-camera
 
 func populate():
@@ -228,7 +244,7 @@ func travel():
 	world.guide(hero)
 
 func dict_mob(p,k,health):
-	return {"home":p,"awake":false,"repath":0.,"via":p,"p":p,"k":k,"hp":health,"max":health,"seed":randf()*5,"wait":.6+randf(),"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"phase":0,"dir":p.angle_to_point(hero),"stride":0.,"running":false,"recover":0.}
+	return {"home":p,"awake":false,"repath":0.,"via":p,"p":p,"k":k,"hp":health,"max":health,"seed":randf()*5,"wait":.6+randf(),"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"reaction":Vector2.ZERO,"phase":0,"dir":p.angle_to_point(hero),"stride":0.,"running":false,"recover":0.}
 
 func change_screen(s):
 	screen = s
@@ -344,7 +360,23 @@ func _input(e):
 			break
 
 func fx(kind,p,c,life,extra=0.,vel=Vector2.ZERO):
-	effects.append({"kind":kind,"p":p,"c":c,"t":life,"life":life,"extra":extra,"v":vel})
+	match kind:
+		"frost","bloom":
+			grove.affect(self,p,185. if kind=="frost" else 143.,"ice")
+			sound.play(14)
+		"tide":
+			grove.affect(self,p,320.,"water")
+			sound.play(12,.62)
+		"solar","eruption","cyclone":
+			grove.affect(self,p,277. if kind=="solar" else (160. if kind=="cyclone" else extra),"fire")
+			sound.play(13,.79)
+		"rush","spear":
+			sound.play(13 if kind=="rush" else 15,1.27)
+		"storm","collapse","ward":
+			sound.play(15,.83)
+	var effect = {"kind":kind,"p":p,"c":c,"t":life,"life":life,"extra":extra,"v":vel}
+	effects.append(effect)
+	return effect
 
 func sparks(p,c,n):
 	for i in n:
@@ -363,19 +395,20 @@ func hurt(amount):
 		gear.save()
 		change_screen("lost")
 
-func hit(m,amount,push=0.,element=GOLD):
+func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF):
 	if m.hp <= 0: return
 	var crit = randf() < gear.bonus(4,gear.equipped[4])*.01
 	var dmg = maxi(1,roundi(amount*(1.85 if crit else 1.)))
 	m.hp -= dmg
 	m.awake = true
 	m.flash = .125
-	var height = 46. if m.k!=3 else 78.
-	var point = m.p-Vector2(0,height)
-	fx("impact",point,element,.27,[hero.angle_to_point(m.p),crit,height])
-	m.push = hero.direction_to(m.p)*push*(.24 if m.k==3 else 1.)
+	var height = [43.,48.,55.,76.][m.k]
+	var point = m.p-Vector2(0,height) if contact==Vector2.INF else contact
+	m.reaction = hero.direction_to(m.p)
+	fx("impact",point,element,.19,[hero.angle_to_point(m.p),crit,m.p.y-point.y])
+	if push>0.: m.push = m.reaction*push*(.24 if m.k==3 else 1.)
 	fx("text",Vector2(m.p.x,m.p.y-(86 if m.k!=3 else 136)),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
-	sparks(m.p-Vector2(0,41),GOLD if crit else element,5)
+	sparks(point,GOLD if crit else element,5)
 	if m.hp <= 0:
 		fx("ashes",m.p,GOLD,.42,[m.k,m.p.angle_to_point(hero)])
 		sparks(m.p-Vector2(0,39),VIOLET if area else GOLD,15)
@@ -422,7 +455,7 @@ func guard_angle(weapon):
 	var breath = sin(clock*2.7-.58)*.043*(1.-effort)
 	return carry_angle(weapon,face)+sway+breath
 
-func weapon_rotation(item):
+func weapon_rotation(item,sample=-1.):
 	var weapon = item%Gear.FAMILIES
 	var guard = guard_angle(item)
 	if swing<=0.:
@@ -430,7 +463,7 @@ func weapon_rotation(item):
 		if clip=="cut" and action==0 and weapon==attack_weapon and chain_left>0.:
 			return lerp_angle(attack_dir+PI*.5+.77,guard,smoothstep(0.,.16,-swing))
 		return guard
-	var t = progress()
+	var t = progress() if sample<0. else sample
 	var axis = attack_dir+PI*.5
 	if clip=="cut" or clip=="return":
 		var side = -1. if clip=="return" else 1.
@@ -483,6 +516,8 @@ func cast(index, press=false):
 	if focus != null and distance>.1:
 		aim = hero.direction_to(focus.p)
 	weapon_start = weapon_rotation(item)
+	touched.clear()
+	previous_cut = .18
 	attack_dir = aim.angle()
 	delay[0] = DELAY[weapon]
 	cooldown[index] = delay[index]
@@ -554,41 +589,144 @@ func release_attack():
 			var lane = i-int(n*.5)
 			projectile(hero,dir.rotated(lane*.135),575,power*POWER[weapon]*(2.2 if index else 1.),hue,false,lane)
 		return
-	var reach = REACH[weapon]
-	var mult = POWER[weapon]*(1.55 if combo==0 else 1.)
+	# Basic melee is resolved after the animated wrist and pelvis advance.
+	if index==0: return
+	var reach = 209.
 	var hue = [GOLD,ICE,Color("61f5ff"),Color("ff8751")][weapon]
-	if index==1:
-		reach = 209
-		mult = 3.2
-		invul = .43
-		if weapon in [0,2]:
-			dash = dir*minf(1080.,maxf(0.,dist-23.)/.14)
-			dash_time = .14
-			echo_timer = 0.
-			fx("rush" if weapon==0 else "spear",hero,hue,.78,[attack_dir,reach])
-		elif weapon==1:
-			fx("frost",hero,hue,.96,attack_dir)
-		else:
-			fx("cyclone",hero,hue,.61,attack_dir)
-	elif clip=="drive":
-		fx("pierce",origin,hue,.22,[attack_dir,reach])
+	invul = .43
+	if weapon in [0,2]:
+		dash = dir*minf(1080.,maxf(0.,dist-23.)/.14)
+		dash_time = .14
+		echo_timer = 0.
+		var travel = 0.
+		while travel<reach:
+			var next = minf(reach,travel+7.)
+			if not world.clear_line(hero+dir*travel,hero+dir*next): break
+			travel = next
+		if travel>0.:
+			var count = clampi(ceili((travel-9.)/28.),0,7)
+			var wave = fx("rush" if weapon==0 else "spear",hero,hue,.78,[attack_dir,travel,count])
+			wave.merge({"previous":0.,"next":0,"done":false,"struck":[],"damage":power*3.2})
+		return
+	elif weapon==1:
+		fx("frost",hero,hue,.96,attack_dir)
 	else:
-		fx("slash",origin,hue,.23,[attack_dir,reach,2 if clip=="return" else 1])
+		fx("cyclone",hero,hue,.61,attack_dir)
 	var connected = false
 	for m in mobs:
 		if m.hp<=0: continue
 		if hero.distance_to(m.p)<=reach+(26 if m.k==3 else 0) and world.clear_line(hero,m.p):
-			var alignment = dir.dot(hero.direction_to(m.p))
-			if not index and alignment<-.14: continue
-			if index and weapon in [0,2] and alignment<.48 and hero.distance_to(m.p)>63: continue
-			hit(m,power*mult,185 if index else 82,hue)
-			if weapon == 1 and index: m.slow = 2.4
+			hit(m,power*3.2,185,hue)
+			if weapon == 1: m.slow = 2.4
 			connected = true
 	if connected:
-		sound.play(1,.79 if combo==0 or index else 1.)
-		shake = 2.8 if index or combo==0 else 1.25
-		frozen = .031 if index or combo==0 else .015
-		illuminate(origin+dir*minf(reach,dist),hue,.9 if index else .52)
+		sound.play(1,.79)
+		shake = 2.8
+		frozen = .031
+		illuminate(origin+dir*minf(reach,dist),hue,.9)
+
+# The leading edge does the work. Collide the segment actually crossed by
+# the spell this tick, then leave the fading trail behind with no extra hits.
+func advance_rush(f,t):
+	if f.done: return
+	var dir = Vector2.from_angle(f.extra[0])
+	var head = minf(1.,t*5.2)*f.extra[1]
+	var start = f.p+dir*f.previous
+	var end = f.p+dir*head
+	if f.kind=="rush":
+		while f.next<f.extra[2] and f.next*28.+9.<=head:
+			var p = f.p+dir*(9.+f.next*28.)
+			if world.wet(p): fx("steam",p,ICE,.6)
+			else: grove.affect(self,p,43.,"fire")
+			f.next += 1
+	for m in mobs:
+		if m.hp<=0 or m in f.struck: continue
+		var point = Geometry2D.get_closest_point_to_segment(m.p,start,end)
+		if m.p.distance_to(point)>(64. if m.k==3 else 44.): continue
+		if not world.clear_line(f.p,m.p): continue
+		if f.struck.is_empty():
+			sound.contact(m.k,true,true)
+			shake = 2.8
+			frozen = .031
+		f.struck.append(m)
+		hit(m,f.damage,185.,f.c)
+		m.push = dir*(44. if m.k==3 else 185.)
+		illuminate(m.p-Vector2(0,49),f.c,.9)
+	f.previous = head
+	f.done = head>=f.extra[1]
+
+func carry_scale(item,state,t):
+	var scale_factor = 1.03 if item%Gear.FAMILIES==2 else .91
+	if state in ["cut","return","drive"]:
+		var extension = smoothstep(.14,CONTACT,t)*(1.-smoothstep(.53,.87,t))
+		scale_factor *= 1.-.33*extension*pow(sin(attack_dir),2)
+	return scale_factor
+
+func direction_index(angle):
+	return posmod(roundi((PI*.5-angle)*16./TAU),16)
+
+func hero_pose(row,state,u):
+	var count = int(frames.hero_clips[state])
+	var frame = int(u*count) if state in ["idle","walk","jog","run"] else roundi(u*(count-1))
+	return row*hero_length+hero_start[state]+clampi(frame,0,count-1)
+
+# Use the very same pose, projection and grip angle as draw_hero(). Sample
+# intermediate angles too, so a dropped frame cannot skip a narrow target.
+func blade_at(t):
+	var row = direction_index(face)
+	var wrist = frames.hands[hero_pose(row,clip,t)]
+	var hand = hero+feet.weight+Vector2(wrist[0],wrist[1])
+	var length = frames.grips[attack_item*16+row][2]*carry_scale(attack_item,clip,t)
+	var tip = hand+Vector2.UP.rotated(weapon_rotation(attack_item,t))*length
+	return [hand,tip]
+
+func sweep_melee():
+	var end = minf(.55,progress())
+	if end<=previous_cut: return
+	var start = previous_cut
+	# Split at contact so low frame rates never skip the central pose.
+	var split = clampf(CONTACT,start,end)
+	var windup = ceili((split-start)*48.)
+	var follow_through = ceili((end-split)*48.)
+	var stroke = clip=="drive"
+	var heavy = attack_weapon==3 or combo==0
+	var tint = [GOLD,ICE,Color("fff3dc"),Color("ffb778")][attack_weapon]
+	for j in windup+follow_through:
+		var t = split
+		if j+1<windup: t = lerpf(start,split,float(j+1)/windup)
+		if j>=windup: t = lerpf(split,end,float(j+1-windup)/follow_through)
+		var blade = blade_at(t)
+		var hand = blade[0]
+		var tip = blade[1]
+		var height = clampf(hero.y-hand.y+sin(attack_dir)*17.,32.,62.)
+		var depth = tip+Vector2.DOWN*height
+		if not world.clear_line(hero,depth):
+			var distance = hero.distance_to(depth)
+			while distance>0. and not world.clear_line(hero,depth):
+				distance = maxf(0.,distance-6.)
+				depth = hero+hero.direction_to(depth)*distance
+			tip = depth-Vector2.DOWN*height
+		if not stroke:
+			cut_path.append({"p":depth,"a":hand.lerp(tip,.46),"b":tip,"t":clock-(end-t)*duration,"c":tint,"start":previous_cut==.18 and j==0})
+		if pending or t<CONTACT: continue
+		for m in mobs:
+			if m.hp<=0 or m in touched or hero.distance_squared_to(m.p)>190.*190.: continue
+			if Vector2.from_angle(attack_dir).dot(hero.direction_to(m.p))<.04: continue
+			var center = m.p-Vector2.DOWN*[43.,48.,55.,76.][m.k]
+			var spine = Vector2.DOWN*[13.,11.,17.,31.][m.k]
+			var pair = Geometry2D.get_closest_points_between_segments(hand,tip,center-spine,center+spine)
+			var nearest = pair[0]
+			var radius = [19.,20.,20.,35.][m.k]+(4. if heavy else 0.)
+			if nearest.distance_squared_to(pair[1])>radius*radius: continue
+			if not world.clear_line(hero,m.p): continue
+			if touched.is_empty():
+				sound.contact(m.k,heavy,stroke)
+				shake = 2.45 if heavy else 1.45
+				frozen = .038 if heavy else .021
+				illuminate(nearest,tint,.64)
+			touched.append(m)
+			hit(m,power*POWER[attack_weapon]*(1.55 if combo==0 else 1.),132. if heavy else 88.,tint,nearest)
+	previous_cut = end
 
 func relic_skill(dir):
 	var point = hero+dir*minf(168.,hero.distance_to(target.p) if target!=null else 168.)
@@ -737,6 +875,8 @@ func advance_hero(input,dt):
 		weight.y += 1.6*load+1.1*drive
 	var closing = (melee or (chain_left>.27 and attack_weapon<4)) and velocity.length()<30.
 	feet.advance(hero,hero-start,face,dt,dashing,weight,closing)
+	while cut_path and clock-cut_path[0].t>.085: cut_path.pop_front()
+	if melee: sweep_melee()
 	if feet.landed>=0 and feet.speed>30.:
 		var foot = feet.sole[feet.landed]
 		var splash = world.wet(hero)
@@ -788,7 +928,8 @@ func enemy_turn(m,dt):
 	if m.wind>0:
 		m.wind -= dt
 		if m.wind<=0:
-			m.recover = .19
+			m.recover = .29 if m.k==3 else .22
+			sound.enemy_swing(m.k)
 			var damage = [10,8,13,22][m.k]+area*3+gear.cycle*2
 			if m.k==2:
 				projectile(m.p,m.p.direction_to(m.aim),176,damage,RED,true)
@@ -800,7 +941,10 @@ func enemy_turn(m,dt):
 					illuminate(m.aim,RED,.68)
 				else:
 					fx("claw",m.aim-Vector2(0,41),RED,.19,m.dir)
-				if hero.distance_to(m.aim)<radius and world.clear_line(m.p,hero): hurt(damage)
+				if hero.distance_to(m.aim)<radius and world.clear_line(m.p,hero):
+					if invul<=0.:
+						fx("impact",hero-Vector2(0,53),GOLD,.18,[m.dir,false,53.])
+					hurt(damage)
 				if m.k==3:
 					for i in 10: projectile(m.p,Vector2.from_angle(i*TAU/10+clock),126,12,VIOLET,true)
 			m.wait = 1.15 if m.k!=3 else .88
@@ -817,6 +961,7 @@ func enemy_turn(m,dt):
 	if delta.length() < [39,38,274,90][m.k] and world.clear_line(m.p,hero):
 		if m.wait <= 0:
 			m.aim = hero
+			m.dir = m.p.angle_to_point(m.aim)
 			m.wind = .74 if m.k==3 else .51
 	else:
 		var speed = [45,79,38,56][m.k]*(.28 if m.slow>0 else 1.)
@@ -874,24 +1019,32 @@ func _process(elapsed):
 					hit(m,15,0.,VIOLET)
 					fx("thunder",m.p,VIOLET,.29)
 	if fields: update_fields(dt)
+	grove.tick(self)
 	for m in mobs:
 		if m.hp>0: enemy_turn(m,dt)
 		if screen!="": return
 	for s in shots.duplicate():
 		if not world.clear_line(s.p,s.p+s.v*dt):
+			fx("impact",s.p-Vector2(0,37),s.c,.15,[s.v.angle(),false,37.])
+			if hero.distance_to(s.p)<480.: sound.play(10,1.3,-9.)
 			shots.erase(s)
 			continue
+		var previous = s.p
 		s.p += s.v*dt
 		s.t -= dt
 		if s.enemy:
-			if s.p.distance_to(hero)<21:
+			if Geometry2D.get_closest_point_to_segment(hero,previous,s.p).distance_to(hero)<21:
+				if invul<=0.:
+					fx("impact",hero-Vector2(0,43),s.c,.18,[s.v.angle(),false,43.])
+					sparks(hero-Vector2(0,43),s.c,6)
 				hurt(s.dmg)
 				s.t = 0
 		else:
 			for m in mobs:
-				if m.hp>0 and not m in s.struck and s.p.distance_to(m.p)<(44 if m.k==3 else 24):
+				if m.hp>0 and not m in s.struck and Geometry2D.get_closest_point_to_segment(m.p,previous,s.p).distance_to(m.p)<(44 if m.k==3 else 24):
 					hit(m,s.dmg,63,s.c)
 					if s.relic==Gear.Weapon.DAWNSTRING:
+						sound.contact(m.k,false,true)
 						s.struck.append(m)
 						fx("solar_spark",m.p,GOLD,.25)
 						continue
@@ -902,7 +1055,7 @@ func _process(elapsed):
 								other.slow = 3.2
 								hit(other,s.dmg*.78,46.,ICE)
 					illuminate(m.p-Vector2(0,38),s.c,.62)
-					sound.play(1)
+					sound.contact(m.k,false,true)
 					s.t = 0
 					break
 		if s.t<=0: shots.erase(s)
@@ -910,6 +1063,7 @@ func _process(elapsed):
 	echo_timer -= dt
 	for f in effects.duplicate():
 		f.t -= dt
+		if f.kind in ["rush","spear"]: advance_rush(f,1.-f.t/f.life)
 		f.p += f.v*dt
 		if f.t<=0: effects.erase(f)
 	for d in drops.duplicate():
