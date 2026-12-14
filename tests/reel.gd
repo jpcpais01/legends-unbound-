@@ -1,5 +1,6 @@
 extends SceneTree
-# Deterministic gameplay capture. Use an isolated save directory like tests/play.sh.
+# Staged gameplay capture, 30 Hz. Cut from the crossing to the river
+# shallows and then to the Nightfall guardian.
 var a
 var frame = 0
 
@@ -10,48 +11,53 @@ func _initialize():
 	seed(75)
 	a = load("res://Arena.tscn").instantiate()
 	root.add_child(a)
-	a.set_process(false)
+
+func place(p):
+	a.hero = p
+	a.feet.reset(p,0.)
+	a.follow(0.)
+	a.travel()
+	a.started = true
 
 func _process(_delta):
 	if not a: return true
-	if frame>=620:
-		frame += 1
-		if frame==621:
+	if frame==0: a.set_process(false)
+	frame += 1
+	if frame>=579:
+		if frame==579:
 			a.sound.music.stop()
 			for v in a.sound.voices: v.stop()
-		return frame>628
-	frame += 1
-	if frame==32:
-		a.started = true
-		a.touches[1] = 0
-	if frame==314:
-		a.change_screen("bag")
-	if frame==345:
-		for i in range(1,6):
-			if a.gear.ranks[0][i]>0:
-				a.menu_click(Vector2(640,170+i*49))
-				break
-	if frame==380:
+		return frame>586
+	if frame==20: a.stick = Vector2(.71,.14)
+	if frame==66: a.cast(2,true)
+	if frame==76: a.stick = Vector2.RIGHT
+	if frame==141: a.stick = Vector2(.67,0.)
+	if frame==185: a.stick = Vector2.RIGHT
+	if frame==199: a.cast(1,true)
+	if frame==226: a.touches[1] = 0
+	if frame==278: a.change_screen("map")
+	if frame==320:
+		a.change_screen("")
+		a.mobs.clear()
+		place(Vector2(1420,24))
+		a.stick = Vector2(.78,0.)
+	if frame==383: a.stick = Vector2.ZERO
+	if frame==390:
 		a.area = 1
 		a.reset()
-		a.wave = 3
-		a.mobs.clear()
-		a.spawn()
-	if frame==402:
-		a.started = true
-		a.touches[1] = 0
-	if a.started and a.screen=="":
-		var nearest = INF
-		a.stick = Vector2.ZERO
-		for m in a.mobs:
-			var d = a.hero.distance_to(m.p)
-			if d<nearest:
-				nearest = d
-				a.stick = a.hero.direction_to(m.p) if d>50 else Vector2.ZERO
-		for m in a.mobs:
-			if m.wind>0 and m.k!=2 and a.hero.distance_to(m.aim)<(104 if m.k==3 else 54):
-				a.stick = m.p.direction_to(a.hero)
-		if nearest<170: a.cast(1)
-		if frame in [112,458]: a.cast(2,true)
+		a.world.lit = a.world.data.shrines.duplicate()
+		a.world.last_cell = Vector2i(-1,-1)
+		place(a.world.data.boss+Vector2(-216,52))
+		a.gear.equipped[2] = 2
+		a.gear.ranks[0][0] = 5
+		a.gear.ranks[2][2] = 4
+		a.stick = Vector2.RIGHT
+	if frame==415: a.cast(1,true)
+	if frame==424: a.stick = Vector2.ZERO
+	if frame==431: a.touches[1] = 0
+	if frame==452: a.cast(2,true)
+	if frame==493: a.stick = Vector2(.1,.77)
+	if frame==517: a.stick = Vector2(0.,-.75)
+	if frame==551: a.stick = Vector2.ZERO
 	a._process(1./30.)
 	return false

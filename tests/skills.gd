@@ -10,6 +10,7 @@ func run():
 		return
 	var a = load("res://Arena.tscn").instantiate()
 	root.add_child(a)
+	a.exploring = false
 	a.set_process(false)
 	var failures = 0
 	var bounds = Rect2(Vector2.ZERO,a.magic.SHEET.get_size())

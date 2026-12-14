@@ -10,6 +10,7 @@ func _initialize():
 	seed(75)
 	arena = load("res://Arena.tscn").instantiate()
 	root.add_child(arena)
+	arena.exploring = false
 
 func _process(_dt):
 	if not arena: return true

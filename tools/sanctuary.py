@@ -685,7 +685,10 @@ def lightpass():
     )
 
 
-for night in [False, True]:
+def palette(dark):
+    global night, rng, gauss, rand, pick, U, im, d
+    global stone, light, shade, bronze, gilt, accent, grasses
+    night = dark
     random.seed(246 + night)
     rng = np.random.default_rng(998 + night)
     gauss = {}
@@ -714,12 +717,24 @@ for night in [False, True]:
             "277f81",
         )
         grasses = ["303e2b", "536036", "72803e", "a49949"]
-    pave()
-    backdrop()
-    wreath()
-    border()
-    if night:
-        crypt_wall()
-    for x, y in [(CX - 310, 156), (CX + 310, 156), (CX - 576, 355), (CX + 576, 355), (CX - 220, 463), (CX + 220, 463)]:
-        brazier(x, y)
-    lightpass()
+
+
+if __name__ == "__main__":
+    for dark in [False, True]:
+        palette(dark)
+        pave()
+        backdrop()
+        wreath()
+        border()
+        if night:
+            crypt_wall()
+        for x, y in [
+            (CX - 310, 156),
+            (CX + 310, 156),
+            (CX - 576, 355),
+            (CX + 576, 355),
+            (CX - 220, 463),
+            (CX + 220, 463),
+        ]:
+            brazier(x, y)
+        lightpass()

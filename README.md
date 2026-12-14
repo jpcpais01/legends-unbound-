@@ -4,17 +4,23 @@
 
 Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed test build.
 
-![Sunspire Ruins gameplay in Legends Unbound](docs/sunspire.png)
+![Dawnwild gameplay in Legends Unbound](docs/sunspire.png)
 
-An offline, landscape action RPG for ARM64 Android. This playable slice covers Sunspire Ruins and Nightfall Vault. Each arena has two packs and a boss encounter. Clearing both starts a harder cycle.
+An offline, landscape action RPG for ARM64 Android. Explore two connected regions with 24 named locations, 27 enemy camps, eight bridges and six treasure chests. The Dawnwild opens into Nightfall Vault. Defeating the Hollow King and entering his gate lets you start a harder cycle.
+
+![The crossing into Sunspire](docs/crossing.png)
 
 ## Play
 
+- Walk up to both shrines in either order to restore health and awaken the region’s king. Kill him and enter the gate. You can bypass enemy camps or search the side trails for treasure.
+- Tap the compass beside the bag (M) to pause and see your route. Tap anywhere to close the map. A gold arrow points along the path. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
 - Steer with the left stick or WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
 - Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Slide around the target while striking, or release attack and run past a pack. Use the rod or bow for ranged attacks.
 - The blue button (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Dodge the expanding red markers before they fill.
 - Loot flies to the hero. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Duplicate drops improve its rank. Bosses drop two weapon ranks.
-- Use pause (P or Escape) for controls and sound. Death resets the current arena. Equipment, kills, completed cycles and sound preference are saved locally in user://relics.cfg. Closing the game starts the next session at the garden.
+- Use pause (P or Escape) for controls and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. Equipment, kills, completed cycles and sound preference are saved locally in user://relics.cfg. Closing the game starts the next session at the Dawnwild entrance.
+
+![Routes across the Dawnwild](docs/routes.png)
 
 ## Develop
 
@@ -26,23 +32,25 @@ godot --headless --import
 godot
 ```
 
-The test uses a temporary Linux data directory. It checks the 16 facing sectors, sprite bounds, planted feet, stride cadence, stopping, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both arenas, loot persistence, equipment skills, defeat and retry.
+The test uses a temporary Linux data directory. It checks the 16 facing sectors, sprite bounds, planted feet, stride cadence, stopping, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both regions on foot, objective connectivity, water collision, chest and checkpoint state, loot persistence, equipment skills, defeat and retry.
 
 With a graphical display, run the following checks from the project root.
 
-- `./tests/layout.sh` checks inventory redraws and input across six landscape aspect ratios.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all nine skills in both arenas, checks damage, light and wave state, and verifies cleanup after reset.
+- `./tests/layout.sh` checks inventory redraws and input across six landscape aspect ratios, grass contact and recovery, and map and bag access after the camera moves.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all nine skills in both regions, checks damage, light and wave state, and verifies cleanup after reset.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/motion.avi --fixed-fps 60 -s tests/motion.gd` runs a scripted walk, turn, run and moving sword combo.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/abilities.avi --fixed-fps 30 -s tests/abilities.gd` stages the six weapon skills and three cape specials with captions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot -s tests/capture.gd` writes reference frames in /tmp.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd` records a scripted showcase. It cuts from the inventory to a staged dungeon boss encounter.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd` records a scripted showcase. It cuts between the Dawnwild crossing, a shrine and a staged Nightfall guardian fight.
 
 ## Game code
 
 
-- battle.gd owns the simulation, targeting and input. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
+- exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement.
+- grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground canopies fade around the hero.
+- battle.gd owns the simulation, follow camera, encounters, targeting and input. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
 - footwork.gd keeps each supporting foot at its planted position, predicts the other foot’s landing and solves each knee in 3D before projecting it onto the sprite. Heel contacts trigger the footstep sounds.
-- magic.gd draws effects grounded in the arena. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. The shaders share up to four local lights and use whole-pixel refraction along an expanding wave.
+- magic.gd draws effects grounded in the world. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. The shaders share up to four local lights and use whole-pixel refraction along an expanding wave.
 - gear.gd defines 17 items in five slots. sound.gd generates short combat sounds once and plays the looping scores.
 
 ## Code-drawn art
@@ -51,7 +59,8 @@ With a graphical display, run the following checks from the project root.
 
 The runtime loads precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
-- `tools/sanctuary.py` draws the plazas, portals, stonework, foliage and lighting into two 1320 × 540 backgrounds. The ground shader animates light shafts, firelight and impact flashes. The game projects shadows from the current poses and draws flames, sparks and falling leaves.
+- `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Its alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake, and casts shifting shafts of light.
+- The builder also draws a separate scenery sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
 - `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has eight idle frames, 16 walking frames, 20 running frames and five 19-frame actions covering cuts, return swings, thrusts, spellcasting and bow draws. The frame table stores the wrist position for each pose.
 - Three single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The feet can animate independently of the torso during an attack.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
@@ -71,6 +80,7 @@ python tools/draw.py
 python tools/magic.py
 python tools/metal.py
 python tools/sanctuary.py
+python tools/wilds.py
 ./tests/rebuild-art.sh
 ```
 
@@ -87,7 +97,7 @@ apksigner verify --verbose ../build/LegendsUnbound.apk
 adb install -r ../build/LegendsUnbound.apk
 ```
 
-Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The landscape viewport expands to reveal more of the arena on wide phones. Controls follow the safe screen edges. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
+Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The landscape viewport expands to reveal more of the landscape on wide phones. Controls follow the safe screen edges. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
 
 ## Publish a tested Android build
 

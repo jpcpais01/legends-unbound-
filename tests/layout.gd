@@ -82,6 +82,41 @@ func run():
 		tap(Vector2(width-97,446))
 		check(arena.stick.x>.9 and arena.swing>0,"joystick and attack at opposite edges")
 		arena.reset()
+	# Check the rendered props, including their response after contact ends.
+	arena.exploring = false
+	arena.reset()
+	arena.set_process(false)
+	var clumps = []
+	arena.grove.gather(arena.world,clumps,Rect2(560,210,165,204))
+	var grass
+	for plant in clumps:
+		if plant.name=="grass" and arena.world.walkable(plant.p):
+			grass = plant
+			break
+	check(grass!=null,"walkable grass near the entrance")
+	if grass!=null:
+		arena.hero = grass.p
+		arena.started = true
+		arena.feet.reset(arena.hero,0.)
+		arena.follow(0.)
+		for tick in 9: arena._process(.03)
+		await snapshot()
+		check(grass.squash>.75,"blades fold underfoot")
+		arena.stick = Vector2.LEFT
+		for tick in 22: arena._process(.03)
+		await snapshot()
+		check(grass.squash<.15,"grass recovers along the trail")
+	arena.hero = Vector2(1060,325)
+	arena.stick = Vector2.ZERO
+	arena.velocity = Vector2.ZERO
+	arena.follow(0.)
+	tap(Vector2(1320-162,45))
+	await snapshot()
+	check(arena.screen=="map" and arena.camera.x>500,"map follows its screen anchor after travel")
+	tap(Vector2(660,240))
+	tap(Vector2(1220,45))
+	await snapshot()
+	check(arena.screen=="bag","inventory remains anchored after travel")
 	arena.sound.music.stop()
 	await create_timer(.3).timeout
 	arena.queue_free()

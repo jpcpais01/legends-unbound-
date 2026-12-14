@@ -12,7 +12,7 @@ func check(ok,msg):
 func touch(id,pos,pressed=true):
 	var e = InputEventScreenTouch.new()
 	e.index = id
-	e.position = pos+a.position
+	e.position = pos+a.extra
 	e.pressed = pressed
 	a._input(e)
 
@@ -149,31 +149,61 @@ func run():
 	check(a.screen=="pause" and a.hero==pos,"pause")
 	touch(0,Vector2(480,335))
 	a.reset()
-	for room in 2:
-		var waves = {}
-		touch(1,a.BUTTONS[0]+a.bottom_right)
-		for i in 7200:
-			waves[a.wave] = true
-			if a.screen!="": break
-			var d = INF
-			a.stick = Vector2.ZERO
-			for m in a.mobs:
-				var dist = a.hero.distance_to(m.p)
-				if dist<d:
-					d = dist
-					a.stick = a.hero.direction_to(m.p) if dist>49 else Vector2.ZERO
-			for m in a.mobs:
-				if m.wind>0 and m.k!=2 and a.hero.distance_to(m.aim)<(104 if m.k==3 else 54):
-					var away = m.p.direction_to(a.hero)
-					if a.bounded(a.hero+away*82).distance_to(a.hero)<52:
-						away = a.hero.direction_to(a.CENTER)
-					a.stick = away
-			if d<170: a.cast(1)
-			if d<125: a.cast(2)
-			a._process(1./60.)
-		print("Room ",room," waves ",waves," HP ",a.hp," kills ",a.gear.kills," result ",a.screen)
-		check(a.screen=="won" and waves.size()==3 and a.gear.kills==18*(room+1),"room cleared with default gear")
+	for region in 2:
+		var w = a.world
+		var reachable = true
+		for point in w.data.caches+w.data.packs+w.data.shrines+[w.data.boss,w.data.exit]:
+			reachable = reachable and w.path(a.hero,point).size()>0
+		check(reachable,"all objectives reachable in region %d"%region)
+		var shore = Vector2(1060,320)
+		check(not w.clear_line(shore,shore+Vector2.UP*200) and w.walkable(w.move(shore,Vector2.UP*200)),"deep water blocks attacks and dashes")
+		touch(0,Vector2(798,45)+a.top_right)
+		check(a.screen=="map" and w.route.size()>12,"overview with navigable route")
 		touch(0,Vector2(480,335))
+		var check_retry = false
+		var treasure = false
+		var walked = 0.
+		# Follow the navigation field using the same continuous stick and combat
+		# simulation as the player. Visit a side chest, then clear both shrines.
+		for tick in 10800:
+			if a.area!=region or a.screen!="": break
+			if treasure and not w.lit.is_empty() and not check_retry:
+				a.invul = 0.
+				a.hurt(999)
+				touch(0,Vector2(480,335))
+				check_retry = a.hero==w.checkpoint and w.lit.size()==1 and w.opened.size()==1
+				check(check_retry,"shrine checkpoint and chest persist through death")
+				if not check_retry: break
+			a.started = true
+			var prev = a.hero
+			var goal = w.data.caches[0] if not treasure else w.destination
+			var nearest = INF
+			var foe
+			for m in a.mobs:
+				var d = m.p.distance_to(a.hero)
+				if d<nearest and d<227 and w.clear_line(a.hero,m.p):
+					nearest = d
+					foe = m
+			if nearest<227:
+				a.stick = a.hero.direction_to(foe.p) if nearest>56 else Vector2.ZERO
+				if nearest<169: a.cast(1)
+				if nearest<130: a.cast(2)
+				if nearest<92: a.cast(0)
+				if foe.k==3 and foe.wind>0 and foe.wind<.6: a.stick = foe.p.direction_to(a.hero)
+			else:
+				var steps = w.path(a.hero,goal) if not treasure else w.route
+				a.stick = a.hero.direction_to(w.waypoint(a.hero,steps,8))
+			a._process(1./30.)
+			if a.area!=region: break
+			walked += prev.distance_to(a.hero)
+			treasure = not w.opened.is_empty()
+			if not w.walkable(a.hero):
+				check(false,"hero remained on traversable cells")
+				break
+		print("Region ",region," travel ",walked," HP ",a.hp," kills ",a.gear.kills," result ",a.screen," at ",a.hero," goal ",w.destination)
+		check(treasure and check_retry and walked>3000 and (a.area==1 if region==0 else a.screen=="won"),"explore, loot and clear region %d with starting gear"%region)
+	touch(0,Vector2(480,335))
+	a.exploring = false
 	check(a.gear.cycle==1 and a.area==0,"cycle advance")
 	touch(0,Vector2(860,45)+a.top_right)
 	var idx = 1
@@ -182,7 +212,7 @@ func run():
 	check(idx<6 and a.gear.equipped[0]==idx,"equip dropped weapon")
 	var reader = a.Gear.new()
 	reader.restore()
-	check(reader.equipped==a.gear.equipped and reader.kills==36 and reader.ranks==a.gear.ranks,"saved progress")
+	check(reader.equipped==a.gear.equipped and reader.kills==a.gear.kills and reader.ranks==a.gear.ranks,"saved progress")
 	a.reset()
 	a.hurt(999)
 	check(a.screen=="lost","defeat")
@@ -196,6 +226,7 @@ func run():
 		a.cast(1)
 		for j in 35: a._process(.016)
 		a.cast(2)
+		for j in 11: a._process(.016)
 		check(a.cooldown[1]>0 and a.cooldown[2]>0 and a.effects.size()>0,"skills "+str(k))
 	a.gear.equipped[0] = 0
 	for fps in [20,30,60,120]:

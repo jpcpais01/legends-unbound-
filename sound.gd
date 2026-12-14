@@ -5,11 +5,12 @@ var sounds = []
 var cursor = 0
 var muted = false
 var boots = AudioStreamPlayer.new()
+var foot = AudioStreamWAV.new()
+var splash = AudioStreamWAV.new()
 
 func _ready():
 	# A quiet heel transient followed by the shorter scrape of a sole.
 	add_child(boots)
-	var foot = AudioStreamWAV.new()
 	var bytes = PackedByteArray()
 	bytes.resize(5600)
 	var rng = RandomNumberGenerator.new()
@@ -24,7 +25,17 @@ func _ready():
 	foot.format = AudioStreamWAV.FORMAT_16_BITS
 	foot.mix_rate = 22050
 	foot.data = bytes
-	boots.stream = foot
+	splash.format = AudioStreamWAV.FORMAT_16_BITS
+	splash.mix_rate = 22050
+	var foam = PackedByteArray()
+	foam.resize(9800)
+	for i in 4900:
+		var t = i/22050.
+		grit = lerpf(grit,rng.randf_range(-1.,1.),.78)
+		var spray = grit*.73*exp(-absf(t-.033)*27.)
+		var plop = sin(TAU*t*(276.+t*1297.))*exp(-34.*t)
+		foam.encode_s16(i*2,int(7900.*(plop+spray)))
+	splash.data = foam
 	for k in 8:
 		var v = AudioStreamPlayer.new()
 		add_child(v)
@@ -60,8 +71,9 @@ func _ready():
 		clip.data = data
 		sounds.append(clip)
 
-func step(side,speed):
+func step(side,speed,wet=false):
 	if muted: return
+	boots.stream = splash if wet else foot
 	boots.pitch_scale = .92+.06*side+minf(speed,200.)*.0006
 	boots.volume_db = -16.+minf(speed,200.)*.041
 	boots.play()

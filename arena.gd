@@ -1,6 +1,9 @@
 extends "res://battle.gd"
 
-const MAPS = [preload("res://art/garden.png"),preload("res://art/crypt.png")]
+const MAPS = ["res://art/reach.png","res://art/vault.png"]
+var grove = preload("res://grove.gd").new()
+var ui_offset = Vector2.ZERO
+var loaded_area = -1
 const FIGURES = [preload("res://art/figures0.png"),preload("res://art/figures1.png"),preload("res://art/figures2.png")]
 var pages = PackedByteArray()
 var hero_length = 0
@@ -52,28 +55,29 @@ func _ready():
 	update_map()
 
 func update_map():
-	ground.texture = MAPS[area]
+	loaded_area = area
+	ground.texture = load(MAPS[area])
+	ground.position = world.ORIGIN+ground.texture.get_size()*.5
 	ground.material.set_shader_parameter("dungeon",float(area))
 
 func _draw():
-	if ground.texture != MAPS[area]: update_map()
-	var offset = Vector2(sin(clock*135),cos(clock*169))*shake
-	ground.position = DESIGN_SIZE*.5 + offset.round()
-	var cover = get_viewport_rect().size/ground.texture.get_size()
-	var zoom = maxf(1.,maxf(cover.x,cover.y))
-	ground.scale = Vector2.ONE*zoom*(1.+shake*.004)
+	if loaded_area!=area: update_map()
+	var view = Rect2(camera-extra,get_viewport_rect().size)
+	ground.material.set_shader_parameter("walker",Vector3(hero.x,hero.y,feet.speed/170.))
 	material.set_shader_parameter("origin",position)
+	material.set_shader_parameter("hero_at",hero)
+	material.set_shader_parameter("time_of_day",clock)
 	material.set_shader_parameter("dungeon",float(area))
 	material.set_shader_parameter("flare_at",flash_at)
-	ground.material.set_shader_parameter("flare_at",flash_at-DESIGN_SIZE*.5)
+	ground.material.set_shader_parameter("flare_at",flash_at-ground.position)
 	ground.material.set_shader_parameter("phase",clock)
 	for shader in [ground.material,material]:
 		shader.set_shader_parameter("pulse",pulse)
 		shader.set_shader_parameter("flare_color",Vector3(flash_color.r,flash_color.g,flash_color.b))
-	ambience()
-	var actors = mobs.duplicate()
+	var actors = mobs.filter(func(m): return view.grow(160.).has_point(m.p))
+	for m in actors: monster(m,true)
 	magic.ground_pass(self,actors)
-	for m in mobs: monster(m,true)
+	grove.gather(world,actors,view)
 	draw_hero(true)
 	for m in mobs:
 		if m.wind>0:
@@ -115,13 +119,32 @@ func _draw():
 		if m.k==-1: draw_hero(false)
 		elif m.k==-2: magic.paint(self,m)
 		elif m.k==-3: magic.orbit(self,m)
+		elif m.k==-4: grove.paint(self,m)
 		else: monster(m,false)
+	if world.wet(hero):
+		draw_at(hero,0.,Vector2(1.,.38))
+		draw_circle(Vector2.ZERO,21.,Color(.17,.61,.62,.49))
+		draw_arc(Vector2.ZERO,22.+sin(clock*6.)*2.,0.,PI,18,Color(.7,1.,.93,.75),2.)
+		draw_at(Vector2.ZERO)
 	for f in effects:
-		if f.kind!="text": magic.overlay(self,f)
+		if f.kind=="ripple":
+			var life = f.t/f.life
+			draw_at(f.p,0.,Vector2(1.,.46))
+			ring(Vector2.ZERO,6.+(1.-life)*33.,Color(ICE,life*.73),2.)
+			draw_at(Vector2.ZERO)
+		elif f.kind!="text": magic.overlay(self,f)
 	for f in effects:
 		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
+	ambience()
+	ui_offset = camera
+	draw_at(Vector2.ZERO)
 	hud()
 	if screen: menu()
+	ui_offset = Vector2.ZERO
+	draw_at(Vector2.ZERO)
+
+func draw_at(p,angle=0.,size=Vector2.ONE):
+	draw_set_transform(p+ui_offset,angle,size)
 
 func halo(p,c,r,opacity):
 	draw_texture_rect(falloff,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2),false,Color(c,opacity))
@@ -137,15 +160,15 @@ func direction_index(angle):
 
 func piece(id,p,scale_factor=1.,color=Color.WHITE,rot=0.,pivot=Vector2.ZERO):
 	var src = sources[id]
-	draw_set_transform(p.round(),rot,Vector2.ONE*scale_factor)
+	draw_at(p.round(),rot,Vector2.ONE*scale_factor)
 	draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]-pivot,src.size),src,color)
-	draw_set_transform(Vector2.ZERO)
+	draw_at(Vector2.ZERO)
 
 func shadow(p,r):
 	# A feathered contact patch anchors each pair of feet.
-	draw_set_transform(p,0.,Vector2(1.,.36))
+	draw_at(p,0.,Vector2(1.,.36))
 	halo(Vector2.ZERO,Color("080917"),r*1.65,.83)
-	draw_set_transform(Vector2.ZERO)
+	draw_at(Vector2.ZERO)
 
 func shadow_plane(feet):
 	var light = Vector2(.51,.29) if not area else Vector2(.32,.23)
@@ -160,7 +183,7 @@ func cast_shadow(id,feet,point,z,opacity,angle=0.,pivot=Vector2.ZERO):
 	draw_set_transform_matrix(floor_plane*pose)
 	var src = sources[id]
 	draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]-pivot,src.size),src,Color(0,0,0,opacity))
-	draw_set_transform(Vector2.ZERO)
+	draw_at(Vector2.ZERO)
 
 func mob_piece(k,row,animation,t):
 	var count = int(frames.mob_clips[animation])
@@ -236,7 +259,7 @@ func draw_feet(boot,tint,shadow_pass):
 		leg_piece(shin+1,k,k+Vector2.DOWN*21.,tint,plane)
 		var heading = direction_index(feet.heading[i]+(.12 if i==1 else -.12))
 		leg_piece(shin+2+heading,a,a+Vector2.DOWN*21.,tint,plane)
-	draw_set_transform(Vector2.ZERO)
+	draw_at(Vector2.ZERO)
 
 func draw_hero(shadow_pass):
 	var e = gear.equipped
@@ -292,18 +315,10 @@ func draw_hero(shadow_pass):
 
 
 func ambience():
-	for brazier in [Vector2(170,116),Vector2(790,116),Vector2(-96,315),Vector2(1056,315),Vector2(260,423),Vector2(700,423)]:
-		brazier = ground.position + (brazier-DESIGN_SIZE*.5)*ground.scale
-		if brazier.x < -extra.x-16 or brazier.x > 976+extra.x: continue
-		for j in 9:
-			var u = fposmod(clock*1.45+j*.111,1.)
-			var x = sin(j*12.23+brazier.x+clock*3)*7
-			var h = (1.-u)*18
-			var q = brazier+Vector2(x,-u*13)
-			draw_line(q,q+Vector2(sin(j+clock*7)*4,-h),Color(1.,.46+.47*u,.09,.55*(1.-u)),4.)
-			if j%3==0: draw_rect(Rect2(q-Vector2(x,u*20),Vector2(1.5,2.5)),Color(GOLD,1.-u))
+	var size = get_viewport_rect().size
 	for i in 56:
-		var p = Vector2(fposmod(i*173.+clock*17+10*sin(clock+i),960+extra.x*2),fposmod(i*99.+clock*(12+i%14),540+extra.y*2))-extra
+		var wind = Vector2(i*173.+clock*17+10*sin(clock+i),i*99.+clock*(12+i%14))
+		var p = (wind-camera*1.12).posmodv(size)+camera-extra
 		var c = Color(ICE if area else GOLD,.48+sin(i+clock*3)*.44)
 		if i%4==0 and not area:
 			draw_line(p,p+Vector2(cos(clock*3+i),sin(clock*4+i))*5,Color(.83,.29,.07,.87),2)
@@ -329,7 +344,7 @@ func seal(p,r,k):
 
 func hud():
 	var e = gear.equipped
-	draw_set_transform(top_left)
+	draw_at(top_left)
 	# Health gauge set into a tapered metal rail.
 	var points = PackedVector2Array([Vector2(45,24),Vector2(250,24),Vector2(228,58),Vector2(45,58)])
 	draw_colored_polygon(points,INK)
@@ -347,25 +362,28 @@ func hud():
 	diamond(Vector2(52,79),13,GOLD)
 	diamond(Vector2(52,79),12,INK)
 	label(Vector2(52,79),str(level),13)
-	draw_set_transform(Vector2(0,top_left.y))
+	draw_at(Vector2(0,top_left.y))
 	var mantle = PackedVector2Array([Vector2(349,0),Vector2(611,0),Vector2(591,39),Vector2(554,43),Vector2(547,54),Vector2(413,54),Vector2(406,43),Vector2(369,39)])
 	draw_colored_polygon(mantle,Color(INK,.87))
 	draw_polyline(mantle,BRASS,2,true)
-	if wave==3:
+	if guardian!=null and guardian.hp>0 and hero.distance_to(guardian.p)<470.:
 		label(Vector2(480,16),"Hollow King" if area else "Briar King",20,CREAM,true)
 		for m in mobs:
 			if m.k!=3: continue
 			panel(Rect2(382,31,196,14))
 			draw_rect(Rect2(386,35,188.*m.hp/m.max,6),Color("c42639"))
 	else:
-		label(Vector2(480,21),"Nightfall Vault" if area else "Sunspire Ruins",22,CREAM,true)
-		label(Vector2(480,44),"WAVE   %d  /  3" % wave,12,GOLD)
+		label(Vector2(480,21),world.location,22,CREAM,true)
+		label(Vector2(480,44),world.task(),12,GOLD)
 		for s in [-1,1]:
 			var p=Vector2(480+s*56,44)
 			diamond(p,4,GOLD)
 			draw_line(p,p+Vector2(s*52,0),GOLD)
-	draw_set_transform(top_right)
-	for x in [860,921]: seal(Vector2(x,45),27,1)
+	draw_at(top_right)
+	for x in [798,860,921]: seal(Vector2(x,45),27,1)
+	diamond(Vector2(798,45),14,GOLD)
+	diamond(Vector2(798,45),12,INK)
+	draw_colored_polygon(PackedVector2Array([Vector2(806,37),Vector2(795,44),Vector2(790,53),Vector2(801,46)]),CREAM)
 	for x in [915,924]: draw_rect(Rect2(x,37,4,16),CREAM)
 	draw_arc(Vector2(860,41),6,PI,TAU,12,GOLD,2)
 	draw_rect(Rect2(850,40,20,16),BRASS)
@@ -375,7 +393,7 @@ func hud():
 	if unread:
 		draw_circle(Vector2(878,26),8,RED)
 		label(Vector2(878,26),"!",12)
-	draw_set_transform(bottom_left)
+	draw_at(bottom_left)
 	draw_circle(STICK,65,Color(INK,.52))
 	ring(STICK,64,Color(INK,.86),4)
 	ring(STICK,65,Color(CREAM,.63),1)
@@ -392,7 +410,7 @@ func hud():
 	diamond(knob,10,GOLD)
 	diamond(knob,8,NAVY)
 	diamond(knob,3,CREAM)
-	draw_set_transform(Vector2.ZERO)
+	draw_at(Vector2.ZERO)
 	for i in 3:
 		var p = BUTTONS[i]+bottom_right
 		var r = RADII[i]
@@ -405,8 +423,70 @@ func hud():
 	if notice>0:
 		panel(Rect2(361,478,238,34),Color(INK,.89))
 		label(Vector2(480,495),news,16,GOLD)
-	if next_wave>0:
-		label(Vector2(480,115),"Wave cleared" if wave!=3 else "Guardian defeated",24,CREAM,true)
+	if hero.distance_to(world.destination)>265. and screen=="":
+		var dir = hero.direction_to(world.waypoint(hero,world.route,13))
+		var p = hero-camera+dir*Vector2(273,171)
+		var side = dir.orthogonal()*7.
+		var arrow = PackedVector2Array([p-dir*8+side,p+dir*5,p-dir*8-side])
+		draw_polyline(arrow,INK,7.)
+		draw_polyline(arrow,GOLD,3.)
+
+func chart_point(p):
+	return Vector2(480,269)+(p-ground.position)*.145
+
+func overview():
+	panel(Rect2(173,24,614,491))
+	draw_texture_rect(world.chart,Rect2(chart_point(world.ORIGIN),Vector2(world.SIZE)*16.*.145),false)
+	label(Vector2(480,48),"Nightfall Vault" if area else "The Dawnwild",24,GOLD,true)
+	label(Vector2(756,47),"×",26)
+	# Use the actual land links for the faint road network.
+	for link in world.data.links:
+		var start = chart_point(world.data.nodes[int(link[0])])
+		var end = chart_point(world.data.nodes[int(link[1])])
+		draw_line(start,end,Color(GOLD,.42),2.,true)
+	for bridge in world.data.bridges:
+		var start = chart_point(Vector2(bridge[0],bridge[2]))
+		var end = chart_point(Vector2(bridge[1],bridge[2]))
+		draw_line(start,end,Color("58473a"),11.)
+		for offset in [-5.,5.]:
+			var v = Vector2(0,offset)
+			draw_line(start+v,end+v,GOLD,1.)
+		for i in 12:
+			var p = start.lerp(end,(i+.5)/12.)
+			draw_line(p-Vector2(0,4),p+Vector2(0,4),BRASS,2.)
+	var compass = Vector2(215,416)
+	ring(compass,19.,BRASS)
+	for i in 8:
+		var v = Vector2.from_angle(PI*i/4.)
+		var h = v.orthogonal()*4.
+		var tip = compass+v*(25. if i%2==0 else 13.)
+		draw_colored_polygon(PackedVector2Array([compass,compass+h,tip]),BRASS)
+		draw_colored_polygon(PackedVector2Array([compass,compass-h,tip]),GOLD)
+	label(compass-Vector2(0,35),"N",14,GOLD,true)
+	for i in ([0,3,6] if area else [0,2,6]):
+		label(chart_point(world.data.nodes[i])-Vector2(0,22),world.data.names[i],13,CREAM,true)
+	for i in range(0,world.route.size(),3):
+		draw_circle(chart_point(world.route[i]),3.,Color(INK,.66))
+		draw_circle(chart_point(world.route[i]),1.8,CREAM)
+	for p in world.data.caches:
+		if p not in world.opened:
+			diamond(chart_point(p),8,INK)
+			diamond(chart_point(p),6,Color("ff9942"))
+	for p in world.data.shrines:
+		var q = chart_point(p)
+		diamond(q,9,INK)
+		diamond(q,7,ICE if p in world.lit else GOLD)
+		label(q-Vector2(0,18),"Lit" if p in world.lit else "Shrine",13)
+	var boss = chart_point(world.data.exit if world.unlocked else world.data.boss)
+	diamond(boss,10,INK)
+	diamond(boss,8,RED if not world.unlocked else ICE)
+	label(boss-Vector2(0,21),"Gate" if world.unlocked else "King",14)
+	var you = chart_point(hero)
+	draw_circle(you,8,INK)
+	draw_circle(you,6,Color.WHITE)
+	label(Vector2(309,489),"●  You",15)
+	label(Vector2(479,489),world.task(),15,GOLD)
+	label(Vector2(648,489),"◆  Treasure",15,Color("ff9942"))
 
 func gear_icon(p,s,i,z):
 	if s==0:
@@ -432,6 +512,9 @@ func equipped_preview():
 
 func menu():
 	draw_rect(Rect2(-extra,get_viewport_rect().size),Color(.02,.025,.09,.68))
+	if screen=="map":
+		overview()
+		return
 	if screen=="bag":
 		panel(Rect2(28,58,817,424),Color("14161b"))
 		draw_line(Vector2(221,153),Vector2(221,437),BRASS)
@@ -463,10 +546,10 @@ func menu():
 		return
 	panel(Rect2(244,98,472,345))
 	label(Vector2(480,143),{"pause":"Legends Unbound","won":"Victory","lost":"Fallen"}[screen],32,GOLD,true)
-	var lines = ["Move   ·   Left stick or WASD","Hold attack   ·   J      "+Gear.SKILLS[gear.equipped[0]]+"   ·   K",Gear.SUPERS[gear.equipped[2]]+"   ·   L      Relic Vault   ·   I"]
+	var lines = ["Move   ·   Left stick or WASD     Map   ·   M","Hold attack   ·   J      "+Gear.SKILLS[gear.equipped[0]]+"   ·   K",Gear.SUPERS[gear.equipped[2]]+"   ·   L      Relic Vault   ·   I"]
 	if screen!="pause":
 		lines = ["Level %d    ·    %d foes slain" % [level,gear.kills],"All collected relics are yours to keep.",news]
 	for i in 3: label(Vector2(480,200+i*34),lines[i],16)
 	panel(Rect2(354,310,252,55),Color("51402c"))
-	label(Vector2(480,337),{"pause":"Resume","won":"Enter Vault" if !area else "Next Cycle","lost":"Try Again"}[screen],20,CREAM,true)
+	label(Vector2(480,337),{"pause":"Resume","won":"Next Cycle","lost":"Revive at Shrine" if world.lit else "Try Again"}[screen],20,CREAM,true)
 	label(Vector2(480,398),("Sound off" if gear.muted else "Sound on") if screen=="pause" else "Equip Relics",17,GOLD)

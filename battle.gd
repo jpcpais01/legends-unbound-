@@ -57,8 +57,11 @@ var touches = {}
 var stick_id = -10
 var stick = Vector2.ZERO
 var area = 0
-var wave = 1
-var next_wave = -1.
+var world = preload("res://exploration.gd").new()
+var exploring = true
+var camera = Vector2.ZERO
+var focus_point = Vector2.ZERO
+var guardian = null
 var screen = ""
 var slot = 0
 var started = false
@@ -83,15 +86,15 @@ var bottom_right = Vector2.ZERO
 func update_layout():
 	var viewport = get_viewport_rect()
 	extra = (viewport.size-DESIGN_SIZE)*.5
-	position = extra
+	position = extra-camera
 	var safe = viewport
 	if OS.get_name() in ["Android","iOS"]:
 		var pixels = Rect2(DisplayServer.get_display_safe_area())
 		if pixels.has_area():
 			safe = viewport.intersection(get_viewport().get_screen_transform().affine_inverse()*pixels)
-	top_left = safe.position-position
-	top_right = Vector2(safe.end.x-position.x-DESIGN_SIZE.x,top_left.y)
-	bottom_left = Vector2(top_left.x,safe.end.y-position.y-DESIGN_SIZE.y)
+	top_left = safe.position-extra
+	top_right = Vector2(safe.end.x-extra.x-DESIGN_SIZE.x,top_left.y)
+	bottom_left = Vector2(top_left.x,safe.end.y-extra.y-DESIGN_SIZE.y)
 	bottom_right = Vector2(top_right.x,bottom_left.y)
 	# A rotation or window resize invalidates positions of held touches.
 	touches.clear()
@@ -110,7 +113,10 @@ func _ready():
 
 func reset():
 	hp = gear.max_hp()
-	hero = CENTER
+	world.begin(area,screen=="lost")
+	hero = world.checkpoint
+	focus_point = hero-CENTER
+	guardian = null
 	face = 1.08
 	travel_face = face
 	feet.reset(hero,face)
@@ -120,11 +126,11 @@ func reset():
 	pulse = 0.
 	target = null
 	chain_left = 0.
-	wave = 1
 	sound.score(area)
 	combo = 0
 	frozen = 0.
 	shake = 0.
+	follow(0.)
 	level = 1+int(gear.kills/12.)
 	shots.clear()
 	effects.clear()
@@ -139,24 +145,66 @@ func reset():
 	moving = false
 	started = false
 	change_screen("")
-	spawn()
+	if exploring: populate()
 
-func spawn():
-	next_wave = -1.
-	var count = [6,9,3][wave-1]
-	var positions = [Vector2(300,230),Vector2(589,194),Vector2(707,328),Vector2(379,386),Vector2(195,350),Vector2(765,213)]
-	for i in count:
-		var p = positions[i] if wave == 1 else CENTER+Vector2.from_angle(TAU*i/count-.9)*Vector2(315,128)
-		var k = [0,1,0,0,1,2][i] if wave == 1 else i%3
-		if wave == 3 and i == 0:
-			k = 3
-			p = Vector2(480,200)
-		var health = int([35,28,44,380][k]*(1+area*.36+gear.cycle*.44))
-		mobs.append(dict_mob(bounded(p),k,health))
+func follow(dt):
+	var bounds = world.ORIGIN+extra
+	var limit = world.ORIGIN+Vector2(world.SIZE)*world.TILE-DESIGN_SIZE-extra
+	var aim = (hero-CENTER+velocity*.39).clamp(bounds,limit)
+	focus_point = focus_point.lerp(aim,1.-exp(-dt*9.) if dt else 1.)
+	camera = (focus_point+Vector2(sin(clock*135),cos(clock*169))*shake).round()
+	position = extra-camera
 
+func populate():
+	for i in world.data.packs.size():
+		if world.visited.has(i): continue
+		var point = world.data.packs[i]
+		if hero.distance_to(point)>760.: continue
+		world.visited[i] = true
+		for j in (3+i%3):
+			var k = (j+i)%3
+			var p = world.move(point,Vector2.from_angle(j*2.4+i)*Vector2(70,40))
+			var health = int([35,28,44][k]*(1+area*.36+gear.cycle*.44))
+			mobs.append(dict_mob(p,k,health))
+	if world.lit.size()==2 and guardian==null and not world.unlocked:
+		guardian = dict_mob(world.data.boss,3,int(380*(1+area*.36+gear.cycle*.44)))
+		mobs.append(guardian)
+
+func travel():
+	for p in world.data.caches:
+		if p not in world.opened and hero.distance_to(p)<53:
+			world.opened.append(p)
+			collect({"slot":randi()%5,"boss":true})
+			gear.save()
+	for p in world.data.shrines:
+		if p not in world.lit and hero.distance_to(p)<65:
+			world.lit.append(p)
+			world.last_cell = Vector2i(-1,-1)
+			world.checkpoint = p+Vector2(0,39)
+			hp = gear.max_hp()
+			sound.play(6)
+			illuminate(p,ICE,1.)
+			sparks(p-Vector2(0,74),GOLD,38)
+			news = "Shrine lit · Health restored" if world.lit.size()==1 else "The King awakens"
+			notice = 2.
+			gear.save()
+	if world.unlocked and hero.distance_to(world.data.exit)<56:
+		collect_all()
+		sound.play(6)
+		if area==1:
+			gear.cycle += 1
+			gear.save()
+			change_screen("won")
+		else:
+			gear.save()
+			area = 1
+			reset()
+		return
+	populate()
+	world.guide(hero)
 
 func dict_mob(p,k,health):
-	return {"p":p,"k":k,"hp":health,"max":health,"seed":randf()*5,"wait":.6+randf(),"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"phase":0,"dir":p.angle_to_point(hero),"stride":0.,"running":false,"recover":0.}
+	return {"home":p,"awake":false,"repath":0.,"via":p,"p":p,"k":k,"hp":health,"max":health,"seed":randf()*5,"wait":.6+randf(),"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"phase":0,"dir":p.angle_to_point(hero),"stride":0.,"running":false,"recover":0.}
 
 func change_screen(s):
 	screen = s
@@ -170,12 +218,15 @@ func change_screen(s):
 
 func _notification(what):
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if screen in ["","bag","pause"]: change_screen("pause" if screen=="" else "")
+		if screen in ["","bag","pause","map"]: change_screen("pause" if screen=="" else "")
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if started and screen == "":
 			change_screen("pause")
 
 func menu_click(p):
+	if screen=="map":
+		change_screen("")
+		return
 	if screen == "bag":
 		if p.distance_to(Vector2(801,91)) < 28 or not Rect2(28,58,817,424).has_point(p):
 			change_screen("")
@@ -218,9 +269,9 @@ func menu_click(p):
 
 func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode in [KEY_ESCAPE,KEY_P,KEY_I,KEY_B]:
-			if screen in ["","pause","bag"]:
-				change_screen(("bag" if e.keycode in [KEY_I,KEY_B] else "pause") if screen == "" else "")
+		if e.keycode in [KEY_ESCAPE,KEY_P,KEY_I,KEY_B,KEY_M]:
+			if screen in ["","pause","bag","map"]:
+				change_screen(("map" if e.keycode==KEY_M else "bag" if e.keycode in [KEY_I,KEY_B] else "pause") if screen == "" else "")
 		elif e.keycode == KEY_ENTER and screen != "":
 			menu_click(Vector2(480,335))
 		elif screen == "" and e.keycode in KEYS:
@@ -230,7 +281,7 @@ func _input(e):
 	var mouse = e is InputEventMouseButton or e is InputEventMouseMotion
 	if not mouse and not (e is InputEventScreenTouch or e is InputEventScreenDrag): return
 	var id = -1 if mouse else e.index
-	var p = e.position-position
+	var p = e.position-extra
 	if e is InputEventScreenDrag or e is InputEventMouseMotion:
 		if id == stick_id: stick = ((p-bottom_left-STICK)/47.).limit_length()
 		return
@@ -244,8 +295,8 @@ func _input(e):
 		menu_click(p)
 		return
 	var corner = p-top_right
-	if corner.y < 86 and corner.x > 823:
-		change_screen("pause" if corner.x > 894 else "bag")
+	if corner.y < 86 and corner.x > 765:
+		change_screen("pause" if corner.x > 894 else "bag" if corner.x > 827 else "map")
 		return
 	if p.distance_to(STICK+bottom_left)<105 and stick_id == -10:
 		stick_id = id
@@ -257,14 +308,6 @@ func _input(e):
 			started = true
 			cast(i,true)
 			break
-
-func bounded(p):
-	var y = clampf(p.y,153,444)
-	var inset = maxf(0,absf(y-300)-87)*1.53
-	var left = maxf(92+inset,192-sqrt(maxf(0.,439-y))*9.)
-	var right = minf(868-inset,797-clampf(y-340,0,95)*.99+clampf(340-y,0,80)*.89)
-	var extension = minf(extra.x,180.)
-	return Vector2(clampf(p.x,left-extension,right+extension),y)
 
 func fx(kind,p,c,life,extra=0.,vel=Vector2.ZERO):
 	effects.append({"kind":kind,"p":p,"c":c,"t":life,"life":life,"extra":extra,"v":vel})
@@ -291,15 +334,22 @@ func hit(m,amount,push=0.,element=GOLD):
 	var crit = randf() < (min(gear.rank_at(4),15)*2+gear.equipped[4]*6)*.01
 	var dmg = maxi(1,roundi(amount*(1.85 if crit else 1.)))
 	m.hp -= dmg
+	m.awake = true
 	m.flash = .125
 	var point = m.p-Vector2(0,46 if m.k!=3 else 78)
 	fx("impact",point,element,.27,[hero.angle_to_point(m.p),crit])
 	m.push = hero.direction_to(m.p)*push*(.24 if m.k==3 else 1.)
-	fx("text",Vector2(m.p.x,maxf(126 if m.k==3 else 92,m.p.y-(86 if m.k!=3 else 136))),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
+	fx("text",Vector2(m.p.x,m.p.y-(86 if m.k!=3 else 136)),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
 	sparks(m.p-Vector2(0,41),GOLD if crit else element,5)
 	if m.hp <= 0:
 		fx("ashes",m.p,GOLD,.42,[m.k,m.p.angle_to_point(hero)])
 		sparks(m.p-Vector2(0,39),VIOLET if area else GOLD,15)
+		if m==guardian:
+			world.unlocked = true
+			world.last_cell = Vector2i(-1,-1)
+			sound.play(6)
+			news = "The gate is open"
+			notice = 2.
 		gear.kills += 1
 		if gear.kills%12==0:
 			level += 1
@@ -375,6 +425,7 @@ func cast(index, press=false):
 	for m in mobs:
 		if m.hp<=0: continue
 		var d = hero.distance_to(m.p)
+		if d>510. or not world.clear_line(hero,m.p): continue
 		var score = d + 13.*(1.-aim.dot(hero.direction_to(m.p)))
 		if index==0 and weapon<4 and d>REACH[weapon]+20.: score += 43.
 		if m == target: score -= 13.
@@ -436,7 +487,7 @@ func release_attack():
 			storm = 3.
 			storm_tick = .5
 		for m in mobs:
-			if hero.distance_to(m.p)<320:
+			if hero.distance_to(m.p)<320 and world.clear_line(hero,m.p):
 				hit(m,power*[4.,2.,2.6][cape]+5*blast_rank,300.,tint)
 				if cape==2: fx("thunder",m.p,VIOLET,.52)
 		return
@@ -472,7 +523,7 @@ func release_attack():
 	var connected = false
 	for m in mobs:
 		if m.hp<=0: continue
-		if hero.distance_to(m.p)<=reach+(26 if m.k==3 else 0):
+		if hero.distance_to(m.p)<=reach+(26 if m.k==3 else 0) and world.clear_line(hero,m.p):
 			var alignment = dir.dot(hero.direction_to(m.p))
 			if not index and alignment<-.14: continue
 			if index and weapon in [0,2] and alignment<.48 and hero.distance_to(m.p)>63: continue
@@ -508,10 +559,10 @@ func close_quarters(start,dt):
 		if m.k!=3 and swing<=0 and velocity.length()>80.:
 			var side = normal.orthogonal()
 			if side.dot(velocity)>0.: side = -side
-			m.p = bounded(m.p+(side-normal*.36)*minf(108.*dt,approach))
+			m.p = world.move(m.p,(side-normal*.36)*minf(108.*dt,approach))
 			delta = hero-m.p
 		var overlap = minf(approach,maxf(0.,radius-delta.length()))
-		hero = bounded(hero+normal*overlap)
+		hero = world.move(hero,normal*overlap)
 
 func advance_hero(input,dt):
 	var speed = 162+mini(gear.rank_at(3),10)*3+gear.equipped[3]*8
@@ -528,14 +579,14 @@ func advance_hero(input,dt):
 		if echo_timer<=0.:
 			fx("echo",hero,ICE,.155,[face,clip,progress()])
 			echo_timer=.022
-		hero = bounded(hero+dash*minf(dt,dash_time))
+		hero = world.move(hero,dash*minf(dt,dash_time))
 		dash_time -= dt
 	else:
-		hero = bounded(hero+displacement)
+		hero = world.move(hero,displacement)
 		if pending:
 			var phase = progress()
 			var move = smoothstep(0.,CONTACT,phase)-smoothstep(0.,CONTACT,phase-dt/duration)
-			hero = bounded(hero+step*move)
+			hero = world.move(hero,step*move)
 		close_quarters(start,dt)
 	var repeating = (touches.values().has(0) or Input.is_key_pressed(KEY_J) or buffered==0) and cooldown[0]<.16
 	var distance = start.distance_to(hero)
@@ -567,13 +618,43 @@ func advance_hero(input,dt):
 	feet.advance(hero,hero-start,face,dt,dashing,weight,closing)
 	if feet.landed>=0 and feet.speed>30.:
 		var foot = feet.sole[feet.landed]
-		fx("spark",foot,Color("d4b989"),.15,3.,-input*28.)
-		sound.step(feet.landed,feet.speed)
+		var splash = world.wet(hero)
+		if splash:
+			fx("ripple",foot,ICE,.56)
+			for i in 4:
+				fx("spark",foot,ICE,.18,2.,Vector2(randf_range(-48.,48.),randf_range(-81.,-28.)))
+		else:
+			fx("spark",foot,Color("d4b989"),.15,3.,-input*28.)
+		sound.step(feet.landed,feet.speed,splash)
 
 func progress():
 	return clampf(1.-swing/duration,0.,1.)
 
 func enemy_turn(m,dt):
+	var distance = hero.distance_to(m.p)
+	if distance>640.:
+		m.awake = false
+		m.wind = 0.
+		m.running = false
+		if m.p!=m.home and distance>800.: m.p = m.home
+		return
+	if m.p.distance_to(m.home)>530. and distance>180.:
+		m.wind = 0.
+		m.awake = false
+		m.repath -= dt
+		if m.repath<0 or m.p.distance_to(m.via)<7:
+			m.via = world.waypoint(m.p,world.path(m.p,m.home),8)
+			m.repath = .4
+		m.dir = m.p.angle_to_point(m.via)
+		m.p = world.move(m.p,m.p.direction_to(m.via)*dt*86.)
+		m.running = true
+		m.stride += dt*1.55
+		return
+	if not m.awake:
+		if distance>(355 if m.k==3 else 263) or not world.clear_line(m.p,hero): return
+		m.awake = true
+		m.repath = 0.
+	m.repath -= dt
 	m.flash -= dt
 	m.slow -= dt
 	m.wait -= dt
@@ -581,7 +662,7 @@ func enemy_turn(m,dt):
 	m.running = false
 	if m.wind<=0 and m.recover<=0:
 		m.dir = rotate_toward(m.dir,m.p.angle_to_point(hero),11.*dt)
-	m.p = bounded(m.p+m.push*dt)
+	m.p = world.move(m.p,m.push*dt)
 	m.push = m.push.move_toward(Vector2.ZERO,1200*dt)
 	if m.wind>0:
 		m.wind -= dt
@@ -598,7 +679,7 @@ func enemy_turn(m,dt):
 					illuminate(m.aim,RED,.68)
 				else:
 					fx("claw",m.aim-Vector2(0,41),RED,.19,m.dir)
-				if hero.distance_to(m.aim)<radius: hurt(damage)
+				if hero.distance_to(m.aim)<radius and world.clear_line(m.p,hero): hurt(damage)
 				if m.k==3:
 					for i in 10: projectile(m.p,Vector2.from_angle(i*TAU/10+clock),126,12,VIOLET,true)
 			m.wait = 1.15 if m.k!=3 else .88
@@ -609,18 +690,21 @@ func enemy_turn(m,dt):
 		for i in 8:
 			projectile(m.p,Vector2.from_angle(i*PI/4+clock),98,10,VIOLET,true)
 	var delta = hero-m.p
-	if delta.length() < [39,38,274,90][m.k]:
+	if m.repath<=0 or m.p.distance_to(m.via)<7:
+		m.repath = .32
+		m.via = hero if world.clear_line(m.p,hero) else world.waypoint(m.p,world.path(m.p,hero),6)
+	if delta.length() < [39,38,274,90][m.k] and world.clear_line(m.p,hero):
 		if m.wait <= 0:
 			m.aim = hero
 			m.wind = .74 if m.k==3 else .51
 	else:
 		var speed = [45,79,38,56][m.k]*(.28 if m.slow>0 else 1.)
-		var v = delta.normalized()*speed
+		var v = m.p.direction_to(m.via)*speed
 		for other in mobs:
 			if other == m: continue
 			var diff = m.p-other.p
 			if diff.length_squared()<1600: v += diff.normalized()*54
-		var next = bounded(m.p+v*dt)
+		var next = world.move(m.p,v*dt)
 		m.running = next.distance_to(m.p)>.01
 		var ground_delta = (next-m.p)/Vector2(1.,.5)
 		var scale_factor = [.92,.77,.94,1.27][m.k]
@@ -649,6 +733,7 @@ func _process(elapsed):
 	pulse = maxf(0.,pulse-dt*3.4)
 	for i in 3: cooldown[i] -= dt
 	advance_hero(v,dt)
+	follow(dt)
 	if buffered>=0:
 		buffer_left -= dt
 		if buffer_left<=0: buffered = -1
@@ -664,13 +749,16 @@ func _process(elapsed):
 			storm_tick = .5
 			fx("storm",hero,VIOLET,.44,185)
 			for m in mobs:
-				if hero.distance_to(m.p)<185:
+				if hero.distance_to(m.p)<185 and world.clear_line(hero,m.p):
 					hit(m,15,0.,VIOLET)
 					fx("thunder",m.p,VIOLET,.29)
 	for m in mobs:
 		if m.hp>0: enemy_turn(m,dt)
 		if screen!="": return
 	for s in shots.duplicate():
+		if not world.clear_line(s.p,s.p+s.v*dt):
+			shots.erase(s)
+			continue
 		s.p += s.v*dt
 		s.t -= dt
 		if s.enemy:
@@ -698,19 +786,4 @@ func _process(elapsed):
 			d.p = d.p.move_toward(hero,dt*570)
 			if hero.distance_to(d.p)<22: collect(d)
 	mobs = mobs.filter(func(m): return m.hp>0)
-	if mobs.is_empty():
-		if next_wave<0: next_wave = 2.25
-		next_wave -= dt
-		if next_wave<=0:
-			collect_all()
-			shots.clear()
-			if wave==3:
-				if area==1: gear.cycle += 1
-				gear.save()
-				sound.play(6)
-				change_screen("won")
-			else:
-				gear.save()
-				wave += 1
-				hp = mini(hp+28,gear.max_hp())
-				spawn()
+	if exploring: travel()
