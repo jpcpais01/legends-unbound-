@@ -25,7 +25,7 @@ jobs:
           commit=$(sed -nE 's/^APK commit ([0-9a-f]{40})$/\1/p' <<<"$notes")
           digest=$(sed -nE 's/^SHA-256 ([0-9a-f]{64})$/\1/p' <<<"$notes")
           [[ "$commit" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
-          gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GH_REPO/contents/LegendsUnbound.apk?ref=$commit" > LegendsUnbound.apk
+          curl --fail --location --retry 4 --retry-all-errors --output LegendsUnbound.apk \
+            "https://raw.githubusercontent.com/$GH_REPO/$commit/LegendsUnbound.apk"
           echo "$digest  LegendsUnbound.apk" | sha256sum -c -
           gh release upload "$TAG" LegendsUnbound.apk
