@@ -250,17 +250,24 @@ func draw_feet(boot,tint,shadow_pass):
 	if shadow_pass:
 		tint = Color(0,0,0,.24)
 		plane = shadow_plane(hero)*Transform2D(0.,-hero)
-	var first = 0 if feet.sole[0].y<=feet.sole[1].y else 1
+	# Side views keep the nearer thigh in front as the feet pass each other.
+	var depth = feet.hip[0].y-feet.hip[1].y+feet.sole[0].y-feet.sole[1].y
+	var first = 0 if depth<=0. else 1
+	var far_tint = tint if shadow_pass else tint.lerp(tint*Color(.68,.74,.84),smoothstep(0.,12.,absf(depth)))
 	var thigh = int(frames.limbs)
-	var shin = thigh+1+boot*18
+	var views = int(frames.views)
+	var shin = thigh+1+boot*(1+views*2)
 	for i in [first,1-first]:
 		var a = feet.ankle[i]
 		var k = feet.knee[i]
-		leg_piece(thigh,feet.hip[i],k,tint,plane)
-		leg_piece(shin,k,a,tint,plane)
-		leg_piece(shin+1,k,k+Vector2.DOWN*21.,tint,plane)
-		var heading = direction_index(feet.heading[i]+(.12 if i==1 else -.12))
-		leg_piece(shin+2+heading,a,a+Vector2.DOWN*21.,tint,plane)
+		var shade = far_tint if i==first else tint
+		var heading = direction_index(feet.heading[i]+(.16 if i==1 else -.16))
+		var knee_view = direction_index(feet.facing)
+		leg_piece(thigh,feet.hip[i],k,shade,plane)
+		leg_piece(shin,k,a,shade,plane)
+		leg_piece(shin+1+knee_view,k,k+Vector2.DOWN*21.,shade,plane)
+		var toe = Vector2.DOWN.rotated(feet.pitch[i]*cos(feet.heading[i]))
+		leg_piece(shin+1+views+heading,a,a+toe*21.,shade,plane)
 	draw_at(Vector2.ZERO)
 
 func draw_hero(shadow_pass):

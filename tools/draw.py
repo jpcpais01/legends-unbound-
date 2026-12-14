@@ -222,6 +222,73 @@ def torso(x, y, z):
     )
 
 
+def boot(ankle, m):
+    # Heel, instep, ball and toe in local floor coordinates. The sole
+    # sits flat at z=0. Stack foreshortened plates over the leather welt.
+    def at(x, y, z):
+        return add(ankle, C * x + S * y, 6 + 0.5 * (C * y - S * x) - z)
+
+    sections = [(-4, 3), (-2, 4), (5, 4), (9, 3), (10, 2)]
+
+    def slab(profile, z, color):
+        poly(
+            color,
+            *(
+                at(side * w, y, z)
+                for side in (-1, 1)
+                for y, w in (profile if side == 1 else reversed(profile))
+            ),
+        )
+
+    slab(sections, 0, ink)
+    slab(sections, 1, hide[2])
+    slab(sections, 2, ink)
+    slab(sections, 3, m[2])
+    # Draw the heel last in rear views. Keep the pointed ridge on the
+    # front of each plate, even when the light catches the opposite edge.
+    plates = [(-1, 7, 4), (2, 6, 4), (5, 5, 4), (8, 4, 3)]
+    for y, h, w in plates if C >= 0 else reversed(plates):
+        q = at(0, y, h)
+        a, b = at(-w, y, h - 2), at(w, y, h - 2)
+        r = at(0, y + 2, h - 1)
+        poly(m[1], a, q, b, at(0, y + 3, 3))
+        line(ink, a, r, b, w=2)
+        line(m[4], a, q, b)
+        line(m[3], a, r, b)
+        dot(add(q, -1, 0), m[5])
+    if C < 0:
+        line(m[3], at(-3, -3, 4), at(3, -3, 4))
+
+
+def greave(knee, ankle, m):
+    calf = mix(knee, ankle, 0.32)
+    rod(knee, calf, 5, 5, m)
+    rod(calf, ankle, 5, 4, m)
+    line(m[5], add(calf, -2, 0), add(ankle, -2, -4))
+    for t, w in [(0.29, 5), (0.85, 4)]:
+        q = mix(knee, ankle, t)
+        line(ink, add(q, -w, 0), add(q, 0, 1), add(q, w, 0), w=3)
+        line(gold[3], add(q, 1 - w, 0), add(q, 0, 1), add(q, w - 1, 0))
+        dot(add(q, -2, 0), gold[5])
+
+
+def kneecap(p, m):
+    joint(p, 5, 5, m, -1)
+    if C < -0.5:
+        line(m[1], add(p, -4, 0), add(p, 4, 0), w=2)
+        return
+    q = add(p, 2 * S, -C)
+    top = add(q, 0, -5 if m == iron else -7)
+    a, b = add(q, -4, 0), add(q, 4, 0)
+    tip = add(q, 0, 4)
+    poly(m[1], a, top, b, tip)
+    poly(m[4], a, top, tip)
+    poly(m[3], q, top, b, tip)
+    line(m[5], a, top, q)
+    line(gold[4], a, tip, b)
+    dot(add(q, -1, -1), m[6])
+
+
 def legs(kind, foe=False):
     m = [iron, silver, gold][kind] if not foe else hide
     for s in [1, -1] if S > 0 else [-1, 1]:
@@ -238,19 +305,21 @@ def legs(kind, foe=False):
         v = step * 14 + s * (2 if run else 4 + slash * 6) - rise * 0.5
         ank = proj(u, v, 6 + rise)
         toe = proj(u + s * 2, v + 7, 2 + rise)
-        rod(hip, knee, 6, 4, iron if not foe else hide)
+        if not foe:
+            rod(hip, knee, 7, 5, iron)
+            greave(knee, ank, m)
+            boot(ank, m)
+            kneecap(knee, m)
+            continue
+        rod(hip, knee, 6, 4, hide)
         rod(knee, ank, 5, 3, m)
         rod(ank, toe, 4, 3, m)
         joint(toe, 3, 2, m)
         for t in [0.14, 0.27, 0.73, 0.85]:
             q = mix(knee, ank, t)
             line(ink, add(q, -3, 0), add(q, 3, 0))
-            line(gold[4] if not foe else hide[4], add(q, -3, -1), add(q, 1, 0))
+            line(hide[4], add(q, -3, -1), add(q, 1, 0))
         joint(knee, 5, 4, m)
-        if not foe:
-            pin(add(knee, S * 3, C * 2), 2, gold)
-            if kind:
-                horn([add(knee, s * 2, 2), add(knee, s * (3 + kind), -7)], 2, m)
 
 
 def mantle(kind):
@@ -830,30 +899,18 @@ def build():
     p = (80, 100)
     q = (80, 121)
     clear()
-    rod(p, q, 6, 4, iron)
+    rod(p, q, 7, 5, iron)
     pack()
     for m in [iron, silver, gold]:
         clear()
-        rod(p, q, 5, 3, m)
-        for t in [0.14, 0.27, 0.73, 0.85]:
-            mid = mix(p, q, t)
-            line(ink, add(mid, -3, 0), add(mid, 3, 0))
-            line(gold[4], add(mid, -3, -1), add(mid, 1, 0))
+        greave(p, q, m)
         pack()
-        clear()
-        joint(p, 5, 4, m)
-        pin(add(p, -1, -1), 2, gold)
-        if m != iron:
-            horn([add(p, 1, 2), add(p, 3, -7)], 2, m)
-        pack()
-        for v in range(VIEWS):
-            clear()
-            pose(v, "idle", 0, 8)
-            toe = add(p, S * 8, 4 + C * 4)
-            rod(p, toe, 4, 3, m)
-            joint(toe, 3, 2, m)
-            line(m[4], add(toe, -2, -1), add(toe, 1, -1))
-            pack()
+        for part in (kneecap, boot):
+            for v in range(VIEWS):
+                clear()
+                pose(v, "idle", 0, 8)
+                part(p, m)
+                pack()
 
     # Each texel stores a single palette index. Deduplicate identical pieces
     # (especially legs and helmets) without sharing their attachment offsets.

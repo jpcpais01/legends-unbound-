@@ -23,6 +23,8 @@ func check_feet(fps):
 	var planted = true
 	var cadence = true
 	var stops = true
+	var flat = true
+	var smooth = true
 	var gait = preload("res://footwork.gd").new()
 	for row in 16:
 		var theta = row*TAU/16.
@@ -36,12 +38,16 @@ func check_feet(fps):
 			var last = -1
 			for i in fps*2:
 				var prior = gait.sole.duplicate()
+				var weight = gait.weight
 				var delta = Vector2.from_angle(theta)*speed*dt
 				point += delta
 				gait.advance(point,delta,theta,dt,false)
 				var foot = gait.active if gait.active>=0 else gait.landed
 				if foot<0 or prior[1-foot]!=gait.sole[1-foot] or gait.lift[1-foot]!=0.: planted=false
+				if gait.pitch[1-foot]!=0.: flat=false
+				if absf(gait.weight.y-weight.y)>80.*dt: smooth=false
 				if gait.landed>=0:
+					if gait.pitch[gait.landed]!=0.: flat=false
 					if last==gait.landed: cadence=false
 					last=gait.landed
 					steps+=1
@@ -51,6 +57,23 @@ func check_feet(fps):
 			for i in fps: gait.advance(point,Vector2.ZERO,theta,dt,false)
 			if gait.active>=0 or gait.speed!=0. or gait.lift!=[0.,0.]: stops=false
 		if step_counts[1]<=step_counts[0] or heights[1]<heights[0]+3.: cadence=false
+		# A sudden corner followed by a reversal must not yank the torso
+		# down or leave the feet facing backward after the hero settles.
+		var p = Vector2.ZERO
+		gait.reset(p,theta)
+		for turn in [0.,PI*.5,-PI*.5]:
+			var angle = theta+turn
+			var motion = Vector2.from_angle(angle)*165.*dt
+			for i in int(fps*.5):
+				p += motion
+				gait.advance(p,motion,angle,dt,false)
+				if gait.dip>4.5: smooth=false
+		for i in fps: gait.advance(p,Vector2.ZERO,theta-PI*.5,dt,false)
+		for i in 2:
+			if absf(angle_difference(gait.heading[i],theta-PI*.5))>.29: stops=false
+			if gait.sole[i].distance_to(p+gait.stance(i))>2.1: stops=false
+	check(flat,"boot soles are level at contact and through support at %d FPS"%fps)
+	check(smooth,"pelvis stays stable through strides and sharp turns at %d FPS"%fps)
 	check(planted,"support boot remains planted in all 16 directions at %d FPS"%fps)
 	check(cadence,"faster travel alternates longer, higher strides at %d FPS"%fps)
 	check(stops,"both boots settle after release at %d FPS"%fps)
@@ -119,7 +142,9 @@ func run():
 	a = load("res://Arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
-	check(a.frames.views==16 and a.frames.hands.size()==16*139 and a.sources.size()==16*139*11+4*16*31+6+55,"every actor pose and weapon is present")
+	# Shared thigh plus three sets of shin, directional knees and boots.
+	var limbs = 1+3*(1+2*16)
+	check(a.frames.views==16 and a.frames.hands.size()==16*139 and a.sources.size()==16*139*11+4*16*31+6+limbs,"every actor pose and weapon is present")
 	var valid = true
 	for i in a.sources.size():
 		var bounds = Rect2(Vector2.ZERO,a.FIGURES[a.pages[i]].get_size())

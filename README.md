@@ -32,7 +32,7 @@ godot --headless --import
 godot
 ```
 
-The test uses a temporary Linux data directory. It checks the 16 facing sectors, sprite bounds, planted feet, stride cadence, stopping, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both regions on foot, objective connectivity, water collision, chest and checkpoint state, loot persistence, equipment skills, defeat and retry.
+The test uses a temporary Linux data directory. It checks the 16 facing sectors, sprite bounds, planted feet, level soles, stride cadence, hip motion, stopping after reversals, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both regions on foot, objective connectivity, water collision, chest and checkpoint state, loot persistence, equipment skills, defeat and retry.
 
 With a graphical display, run the following checks from the project root.
 
@@ -48,7 +48,7 @@ With a graphical display, run the following checks from the project root.
 - exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement.
 - grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground canopies fade around the hero.
 - battle.gd owns the simulation, follow camera, encounters, targeting and input. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
-- footwork.gd keeps each supporting foot at its planted position, predicts the other foot’s landing and solves each knee in 3D before projecting it onto the sprite. Heel contacts trigger the footstep sounds.
+- footwork.gd keeps each supporting foot at its planted position, predicts the other foot’s landing and solves each knee in 3D before projecting it onto the sprite. The pelvis dips as the legs extend. The heel lifts first during a stride and the boot settles flat on contact, triggering a footstep sound.
 - magic.gd draws effects grounded in the world. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. The shaders share up to four local lights and use whole-pixel refraction along an expanding wave.
 - gear.gd defines 17 items in five slots. sound.gd generates short combat sounds once and plays the looping scores.
 
@@ -64,7 +64,7 @@ The runtime loads precomputed pixel art. The image builders use geometry, palett
 - `tools/ancients.py` draws each oak with tapered, curved limbs, ridges of bark, roots, moss and clusters of leaves. `tools/cathedral.py` draws the carved pillars, winged sentinels, gates, bridges and smaller stonework.
 - `tools/wilds.py` packs the scenery into a separate sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
 - `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has eight idle frames, 16 walking frames, 20 running frames and five 19-frame actions covering cuts, return swings, thrusts, spellcasting and bow draws. The frame table stores the wrist position for each pose.
-- Three single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The feet can animate independently of the torso during an attack.
+- Three single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The knee plates and boots each have 16 views per equipment style. The feet can animate independently of the torso during an attack.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
 - `tools/icon.py` draws the sun lion, its starry background and the silhouette for Android themed icons.
 - `tools/metal.py` draws the interface medallions. The Relic Vault displays equipped gear on a larger character model.
