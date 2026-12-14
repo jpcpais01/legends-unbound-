@@ -298,9 +298,12 @@ func check_relics():
 		for m in a.mobs: m.wait = 10.
 		a.cast(1)
 		var first = 1000
+		var pierced = false
 		for i in 54:
 			a._process(1./60.)
 			if i==14: first=near.hp
+			# The lance may reach the river after both impacts.
+			if item==11 and a.shots.any(func(s): return s.struck.size()==2): pierced = true
 		valid = near.hp<1000 and a.fields.is_empty()
 		match item:
 			6: valid = valid and a.hp>before and a.hp<=a.gear.max_hp()
@@ -308,7 +311,7 @@ func check_relics():
 			8: valid = valid and far.hp<1000 and first<1000
 			9: valid = valid and far.hp<1000 and first==1000
 			10: valid = valid and near.slow>0 and far.slow>0
-			11: valid = valid and far.hp<1000 and a.shots.any(func(s): return s.struck.size()==2)
+			11: valid = valid and far.hp<1000 and pierced
 		check(valid,a.Gear.SKILLS[item]+" applies its special effect")
 	for cape in [3,4]:
 		a.gear.equipped[2] = cape
@@ -628,14 +631,14 @@ func run():
 		check(reachable,"all objectives reachable in region %d"%region)
 		var bridges = true
 		for span in w.data.bridges:
-			var start = Vector2(span[0]-24,span[2])
-			var end = Vector2(span[1]+24,span[2])
+			var start = w.PLANE*Vector2(span[0]-24,span[2])
+			var end = w.PLANE*Vector2(span[1]+24,span[2])
 			var mid = start.lerp(end,.5)
-			if not w.clear_line(start,end) or w.wet(mid) or w.walkable(mid+Vector2.DOWN*112):
+			if not w.clear_line(start,end) or w.wet(mid) or w.walkable(mid+w.SOUTH*112):
 				bridges = false
 		check(bridges,"all bridge approaches connect and the channels block travel in region %d"%region)
-		var shore = Vector2(1120,656) if region==2 else Vector2(1060,320)
-		check(not w.clear_line(shore,shore+Vector2.UP*200) and w.walkable(w.move(shore,Vector2.UP*200)),"deep water blocks attacks and dashes")
+		var shore = w.PLANE*(Vector2(1120,656) if region==2 else Vector2(1060,320))
+		check(not w.clear_line(shore,shore-w.SOUTH*200) and w.walkable(w.move(shore,-w.SOUTH*200)),"deep water blocks attacks and dashes")
 		touch(0,Vector2(798,45)+a.top_right)
 		check(a.screen=="map" and w.route.size()>12,"overview with navigable route")
 		touch(0,Vector2(480,335))
@@ -647,9 +650,9 @@ func run():
 			for ford in [Vector2(1120,1380),Vector2(2220,630)]:
 				var water = false
 				for x in range(-218,219,8):
-					var p = ford+Vector2(x,0)
+					var p = w.PLANE*(ford+Vector2(x,0))
 					if w.walkable(p) and w.wet(p): water = true
-				check(water and w.clear_line(ford-Vector2(218,0),ford+Vector2(218,0)),"shallow ford crossing at "+str(ford))
+				check(water and w.clear_line(w.PLANE*(ford-Vector2(218,0)),w.PLANE*(ford+Vector2(218,0))),"shallow ford crossing at "+str(ford))
 		var check_retry = false
 		var treasure = false
 		var walked = 0.
@@ -698,7 +701,7 @@ func run():
 	check(a.screen=="" and a.area==2 and a.gear.cycle==0,"keep exploring does not restart the cycle")
 	a.gear.restore()
 	a.resume_journey()
-	check(a.area==2 and a.world.unlocked and a.world.lit.size()==3 and a.world.opened.size()>=1 and a.hero==a.world.TRAILHEAD and a.world.walkable(a.hero),"restored bells, opened chests, pass and last checkpoint")
+	check(a.area==2 and a.world.unlocked and a.world.lit.size()==3 and a.world.opened.size()>=1 and a.hero==a.world.trailhead and a.world.walkable(a.hero),"restored bells, opened chests, pass and last checkpoint")
 	a.hero = a.world.data.exit
 	a.travel()
 	touch(0,Vector2(480,335))

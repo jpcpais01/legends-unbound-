@@ -94,7 +94,7 @@ func run():
 	a.reset()
 	s._process(.8)
 	check(s.track==4 and s.beds[4].playing and s.beds[4].volume_db>-25.,"Sunmeads score and wind in the rye")
-	a.hero = a.world.TRAILHEAD
+	a.hero = a.world.trailhead
 	for tick in 35: s._process(.1)
 	check(s.beds[1].playing and not s.beds[4].playing,"wind replaces the rye beyond the pass")
 	a.area = 1

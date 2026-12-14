@@ -136,8 +136,6 @@ func ground_pass(a,actors):
 		if age>0. and grass.p.distance_squared_to(a.hero)<520.*520.:
 			light(grass.p,FIRE,87.,21.,.54*a.grove.intensity(age))
 	for s in a.shots: projectile(a,actors,s)
-	a.ground.material.set_shader_parameter("ground_at",a.ground.position)
-	a.ground.material.set_shader_parameter("ground_scale",a.ground.scale)
 	for mat in [a.material,a.ground.material]:
 		mat.set_shader_parameter("wave",wave)
 		mat.set_shader_parameter("wave_color",wave_color)

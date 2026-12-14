@@ -17,6 +17,7 @@ func place(region,p,gear,bearing):
 	a.area = region
 	a.gear.equipped = gear
 	a.reset()
+	p = a.world.PLANE*p
 	a.hero = p
 	a.face = bearing
 	a.travel_face = bearing
@@ -32,16 +33,16 @@ func _process(_dt):
 		return frame>492
 	match frame:
 		0: place(0,Vector2(1128,1680),[6,4,0,1,3],.65)
-		10: a.stick = Vector2(.80,0)
+		10: a.stick = a.world.EAST.normalized()*.8
 		183: a.stick = Vector2.ZERO
 		195:
 			place(0,Vector2(2890,1138),[0,0,0,1,0],-PI*.5)
 			a.world.lit = a.world.data.shrines.duplicate()
 			a.world.unlocked = true
-			a.stick = Vector2(0,-.64)
+			a.stick = -a.world.SOUTH.normalized()*.64
 		265: a.stick = Vector2.ZERO
 		300: place(1,Vector2(1418,987),[1,1,1,1,1],.6)
-		310: a.stick = Vector2(.86,0.)
+		310: a.stick = a.world.EAST.normalized()*.86
 		462: a.stick = Vector2.ZERO
 		480:
 			a.sound.suspend(true)

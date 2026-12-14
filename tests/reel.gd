@@ -31,11 +31,11 @@ func _process(_delta):
 	if frame==20: a.stick = Vector2(-.65,.035)
 	if frame==110:
 		a.reset()
-		place(Vector2(830,324))
-		a.stick = Vector2.RIGHT
+		place(a.world.PLANE*Vector2(830,324))
+		a.stick = a.world.EAST.normalized()
 		a.cast(2,true)
-	if frame==141: a.stick = Vector2(.67,0.)
-	if frame==185: a.stick = Vector2.RIGHT
+	if frame==141: a.stick = a.world.EAST.normalized()*.67
+	if frame==185: a.stick = a.world.EAST.normalized()
 	if frame==199: a.cast(1,true)
 	if frame==226: a.touches[1] = 0
 	if frame==278:
@@ -44,14 +44,14 @@ func _process(_delta):
 		a.world.lit = a.world.data.shrines.duplicate()
 		a.world.unlocked = true
 		a.world.last_cell = Vector2i(-1,-1)
-		a.hero = a.world.data.exit+Vector2(0,250)
+		a.hero = a.world.data.exit+a.world.SOUTH*250
 		a.face = -PI/2
 		a.travel_face = a.face
 		a.feet.reset(a.hero,a.face)
 		a.follow(0.)
-		a.stick = Vector2.UP*.72
+		a.stick = -a.world.SOUTH.normalized()*.72
 		a.started = true
-	if frame>=278 and frame<390 and a.hero.y-a.world.data.exit.y<73.:
+	if frame>=278 and frame<390 and a.hero.distance_to(a.world.data.exit)<73.:
 		a.stick = Vector2.ZERO
 	if frame==390:
 		a.exploring = true

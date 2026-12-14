@@ -16,18 +16,17 @@ float pool(vec2 p,float r) {
 	return max(0.,1.-dot(q,q));
 }
 // Project the expanding crest onto the floor. Offsets snap to whole texels.
-uniform vec2 ground_at;
-uniform vec2 ground_scale;
+uniform vec2 origin;
 // Ground geometry is centered on the entire landscape. Region UVs
 // address each strip independently, including its refraction gutter.
 varying vec2 ground_pixel;
 void vertex() {
-	ground_pixel = VERTEX;
+	ground_pixel = (MODEL_MATRIX*vec4(VERTEX,0.,1.)).xy-origin;
 }
 void fragment() {
 	vec2 uv = UV;
 	vec2 p = ground_pixel;
-	vec2 point = ground_at + p*ground_scale;
+	vec2 point = p;
 	vec2 offset = vec2(0.);
 	float crest = 0.;
 	if (wave.w > 0.) {
@@ -40,6 +39,10 @@ void fragment() {
 		offset = floor(delta/max(1.,r) * (crest*(3.+caustic*3.)) + .5);
 		crest *= .73+.27*caustic;
 	}
+	// Reconstruct painted texel boundaries on the oblique plane.
+	vec2 tc = uv/TEXTURE_PIXEL_SIZE;
+	vec2 edge = clamp(fwidth(tc)*.43,vec2(.21),vec2(.5));
+	uv = (floor(tc-.5)+.5+smoothstep(.5-edge,.5+edge,fract(tc-.5)))*TEXTURE_PIXEL_SIZE;
 	vec4 surface = texture(TEXTURE,uv+offset*TEXTURE_PIXEL_SIZE);
 	vec3 c = surface.rgb;
 	vec3 reflected = vec3(0.);
@@ -73,20 +76,23 @@ void fragment() {
 		// wavelets catch the gold of the braziers against the dark stone.
 		for (int i=0; i<span_count; i++) {
 			vec4 span = spans[i];
-			vec2 local = point-span.xy;
-			if (local.y< -215. || local.y>283. || local.x< -64. || local.x>span.z+64.) continue;
+			vec2 local = plan(point)-span.xy;
+			if (local.y< -215. || local.y>283. || local.x< -132. || local.x>span.z+64.) continue;
 			float pitch = span.z/span.w;
-			float pier = abs(local.x-clamp(round(local.x/pitch),0.,span.w)*pitch);
+			// A pier rises vertically, so its foot is downstream of its
+			// crown in both plan coordinates.
+			vec2 foot = local - mat2(to_plan.xy,to_plan.zw)*vec2(0.,110.);
+			float pier = abs(foot.x-clamp(round(foot.x/pitch),0.,span.w)*pitch);
 			float opening = smoothstep(-16.,20.,min(local.x,span.z-local.x));
 			float vault = 1.-smoothstep(83.,164.,abs(local.y-8.)+eddy*2.);
-			float footing = 1.-smoothstep(8.,34.,length(vec2(pier,(local.y-140.)*1.35)));
+			float footing = 1.-smoothstep(8.,34.,length(vec2(pier,(foot.y-72.)*1.35)));
 			shelter = max(shelter,max(opening*vault,footing*.81));
-			float radius = length(vec2(pier,(local.y-148.)*2.7));
+			float radius = length(vec2(pier,(foot.y-73.)*2.7));
 			float rim = smoothstep(.67,1.,sin(radius*.62-t*3.1+swell));
 			float froth = (1.-smoothstep(16.,32.,radius))*rim*smoothstep(-.4,.74,broken);
 			reflected += vec3(.34,.74,.79)*froth*.61;
-			float bank = min(abs(local.x-7.),abs(local.x-span.z+7.));
-			float flame = pool(vec2((bank+eddy*7.+swell*4.)*2.3,local.y-158.),92.);
+			float bank = min(abs(foot.x-7.),abs(foot.x-span.z+7.));
+			float flame = pool(vec2((bank+eddy*7.+swell*4.)*2.3,foot.y-84.),92.);
 			float fleck = smoothstep(.22,1.42,eddy+broken*.64+crestline);
 			if (!meadow) reflected += vec3(1.,.51,.12)*flame*flame*(.12+.85*fleck);
 		}

@@ -5,6 +5,7 @@ uniform sampler2D grove_sheet : source_color, filter_linear, repeat_disable;
 uniform sampler2D livery : source_color, filter_nearest, repeat_disable;
 uniform sampler2D relief_sheet : source_color, filter_linear, repeat_disable;
 uniform vec2 eye;
+uniform vec2 south;
 varying vec3 relief;
 uniform vec2 origin;
 uniform vec2 hero_at;
@@ -28,10 +29,10 @@ vec2 environment_at(vec2 point, float height) {
 	// Intersect the ray through the raised pixel with the floor. A short
 	// obstruction below the receiving surface cannot shade that surface.
 	vec2 floor_point = point + height * vec2(.38,1.38);
-	vec2 mask = texture(light_field,(floor_point-map_origin)/map_span).rg;
+	vec2 mask = texture(light_field,(plan(floor_point)-map_origin)/map_span).rg;
 	float blocker = mask.g*382.5/max(.01,mask.r);
 	float shade = mask.r*smoothstep(-8.,12.,blocker-height);
-	float fire = texture(light_field,(point+vec2(0.,height)-map_origin)/map_span).b;
+	float fire = texture(light_field,(plan(point+vec2(0.,height))-map_origin)/map_span).b;
 	return vec2(1.-.94*shade,fire);
 }
 
@@ -59,10 +60,10 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 	if (env.y>.002) {
 		// Follow the local gradient of the baked pool, so the warm rim
 		// changes sides when a character walks past a brazier.
-		vec2 fire_uv = (world+vec2(0.,height)-map_origin)/map_span;
+		vec2 fire_uv = (plan(world+vec2(0.,height))-map_origin)/map_span;
 		vec2 step_uv = vec2(10.)/map_span;
-		vec2 slope = vec2(texture(light_field,fire_uv+vec2(step_uv.x,0.)).b,
-			texture(light_field,fire_uv+vec2(0.,step_uv.y)).b)-env.y;
+		vec2 slope = vec2(texture(light_field,fire_uv+to_plan.xy*step_uv).b,
+			texture(light_field,fire_uv+to_plan.zw*step_uv).b)-env.y;
 		float fire_edge = max(0.,dot(normal,slope)*inversesqrt(.0005+dot(slope,slope)));
 		float fire = env.y*(.95+.05*sin(time_of_day*6.));
 		col += vec3(1.,.41,.10)*fire*(.29+.68*face+.93*fire_edge);
@@ -83,7 +84,7 @@ void vertex() {
 	if (abs(TEXTURE_PIXEL_SIZE.x-1./2176.)<.000001) {
 		vec2 foot = MODEL_MATRIX[3].xy-origin;
 		vec2 offset = (MODEL_MATRIX*vec4(VERTEX,0.,0.)).xy;
-		float depth = (COLOR.r*255.-128.)*.5;
+		float depth = COLOR.r*255.-128.;
 		float attr = COLOR.b*255.;
 		float kind = floor((attr+.1)/32.);
 		float flex = (attr-32.*kind)/31.;
@@ -91,6 +92,15 @@ void vertex() {
 		angle = clamp(angle,vec2(-.76,-.22),vec2(.76,.22));
 		float lift = max(-VERTEX.y,0.);
 		float bias = min(lift,300.)*.067;
+		// In the local (east,vertical) frame, reconstruct the full south
+		// axis. All courses, including the bases, stay parallel to paving.
+		if (MODEL_MATRIX[0].y < -.01) {
+			float slope = MODEL_MATRIX[0].y/MODEL_MATRIX[0].x;
+			angle = vec2(south.x,south.y-slope*south.x);
+			bias = 0.;
+		} else if (depth==0. && kind!=5.) {
+			bias = 0.;
+		}
 		if (kind==3. || kind==5.) {
 			float crown = smoothstep(56.,305.,lift);
 			bias = 17.*crown;
@@ -152,7 +162,7 @@ void fragment() {
 		vec4 neighbors = vec4(left.a,right.a,above.a,below.a);
 		if (tint.r<.001) {
 			if (code.a<.5) discard;
-			vec3 env = texture(light_field,(world-map_origin)/map_span).rgb;
+			vec3 env = texture(light_field,(plan(world)-map_origin)/map_span).rgb;
 			float sun = sky_field(world,time_of_day).x*(1.-env.r);
 			vec3 incident = radiance(world,0.,vec2(0.));
 			float spill = max(incident.r,max(incident.g,incident.b))+env.b+pulse*max(0.,1.-length(world-flare_at)*.006);
@@ -215,9 +225,9 @@ void fragment() {
 		}
 		if (kind==6.) c *= vec3(.48,.65,.82);
 		if (kind==7.) {
-			float torch = texture(light_field,(world-map_origin)/map_span).b;
+			float torch = texture(light_field,(plan(world)-map_origin)/map_span).b;
 			float glimmer = sin(world.x*.14+world.y*.36+time_of_day*2.);
-			float tide = smoothstep(97.,147.,local.y);
+			float tide = smoothstep(102.,161.,(local.y+.625*local.x)-36.);
 			c *= 1.-.33*tide;
 			c += base*vec3(.13,.41,.58)*tide*(.71+.36*glimmer);
 			c += vec3(1.,.48,.13)*torch*(.38+.08*glimmer)*(.12+base);
@@ -246,7 +256,7 @@ void fragment() {
 		// remain solid. Preserve the silhouette of nearby melee targets.
 		if (tint.a<.99) {
 			float dist = length((world-hero_at+vec2(0.,48.))*vec2(.86,1.));
-			leaf.a *= mix(tint.a,1.,smoothstep(100.,196.,dist));
+			leaf.a *= mix(tint.a,1.,smoothstep(60.,126.,dist));
 		}
 		COLOR = leaf;
 	}

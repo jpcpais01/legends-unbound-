@@ -8,6 +8,7 @@ import ancients
 import numpy as np
 import sanctuary as s
 from cathedral import Cathedral
+import weathering
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import distance_transform_edt
 
@@ -332,6 +333,27 @@ REGIONS = [
 ]
 
 
+def bank_depth(land):
+    # Cast parallel rays down the screen, retaining the closest overhang.
+    # A southward step of one plan pixel descends 1.2578125 on screen.
+    yy = np.arange(H,dtype=np.int16)[:,None]
+    xx = np.arange(W,dtype=np.int16)[None,:]
+    shear = np.rint(yy*.8125).astype(np.int16)
+    upright = land[yy,(xx-shear)%W]
+    last = np.maximum.accumulate(np.where(upright,yy,np.int16(-400)),axis=0)
+    return yy-last[yy,(xx+shear)%W]
+
+
+def anchor_banks(height,bridges):
+    # Match the 108-pixel foundations, then slope back down to the
+    # natural shore. Height is measured along the inverse projection.
+    for start,end,y in bridges:
+        v,u=np.ogrid[-275:321,-128:end-start+129]
+        patch=height[y+OY-275:y+OY+321,start+OX-128:end+OX+129]
+        t=np.clip((281-abs(v-43))/124,0,1)*np.clip((min(end-start,480)+210-abs(2*u-end+start))/126,0,1)
+        patch[:]=patch+(86-patch)*t*t*(3-2*t)
+
+
 def channel(dist, grain, patches, start, end, y):
     # Fit the banks to the abutments. Blend back into the existing contours
     # upstream and downstream, leaving the river open behind the entire span.
@@ -341,7 +363,7 @@ def channel(dist, grain, patches, start, end, y):
     area = np.s_[y - 230 : y + 251, x - 96 : x + width + 97]
     v, u = np.ogrid[-230:251, -96 : width + 97]
     bend = np.clip((abs(v) - 74) / 85, 0, 1)
-    bank = 10 - np.minimum(u, width - u) + (12 + bend * 29) * patches[area] + 6 * grain[area]
+    bank = 10 - 57*bend - np.minimum(u, width - u) + (12 + bend * 29) * patches[area] + 6 * grain[area]
     along = np.clip(np.minimum(v + 230, 250 - v) / 85, 0, 1)
     across = np.clip((np.minimum(u, width - u) + 96) / 72, 0, 1)
     blend = along * across
@@ -375,32 +397,35 @@ def bridge(width, dark):
 
 
 def crossing(start, end, y, dark, alpha):
-    width = end - start
-    ground, brush = s.im, s.d
-    span = bridge(width, dark)
-    s.im, s.d = ground, brush
-    x, y = start + OX - 16, y + OY
-    # A cool shadow above the waterline leaves the moving highlights visible.
-    bottom = y + 150
-    region = np.s_[y - 80 : bottom + 2, x : x + span.width]
-    shade = np.clip((bottom + 14 - np.arange(y - 80, bottom + 2)) / 85, 0, 1)
-    opacity = np.uint8(shade[:, None] * (alpha[region] < 255) * 112)
-    s.im.paste((6, 15, 29), (x, y - 80, x + span.width, bottom + 2), Image.fromarray(opacity))
-    s.im.paste(span, (x, y - 80), span)
-    alpha[region][np.asarray(span.getchannel("A")) > 0] = 255
-    # Each opening must expose the same depth field as the river below it.
-    count = round(width / 150)
-    for i in range(count):
-        mid = start + OX + round(width * (i + .5) / count)
-        assert alpha[y, mid] == 255 and np.all(alpha[y+108:y+151, mid] < 255)
-    # Reflect only the masonry, with a broken, fading edge on the current.
-    for row in range(86):
-        v = bottom + row
-        dx = round(3 * sin(row * 0.57) + 4 * sin(0.31 * row))
-        source = span.crop((0, 229 - row, span.width, 230 - row))
-        wet = alpha[v, x + dx : x + span.width + dx] < 255
-        opacity = np.asarray(source.getchannel("A")) * wet * .52 * (1 - row / 86) ** 1.4
-        s.im.paste(source, (x + dx, v), Image.fromarray(np.uint8(opacity)))
+    # The bridge is a separate model. Bake only the penumbra cast down the
+    # channel. No opaque part of the arch is duplicated in the river texture.
+    x,y=start+OX,y+OY
+    width=end-start
+    v,u=np.ogrid[-115:226,-85:width+56]
+    shadow=np.clip((117-abs(v-37))/43,0,1)*np.clip(np.minimum(u+57,width+26-u)/29,0,1)
+    region = np.s_[y-115:y+226,x-85:x+width+56]
+    shadow*=np.where(alpha[region]<255,99,36)
+    s.im.paste((7,13,28),(x-85,y-115,x+width+56,y+226),Image.fromarray(np.uint8(shadow)))
+    assert np.all(alpha[y+80:y+150,x+width//2-24:x+width//2+24]<255)
+
+
+def cast_shadow(sprite, scale, dx, dy):
+    # Project a vertical caster back into plan space. East=(1,-5/8),
+    # south=(13/16,3/4). One unit of height casts (.38,.38) on screen.
+    corners=np.array([[0,0],[sprite.width,0],[0,sprite.height],[sprite.width,sprite.height]])
+    basis=np.array([[1,.8125],[-.625,.75]])
+    rays=np.array([[.9,-.38],[0,-.38]])
+    transform=np.linalg.inv(basis)@rays*scale
+    bounds=(corners+[dx,dy])@transform.T
+    start=np.floor(bounds.min(axis=0)).astype(int)
+    extent=tuple(np.ceil(bounds.max(axis=0)).astype(int)-start)
+    inverse=np.linalg.inv(transform)
+    translation=inverse@start-[dx,dy]
+    coeff=np.column_stack([inverse,translation]).flatten()
+    silhouette=sprite.getchannel("A").transform(extent,Image.Transform.AFFINE,coeff)
+    h,w=np.ogrid[:extent[1],:extent[0]]
+    height=-(w*inverse[1,0]+h*inverse[1,1]+translation[1]+dy)*scale
+    return silhouette,Image.fromarray(np.uint8(np.clip(height/1.5,0,255))),start
 
 
 def landscape(dark, data):
@@ -470,9 +495,8 @@ def landscape(dark, data):
     land = dist > 0
     # Extrude ledges in projection. Low beaches at the other banks allow wading.
     height = np.int16(np.clip(68 + cloud * 74, 32, 104))
-    yy = np.arange(H)[:, None]
-    last = np.maximum.accumulate(np.where(land, np.int16(yy), -400), axis=0)
-    drop = np.int16(yy) - last
+    drop = bank_depth(land)
+    anchor_banks(height,data["bridges"])
     cliff = (drop <= height) & ~land
     depth = np.clip(-dist / 166 + patches * 0.13 + grain * 0.04, 0, 1)
     # Reflected sky in the current between the piers.
@@ -511,10 +535,13 @@ def landscape(dark, data):
         else "0e1e2b 172a34 25383c 364643 495649 63654b 827952",
     )
     color[cliff] = rock[cliff]
+    toe = (~land) & ~cliff & (drop<=height+24)
+    color[toe] *= np.clip(.51+.022*(drop-height)[toe],.48,1.)[:,None]
     del rock, fissure, ledge
     color[(drop < 6) & cliff] *= 1.48
     color[(abs(dist) < 3) & land] *= 1.31
     alpha = np.uint8(np.where(land | cliff, 255, 244 - np.floor(depth * 28) * 8))
+    alpha[toe & (drop<height+4+grain*5)] = 231
     # Tile the spine of each path, then erode it back into grass at the edges.
     road = path + grain * 15 + patches * 68 + rough * 6
     track = (road < 90) & land
@@ -522,29 +549,20 @@ def landscape(dark, data):
     s.im = Image.fromarray(np.uint8(color))
     s.d = ImageDraw.Draw(s.im)
     del color
-    for j, y in enumerate(range(0, H, 16)):
-        for x in range(28 * (j % 2), W, 56):
-            if (
-                road[y, x] > (104 if dark else 60) and (not dark or rand(0, 4))
-            ) or dist[y, x] < 16:
+    # Lay flagstones on the two plan axes. Each course has a narrow
+    # bevel and a darker return that catches the light on the rising road.
+    for j,y in enumerate(range(20,H-20,29)):
+        for x in range(34+27*(j%2),W-31,55):
+            if (road[y,x]>(104 if dark else 64) and (not dark or rand(0,4))) or dist[y,x]<20:
                 continue
-            u, v = x + rand(-2, 2), y + rand(-1, 1)
-            c = s.tone(s.stone, U(0.81, 1.08))
-            s.gem(u, v + 2, 28, 16, s.shade)
-            s.gem(u, v, 27, 15, c)
-            s.path(s.tone(c, 1.28), u - 24, v, u, v - 14, u + 22, v - 2)
-            if rand(0, 3) == 0:
-                s.path(
-                    s.tone(c, 0.68),
-                    u + 16,
-                    v - 8,
-                    u + 6,
-                    v - 3,
-                    u + 10,
-                    v,
-                    u + 2,
-                    v + 6,
-                )
+            u,v=x-27,y-14
+            c=s.tone(s.stone,U(.79,1.08))
+            s.box(u,v,55,29,s.shade)
+            s.poly(c,u+3,v+1,u+53,v+1,u+53,v+25,u+50,v+27,u+1,v+27,u+1,v+3)
+            s.path(s.tone(c,1.37),u+1,v+25,u+1,v+3,u+4,v+1,u+49,v+1)
+            s.path(s.tone(c,.73),u+5,v+27,u+50,v+27,u+53,v+25,u+53,v+5)
+            if rand(0,3)==0:
+                s.path(s.tone(c,.66),u+18,v,u+24,v+7,u+22,v+10,u+30,v+17)
     # Small chipped facets and fractured corners rather than solid floor diamonds.
     wear = R.Random(727 + dark)
     for i in range(67000):
@@ -591,7 +609,7 @@ def landscape(dark, data):
                     s.box(a, b, 1, 1, "fffddb")
     for x, y in data["shrines"] + [data["boss"], (480, 293)]:
         r = 115 if x == 480 else 246 if (x, y) == data["boss"] else 164
-        size = (r * 2, int(r * 1.16))
+        size = (r * 2, int(r * 1.91))
         cut = Image.new("L", size)
         ImageDraw.Draw(cut).ellipse((0, 0, size[0] - 1, size[1] - 1), 255)
         s.im.paste(
@@ -628,32 +646,11 @@ def landscape(dark, data):
         # Shadows project away from the high light at the top left.
         ax = int(h * 0.41)
         if tree or key.startswith(("pillar", "gate", "altar", "watchman")):
-            silhouette = sprite.getchannel("A").resize(
-                (int(sprite.width * scale * 0.9), int(h * 0.38))
-            )
-            silhouette = silhouette.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-            silhouette = silhouette.transform(
-                (silhouette.width + ax, silhouette.height),
-                Image.Transform.AFFINE,
-                (1, -1, 0, 0, 1, 0),
-            )
-            # Each row of the projection travels .38 pixels down the
-            # ground per pixel of caster height. Encode 0..382.5 pixels.
-            heights = np.arange(silhouette.height) / (.38 * 1.5)
-            ramp = Image.fromarray(np.uint8(np.clip(heights[:, None], 0, 255)))
-            at = (x + int(dx * scale * 0.9), y)
+            silhouette,ramp,offset=cast_shadow(sprite,scale,dx,dy)
+            at = (x+int(offset[0]),y+int(offset[1]))
             coverage.paste(255, at + (at[0]+silhouette.width, at[1]+silhouette.height), silhouette)
-            blocker.paste(ramp.resize(silhouette.size), at, silhouette)
-            shade.paste(
-                156,
-                (
-                    x + int(dx * scale * 0.9),
-                    y,
-                    x + int(dx * scale * 0.9) + silhouette.width,
-                    y + silhouette.height,
-                ),
-                silhouette,
-            )
+            blocker.paste(ramp, at, silhouette)
+            shade.paste(156,at+(at[0]+silhouette.width,at[1]+silhouette.height),silhouette)
         r = int(min(80, sprite.width * scale * 0.54))
         sh.ellipse((x - r, y - r // 4, x + r, y + r // 4), 175)
         if key.startswith(("fire", "altar")):
@@ -766,7 +763,7 @@ def landscape(dark, data):
         tree = i < 1250
         # Keep the projected crowns off the roads and combat circles.
         if tree and (
-            path[b - 155, a] < 158
+            path[b - 134, a + 109] < 158
             or any(
                 abs(u - x) < 229 and -55 < y - v < 416 for u, v in goals + [(480, 293)]
             )
@@ -788,8 +785,8 @@ def landscape(dark, data):
         # Reserve a clear apron for the arch without shifting other placements.
         gx, gy = data["exit"]
         over_span = any(
-            a - (190 if tree else 40) < x < b + (190 if tree else 40)
-            and 0 < y - j < (535 if tree else 395 if key.startswith("pillar") else 196)
+            a - (420 if tree else 215) < x < b + (160 if tree else 54)
+            and 0 < y - j < (425 if tree else 315 if key.startswith("pillar") else 150)
             for a, b, j in data["bridges"]
         )
         if over_span or (abs(x - gx) < 397 and -165 < y - gy < (537 if tree else 385)):
@@ -925,6 +922,7 @@ def landscape(dark, data):
                 if j == 2:
                     s.oval(u, v - 3, 4, 3, "ffd3c6")
                     s.box(u, v - 4, 2, 2, "ffb420")
+    weathering.footings(s.im,land,props,data["bridges"],(OX,OY),dark)
     c = np.array(s.im, dtype="f")
     illumination = 1 + cloud * 0.53 + grain * 0.12 + patches * 0.18 + rough * 0.085
     illumination -= np.asarray(shade.filter(ImageFilter.GaussianBlur(3))) * 0.00338

@@ -176,7 +176,7 @@ func run():
 		for tick in 22: arena._process(.03)
 		await snapshot()
 		check(grass.squash<.15,"grass recovers along the trail")
-	arena.hero = Vector2(1060,325)
+	arena.hero = arena.world.PLANE*Vector2(1060,325)
 	arena.stick = Vector2.ZERO
 	arena.velocity = Vector2.ZERO
 	arena.follow(0.)
@@ -209,7 +209,7 @@ func run():
 		m.awake = true
 		arena.mobs = [m]
 		arena.follow(0.)
-		check(arena.gate_view==0. and arena.hero.y-arena.camera.y==arena.CENTER.y,"active combat keeps the hero centered in region %d"%area)
+		check(arena.gate_view==0. and absf(arena.hero.y-arena.camera.y-arena.CENTER.y)*root.get_screen_transform().get_scale().y<=.501,"active combat keeps the hero centered in region %d"%area)
 	arena.sound.music.stop()
 	await create_timer(.3).timeout
 	arena.queue_free()

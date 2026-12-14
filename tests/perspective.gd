@@ -11,7 +11,7 @@ class Gallery extends "res://arena.gd":
 		material.set_shader_parameter("time_of_day",clock)
 		material.set_shader_parameter("eye",Vector2(480.+offset_x,270.))
 		draw_rect(Rect2(0,0,960,540),Color.BLACK)
-		draw_set_transform(FOOT)
+		draw_set_transform_matrix(grove.masonry({"p":FOOT,"scale":1.}))
 		draw_mesh(scenery[subject],RELIEF)
 		draw_set_transform(Vector2.ZERO)
 
@@ -57,8 +57,19 @@ func run():
 	gallery.sound.music.stop()
 	gallery.sound.suspend(true)
 	check(gallery.scenery.size()==44,"all scenery meshes loaded")
+	var world = gallery.world
+	check(world.atlas.mill[3]>600 and world.atlas.sail[2]>210,"mill, gallery and sails at actor scale")
+	var frame = gallery.grove.masonry({"p":Vector2.ZERO,"scale":1.})
+	check(frame.x==world.EAST and frame.y==Vector2.DOWN,"gate courses align with steps and walls rise vertically")
 	for area in 2:
 		var region = gallery.world.regions[area]
+		for subject in ["watchman","altar","chest","fire"]:
+			var key = subject+str(area)
+			var arrays = gallery.scenery[key].surface_get_arrays(0)
+			var depth = {}
+			for color in arrays[Mesh.ARRAY_COLOR]:
+				depth[color.r8] = true
+			check(depth.size()>=(32 if subject=="watchman" else 8),"modeled depth on "+key)
 		var complete = true
 		for e in region.props:
 			if not e[0].begins_with("grass") and not gallery.scenery.has(e[0]): complete = false
@@ -67,7 +78,9 @@ func run():
 			var bridge = region.bridges[index]
 			var key = "span%d_%d"%[area,index]
 			var box = gallery.scenery[key].get_aabb()
-			check(box.position.x==-16 and box.size.x==bridge[1]-bridge[0]+33,"span matches river channel "+key)
+			var end = world.EAST*(bridge[1]-bridge[0])
+			var edge = world.SOUTH*72
+			check(box.position.x<=-edge.x and box.end.x>=end.x+edge.x and box.position.y<=end.y-edge.y and box.end.y>edge.y+95,"diagonal deck and piers span the channel "+key)
 		gallery.subject = "pillar%d_2"%area
 		var center = await capture(0.,2.)
 		var left = await capture(525.,2.)
@@ -76,7 +89,7 @@ func run():
 		var lhs = run_width(left)
 		var rhs = run_width(right)
 		print("Shaft widths ",[lhs,mid,rhs])
-		check(mid>=42 and lhs>mid+13 and rhs>mid+13,"exposed stone returns on both edges in region %d"%area)
+		check(mid>=77 and abs(lhs-mid)<2 and abs(rhs-mid)<2,"square shaft keeps both faces through a pan in region %d"%area)
 		var mast = Rect2i(422,100,116,303)
 		var repeat = await capture(525.,2.)
 		check(repeat.get_region(mast).get_data()==left.get_region(mast).get_data(),"no drift after changing view in region %d"%area)

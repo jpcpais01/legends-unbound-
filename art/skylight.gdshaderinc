@@ -1,4 +1,9 @@
 uniform bool meadow = false;
+uniform vec4 to_plan = vec4(1.,0.,0.,1.);
+uniform vec2 plan_offset;
+vec2 plan(vec2 p) {
+	return mat2(to_plan.xy,to_plan.zw)*p+plan_offset;
+}
 // The same world-space shafts fall across stone, water and overhanging boughs.
 // Cool skylight in the umbra, amber rim in the sun, silver in the vault.
 // x is direct irradiance and y is the light scattered in the shaft.

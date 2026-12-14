@@ -219,8 +219,9 @@ func step(side,speed,wet):
 	if muted or get_parent().on_title: return
 	var a = get_parent()
 	var surface = 1 if a.area==1 else 0
+	var foot = a.world.inverse*a.hero
 	for bridge in a.world.data.bridges:
-		if a.hero.x>=bridge[0] and a.hero.x<=bridge[1] and absf(a.hero.y-bridge[2])<36.: surface = 3
+		if foot.x>=bridge[0] and foot.x<=bridge[1] and absf(foot.y-bridge[2])<68.: surface = 3
 	if wet: surface = 2
 	var id = BOOTS[surface]
 	var pick = (last.get(id,0)+variation.randi_range(1,2))%3

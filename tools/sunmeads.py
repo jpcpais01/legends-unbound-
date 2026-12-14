@@ -6,10 +6,12 @@ from random import Random
 import random
 
 import numpy as np
+import weathering
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import distance_transform_edt, label
 from scipy.interpolate import CubicSpline
 import sanctuary as s
+import hamlet
 import wilds
 from wilds import W, H, OX, OY
 
@@ -21,6 +23,7 @@ gold = 'e09a39'
 sun = 'fff6ae'
 stone = '413645 61505b 886556 af886b d7b886 f4d79a'.split()
 sprites = {}
+mills = [(201,473,.94),(1360,964,1.),(1900,1760,.97),(2770,1740,1.02)]
 bells = [(805,515),(1680,1380),(2640,990)]
 bridges = [(970,1270,656),(2070,2370,1460)]
 exit_at = (3000,320)
@@ -92,116 +95,32 @@ def grasses():
         finish('grass2_'+str(i),50,72)
 
 
-def trim(x,y,w):
-    for j,c in enumerate([ink,'fff0b0','d9a64c','73422d','302234','b17944',ink]):
-        box(c,x-w,y+j,x+w,y+j)
-
-
-def wall(x,y,w,h):
-    box(ink,x-w-1,y,x+w+1,y+h)
-    for u in range(-w,w+1):
-        k = round(2.5+1.8*cos((u/w+.42)*2.67))
-        line(stone[max(0,k)],(x+u,y),(x+u,y+h))
-    for j in range(y+6,y+h,9):
-        line('836048',(x-w,j),(x+w,j))
-        for u in range(x-w+ri(3,18),x+w,20):
-            line('936d57',(u,j),(u,j-7))
-    for _ in range(h*w//13):
-        u,v=ri(x-w,x+w),ri(y,y+h)
-        line(pick(stone[1:4]),(u,v),(u+ri(1,3),v))
-
-
-def roof(x,y,w,h):
-    poly(ink,(x,y-h-5),(x+w+3,y),(x,y+9),(x-w-3,y))
-    for side in (-1,1):
-        for j in range(h,0,-6):
-            v=x+side*w*(1-j/h)
-            t=x+side*w*(1-(j-6)/h)
-            poly('376071' if side<0 else '243349',(x,y-j),(v,y-j),(t,y-j+6),(x,y-j+11))
-            line('73a9a0' if side<0 else '42566b',(x,y-j+8),(t,y-j+6))
-        line(gold,(x,y-h),(x+side*w,y),w=2)
-        line(sun,(x,y-h),(x+side*w,y-2))
-    line(gold,(x,y-h-22),(x,y+8),w=3)
-    line(sun,(x-1,y-h-21),(x-1,y+7))
-    oval(gold,x,y-h-7,5,5)
-    oval(sun,x-2,y-h-9,2,2)
-
-
 def buildings():
-    start(212,294)
-    x=106
-    wall(x,102,62,171)
-    for j in range(5): trim(x,265+5*j,64+j*3)
-    for a in range(-2,3):
-        u=x+a*24
-        box('34212a',u-4,212,u+4,231)
-        box('ffbd4f',u-3,214,u+1,223)
-        line(ink,(u-4,218),(u+4,218))
-        line(ink,(u,212),(u,230))
-    for j in [102,177,200,234,258]: trim(x,j,65)
-    for u in [x-57,x-32,x-6,x+22,x+53]:
-        line('452538',(u,180),(u,208),w=5)
-        line('714132',(u,202),(u+17,182),w=3)
-    for j in range(13):
-        u=x-72+j*12
-        box('412326',u-1,143,u+2,172)
-        line('efaf69',(u,143),(u,171))
-    for j in [140,163,171]: trim(x,j,76)
-    box(ink,x-14,244,x+14,266)
-    oval(ink,x,244,14,9)
-    for u in range(x-11,x+12,3): box('88422b',u,244,u+1,265)
-    trim(x,106,82)
-    roof(x,105,82,82)
-    # Deep eaves, masonry returns and the shadow from the timber gallery.
-    for j,w,h in [(113,62,11),(178,62,14),(207,62,5),(241,62,4)]:
-        for i in range(-w,w+1):
-            for v in range(j,j+int(h*(1+.34*i/w))):
-                c=im.getpixel((x+i,v))
-                im.putpixel((x+i,v),tuple(int(a*b) for a,b in zip(c,[.57,.58,.68]))+(c[3],))
-    for k in (-1,1):
-        for j in range(8):
-            u=x+55*k
-            box('61404a',u-4,212+6*j,u+4,216+6*j)
-            box('c78a52',u-4,212+6*j,u+2,215+6*j)
-        line('e9a23c',(x+15*k,246),(x+15*k,264),w=2)
-    for j in [248,259]:
-        line(ink,(x-11,j),(x+10,j),w=2)
-        for u in [-9,9]: oval(gold,x+u,j,1,1)
-    finish('mill',x,282)
-    # One canvas sail. Its local origin is the axle.
-    start(162,48)
-    poly('4b2330',(0,30),(148,28),(151,35),(0,36))
-    poly('d19c50',(0,30),(148,28),(150,31),(0,32))
-    poly(ink,(41,34),(51,3),(152,1),(149,34))
-    poly('e8c68a',(44,30),(52,5),(150,3),(147,29))
-    for u in range(53,150,12):
-        line('945533',(u,4),(u-5,34),w=2)
-        line(sun,(u+1,5),(u-4,28))
-    for j in (0,1):
-        line('a63320',(130+j*7,4),(125+j*7,29),w=4)
-    line(sun,(50,5),(149,3),w=2)
-    finish('sail',2,33)
-
-    start(160,248)
-    x=80
-    for u in (42,118):
-        wall(u,99,10,131)
-        for v in [106,120,194,214,222]: trim(u,v,14)
-        line(gold,(u,134),(u,192),w=4)
-        line(sun,(u-1,134),(u-1,192))
-        roof(u,108,16,40)
-    for j in range(3): trim(x,226+5*j,54+j*5)
-    wall(x,90,35,22)
-    for j in (85,106,116): trim(x,j,42)
-    roof(x,85,42,60)
-    for k in (-1,1):
-        u=x+55*k
-        poly('6c1328',(u-6,121),(u+7,121),(u+7,188),(u,177),(u-6,193))
-        box('c32d22',u-3,123,u+3,177)
-        poly(sun,(u,132),(u+5,147),(u,156),(u-5,147))
-        line(gold,(u-7,121),(u+9,121),w=3)
-    for r,c in [(14,ink),(12,gold),(10,'204355'),(6,'48d9df'),(3,sun)]: oval(c,x,98,r,r)
-    finish('belfry',80,240)
+    hamlet.mill(sprites)
+    hamlet.belfry(sprites)
+    # Tensioned linen panels and a tapered spar. Each spar is rotated
+    # inside the same oblique plane as the mill's front wall.
+    start(244,70)
+    poly(ink,(0,49),(234,49),(236,59),(0,65))
+    poly('894735',(0,51),(232,51),(233,57),(0,61))
+    line('ecad5c',(0,52),(232,52),w=2)
+    poly(ink,(47,50),(66,4),(239,1),(234,51))
+    poly('c09057',(51,49),(68,6),(237,3),(232,49))
+    for j in range(10):
+        u=68+17*j
+        k=15-j
+        t=6-j*.3
+        poly('ead29b',(u,t),(u+15,t),(u+15-k,46),(u-k,47))
+        poly('ffedb9',(u+2,t+3),(u+12,t+2),(u+10-k,40),(u+2-k,45))
+        line('764030',(u,t),(u-k,56),w=2)
+        line(sun,(u+1,t),(u-k+1,48))
+    for u in [201,214]:
+        line('9a2c28',(u,4),(u-7,48),w=6)
+        line('de5530',(u-2,4),(u-9,48),w=2)
+    for u in [22,30,51,118,226]:
+        box(ink,u,51,u+4,58)
+        line(gold,(u,52),(u,57))
+    finish('sail',2,56)
     start(64,84)
     box(ink,29,1,34,69)
     oval(gold,32,68,6,6)
@@ -248,7 +167,7 @@ def buildings():
 
 def pack():
     # A separate atlas so the two earlier regions rebuild unchanged.
-    sheet=Image.new('RGBA',(1920,1024))
+    sheet=Image.new('RGBA',(1920,1536))
     table={}
     x=y=h=3
     for name,(img,dx,dy) in sorted(sprites.items(),key=lambda z:-z[1][0].height):
@@ -317,6 +236,8 @@ def landscape():
                     blend((25+patch*18+grain*10-side)/24)*.76)
     for u,v in bells+chests+[exit_at]:
         path=np.maximum(path,blend((92+patch*19-np.hypot((x-u)*.74,y-v))/27))
+    for u,v,z in mills:
+        path=np.maximum(path,blend((154*z+roll*22-np.hypot(x-u+48,y-v))/34)*.89)
     soil=blend(.53+field*1.1+roll*.62+patch*.24+sunbreak*.46)
     soil=blend(soil+np.sin((x+y*1.46)*.005)*.21)
     # Olive, straw and copper in broad bands with a green fringe at the water.
@@ -332,11 +253,33 @@ def landscape():
     coast=mix(coast,color('154567'),blend((depth-.29)*1.5))
     coast*=(1.+.21*patch+.11*roll+.095*grain+.08*noise(17,5))[:,:,None]
     tones=mix(tones,coast,water)
+    # Cut past the turf into strata of sunlit limestone. The channels
+    # have a vertical near face under the far bank, tapering to zero
+    # at both gravel crossings so the wading path stays at water level.
+    drop=wilds.bank_depth(~water)
+    height=np.int16((35+roll*26+patch*11)*ford**2)
+    wilds.anchor_banks(height,bridges)
+    cliff=water & (drop<=height)
+    j,i=np.nonzero(cliff)
+    d=drop[j,i]
+    t=d/height[j,i]
+    ledge=(d+patch[j,i]*17+grain[j,i]*6)%15
+    vein=(i+j*.8125+roll[j,i]*46+d*.17+patch[j,i]*7)%27
+    luma=.8-.57*t+.47*patch[j,i]+.26*grain[j,i]+.21*roll[j,i]
+    luma+=(ledge<2)*.19-(ledge>13)*.32-(vein<2)*.26+(vein<4)*.08
+    luma+=.19*(d<4)-.21*((d>=4)&(d<9))
+    lut=np.array([rgb(c) for c in '102632 20383c 354445 4c5350 756554 948064 b89d74 e1b87c ffdd90'.split()])
+    tones[j,i]=lut[np.clip((luma*9).astype(int),0,8)]
+    toe=water & ~cliff & (height>8) & (drop<height+27)
+    tones[toe]*=np.clip(.39+.026*(drop-height)[toe],.4,1.)[:,None]
     # Contours at the edges of the traversable meadow.
     border=np.minimum(np.minimum(x-66,3325-x),np.minimum(y-42,1960-y)*1.36)+roll*34+field*95
     tones*= (.7+.3*blend((border+160)/160))[:,:,None]
     alpha=np.where(water,235.-174*depth,255).astype('uint8')
     grid=np.where(dist>5,1,np.where(depth<.175,2,0))
+    alpha[cliff]=255
+    alpha[toe & (drop<height+4+grain*5)]=232
+    grid[cliff]=0
     grid[border<0]=0
     for u,v,h in bridges:
         grid[h+OY-97:h+OY+105,u+OX:v+OX]=0
@@ -349,6 +292,7 @@ def landscape():
     for _ in range(188000):
         i,j=ri(0,W-1),ri(0,H-1)
         c=base[j,i]
+        if cliff[j,i]: continue
         if water[j,i]:
             if depth[j,i]>.48: continue
             r=ri(1,7)
@@ -388,20 +332,22 @@ def landscape():
             shadow.ellipse((i+2,j-radius*.3,i+radius*2.4,j+radius*.9),108)
             if key in ['belfry','mill']:
                 # Project the building's silhouette along the same vector as the hero.
-                src=sprites[key][0].getchannel('A')
-                w,h=src.size
-                mask=src.transpose(Image.Transpose.FLIP_TOP_BOTTOM).transform(
-                    (w+int(.38*h),int(.38*h)),Image.Transform.AFFINE,(1,-1,0,0,1/.38,0))
-                mask=mask.resize(tuple(round(dim*z) for dim in mask.size))
-                shade.paste(121,(i-round(w*z/2),j),mask)
+                src,dx,dy=sprites[key]
+                mask,_,ofs=wilds.cast_shadow(src,z,dx,dy)
+                shade.paste(145,(i+int(ofs[0]),j+int(ofs[1])),mask)
             if key.startswith(('mill','oak','fir','rock')):
                 region=np.s_[j-radius:j+radius,i-radius:i+radius]
                 dy,dx=np.ogrid[-radius:radius,-radius:radius]
-                grid[region][dx**2+(dy*1.5)**2<(radius*.77)**2]=0
+                if key=='mill':
+                    grid[region][np.maximum(abs(dx),abs(dy))<104*z]=0
+                else:
+                    grid[region][dx**2+(dy*1.5)**2<(radius*.77)**2]=0
     # Footprints are blocked, the freely hanging bells can be reached from either side.
     for u,v in bells: place('belfry',u,v,1,57)
     for u,v in chests: place('chest0',u,v,1,40)
-    for u,v,z in [(430,126,.81),(1405,568,1.),(1960,1648,.83),(2730,1750,.78)]: place('mill',u,v,z,round(77*z))
+    for u,v,z in mills:
+        assert dist[v+OY,u+OX]>130, (u,v,dist[v+OY,u+OX])
+        place('mill',u,v,z,round(151*z))
     for u,v,h in bridges:
         for i in (u-18,v+18):
             place('pillar0_0',i,h-69,.9,35)
@@ -451,8 +397,10 @@ def landscape():
             b=v+ri(-35,35)
             i,j=a+OX,b+OY
             if dist[j,i]<-4 or path[j,i]>.56 or frost[j,i]>.61: continue
+            if any(max(abs(a-m),abs(b-n))<114*z for m,n,z in mills): continue
             variant=flowers if flowers and ri(0,3) else color_id+pick([0,3,6])
             place('grass2_'+str(variant),a,b,ru(.63,1.16))
+    weathering.footings(s.im,~water,data["props"],bridges,(OX,OY),False)
     sm=shade.filter(ImageFilter.GaussianBlur(6))
     coverage=np.asarray(sm,dtype='f')/255.
     light=1.03+.29*sunbreak+.15*field+.1*roll+.06*grain-.73*coverage

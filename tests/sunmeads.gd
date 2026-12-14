@@ -22,6 +22,8 @@ func _process(_dt):
 		return frame>finish+68
 	if frame==0:
 		a.set_process(false)
+		road = a.world.PLANE*PackedVector2Array(road)
+		road = Array(road)
 		a.area = 2
 		a.gear.equipped = [0,0,0,1,0]
 		a.reset()

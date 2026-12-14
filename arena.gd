@@ -64,10 +64,17 @@ func _ready():
 	update_map()
 
 func draw_floor():
-	if vault:
-		ground.draw_texture(vault,-vault.get_size()*.5)
-	else:
-		landscape.draw(ground)
+	# Reflect a border of non-playable terrain into the corners of ultrawide
+	# views. The grid remains finite and the camera never hits a diagonal seam.
+	var size = Vector2(world.SIZE)*world.TILE
+	for x in [-1,0,1]:
+		for y in [-1,0,1]:
+			ground.draw_set_transform(Vector2(x,y)*size,0.,Vector2(1-2*abs(x),1-2*abs(y)))
+			if vault:
+				ground.draw_texture(vault,-size*.5)
+			else:
+				landscape.draw(ground)
+	ground.draw_set_transform(Vector2.ZERO)
 
 func update_map():
 	loaded_area = area
@@ -97,13 +104,19 @@ func update_map():
 	material.set_shader_parameter("light_field",LIGHT_FIELDS[area])
 	material.set_shader_parameter("map_origin",world.ORIGIN)
 	material.set_shader_parameter("map_span",span)
-	ground.position = world.ORIGIN+span*.5
+	ground.transform = world.PLANE*Transform2D(0.,world.ORIGIN+span*.5)
+	ground.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var inv = world.inverse
+	material.set_shader_parameter("south",world.SOUTH)
+	for shader in [ground.material,material]:
+		shader.set_shader_parameter("to_plan",Vector4(inv.x.x,inv.x.y,inv.y.x,inv.y.y))
+		shader.set_shader_parameter("plan_offset",inv.origin)
 	ground.material.set_shader_parameter("dungeon",float(area==1))
 
 func _draw():
 	if loaded_area!=area: update_map()
 	var view = Rect2(camera-extra,get_viewport_rect().size)
-	var gate = world.PASS if area==world.MEADOW else world.data.exit
+	var gate = world.pass_at if area==world.MEADOW else world.data.exit
 	ground.material.set_shader_parameter("gate", Vector3(gate.x,gate.y,float(world.unlocked and view.grow(160.).has_point(gate))))
 	ground.material.set_shader_parameter("walker",Vector3(hero.x,hero.y,feet.speed/170.))
 	material.set_shader_parameter("origin",position)
@@ -112,7 +125,8 @@ func _draw():
 	material.set_shader_parameter("time_of_day",clock)
 	material.set_shader_parameter("dungeon",float(area==1))
 	material.set_shader_parameter("flare_at",flash_at)
-	ground.material.set_shader_parameter("flare_at",flash_at-ground.position)
+	ground.material.set_shader_parameter("flare_at",flash_at)
+	ground.material.set_shader_parameter("origin",position)
 	ground.material.set_shader_parameter("phase",clock)
 	for shader in [ground.material,material]:
 		shader.set_shader_parameter("pulse",pulse)
@@ -164,8 +178,19 @@ func _draw():
 	actors.append({"p":hero,"k":-1})
 	# Equal-depth foliage must retain the same order as neighbors enter
 	# or leave the viewport. Godot's sort alone is unstable for ties.
-	for i in actors.size(): actors[i].order = i
-	actors.sort_custom(func(a,b): return a.p.y<b.p.y if a.p.y!=b.p.y else a.order<b.order)
+	# Sort across the threshold in the same direction as the stairs.
+	# Otherwise the upper brazier and anyone approaching from the right
+	# disappear behind a gate they are actually standing in front of.
+	var threshold = view.grow(840.).has_point(gate)
+	for i in actors.size():
+		var entry = actors[i]
+		entry.order = i
+		entry.paint_y = entry.p.y
+		if threshold:
+			var delta = entry.p-gate
+			var weight = (1.-smoothstep(205.,405.,absf(delta.x)))*(1.-smoothstep(172.,420.,absf(delta.y)))
+			entry.paint_y -= delta.x*world.EAST.y*weight
+	actors.sort_custom(func(a,b): return a.paint_y<b.paint_y if a.paint_y!=b.paint_y else a.order<b.order)
 	for m in actors:
 		if m.k==-1: draw_hero(false,held,actors)
 		elif m.k==-8: cast_piece(knight_tile,hero,m.tint)
@@ -575,11 +600,14 @@ func hud():
 		draw_polyline(arrow,GOLD,3.)
 
 func chart_point(p):
-	return Vector2(480,269)+(p-ground.position)*.145
+	return Vector2(480,269)+(p-ground.position)*.103
 
 func overview():
 	panel(Rect2(173,24,614,491))
-	draw_texture_rect(world.chart,Rect2(chart_point(world.ORIGIN),Vector2(world.SIZE)*16.*.145),false)
+	draw_set_transform_matrix(Transform2D(world.EAST,world.SOUTH,camera+Vector2(480,269)))
+	var paper = Vector2(world.SIZE)*16.*.103
+	draw_texture_rect(world.chart,Rect2(-paper*.5,paper),false)
+	draw_at(Vector2.ZERO)
 	label(Vector2(480,48),["The Dawnwild","Nightfall Vault","The Sunmeads"][area],24,GOLD,true)
 	label(Vector2(756,47),"×",26)
 	# Use the actual land links for the faint road network.
@@ -588,15 +616,15 @@ func overview():
 		var end = chart_point(world.data.nodes[int(link[1])])
 		draw_line(start,end,Color(GOLD,.42),2.,true)
 	for bridge in world.data.bridges:
-		var start = chart_point(Vector2(bridge[0],bridge[2]))
-		var end = chart_point(Vector2(bridge[1],bridge[2]))
+		var start = chart_point(world.PLANE*Vector2(bridge[0],bridge[2]))
+		var end = chart_point(world.PLANE*Vector2(bridge[1],bridge[2]))
 		draw_line(start,end,Color("58473a"),11.)
 		for offset in [-5.,5.]:
-			var v = Vector2(0,offset)
+			var v = world.SOUTH*offset
 			draw_line(start+v,end+v,GOLD,1.)
 		for i in 12:
 			var p = start.lerp(end,(i+.5)/12.)
-			draw_line(p-Vector2(0,4),p+Vector2(0,4),BRASS,2.)
+			draw_line(p-world.SOUTH*4,p+world.SOUTH*4,BRASS,2.)
 	var compass = Vector2(215,416)
 	ring(compass,19.,BRASS)
 	for i in 8:

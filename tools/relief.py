@@ -1,7 +1,7 @@
 """Build the pixel-painted architecture and split oak canopies.
 
-World axes are right, down and toward the viewer. The second coordinate
-already includes the fixed camera pitch. Depth remains live until rendering.
+Architecture uses east, vertical down and south. Pitch is applied once at
+render time. Bridges use the same axes baked into their projected vertices.
 Faces are wound in painter order within each prop, then sorted by the game
 with actors and the rest of the scenery at their original ground anchors.
 """
@@ -10,6 +10,7 @@ from pathlib import Path
 from random import Random
 import struct
 import numpy as np
+import weathering
 from PIL import Image, ImageDraw
 import ancients
 import sanctuary as s
@@ -51,18 +52,17 @@ def front(tex, x, y, z, shade=1., kind=STONE, flex=0.):
     quad(tex, [(x,y,z),(x+w,y,z),(x+w,y+h,z),(x,y+h,z)], shade, kind, flex=flex)
 
 
-def prism(x, top, bottom, radius, depth, side, lid, z=None, pitch=.29):
+def prism(x, top, bottom, radius, depth, side, lid, z=None):
     # Ground datum lies halfway between the front and back edges. The
     # front carving is drawn separately so it can overhang the stone.
     if z is None:
         z = depth*.5
     rear = z-depth
-    rise = pitch*depth
     for sign, kind, light in [(-1, LEFT, 1.07), (1, RIGHT, .65)]:
         u = x+sign*radius
-        quad(side, [(u,top,z),(u,top-rise,rear),(u,bottom-rise,rear),(u,bottom,z)], light, kind)
+        quad(side, [(u,top,z),(u,top,rear),(u,bottom,rear),(u,bottom,z)], light, kind)
     if lid:
-        quad(lid, [(x-radius,top-rise,rear),(x+radius,top-rise,rear),
+        quad(lid, [(x-radius,top,rear),(x+radius,top,rear),
                    (x+radius,top,z),(x-radius,top,z)],1.08)
 
 
@@ -112,6 +112,105 @@ def panels(k, mason):
     return flank_tex,trim,lid
 
 
+def turn(start,angle):
+    # Turn the carved figure independently of its square pedestal.
+    for i in range(start,len(faces)):
+        tex,pts,uv,light,kind,flex=faces[i]
+        facing=[(x*cos(angle)-z*sin(angle),y,x*sin(angle)+z*cos(angle)) for x,y,z in pts]
+        faces[i]=(tex,facing,uv,light,kind,flex)
+
+
+def sculpture(k,m,tex,x,y,trim,lid,side):
+    """Sculpt the threshold angel. Cross sections follow the mantle and
+    taper again at the head. All parts have independent depth and UVs."""
+    c=m.stone
+    # Inlaid stepped plinth, with a top large enough for the robe's hem.
+    for top,base,r,d in [(-11,0,77,55),(-22,-11,72,50),(-46,-22,65,44),(-56,-46,71,49)]:
+        prism(0,top,base,r,2*d,trim if top!=-46 else side,lid)
+        quad(tex,[(-r,top,d),(r,top,d),(r,base,d),(-r,base,d)],.88,
+            uv=[(-r-x,top-y),(r-x,top-y),(r-x,base-y),(-r-x,base-y)])
+    def contact():
+        for j in range(8):
+            s.d.ellipse((2*j,j,119-2*j,95-j),fill=(15,17,29,32+j*15))
+    shadow=capture('contact%d'%k,contact,(0,0,120,96))
+    quad(shadow,[(-60,-56,-48),(60,-56,-48),(60,-56,48),(-60,-56,48)])
+    statue=len(faces)
+    def gild():
+        for j in range(16):
+            s.box(0,j,48,1,METAL[[0,2,4,6,5,4,3,2,1,1,3,4,5,3,2,0][j]])
+    gilt=capture('nimbus%d'%k,gild,(0,0,48,16))
+    # Stone quills are ridged on the top and stepped under the edge.
+    def quill():
+        for j in range(24):
+            s.box(0,j,96,1,c[[0,4,7,6,5,4,3,2,4,6,8,7,6,4,3,4,5,4,3,2,1,1,1,0][j]])
+        for i in range(2,94,5):
+            s.path(c[3],i,9,i-4,2)
+            s.path(c[2],i,13,i-6,21)
+            s.path(c[6],i+1,14,i-3,18)
+        s.path(METAL[4],0,11,95,11)
+    feather=capture('quill%d'%k,quill,(0,0,96,24))
+    for sign in [1,-1]:
+        for i in range(10):
+            # Sweep tips up and back. The lower feathers fold forward.
+            def edge(t,v):
+                reach=22+(107-4*i)*sin(t*pi*.48)
+                high=161-5*i+(152-13*i)*t**1.4
+                width=(4+17*sin(pi*t*.8))*(1-t**6)
+                return (sign*(reach+v*width*.42),-high+v*width,
+                        -24+2*i+12*sin(pi*t)-(29-i)*t-abs(v)*width*.36)
+            for j in range(5):
+                a,b=j/5,(j+1)/5
+                for l,r in [(-1,0),(0,1)]:
+                    uv=[(t*96,(v+1)*12) for t,v in [(a,l),(b,l),(b,r),(a,r)]]
+                    quad(feather,[edge(a,l),edge(b,l),edge(b,r),edge(a,r)],
+                         (1.1 if sign<0 else .86)*(.8 if l==0 else 1.),uv=uv)
+    # A pierced double halo and radiating bronze finials behind the hood.
+    def point(a,r,z):
+        return r*cos(a),-257+r*sin(a),z
+    for j in range(48):
+        a,b=j*pi/24,(j+1)*pi/24
+        for radius,w in [(52,4),(62,8)]:
+            quad(gilt,[point(a,radius,-18),point(b,radius,-18),point(b,radius,-12),point(a,radius,-12)],.66)
+            quad(gilt,[point(a,radius,-12),point(b,radius,-12),point(b,radius-w,-12),point(a,radius-w,-12)])
+        if j%2==0:
+            quad(gilt,[point(a-.049,61,-15),point(a,86 if j%6==0 else 72,-15),
+                       point(a+.049,61,-15),point(a,59,-11)])
+    # Sample the original carving on the front, then wrap the fluted
+    # side and crown around it. Each ring specifies the anatomical width,
+    # forward reach and width of its corresponding painted cross section.
+    def sculpt(rings,folds):
+        cuts=[-1.,-.92,-.80,-.68,-.54,-.42,-.31,-.20,-.11,0.,.11,.20,.31,.42,.54,.68,.80,.92,1.]
+        def section(row,j):
+            h,r,d,u,uvh,offset=row
+            t=cuts[j]
+            z=offset+d*(1-t*t)**.54+(folds if j%2 else 0)
+            return (t*r,-h,z),(u*t-x,-uvh-y)
+        for lower,upper in zip(rings,rings[1:]):
+            def rim(row,t):
+                h,r,d,_,_,offset=row
+                return r*sin(t),-h,offset-d*cos(t)*.84
+            for j in range(8):
+                a,b=j*pi/8-pi/2,(j+1)*pi/8-pi/2
+                quad(feather,[rim(upper,a),rim(upper,b),rim(lower,b),rim(lower,a)],.62+.23*cos(a),
+                     uv=[(9,3),(9,8),(62,8),(62,3)])
+            for j in reversed(range(len(cuts)-1)):
+                pts,uv=zip(section(upper,j),section(upper,j+1),section(lower,j+1),section(lower,j))
+                quad(tex,pts,1.08-.27*cuts[j]+(.11 if j%2 else -.07),uv=uv)
+    sculpt([(55,54,38,53,55,0),(77,47,32,49,77,0),(112,37,29,39,112,0),
+            (145,29,25,30,145,0),(172,25,21,24,172,0)],4)
+    sculpt([(106,18,19,16,106,17),(124,48,33,45,124,13),(145,60,37,60,145,7),
+            (175,56,35,55,175,4),(198,53,30,53,198,0),(216,30,19,29,216,0),
+            (223,4,5,5,223,0)],1)
+    sculpt([(178,6,4,6,178,40),(195,30,22,25,195,22),(207,40,28,39,207,14),
+            (234,32,31,31,234,11),(254,25,23,23,254,9),(269,10,10,9,269,7),
+            (276,0,0,0,274,6)],0)
+    # A raised reliquary projects beyond the mantle.
+    def medallion(): m.rosette(20,20,16)
+    jewel=capture('seal%d'%k,medallion,(0,0,40,40))
+    front(jewel,-20,-170,49,1.24)
+    turn(statue,.38)
+
+
 def architecture(k):
     s.palette(bool(k))
     m = Cathedral(k)
@@ -136,27 +235,32 @@ def architecture(k):
             m.weather()
         cap = [133,274,285][i]
         tex = capture(key,carve,(161,400-cap,260,404))
-        prism(0,-h+8,-14,22,41,side,lid,22)
-        prism(0,-11,1,33,53,trim,lid,22)
-        prism(0,-23,-10,27,45,trim,lid,22)
-        prism(0,-h+5,-h+23,27,44,trim,lid,22)
-        prism(0,-h-2,-h+7,34,53,trim,lid,22)
+        # Square courses. Build upwards so projecting rims always hide
+        # the upper edge of the course below, even at the near corner.
+        def block(r,top,bottom,wall,front_tex,uv=None):
+            prism(0,top,bottom,r,2*r,wall,lid)
+            quad(front_tex,[(-r,top,r),(r,top,r),(r,bottom,r),(-r,bottom,r)],.87,uv=uv)
+        for j,r in enumerate([34,30,26]):
+            block(r,-8*(j+1),-8*j,trim,trim)
+        block(22,24-h,-24,side,tex,[(27,cap-h+24),(71,cap-h+24),(71,cap-24),(27,cap-24)])
+        for j,r in enumerate([25,29,34]):
+            block(r,16-h-8*j,24-h-8*j,trim,trim)
         # Bed the carving in a contact shadow on top of the capital.
         front(bed_tex,-28,-h-14,6)
         # The sculpted upper section sits behind the projecting cornice.
+        crown=len(faces)
         cut = cap-h-2
         # Shape the relief around the hood and set the wings back.
         # The thin broken stone on the lowest ruin has less relief.
         xs = [-49,-27,-14,-6,6,14,27,50]
         depths = [[0,2,7,10,9,8,2,0],
-                  [-14,-9,4,13,13,4,-9,-14],
+                  [-6,-4,2,6,6,2,-4,-6],
                   [-5,-4,1,11,11,1,-4,-5]][i]
         for j,(a,b) in enumerate(zip(xs,xs[1:])):
             u,v = depths[j:j+2]
             quad(tex,[(a,-cap-4,u),(b,-cap-4,v),(b,-h-6,v),(a,-h-6,u)],
                  uv=[(a+49,0),(b+49,0),(b+49,cut),(a+49,cut)])
-        quad(tex,[(-49,-h-2,22),(50,-h-2,22),(50,4,22),(-49,4,22)],
-             uv=[(0,cut),(99,cut),(99,cap+4),(0,cap+4)])
+        if i==1: turn(crown,.4)
         if i==2:
             cloth = capture('banner%d'%k,lambda: m.banner(210,200,124),(180,196,241,331))
             for j in range(15):
@@ -171,46 +275,95 @@ def architecture(k):
         if name=='gate':
             # Buttresses and the stone throat behind the portcullis.
             for sign in (-1,1):
-                prism(sign*141,-166,-10,19,44,side,lid,0)
-                prism(sign*96,-176,-1,29,60,side,lid,0)
+                prism(sign*141,-166,-10,19,38,side,lid,0)
+                prism(sign*96,-176,-1,29,58,side,lid,0)
                 prism(sign*96,-23,1,35,62,trim,lid,0)
                 u = sign*60
-                quad(side,[(u,-165,0),(u,-182,-58),(u,-17,-58),(u,0,0)],.49,
+                quad(side,[(u,-165,0),(u,-165,-58),(u,0,-58),(u,0,0)],.49,
                      RIGHT if sign<0 else LEFT)
+                # Individual voussoirs follow the same pointed arch as
+                # Cathedral.gate. The open passage has a real soffit.
+                for radius,stone,light in [(126,lid,.93),(60,trim,.54)]:
+                    def arc(j,z):
+                        return sign*radius*(1-(j/24)**2),-165-radius*1.36*j/24,z
+                    for j in range(0,24,2):
+                        quad(stone,[arc(j,-56),arc(j+2,-56),arc(j+2,0),arc(j,0)],light)
             front(tex,x,y,0)
         elif name=='watchman':
-            prism(0,-58,0,64,62,side,lid,20)
-            prism(0,-18,1,75,70,trim,lid,20)
-            # Wings and halo sit behind the hood, chains and robe.
-            def point(u,v):
-                depth = 19-min(1.,max(0.,(abs(u)-34)/61))*41*min(1.,-v/112)
-                return u,v,depth
-            xs = [x,-86,-53,-31,30,53,86,x+im.width]
-            ys = [y,-200,-118,-59,0,y+im.height]
-            for a,b in zip(xs,xs[1:]):
-                for lo,hi in zip(ys,ys[1:]):
-                    q = [(a,lo),(b,lo),(b,hi),(a,hi)]
-                    quad(tex,[point(u,v) for u,v in q],uv=[(u-x,v-y) for u,v in q])
+            sculpture(k,m,tex,x,y,trim,lid,side)
         elif name=='altar':
-            prism(0,-7,1,45,56,trim,lid,17)
-            prism(0,-26,-6,32,42,trim,lid,17)
-            prism(0,-69,-25,14,27,side,lid,17)
+            # Carved plinth and stepped foot, capped by the solar wheel.
+            for j,r in enumerate([45,39,33]):
+                h=-8*j
+                prism(0,h-8,h,r,r*1.6,trim,lid)
+                quad(trim,[(-r,h-8,r*.8),(r,h-8,r*.8),(r,h,r*.8),(-r,h,r*.8)])
+            prism(0,-76,-24,14,28,side,lid)
+            quad(side,[(-14,-76,14),(14,-76,14),(14,-24,14),(-14,-24,14)])
+            for j in range(2):
+                r=19+j*6
+                h=-69-7*j
+                prism(0,h-7,h,r,2*r,trim,lid)
+                quad(trim,[(-r,h-7,r),(r,h-7,r),(r,h,r),(-r,h,r)])
+            dial=len(faces)
             # A raised solar dial, flanked by swept stone wings.
             xs = [x,-36,-18,-9,9,18,36,x+im.width]
-            depths = [-12,-3,14,21,21,14,-3,-12]
+            depths = [-9,-3,7,10,10,7,-3,-9]
             for j,(a,b) in enumerate(zip(xs,xs[1:])):
                 u,v = depths[j:j+2]
-                quad(tex,[(a,y,u),(b,y,v),(b,-48,17),(a,-48,17)],
-                     uv=[(a-x,0),(b-x,0),(b-x,-48-y),(a-x,-48-y)])
-            low = y+im.height
-            quad(tex,[(x,-48,17),(x+im.width,-48,17),(x+im.width,low,17),(x,low,17)],
-                 uv=[(0,-48-y),(im.width,-48-y),(im.width,im.height),(0,im.height)])
+                quad(tex,[(a,y,u),(b,y,v),(b,-72,v),(a,-72,u)],
+                     uv=[(a-x,0),(b-x,0),(b-x,-72-y),(a-x,-72-y)])
+            for j in range(32):
+                def ring(i,z):
+                    t=i*pi/16
+                    return (25*cos(t),-108+25*sin(t),z)
+                quad(trim,[ring(j,-6),ring(j+1,-6),ring(j+1,13),ring(j,13)],.87)
+            jewel=capture('dial%d'%k,lambda:m.rosette(28,28,25),(0,0,56,56))
+            front(jewel,-28,-136,13)
+            turn(dial,.38)
         elif name=='chest':
-            prism(0,-29,0,28,30,trim,lid)
-            front(tex,x,y,15)
+            # A curved coopered lid, two riveted bands and oak end panels.
+            def oak():
+                for j in range(7):
+                    s.box(0,j*6,56,6,'301d26')
+                    s.box(0,j*6,56,5,'855035')
+                    s.box(0,j*6,56,1,'bd8550')
+                for i in [0,9,43,52]:
+                    for a,col in enumerate((INK,METAL[4],METAL[2],INK)):
+                        s.box(i+a,0,1,42,col)
+                    for j in range(3,42,8): s.box(i+1,j,2,2,METAL[6])
+            wood=capture('oak_lid%d'%k,oak,(0,0,56,42))
+            prism(0,-24,0,28,32,wood,None)
+            for i in range(10):
+                def hoop(x,t):
+                    return x,-24-13*sin(t*pi/10),-16*cos(t*pi/10)
+                quad(wood,[hoop(-28,i),hoop(28,i),hoop(28,i+1),hoop(-28,i+1)],
+                     1.19-.38*i/10,uv=[(0,i*4),(56,i*4),(56,i*4+4),(0,i*4+4)])
+                quad(wood,[(-28,-24,0),hoop(-28,i),hoop(-28,i+1),(-28,-24,0)],.79,
+                     uv=[(28,24),(28-16*cos(i*pi/10),24-13*sin(i*pi/10)),
+                         (28-16*cos((i+1)*pi/10),24-13*sin((i+1)*pi/10)),(28,24)])
+            front(tex,x,y,16)
         else:
-            prism(0,-18,-3,15,20,trim,lid)
-            front(tex,x,y,10)
+            # Faceted bronze cup with a flared lip, glowing coals and claws.
+            prism(0,-8,0,16,32,trim,lid)
+            quad(trim,[(-16,-8,16),(16,-8,16),(16,0,16),(-16,0,16)])
+            def coal():
+                s.box(0,0,36,36,'491523')
+                rng=Random(76)
+                for i in range(156):
+                    s.box(rng.randrange(35),rng.randrange(35),2,2,rng.choice(['fe6825','f5bc49','a6341e']))
+            embers=capture('ember%d'%k,coal,(0,0,36,36))
+            def bowl(j,h,r):
+                return r*cos(j*pi/6),-h,r*sin(j*pi/6)
+            for i in range(12):
+                for h,r,t,w in [(7,13,14,8),(14,8,24,12),(24,12,35,19)]:
+                    a,b=bowl(i,h,r),bowl(i+1,h,r)
+                    p,q=bowl(i,t,w),bowl(i+1,t,w)
+                    if i in range(1,8):
+                        quad('nimbus%d'%k,[p,q,b,a],1.-.3*cos(i*pi/6))
+                quad(embers,[p,q,(0,-35,0),(0,-35,0)],1.2)
+            for j in [2,5,8,11]:
+                x,h,z=bowl(j,36,17)
+                quad('nimbus%d'%k,[(x,-55,z),(x+3,h,z),(x,-29,z),(x-3,h,z)])
 
 
 def oaks():
@@ -294,6 +447,7 @@ def viaducts(k):
     # A segmented barrel vault recedes from the existing front arch.
     # Repaint its lip last so that the soffit shows only in the opening.
     s.palette(bool(k))
+    s.stone, s.shade = ("414554","161826") if k else ("897e69","2c292b")
     m = Cathedral(k)
     c = m.stone
     def voussoir():
@@ -330,22 +484,58 @@ def viaducts(k):
                     row = (v-158)//9
                     if (v-158)%9==0 or (u+row*13)%26==0:
                         pixels[u,v] = (*s.tone(pixels[u,v][:3],.72),255)
+        # A horizontal flagstone deck and vertical spandrel meet along
+        # their shared edge. The spring line is a full storey above water.
+        weathering.creepers(span,width,k)
         face = material(key,span.crop((0,139,width+33,232)))
+        deck = material('deck'+key,span.crop((16,12,width+16,148)))
+        def point(x,y,h):
+            return x+.8125*y,-.625*x+.75*y-h,0
+        def horizontal(texture,a,b,u,v,h=0,light=1.):
+            quad(texture,[point(a,u,h),point(b,u,h),point(b,v,h),point(a,v,h)],light)
+        def vertical(texture,a,b,y,h,base,light=1.,kind=STONE):
+            quad(texture,[point(a,y,h),point(b,y,h),point(b,y,base),point(a,y,base)],light,kind)
         n = round(width/150)
         for j in range(n):
             a,b = round(j*width/n),round((j+1)*width/n)
-            cx = (a+b)//2
+            cx = (a+b)*.5
             def inner(t,z):
-                return cx+cos(t)*((b-a)*.5-17),130-sin(t)*40+z*.25,z
+                return point(cx+cos(t)*((b-a)*.5-17),z,(sin(t)*40-71)*1.32)
             for u in range(20):
                 lo,hi = u*pi/20,(u+1)*pi/20
-                quad(arch,[inner(lo,0),inner(hi,0),inner(hi,-50),inner(lo,-50)],
+                quad(arch,[inner(lo,72),inner(hi,72),inner(hi,19),inner(lo,19)],
                      .86-.29*sin(lo),UNDER)
             for x in (a,b):
                 if x==a and j: continue
-                prism(x,87,143,12,43,'molding%d'%k,None,0)
-            quad(balustrade,[(a,-89,0),(b,-89,0),(b,-71,0),(a,-71,0)])
-        front(face,-16,59,0,1.04,SPANDREL)
+                quad(arch,[point(x-12,31,-12),point(x-12,72,-12),
+                           point(x-12,72,-108),point(x-12,31,-108)],.68)
+        # Splayed retaining walls descend into the channel from the road.
+        # Stair each wing down into the bank in three courses.
+        for anchor,sign in [(0,-1),(width,1)]:
+            for j in range(3):
+                u=anchor+sign*(j*16)
+                v=u+sign*16
+                y=72+j*9
+                bottom=-102+j*28
+                quad(arch,[point(u,y,0),point(v,y+9,0),point(v,y+9,bottom),point(u,y,bottom)],.83,SPANDREL)
+                quad('molding%d'%k,[point(u,y,5),point(v,y+9,5),point(v,y+9,-6),point(u,y,-6)])
+                quad('lid%d'%k,[point(u,y-12,5),point(v,y-3,5),point(v,y+9,5),point(u,y,5)])
+        horizontal(deck,0,width,-72,72)
+        vertical(face,-16,width+17,72,1,-122,.93,SPANDREL)
+        for j in range(n):
+            a,b=round(j*width/n),round((j+1)*width/n)
+            vertical(balustrade,a,b,-68,34,0)
+            horizontal('molding%d'%k,a,b,-74,-65,34,1.08)
+            vertical('molding%d'%k,a,b,72,9,-3)
+            horizontal('molding%d'%k,a,b,64,72,9,1.14)
+        # Three-sided caps at the heads of the piers.
+        for j in range(n+1):
+            u=round(j*width/n)
+            for y,h in [(-69,44),(68,17)]:
+                vertical('molding%d'%k,u-9,u+9,y+7,h,-1)
+                quad('molding%d'%k,[point(u-9,y-7,h),point(u-9,y+7,h),
+                                     point(u-9,y+7,0),point(u-9,y-7,0)],.74)
+                horizontal('lid%d'%k,u-9,u+9,y-7,y+7,h,1.18)
 
 
 def pack():
@@ -372,11 +562,11 @@ def pack():
                 x,y = origins[texture]
                 for i,((u,v,z),(a,b)) in enumerate(zip(points,coords)):
                     # The canvas renderer transports the third coordinate
-                    # alongside tint. A depth step is half a world pixel.
+                    # alongside tint. One depth step is one southward plan pixel.
                     weight = flex[i//2] if isinstance(flex,tuple) else flex
                     pos.append((u,v))
                     uv.append(((x+a)/W,(y+b)/h))
-                    colors.append((round(128+z*2),round(160*shade),kind*32+round(weight*31),255))
+                    colors.append((round(128+z),round(160*shade),kind*32+round(weight*31),255))
             f.write(struct.pack('<I',len(key))+key.encode()+struct.pack('<I',len(pos)))
             assert np.min(colors)>=0 and np.max(colors)<=255
             for array,dtype in [(pos,'<f4'),(uv,'<f4'),(colors,'u1')]:

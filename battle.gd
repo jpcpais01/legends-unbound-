@@ -151,24 +151,27 @@ func _ready():
 	set_process_input(true)
 
 func remember_journey():
-	gear.journey = {"area":area,"lit":world.lit.duplicate(),"opened":world.opened.duplicate(),
-		"unlocked":world.unlocked,"summit":world.checkpoint==world.TRAILHEAD}
+	gear.journey = {"area":area,"lit":world.lit.map(func(p): return (world.inverse*p).round()),
+		"opened":world.opened.map(func(p): return (world.inverse*p).round()),
+		"unlocked":world.unlocked,"summit":world.checkpoint==world.trailhead}
 	gear.save()
 
 func resume_journey():
 	var journey = gear.journey
 	area = journey.area
 	reset()
-	for p in journey.lit:
+	for point in journey.lit:
+		var p = world.PLANE*point
 		if p in world.data.shrines and p not in world.lit:
 			world.lit.append(p)
 			world.checkpoint = p+Vector2(0,39)
-	for p in journey.opened:
+	for point in journey.opened:
+		var p = world.PLANE*point
 		if p in world.data.caches: world.opened.append(p)
 	world.unlocked = journey.unlocked
 	if area==world.MEADOW:
 		world.pass_gate(world.lit.size()==world.data.shrines.size())
-		if world.unlocked and journey.get("summit",false): world.checkpoint = world.TRAILHEAD
+		if world.unlocked and journey.get("summit",false): world.checkpoint = world.trailhead
 	hero = world.checkpoint
 	feet.reset(hero,face)
 	world.last_cell = Vector2i(-1,-1)
@@ -226,12 +229,10 @@ func reset(prepared=false):
 	if exploring: populate()
 
 func follow(dt):
-	var bounds = world.ORIGIN+extra
-	var limit = world.ORIGIN+Vector2(world.SIZE)*world.TILE-DESIGN_SIZE-extra
 	# Ease a short lead independently so reversing the stick cannot whip the view.
 	var lead = (velocity*.11).limit_length(18.)
 	look_ahead = look_ahead.lerp(lead,1.-exp(-dt*5.) if dt else 1.)
-	var aim = (hero-CENTER+look_ahead).clamp(bounds,limit)
+	var aim = (hero-CENTER+look_ahead)
 	# Reveal the high spire on approach. Never pull the camera away from a fight.
 	var reveal = 1.-smoothstep(115.,322.,hero.distance_to(world.data.exit))
 	if area==world.MEADOW or (guardian!=null and guardian.hp>0): reveal = 0.
@@ -242,7 +243,7 @@ func follow(dt):
 				break
 	gate_view = lerpf(gate_view,reveal,1.-exp(-dt*6.) if dt else 1.)
 	var framing = Vector2(hero.x-CENTER.x, maxf(hero.y-470.,world.data.exit.y-412.))
-	aim = aim.lerp(framing.clamp(bounds,limit),gate_view)
+	aim = aim.lerp(framing,gate_view)
 	focus_point = focus_point.lerp(aim,1.-exp(-dt*9.) if dt else 1.)
 	# Keep the boots above the bottom edge even during a sudden reversal.
 	focus_point.y = maxf(focus_point.y,hero.y-479.)
@@ -301,7 +302,7 @@ func travel():
 		collect_all()
 		if area==world.MEADOW:
 			pass_armed = false
-			world.checkpoint = world.TRAILHEAD
+			world.checkpoint = world.trailhead
 			remember_journey()
 			change_screen("won")
 		else:

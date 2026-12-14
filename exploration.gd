@@ -2,8 +2,15 @@ extends RefCounted
 
 # One baked field drives collision, navigation, wading and the parchment map.
 const MEADOW = 2
-const PASS = Vector2(3000,650)
-const TRAILHEAD = Vector2(3000,438)
+# Author terrain and save points in plan coordinates. Simulation and the
+# camera live on the projected plane so stick direction stays screen-relative.
+const START = Vector2(480,293)
+const EAST = Vector2(1.,-.625)
+const SOUTH = Vector2(.8125,.75)
+const PLANE = Transform2D(EAST,SOUTH,START-EAST*START.x-SOUTH*START.y)
+var inverse = PLANE.affine_inverse()
+var pass_at = PLANE*Vector2(3000,650)
+var trailhead = PLANE*Vector2(3000,438)
 const ORIGIN = Vector2(-416,-336)
 const TILE = 16
 const SIZE = Vector2i(256,168)
@@ -33,9 +40,9 @@ func _init():
 	regions.append(meadow.region)
 	for r in regions:
 		for key in ["shrines","packs","caches","nodes"]:
-			r[key] = r[key].map(func(p): return Vector2(p[0],p[1]))
+			r[key] = r[key].map(func(p): return PLANE*Vector2(p[0],p[1]))
 		for key in ["exit","boss"]:
-			r[key] = Vector2(r[key][0],r[key][1])
+			r[key] = PLANE*Vector2(r[key][0],r[key][1])
 	nav.region = Rect2i(Vector2i.ZERO,SIZE)
 	nav.cell_size = Vector2.ONE*TILE
 	nav.offset = ORIGIN+Vector2.ONE*8
@@ -82,20 +89,21 @@ func begin(region,retry,defer_upload=false):
 	guide(checkpoint)
 
 func frost(p):
+	p = inverse*p
 	return smoothstep(2430.,2790.,p.x)*(1.-smoothstep(460.,765.,p.y)) if area==MEADOW else 0.
 
 func pass_gate(open):
 	unlocked = open
 	last_cell = Vector2i(-1,-1)
 	for i in range(-2,3):
-		nav.set_point_solid(cell(PASS)+Vector2i(i,0),not open)
+		nav.set_point_solid(cell(pass_at)+Vector2i(i,0),not open)
 
 func upload_chart():
 	chart = ImageTexture.create_from_image(chart_image)
 	chart_image = null
 
 func cell(p):
-	return Vector2i(((p-ORIGIN)/TILE).floor())
+	return Vector2i(((inverse*p-ORIGIN)/TILE).floor())
 
 func walkable(p):
 	var id = cell(p)
@@ -112,10 +120,13 @@ func move(p,delta):
 		var next = p+part
 		if walkable(next):
 			p = next
-		elif walkable(Vector2(next.x,p.y)):
-			p.x = next.x
-		elif walkable(Vector2(p.x,next.y)):
-			p.y = next.y
+		else:
+			# Slide along a riverbank or a parapet, including on cardinal input.
+			var step = inverse.basis_xform(part)
+			var along = EAST*step.x
+			var across = SOUTH*step.y
+			if not along.is_zero_approx() and walkable(p+along): p += along
+			elif walkable(p+across): p += across
 	return p
 
 func clear_line(p,q):
@@ -125,7 +136,7 @@ func clear_line(p,q):
 	return true
 
 func path(p,q):
-	return nav.get_point_path(cell(p),cell(q))
+	return PLANE*nav.get_point_path(cell(p),cell(q))
 
 func waypoint(p,points,look):
 	if points.is_empty(): return p
