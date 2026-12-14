@@ -2,24 +2,48 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform float time;
 uniform float reveal;
+uniform sampler2D clouds : repeat_enable, filter_linear;
 
 void fragment() {
 	vec2 at = UV * vec2(1560.,720.) - vec2(300.,90.);
 	vec2 point = UV;
-	float depth = clamp((at.y-354.)/112.,0.,1.);
+	float depth = smoothstep(354.,460.,at.y);
 	float ripple = sin(at.y*1.72 + time*2.7 + at.x*.043)
 		+ .64*sin(at.x*.09 - time*1.8 + at.y*.67);
 	point.x += depth * ripple*.0026;
 	point.y += depth * sin(at.y*.76+time*1.35+at.x*.013)*.0019;
-	vec3 c = texture(TEXTURE,point).rgb;
+	vec4 land = texture(TEXTURE,point);
+	vec3 c = land.rgb;
 	vec2 ray = at - vec2(605.,157.);
 	float d = length(ray);
+	// The sky has a separate density field. Its sunlit rim changes as
+	// cloud banks pass the sun, without moving the peaks or the solar disc.
+	if (land.a < .999 && at.y < 285.) {
+		vec2 uv = (at + vec2(300.,90.))/vec2(1400.,392.);
+		uv.x -= time * (.0054 - .0021 * UV.y);
+		uv.y += .005*sin(uv.x*34.+time*.45);
+		float bank = texture(clouds,uv).r;
+		float rim = max(0.,bank-texture(clouds,uv+vec2(.0,.012)).r);
+		float near_sun = exp(-d*d/81225.);
+		float density = (bank-.502)*4.9-.1-(at.y-70.)/184.-near_sun*.74;
+		float opacity = clamp(density*3.,0.,1.) * (1.-land.a)*1.6;
+		opacity *= smoothstep(90.,143.,d)*(1.-smoothstep(220.,285.,at.y));
+		vec3 shade = mix(vec3(.055,.105,.21),vec3(.60,.27,.41),clamp((at.y+25.)/258.,0.,1.));
+		shade = mix(shade,vec3(1.,.675,.38),near_sun*.68);
+		shade = mix(shade,vec3(1.,.85,.49),clamp(rim*6.*near_sun,0.,1.));
+		c = mix(c,shade,opacity*.88);
+	}
 	float a = atan(ray.y,ray.x);
 	float beam = max(0.,cos(a*22.+sin(a*9.+time*.22)*1.8));
 	c += vec3(.14,.099,.034)*pow(beam,6.)*smoothstep(70.,120.,d)*(1.-smoothstep(125.,335.,d));
 	c += vec3(.085,.062,.025)*(.5+.5*sin(time*1.4))*(1.-smoothstep(70.,195.,d));
-	c += vec3(.3,.22,.11)*depth*max(0.,ripple)*smoothstep(.42,.82,c.r);
-	// Keep the sunset bright at the citadel and deepen the sky behind the title.
+	// Low mist spills through the arches and across the waterline.
+	if (abs(at.y-345.) < 40.) {
+		float haze = texture(clouds, vec2(at.x*.0018-time*.018,at.y*.009)).r;
+		c += vec3(.22,.15,.105)*smoothstep(.26,.83,haze)*(1.-smoothstep(0.,36.,abs(at.y-345.)))
+			*(1.-smoothstep(155.,295.,abs(at.x-630.)));
+	}
+	c += vec3(.34,.26,.13)*depth*max(0.,ripple)*smoothstep(.42,.82,c.r);
 	float shade = 1.-smoothstep(250.,540.,at.x);
 	c = mix(c,vec3(.014,.04,.10),reveal*shade*(.5+.25*smoothstep(0.,125.,at.y)));
 	COLOR = vec4(c,1.);

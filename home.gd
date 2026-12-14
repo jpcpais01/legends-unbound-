@@ -19,6 +19,12 @@ var lettering: Sprite2D
 var sky: Sprite2D
 var woods: Sprite2D
 var ridge: Sprite2D
+var boughs: Sprite2D
+var flowers: Sprite2D
+var pennants = Node2D.new()
+var leaves = Node2D.new()
+var gust = 0.
+var breath = Vector2.ZERO
 var pending = []
 var warmed = []
 var knight: Sprite2D
@@ -57,13 +63,26 @@ func _ready():
 	gear.restore()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sky = layer(preload("res://art/horizon.png"),-4,preload("res://art/dawn.gdshader"))
-	woods = layer(preload("res://art/bluff.png"),-3)
+	sky.material.set_shader_parameter("clouds",preload("res://art/clouds.png"))
+	pennants.z_index = -4
+	pennants.draw.connect(draw_pennants)
+	add_child(pennants)
+	var wind = preload("res://art/grove_wind.gdshader")
+	woods = layer(preload("res://art/bluff.png"),-3,wind)
 	ridge = layer(woods.texture,-3)
-	for node in [woods,ridge]: node.region_enabled = true
-	woods.region_rect = Rect2(0,0,840,720)
-	ridge.region_rect = Rect2(840,0,720,720)
-	knight = layer(preload("res://art/sentinel.png"),-2)
+	ridge.material = woods.material
+	boughs = layer(preload("res://art/boughs.png"),-3,wind)
+	boughs.material.set_shader_parameter("near_layer",true)
+	flowers = layer(boughs.texture,-3)
+	flowers.material = boughs.material
+	for node in [woods,ridge,boughs,flowers]:
+		node.region_enabled = true
+		node.region_rect = Rect2(0,0,840,720) if node in [woods,boughs] else Rect2(840,0,720,720)
+	knight = layer(preload("res://art/sentinel.png"),-2,preload("res://art/sentinel.gdshader"))
 	silk = layer(preload("res://art/mantle.png"),-1,preload("res://art/silk.gdshader"))
+	leaves.z_index = -1
+	leaves.draw.connect(windblown_leaves)
+	add_child(leaves)
 	lettering = layer(LOGO,-1,preload("res://art/gilding.gdshader"))
 	lettering.scale = Vector2(.5,.5)
 	lettering.visible = false
@@ -170,7 +189,7 @@ func swap_view():
 	focus = 0
 	age = 0.
 	var in_game = view in [View.PLAY,View.VAULT]
-	for node in [sky,woods,ridge,knight,silk,lettering]: node.visible = not in_game
+	for node in [sky,pennants,woods,ridge,boughs,flowers,knight,silk,leaves,lettering]: node.visible = not in_game
 	arena.visible = in_game
 	arena.on_title = view!=View.PLAY
 	arena.process_mode = Node.PROCESS_MODE_INHERIT if in_game else Node.PROCESS_MODE_DISABLED
@@ -206,7 +225,21 @@ func animate_scene():
 	knight.position = front+Vector2(658,200)*front_zoom
 	silk.scale = ridge.scale
 	silk.position = knight.position
-	silk.material.set_shader_parameter("time",clock)
+	boughs.transform = woods.transform
+	flowers.transform = ridge.transform
+	# All moving parts use the same pausable clock, even after returning from play.
+	gust = .6+.27*sin(clock*1.52)+.13*sin(clock*2.7+.3)
+	breath = Vector2(.88*sin(clock*1.58),-2.2*sin(clock*1.58+.6))
+	for node in [woods,boughs,knight,silk]:
+		node.material.set_shader_parameter("time",clock)
+	for node in [woods,boughs,silk]:
+		node.material.set_shader_parameter("gust",gust)
+	for node in [knight,silk]:
+		node.material.set_shader_parameter("breath",breath)
+	pennants.scale = sky.scale
+	pennants.position = sky.position+Vector2(300,90)*sky.scale
+	pennants.queue_redraw()
+	leaves.queue_redraw()
 	var alpha = smoothstep(.35,1.,reveal)
 	lettering.visible = view!=View.OPTIONS and alpha>0.
 	lettering.modulate.a = alpha
@@ -339,6 +372,60 @@ func flare(at,r,alpha):
 		draw_colored_polygon([at-d*r,at+perp*1.35,at+d*r,at-perp*1.35],Color(PALE,alpha))
 	diamond(at,2.,Color.WHITE*Color(1.,1.,1.,alpha))
 
+# Visible spire finials in the coordinates of tools/horizon.py.
+# Store length with each pole so nearer flags have a broader silhouette.
+const FLAGS = [
+	Vector3(499,265,14),Vector3(517,235,17),Vector3(547,210,19),
+	Vector3(595,163,16),Vector3(610,162,13),Vector3(620,150,12),
+	Vector3(642,86,33),Vector3(664,155,21),Vector3(683,164,18),
+	Vector3(705,191,22),Vector3(609,171,20),Vector3(678,184,19),
+	Vector3(588,215,16),Vector3(699,223,20),Vector3(722,231,20),
+	Vector3(577,224,15),Vector3(596,198,16),Vector3(685,219,16),
+	Vector3(611,245,16),Vector3(667,243,21)
+]
+
+func draw_pennants():
+	for pole in FLAGS:
+		var top = PackedVector2Array()
+		var hem = PackedVector2Array()
+		var colors = PackedColorArray()
+		var phase = clock*6.6-pole.x*.084+pole.y*.12
+		var length = pole.z*(.83+.14*gust+.04*cos(phase))
+		for i in 11:
+			var u = i*.1
+			var wave = phase-u*7.
+			var dy = u*((2.-4.*gust)+(1.6+3.*gust)*sin(wave)+sin(wave*1.8))
+			var at = Vector2(pole.x+u*length,pole.y+dy)
+			var width = pole.z*.26*(1.-.78*u*u)
+			top.append(at)
+			hem.append(at+Vector2(0,width))
+			colors.append(Color("730e2b").lerp(Color("f53226"),.52+.44*cos(wave)))
+		hem.reverse()
+		var underside = colors.duplicate()
+		underside.reverse()
+		pennants.draw_polygon(top+hem,colors+underside)
+		pennants.draw_polyline(top,Color(GOLD,.024*pole.z),.65,true)
+		pennants.draw_circle(Vector2(pole.x,pole.y-1),1.,PALE)
+
+func windblown_leaves():
+	# Detached leaves tumble across the vista in front of the treetops.
+	for i in 32:
+		var seed_phase = i*2.417
+		var age_s = fposmod(clock*(.09+.018*(i%4))+i*.38197,1.)
+		var t = clock+seed_phase
+		var right = i%3==0
+		var anchor = flowers.position+Vector2(320,135)*flowers.scale
+		if not right: anchor = boughs.position+Vector2(290,130)*boughs.scale
+		var x = 70.*sin(seed_phase)+age_s*(215. if right else 460.)+17.*sin(t*1.8)
+		var y = 55.*cos(seed_phase)+age_s*420.+17.*sin(t*2.1)+12.*cos(t*.84)
+		var at = anchor+Vector2(x,y)*woods.scale
+		var alpha = smoothstep(0.,.1,age_s)*(1.-smoothstep(.76,1.,age_s))
+		var axis = Vector2.from_angle(t*1.8+sin(t*2.7))*(2.5+i%4)*woods.scale
+		var side = axis.orthogonal()*(.09+.34*absf(sin(t*4.)))
+		var c = Color("7c1930").lerp(Color("f06624"),.5+.5*cos(t*3.))
+		leaves.draw_colored_polygon([at-axis,at+side,at+axis,at-side],Color(c,alpha))
+		leaves.draw_line(at-axis,at+side,Color(GOLD,alpha*.67),.65,true)
+
 func atmosphere():
 	# A migrating flock with independent wing beats and depth.
 	var origin = sky.position+Vector2(300,90)*sky.scale
@@ -347,10 +434,10 @@ func atmosphere():
 		glow(origin+point*sky.scale,28.*sky.scale.x,Color(1.,.51,.08,shine))
 	for i in 9:
 		var t = clock+i*1.7
-		var x = 440.+fposmod(clock*10.+97.,477.)+i*10.
+		var x = 415.+fposmod(clock*13.+122.,502.)+i*10.
 		var at = origin+Vector2(x,144.-i*4.4+sin(t*.77)*8.-absf(i-4)*1.5)*sky.scale
 		var wing = sin(t*5.)*2.35
-		var c = Color(INK,.84*(1.-smoothstep(792.,905.,x)))
+		var c = Color(INK,.84*smoothstep(415.,455.,x-i*10.)*(1.-smoothstep(792.,905.,x)))
 		draw_polyline([at+Vector2(-4,wing),at+Vector2(-1,-1),at,at+Vector2(2,-1),at+Vector2(4,wing)],c,1.,true)
 	for m in motes:
 		var t = clock*m.z
@@ -362,7 +449,7 @@ func atmosphere():
 		glow(at,6.*r,Color(1.,.25,.04,a*.43))
 		draw_line(at,at+Vector2(r,-r*1.35),Color(1.,.62,.11,a),r*.78,true)
 		draw_circle(at,r*.52,Color(1.,.93,.56,a))
-	var tip = knight.position+Vector2(78,157)*knight.scale
+	var tip = knight.position+(Vector2(78,157)+breath)*knight.scale
 	flare(tip,11.,.12+.78*pow(maxf(0.,cos(clock*1.26)),14))
 
 func plate(center,half,cut,c):

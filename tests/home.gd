@@ -35,6 +35,43 @@ func shot(file):
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(OS.get_environment("XDG_DATA_HOME")+"/"+file+".png")
 
+func check_panorama():
+	# Lock the camera so the test cannot pass on parallax alone.
+	root.size = Vector2i(960,540)
+	await process_frame
+	await process_frame
+	home.set_process(false)
+	var saved = home.clock
+	var frames = []
+	var layers = [home.sky,home.pennants,home.woods,home.ridge,home.boughs,home.flowers,home.knight,home.silk]
+	var poses = []
+	for t in [0.,.78]:
+		home.clock = t
+		home.animate_scene()
+		if poses.is_empty():
+			for node in layers: poses.append(node.transform)
+		for i in layers.size(): layers[i].transform = poses[i]
+		await process_frame
+		await RenderingServer.frame_post_draw
+		frames.append(root.get_texture().get_image())
+	var zones = {
+		"clouds": Rect2(752,18,168,75), "pennant": Rect2(642,79,34,19),
+		"branches": Rect2(4,4,91,67), "plume": Rect2(811,211,60,47),
+		"cape": Rect2(854,272,99,102), "flowers": Rect2(851,387,102,50),
+		"lake": Rect2(524,378,113,80)
+	}
+	for part in zones:
+		var region = Rect2i(home.get_global_transform_with_canvas()*zones[part])
+		var changed = 0
+		for x in range(region.position.x,region.end.x):
+			for y in range(region.position.y,region.end.y):
+				var diff = frames[0].get_pixel(x,y)-frames[1].get_pixel(x,y)
+				if absf(diff.r)+absf(diff.g)+absf(diff.b)>.09: changed += 1
+		check(changed>region.get_area()*.035,"independent motion in "+part)
+	home.clock = saved
+	home.animate_scene()
+	home.set_process(true)
+
 func run():
 	if FileAccess.file_exists("user://relics.cfg") or not OS.has_environment("XDG_DATA_HOME"):
 		quit(2)
@@ -46,12 +83,13 @@ func run():
 	var a = home.arena
 	check(home.progress==1. and not a.visible and not a.can_process(),"world loaded behind title")
 	if OS.get_cmdline_user_args().has("--film"):
-		await create_timer(3.8).timeout
+		await create_timer(9.8).timeout
 		choose(0)
 		await wait_view(home.View.PLAY)
 		await create_timer(1.7).timeout
 	else:
 		await shot("home")
+		await check_panorama()
 		for dimensions in [Vector2i(960,720),Vector2i(960,540),Vector2i(1200,540),Vector2i(1350,540)]:
 			root.size = dimensions
 			await process_frame

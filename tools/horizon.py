@@ -51,13 +51,12 @@ def sky():
     light = np.stack([np.interp(Y+dust*6,bands,c) for c in zip(*colors)],axis=2)
     tint(light,'ff8c43',proximity*.94)
     tint(light,'ffec84',np.exp(-(distance/136)**2))
-    thickness = np.clip(bank-.1-(Y-70)/184-proximity*.68,0,3)
-    shadow = np.zeros_like(light)+[14,27,54]
-    tint(shadow,'994668',(Y+25)/258+dust*.2)
-    tint(shadow,'ffac60',proximity*.75)
-    edge = np.maximum(0,thickness-np.roll(thickness,-5,axis=0))
-    tint(shadow,'ffdb77',edge*(.5+proximity)*np.clip(Y/105+.1,0,1))
-    light += (shadow-light)*np.clip(thickness*4,0,1)[:,:,None]
+    # Tile the cloud density in X. At runtime the clouds travel behind the
+    # citadel and their lit edges are evaluated relative to the fixed sun.
+    field=bank[:392].copy()
+    blend=np.linspace(0,1,160)
+    field[:,:160]=field[:,-160:]*(1-blend)+field[:,:160]*blend
+    Image.fromarray(np.uint8(np.clip(128+field[:,:-160]*52,0,255))).save('art/clouds.png')
     rays = (.5+.5*np.cos(angle*41+np.sin(angle*15)*2))**8
     glow = np.exp(-abs(distance-91)/34)
     light += (rays*glow)[:,:,None]*[52,48,31]+glow[:,:,None]*[28,35,18]
@@ -77,6 +76,9 @@ def sky():
             l(c,(x-1,y),(x+1,y))
             l(c,(x,y-2),(x,y+2))
             l('ffffff',(x,y),(x,y))
+    # Nonzero alpha keeps the sky RGB intact in the texture importer.
+    # Opaque paint from this point forward occludes the cloud layer.
+    image.putalpha(96)
     for k in range(4):
         # Recursive ridge profiles with long fractured sunlit slopes.
         x0=np.arange(W)
@@ -126,7 +128,7 @@ def spire(draw,x,y,w,h,near=True):
     l(edge,(left-2,top),(x,tip))
     l(side,(x,tip+2),(x,tip-8))
     if w>=13:
-        p('a51f32',(x+1,tip-7),(x+9,tip-8),(x+18,tip-5),(x+10,tip-5),(x,tip-2))
+        # Exposed poles receive moving pennants in home.gd.
         e('fff29b',x,tip-9,.55,.55)
 
 def citadel(image):
@@ -208,7 +210,7 @@ def citadel(image):
             l(c,(x,y),(x,360),w=3)
             if ri(0,5)==0:pine(draw,x,y+11,ri(14,47),c)
     # Haze catches the reflected sunset between the city and the lake.
-    light=np.array(image,dtype=float)
+    light=np.array(image.convert('RGB'),dtype=float)
     tint(light,'ec8065',np.exp(-abs(Y-353)/29)*np.exp(-((X-630)/337)**2)*.91)
     waves=noise(75,478)+noise(220,685)*.36
     row=np.clip((798-Y*1.04+waves*3).astype(int),0,H-1)
@@ -217,7 +219,9 @@ def citadel(image):
     tint(water,'112340',np.clip((Y-345)/124,0,1)*.92)
     tint(water,'ffd083',np.exp(-((X-587)/89)**2)*np.clip(waves-.36,0,1))
     light[Y>=354]=water[Y>=354]
-    return Image.fromarray(np.uint8(light))
+    result=Image.fromarray(np.uint8(light))
+    result.putalpha(image.getchannel('A'))
+    return result
 
 
 def pine(draw,x,y,h,c):
@@ -256,6 +260,10 @@ def bluff():
         p('412239',(x-16,y+2),(x+22,y+3),(x+12,y+26))
         p('814039',(x-16,y+2),(x+w*.4,y-8),(x+w,y),(x+24,y+3))
         l('df7742',(x-16,y+2),(x+w*.4,y-8),(x+w*.7,y-4))
+    image.save('art/bluff.png')
+    # Flowers and overhanging branches can move without dragging the cliff.
+    image=Image.new('RGBA',(W,H))
+    p,l,e,r=paint(image)
     for i in range(530):
         x=ri(733,1049)
         if 760<x<839: continue
@@ -280,7 +288,7 @@ def bluff():
     for j in range(6):
         branch(1160,ri(-74,130),pi+ru(-.45,.6),ri(48,85),ri(12,21))
         branch(-210,ri(-56,160),ru(-.6,.4),ri(45,76),ri(14,24))
-    image.save('art/bluff.png')
+    image.save('art/boughs.png')
 
 def knight():
     # The trailing plume and cloak share wind. Plate boots remain on the ledge.

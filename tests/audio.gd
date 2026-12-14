@@ -91,14 +91,15 @@ func run():
 	s.set_process(false)
 	s.suspend(true)
 	var tap = AudioEffectCapture.new()
-	tap.buffer_length = .6
+	tap.buffer_length = 1.
 	AudioServer.add_bus_effect(1,tap,0)
 	await create_timer(.14).timeout
 	for side in [-1,1]:
 		tap.clear_buffer()
 		s.age += 1.
 		s.emit_at("body0",a.hero+Vector2.RIGHT*side*240.)
-		await create_timer(.35).timeout
+		# Drain the previous hit and allow for pitch variation and mixer latency.
+		await create_timer(s.sample("body0").get_length()/.94+.25).timeout
 		var energy = Vector2.ZERO
 		for stereo in tap.get_buffer(tap.get_frames_available()): energy += stereo*stereo
 		check((energy.y-energy.x)*side>.001,"stereo energy follows world position "+str(side))
