@@ -1,7 +1,7 @@
 extends "res://battle.gd"
 
 const MAPS = [preload("res://art/garden.png"),preload("res://art/crypt.png")]
-const FIGURES = [preload("res://art/figures0.png"),preload("res://art/figures1.png")]
+const FIGURES = [preload("res://art/figures0.png"),preload("res://art/figures1.png"),preload("res://art/figures2.png")]
 var pages = PackedByteArray()
 var hero_length = 0
 var hero_start = {}
@@ -147,12 +147,15 @@ func shadow(p,r):
 	halo(Vector2.ZERO,Color("080917"),r*1.65,.83)
 	draw_set_transform(Vector2.ZERO)
 
-func cast_shadow(id,feet,point,z,opacity,angle=0.,pivot=Vector2.ZERO):
+func shadow_plane(feet):
 	var light = Vector2(.51,.29) if not area else Vector2(.32,.23)
 	var from_fire = feet-flash_at
 	var weight = pulse*maxf(0.,1.-from_fire.length()/215.)
 	light = light.lerp(from_fire.normalized()*.76,weight)
-	var floor_plane = Transform2D(Vector2.RIGHT,-light,feet)
+	return Transform2D(Vector2.RIGHT,-light,feet)
+
+func cast_shadow(id,feet,point,z,opacity,angle=0.,pivot=Vector2.ZERO):
+	var floor_plane = shadow_plane(feet)
 	var pose = Transform2D(angle,Vector2.ONE*z,0.,point-feet)
 	draw_set_transform_matrix(floor_plane*pose)
 	var src = sources[id]
@@ -205,62 +208,74 @@ func blade(pos,weapon,angle,z):
 
 func hero_pose(row,state,u):
 	var count = int(frames.hero_clips[state])
-	return row*hero_length+hero_start[state]+clampi(int(u*count),0,count-1)
+	var frame = int(u*count) if state in ["idle","walk","run"] else roundi(u*(count-1))
+	return row*hero_length+hero_start[state]+clampi(frame,0,count-1)
 
-func weapon_rotation(facing,weapon,state,t):
-	# Follow the strike through its target, then ease back to guard.
-	var side = tanh(1.95*cos(facing)+.87*sin(facing))
-	var guard = side*(.74+.39*absf(cos(facing))+.09*sin(walk)*float(moving))
-	if weapon==5: guard = facing
-	if state=="idle" or state=="run": return guard
-	var base_angle = facing+PI*.5
-	var sweep = -1. if state=="return" else 1.
-	if state=="cut" or state=="return":
-		base_angle += sweep*lerpf(-1.75,1.72,smoothstep(.15,.52,t))
-	elif state=="draw": base_angle = attack_dir
-	elif state=="cast":
-		base_angle = lerp_angle(side*.23,base_angle,smoothstep(.14,CONTACT,t))
-	var blend = smoothstep(0.,.16,t)*(1.-smoothstep(.59,1.,t))
-	return lerp_angle(guard,base_angle,blend)
+func leg_piece(id,start,end,tint,plane):
+	var axis = end-start
+	var length = maxf(axis.length(),1.)
+	var angle = axis.angle()-PI*.5
+	var transform = Transform2D(angle,Vector2(1.,length/21.),0.,start.round())
+	draw_set_transform_matrix(plane*transform)
+	var src = sources[id]
+	draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]+Vector2(0,34),src.size),src,tint)
+
+func draw_feet(boot,tint,shadow_pass):
+	var plane = Transform2D.IDENTITY
+	if shadow_pass:
+		tint = Color(0,0,0,.24)
+		plane = shadow_plane(hero)*Transform2D(0.,-hero)
+	var first = 0 if feet.sole[0].y<=feet.sole[1].y else 1
+	var thigh = int(frames.limbs)
+	var shin = thigh+1+boot*18
+	for i in [first,1-first]:
+		var a = feet.ankle[i]
+		var k = feet.knee[i]
+		leg_piece(thigh,feet.hip[i],k,tint,plane)
+		leg_piece(shin,k,a,tint,plane)
+		leg_piece(shin+1,k,k+Vector2.DOWN*21.,tint,plane)
+		var heading = direction_index(feet.heading[i]+(.12 if i==1 else -.12))
+		leg_piece(shin+2+heading,a,a+Vector2.DOWN*21.,tint,plane)
+	draw_set_transform(Vector2.ZERO)
 
 func draw_hero(shadow_pass):
 	var e = gear.equipped
+	if not started: feet.reset(hero,face)
 	var row = direction_index(face)
-	var gait = fposmod(walk/TAU,1.)
-	var state = "run" if moving else "idle"
-	var u = gait if moving else fposmod(clock*.72,1.)
-	if swing>0:
-		state = clip
-		u = progress()
+	var stride = "run" if feet.running else ("walk" if feet.speed>11. else "idle")
+	var gait = feet.phase if stride!="idle" else fposmod(clock*.72,1.)
+	var state = clip if swing>0 else stride
+	var u = progress() if swing>0 else gait
 	var pose = hero_pose(row,state,u)
 	var base = pose*11
-	var legs = base+e[3]
-	# Continue stepping through a moving attack instead of skating on planted feet.
-	if moving and swing>0 and dash_time<=0:
-		legs = hero_pose(direction_index(travel_face),"run",gait)*11+e[3]
 	var torso = base+3+e[1]
 	var cape = base+6+e[2]
 	var head = base+9+e[4]
+	# Let the hem follow the stride while the shoulders aim independently.
+	if moving and swing>0: cape = hero_pose(row,stride,gait)*11+6+e[2]
 	var tint = Color.WHITE.lerp(Color(1.58,1.39,1.16),minf(1.,maxf(invul-.39,0.)*4))
 	var wrist = frames.hands[pose]
-	var hand = hero+Vector2(wrist[0],wrist[1])
-	var angle = weapon_rotation(face,e[0],state,u)
-	var length = .91
-	if state=="drive": length += .22*sin(u*PI)
+	var body = hero+feet.weight
+	var hand = body+Vector2(wrist[0],wrist[1])
+	var angle = weapon_rotation(e[0])
+	var length = .91 if e[0]!=2 else 1.03
 	if shadow_pass:
-		shadow(hero,26)
-		for id in [legs,cape,torso,head]:
-			cast_shadow(id,hero,hero,1.,.23)
+		shadow(hero,21)
+		for i in 2:
+			shadow(feet.sole[i],10.-feet.lift[i]*.42)
+		draw_feet(e[3],tint,true)
+		for id in [cape,torso,head]:
+			cast_shadow(id,hero,body,1.,.23)
 		cast_shadow(int(frames.weapons)+e[0],hero,hand,length,.25,angle,grip(e[0]))
 		return
 	var back = row>=5 and row<=11
 	var behind = back or (row in [3,4] and swing<=0)
-	if not back: piece(cape,hero,1.,tint)
+	if not back: piece(cape,body,1.,tint)
 	if behind: blade(hand,e[0],angle,length)
-	piece(legs,hero,1.,tint)
-	piece(torso,hero,1.,tint)
-	if back: piece(cape,hero,1.,tint)
-	piece(head,hero,1.,tint)
+	draw_feet(e[3],tint,false)
+	piece(torso,body,1.,tint)
+	if back: piece(cape,body,1.,tint)
+	piece(head,body,1.,tint)
 	if not behind: blade(hand,e[0],angle,length)
 	if pending:
 		var charge = progress()/CONTACT

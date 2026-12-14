@@ -142,21 +142,22 @@ def proj(x, y, z):
 
 
 VIEWS = 16
-# Hero clips are sampled by normalized time. The windup ends at frame 3,
-# contact is at 4 and the last frames bring the arm back to guard.
+# Contact is at sample 6 of 18 intervals. Both ends are neutral so recovery
+# can hand off to another action without resetting the grip.
 CLIPS = {
     "idle": 8,
-    "run": 16,
-    "cut": 13,
-    "return": 13,
-    "drive": 13,
-    "cast": 13,
-    "draw": 13,
+    "walk": 16,
+    "run": 20,
+    "cut": 19,
+    "return": 19,
+    "drive": 19,
+    "cast": 19,
+    "draw": 19,
 }
-MOB_CLIPS = {"run": 12, "idle": 6, "strike": 9}
+MOB_CLIPS = {"run": 16, "idle": 6, "strike": 9}
 
 
-def pose(view, clip, f, count):
+def pose(view, clip, f, count, mob=False):
     global \
         S, \
         C, \
@@ -176,32 +177,41 @@ def pose(view, clip, f, count):
         follow
     C, S = round(cos(view * pi / 8), 8), round(sin(view * pi / 8), 8)
     mode = clip
-    run = clip == "run"
-    attack = clip not in ("run", "idle")
+    run = clip in ("walk", "run")
+    attack = clip not in ("walk", "run", "idle")
     phase = f * 2 * pi / count
-    stride = sin(phase) if run else 0
+    stride = sin(phase) * (0.50 if clip == "walk" else 1.0) if run else 0
     lift = cos(phase) if run else 0
     t = f / (count - 1)
     wind = extension = follow = 0.0
     if attack:
-        # Distinct loads and releases, including shoulder rotation past contact.
-        wind = max(0, sin(min(1, t / 0.31) * pi)) ** 1.25
-        extension = sin(pi * max(0, min(1, (t - 0.16) / 0.5))) ** 1.35
-        follow = sin(pi * max(0, min(1, (t - 0.33) / 0.67))) ** 1.15
-    slash = extension - 0.68 * wind + 0.42 * follow
-    twist = 0.20 * stride + (0.72 if clip != "return" else -0.72) * (
-        wind - 0.48 * extension - follow
+        # Draw the shoulder back, drive through the wrist, then let the
+        # counterbalancing arm trail the hips on the way back.
+        def ease(a, b):
+            u = max(0, min(1, (t - a) / (b - a)))
+            return u * u * (3 - 2 * u)
+
+        wind = ease(0, 0.16) * (1 - ease(0.16, 0.33))
+        extension = ease(0.135, 1 / 3) * (1 - ease(0.39, 0.84))
+        follow = ease(0.32, 0.54) * (1 - ease(0.55, 1.0))
+    slash = extension - 0.56 * wind + 0.22 * follow
+    twist = 0.18 * stride + (0.52 if clip != "return" else -0.52) * (
+        wind - 0.47 * extension - follow
     )
     if mode in ("drive", "cast", "draw"):
-        twist = -0.39 * slash
-    lean = (10 if run else 0) + slash * 11
-    bob = (
-        -2.6 * cos(2 * phase) - 2.5
-        if run
-        else (
-            sin(phase) * 1.3 if not attack else -3 * wind - 5 * extension - 2 * follow
-        )
+        twist = -0.33 * slash
+    lean = (3 if clip == "walk" else 8 if run else 0) + slash * (
+        12 if clip == "drive" else 8
     )
+    # The hero's weight transfer and bounce are applied to all layers together
+    # at runtime. The baked foot poses are for monsters and inventory portraits.
+    bob = (
+        0
+        if run
+        else (sin(phase) * 0.9 if not attack else -2 * wind - 3 * extension - follow)
+    )
+    if mob and run:
+        bob = 1.65 * cos(phase * 2) - 0.9
     drift = sin(phase) * 2 + 4 + follow * 3
 
 
@@ -215,12 +225,17 @@ def torso(x, y, z):
 def legs(kind, foe=False):
     m = [iron, silver, gold][kind] if not foe else hide
     for s in [1, -1] if S > 0 else [-1, 1]:
-        step = s * stride
-        rise = max(0, lift * s) ** 1.3 * 14
+        # Enemy stance travels linearly against the body's displacement.
+        # The toe clears the ground only on the recovery half of the step.
+        t = (phase / (2 * pi) + (0.25 if s == 1 else 0.75)) % 1.0
+        step = (
+            (2 * (2 * t) ** 2 * (3 - 4 * t) - 1 if t < 0.5 else 3 - 4 * t) if run else 0
+        )
+        rise = max(0, lift * s) ** 1.4 * 10
         hip = proj(s * 5, 0, 45 + bob)
         knee = proj(s * 7, 4 + step * 12 + rise * 0.76, 25 + rise * 0.42 + bob)
         u = s * (6 if run else 10)
-        v = step * 16 + s * (2 if run else 4 + slash * 6) - rise * 0.72
+        v = step * 14 + s * (2 if run else 4 + slash * 6) - rise * 0.5
         ank = proj(u, v, 6 + rise)
         toe = proj(u + s * 2, v + 7, 2 + rise)
         rod(hip, knee, 6, 4, iron if not foe else hide)
@@ -243,7 +258,7 @@ def mantle(kind):
 
     def pt(i, j):
         wave = sin(i * 1.5 + phase - j * 3.5)
-        stream = (12 if run else 0) + 10 * follow
+        stream = (5 if mode == "walk" else 13 if run else 0) + 7 * follow
         return add(
             proj(
                 i * (10 + j * 9)
@@ -287,20 +302,29 @@ def mantle(kind):
 
 def arm(s, m, kind):
     shoulder = torso(s * 13, 0, 70)
-    elbow = torso(s * 16, 1 - s * stride * 8 + slash * 6, 56 + max(0, slash) * 8)
-    hand = torso(s * (17 + abs(stride) * 2), 7 - s * stride * 14, 45 + abs(stride) * 6)
+    elbow = torso(s * 16, 1 - s * stride * 7 + slash * 6, 56 + max(0, slash) * 8)
+    hand = torso(
+        s * (17 + abs(stride) * 2),
+        7 - s * stride * (8 if s == 1 else 12),
+        45 + abs(stride) * 5,
+    )
     if attack:
         # Arm arcs oppose the hips. The rear arm pulls back for balance.
         if s == 1:
             side = 1 if mode != "return" else -1
-            x = 17 + side * (wind * 9 - follow * 22) - extension * 6
-            y = 7 + 22 * extension + 8 * follow
-            z = 45 + wind * 22 + extension * 10 + follow * 4
+            x = 17 + side * (wind * 7 - follow * 15) - extension * 8
+            y = 7 + 20 * extension + 5 * follow - 6 * wind
+            z = (
+                45
+                + (19 if side > 0 else -3) * wind
+                + extension * 12
+                + (0 if side > 0 else 15) * follow
+            )
             if mode == "drive":
                 x, y, z = (
-                    15 - 8 * extension,
-                    7 - 6 * wind + 28 * extension,
-                    46 + 7 * slash,
+                    17 - 10 * extension,
+                    7 - 11 * wind + 27 * extension,
+                    45 + 10 * extension + 4 * wind,
                 )
             elif mode == "cast":
                 x, y, z = (
@@ -316,7 +340,7 @@ def arm(s, m, kind):
                 )
             hand = torso(x, y, z)
         else:
-            hand = torso(-18 - 4 * wind, 5 - 16 * slash, 45 + wind * 12 + follow * 6)
+            hand = torso(-17 - 4 * wind, 7 - 15 * slash, 45 + wind * 10 + follow * 4)
             if mode == "draw":
                 hand = torso(
                     -15 + 11 * extension, 7 - 6 * extension, 46 + 20 * extension
@@ -774,7 +798,13 @@ def build():
                 for fn, n in [(legs, 3), (body, 3), (mantle, 3), (helm, 2)]:
                     for style in range(n):
                         clear()
-                        q = fn(style)
+                        if fn == legs:
+                            # Only portraits, item icons and dash echoes need full leg art.
+                            pose(v, "idle", 0, 8)
+                            q = fn(style)
+                            pose(v, clip, f, count)
+                        else:
+                            q = fn(style)
                         if fn == body and style == 0:
                             hands.append([q[0] - 80, q[1] - 134])
                         pack()
@@ -783,7 +813,7 @@ def build():
         for v in range(VIEWS):
             for clip, count in MOB_CLIPS.items():
                 for f in range(count):
-                    pose(v, clip, f, count)
+                    pose(v, clip, f, count, mob=True)
                     clear()
                     fn()
                     pack()
@@ -792,6 +822,38 @@ def build():
         clear()
         foil(i)
         pack()
+
+    # Continuous leg rig. All pieces have the same local origin at (80,100).
+    # Vertical long bones are 21 px from pivot to pivot. Boot toes are
+    # projected separately so a planted boot never rotates with the shin.
+    limbs = len(tiles)
+    p = (80, 100)
+    q = (80, 121)
+    clear()
+    rod(p, q, 6, 4, iron)
+    pack()
+    for m in [iron, silver, gold]:
+        clear()
+        rod(p, q, 5, 3, m)
+        for t in [0.14, 0.27, 0.73, 0.85]:
+            mid = mix(p, q, t)
+            line(ink, add(mid, -3, 0), add(mid, 3, 0))
+            line(gold[4], add(mid, -3, -1), add(mid, 1, 0))
+        pack()
+        clear()
+        joint(p, 5, 4, m)
+        pin(add(p, -1, -1), 2, gold)
+        if m != iron:
+            horn([add(p, 1, 2), add(p, 3, -7)], 2, m)
+        pack()
+        for v in range(VIEWS):
+            clear()
+            pose(v, "idle", 0, 8)
+            toe = add(p, S * 8, 4 + C * 4)
+            rod(p, toe, 4, 3, m)
+            joint(toe, 3, 2, m)
+            line(m[4], add(toe, -2, -1), add(toe, 1, -1))
+            pack()
 
     # Each texel stores a single palette index. Deduplicate identical pieces
     # (especially legs and helmets) without sharing their attachment offsets.
@@ -842,6 +904,7 @@ def build():
         hands=hands,
         enemies=enemies,
         weapons=weapons,
+        limbs=limbs,
         views=VIEWS,
         hero_clips=CLIPS,
         mob_clips=MOB_CLIPS,

@@ -19,7 +19,8 @@ var hero = CENTER
 var hp = 120
 var face = 1.08
 var attack_dir = 0.
-var walk = 0.
+var feet = preload("res://footwork.gd").new()
+var weapon_start = 0.
 var moving = false
 var clock = 0.
 const CONTACT = 1./3.
@@ -112,12 +113,12 @@ func reset():
 	hero = CENTER
 	face = 1.08
 	travel_face = face
+	feet.reset(hero,face)
 	velocity = Vector2.ZERO
 	pending = false
 	buffered = -1
 	pulse = 0.
 	target = null
-	walk = 0.
 	chain_left = 0.
 	wave = 1
 	sound.score(area)
@@ -321,6 +322,42 @@ func collect_all():
 func projectile(p,dir,speed,amount,c,enemy,lane=0):
 	shots.append({"p":p,"v":dir*speed,"dmg":amount,"c":c,"enemy":enemy,"t":2.1,"lane":lane})
 
+func guard_angle(weapon):
+	if weapon==5: return face
+	var side = tanh(1.95*cos(face)+.87*sin(face))
+	var sway = sin(feet.phase*TAU)*.105*smoothstep(0.,148.,feet.speed)
+	return side*(.74+.39*absf(cos(face))+sway)
+
+func weapon_rotation(weapon):
+	var guard = guard_angle(weapon)
+	if swing<=0.:
+		# A cut ends low. The return cut can pick up there on the next press.
+		if clip=="cut" and action==0 and weapon==attack_weapon and chain_left>0.:
+			return lerp_angle(attack_dir+PI*.5+.77,guard,smoothstep(0.,.16,-swing))
+		return guard
+	var t = progress()
+	var axis = attack_dir+PI*.5
+	if clip=="cut" or clip=="return":
+		var side = -1. if clip=="return" else 1.
+		var arc = 1.09 if weapon==3 else .96
+		if t<.14:
+			return lerp_angle(weapon_start,axis-side*arc,smoothstep(0.,.14,t))
+		if t<CONTACT:
+			var u = (t-.14)/(CONTACT-.14)
+			return axis-side*arc*(1.-u*u*(1.82-.82*u))
+		if t<.54:
+			var u = (t-CONTACT)/(.54-CONTACT)
+			return axis+side*arc*(1.-pow(1.-u,1.34))
+		var rest = axis+.77 if clip=="cut" and action==0 else guard
+		return lerp_angle(axis+side*arc,rest,smoothstep(.54,1.,t))
+	if clip=="draw": axis=attack_dir
+	if t<CONTACT:
+		var load = guard*.32 if clip=="cast" else axis-.31*cos(attack_dir)
+		if clip=="draw": load=axis
+		if t<.16: return lerp_angle(weapon_start,load,smoothstep(0.,.16,t))
+		return lerp_angle(load,axis,smoothstep(.16,CONTACT,t))
+	return lerp_angle(axis,guard,smoothstep(.5,.99,t))
+
 # A press just before recovery ends is retained, even if the finger lifts.
 # Held actions use the same path without enqueuing repeats.
 func cast(index, press=false):
@@ -348,6 +385,7 @@ func cast(index, press=false):
 	target = focus
 	if focus != null and distance>.1:
 		aim = hero.direction_to(focus.p)
+	weapon_start = weapon_rotation(weapon)
 	attack_dir = aim.angle()
 	delay[0] = DELAY[weapon]
 	cooldown[index] = delay[index]
@@ -361,7 +399,7 @@ func cast(index, press=false):
 	if index==1 and weapon<4: clip = ["drive","cut","drive","return"][weapon]
 	if weapon>=4: clip = "draw" if weapon==5 else "cast"
 	if index==2: clip = "cast"
-	duration = [minf(.41,delay[0]*.97),.35,.41][index]
+	duration = [delay[0],.35,.41][index]
 	swing = duration
 	pending = true
 	attack_weapon = weapon
@@ -453,10 +491,38 @@ func illuminate(at,hue,intensity):
 	flash_color = hue
 	pulse = intensity
 
+# Keep the approach legible at melee range. The inward component stops at
+# contact while sideways motion slides around the foe. Ordinary enemies can
+# give way when running through a pack, and rushes bypass this constraint.
+func close_quarters(start,dt):
+	for m in mobs:
+		if m.hp<=0: continue
+		var radius = [36.,31.,36.,55.][m.k]
+		var delta = hero-m.p
+		if delta.length_squared()>=radius*radius: continue
+		var previous = start-m.p
+		var normal = previous.normalized()
+		if normal.is_zero_approx(): continue
+		var approach = maxf(0.,(start-hero).dot(normal))
+		if approach<=0.: continue
+		if m.k!=3 and swing<=0 and velocity.length()>80.:
+			var side = normal.orthogonal()
+			if side.dot(velocity)>0.: side = -side
+			m.p = bounded(m.p+(side-normal*.36)*minf(108.*dt,approach))
+			delta = hero-m.p
+		var overlap = minf(approach,maxf(0.,radius-delta.length()))
+		hero = bounded(hero+normal*overlap)
+
 func advance_hero(input,dt):
 	var speed = 162+mini(gear.rank_at(3),10)*3+gear.equipped[3]*8
-	var acceleration = 3900. if input.is_zero_approx() else 2900.
-	velocity = velocity.move_toward(input*speed,acceleration*dt)
+	# Integrate the ramp, including a partial frame at the target speed.
+	var acceleration = 2350. if input.is_zero_approx() else 1940.
+	if velocity.dot(input)<0.: acceleration = 2760.
+	var before = velocity
+	var ramp = minf(dt,before.distance_to(input*speed)/acceleration)
+	velocity = before.move_toward(input*speed,acceleration*dt)
+	var displacement = velocity*dt + (before-velocity)*(.5*ramp)
+	var dashing = dash_time>0.
 	var start = hero
 	if dash_time>0:
 		if echo_timer<=0.:
@@ -465,28 +531,44 @@ func advance_hero(input,dt):
 		hero = bounded(hero+dash*minf(dt,dash_time))
 		dash_time -= dt
 	else:
-		hero = bounded(hero+velocity*dt)
+		hero = bounded(hero+displacement)
 		if pending:
 			var phase = progress()
 			var move = smoothstep(0.,CONTACT,phase)-smoothstep(0.,CONTACT,phase-dt/duration)
 			hero = bounded(hero+step*move)
+		close_quarters(start,dt)
+	var repeating = (touches.values().has(0) or Input.is_key_pressed(KEY_J) or buffered==0) and cooldown[0]<.16
 	var distance = start.distance_to(hero)
 	moving = distance>.02
 	if moving:
 		var gait = hero-start
-		walk += distance*TAU/68.
-		travel_face = rotate_toward(travel_face,gait.angle(),dt*29.)
-		if swing<=0: face = rotate_toward(face,travel_face,dt*31.)
+		travel_face = rotate_toward(travel_face,gait.angle(),dt*23.)
+		if swing<=0 and not repeating: face = rotate_toward(face,travel_face,dt*25.)
 	if swing>0:
 		# Follow a moving target during the windup, then commit to the strike.
 		if pending and target!=null and target.hp>0 and hero.distance_squared_to(target.p)>64.:
 			attack_dir = rotate_toward(attack_dir,hero.angle_to_point(target.p),dt*8.)
-		var returning = moving and progress()>.73 and not touches.values().has(0) and not Input.is_key_pressed(KEY_J)
+		var returning = moving and progress()>.73 and not repeating
 		face = rotate_toward(face,travel_face if returning else attack_dir,dt*40.)
 		if pending and progress()>=CONTACT:
 			release_attack()
 	elif pending:
 		release_attack()
+	var melee = swing>0 and action==0 and attack_weapon<4
+	var weight = Vector2.ZERO
+	if melee:
+		var t = progress()
+		var load = smoothstep(0.,.135,t)*(1.-smoothstep(.135,CONTACT,t))
+		var drive = smoothstep(.135,CONTACT,t)*(1.-smoothstep(.38,.93,t))
+		var shift = drive*(6. if clip=="drive" else 4.)-load*3.
+		weight = Vector2.from_angle(attack_dir)*shift
+		weight.y += 1.6*load+1.1*drive
+	var closing = (melee or (chain_left>.27 and attack_weapon<4)) and velocity.length()<30.
+	feet.advance(hero,hero-start,face,dt,dashing,weight,closing)
+	if feet.landed>=0 and feet.speed>30.:
+		var foot = feet.sole[feet.landed]
+		fx("spark",foot,Color("d4b989"),.15,3.,-input*28.)
+		sound.step(feet.landed,feet.speed)
 
 func progress():
 	return clampf(1.-swing/duration,0.,1.)
@@ -540,7 +622,9 @@ func enemy_turn(m,dt):
 			if diff.length_squared()<1600: v += diff.normalized()*54
 		var next = bounded(m.p+v*dt)
 		m.running = next.distance_to(m.p)>.01
-		m.stride += m.p.distance_to(next)/53.
+		var ground_delta = (next-m.p)/Vector2(1.,.5)
+		var scale_factor = [.92,.77,.94,1.27][m.k]
+		m.stride += ground_delta.length()/(56.*scale_factor)
 		m.p = next
 
 func _process(elapsed):
@@ -604,9 +688,6 @@ func _process(elapsed):
 		if s.t<=0: shots.erase(s)
 		if screen!="": return
 	echo_timer -= dt
-	if moving and echo_timer<=0 and dash_time<=0:
-		echo_timer = .14
-		fx("spark",hero,Color("ffe2aa"),.25,4.,-v*40)
 	for f in effects.duplicate():
 		f.t -= dt
 		f.p += f.v*dt

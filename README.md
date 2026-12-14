@@ -10,8 +10,8 @@ An offline, landscape action RPG for ARM64 Android. This playable slice covers S
 
 ## Play
 
-- Steer with the left stick or WASD. Travel at any angle and ease the stick back to slow down. The hero turns toward a nearby target during the windup. You can keep moving as you strike.
-- Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Close the gap for melee or kite with the rod or bow.
+- Steer with the left stick or WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
+- Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Slide around the target while striking, or release attack and run past a pack. Use the rod or bow for ranged attacks.
 - The blue button (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Dodge the expanding red markers before they fill.
 - Loot flies to the hero. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Duplicate drops improve its rank. Bosses drop two weapon ranks.
 - Use pause (P or Escape) for controls and sound. Death resets the current arena. Equipment, kills, completed cycles and sound preference are saved locally in user://relics.cfg. Closing the game starts the next session at the garden.
@@ -26,12 +26,13 @@ godot --headless --import
 godot
 ```
 
-The test uses a temporary Linux data directory. It checks the 16 facing sectors, sprite bounds, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both arenas, loot persistence, equipment skills, defeat and retry.
+The test uses a temporary Linux data directory. It checks the 16 facing sectors, sprite bounds, planted feet, stride cadence, stopping, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both arenas, loot persistence, equipment skills, defeat and retry.
 
 With a graphical display, run the following checks from the project root.
 
 - `./tests/layout.sh` checks inventory redraws and input across six landscape aspect ratios.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all nine skills in both arenas, checks damage, light and wave state, and verifies cleanup after reset.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/motion.avi --fixed-fps 60 -s tests/motion.gd` runs a scripted walk, turn, run and moving sword combo.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/abilities.avi --fixed-fps 30 -s tests/abilities.gd` stages the six weapon skills and three cape specials with captions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot -s tests/capture.gd` writes reference frames in /tmp.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd` records a scripted showcase. It cuts from the inventory to a staged dungeon boss encounter.
@@ -40,6 +41,7 @@ With a graphical display, run the following checks from the project root.
 
 
 - battle.gd owns the simulation, targeting and input. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
+- footwork.gd keeps each supporting foot at its planted position, predicts the other foot’s landing and solves each knee in 3D before projecting it onto the sprite. Heel contacts trigger the footstep sounds.
 - magic.gd draws effects grounded in the arena. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. The shaders share up to four local lights and use whole-pixel refraction along an expanding wave.
 - gear.gd defines 17 items in five slots. sound.gd generates short combat sounds once and plays the looping scores.
 
@@ -50,8 +52,8 @@ With a graphical display, run the following checks from the project root.
 The runtime loads precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
 - `tools/sanctuary.py` draws the plazas, portals, stonework, foliage and lighting into two 1320 × 540 backgrounds. The ground shader animates light shafts, firelight and impact flashes. The game projects shadows from the current poses and draws flames, sparks and falling leaves.
-- `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has eight idle frames, 16 running frames and five 13-frame actions covering cuts, return swings, thrusts, spellcasting and bow draws. The frame table stores the wrist position for each pose.
-- Two single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The feet can animate independently of the torso during an attack.
+- `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has eight idle frames, 16 walking frames, 20 running frames and five 19-frame actions covering cuts, return swings, thrusts, spellcasting and bow draws. The frame table stores the wrist position for each pose.
+- Three single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The feet can animate independently of the torso during an attack.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
 - `tools/metal.py` draws the interface medallions and launcher crest. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` synthesizes the music with NumPy and ffmpeg.
