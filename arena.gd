@@ -1,33 +1,24 @@
 extends "res://battle.gd"
 
 const MAPS = [preload("res://art/garden.png"),preload("res://art/crypt.png")]
-const HERO = preload("res://art/hero.png")
-const WEAPONS = preload("res://art/weapons.png")
-const ENEMIES = preload("res://art/mobs.png")
-const ANGLES = preload("res://art/angles.png")
-# Bounds in a normalized 512 x 512 atlas. Down diagonals use the walk cycle.
-const VIEWS = [
-	[[18,15,99,102],[148,14,90,103],[273,14,90,103],[396,17,99,100]],
-	[[1,149,130,76],[144,136,100,89],[261,140,110,85],[381,149,130,77]],
-	[[11,243,108,113],[142,243,102,113],[273,243,96,113],[397,243,102,113]],
-	[[1,361,129,130],[148,361,100,130],[259,361,111,132],[380,361,131,130]]
-]
+const FIGURES = preload("res://art/figures.png")
+const SEALS = preload("res://art/seals.png")
 const TITLE = preload("res://Cinzel.ttf")
-const INK = Color("101326")
-const NAVY = Color("20263d")
-const CREAM = Color("fff3c1")
-const BRASS = Color("986038")
-const FRAMES = [
-	[[17,30,96,86],[145,15,96,102],[272,10,96,98],[400,25,98,94]],
-	[[6,157,113,74],[128,137,126,87],[256,141,127,81],[391,155,114,80]],
-	[[10,255,109,106],[135,248,112,107],[264,242,113,109],[393,254,110,107]],
-	[[3,373,124,118],[128,367,125,120],[256,366,125,122],[386,373,124,119]]
-]
+const INK = Color("101216")
+const NAVY = Color("202329")
+const CREAM = Color("f6ead1")
+const BRASS = Color("846445")
+var frames = JSON.parse_string(FileAccess.get_file_as_string("res://art/frames.json"))
+var sources: Array[Rect2] = []
+var offsets: Array[Vector2] = []
 var ground = Sprite2D.new()
 var font = ThemeDB.fallback_font
 
 func _ready():
 	super()
+	for b in frames.boxes:
+		sources.append(Rect2(b[0],b[1],b[2],b[3]))
+		offsets.append(Vector2(b[4],b[5]))
 	ground.z_index = -1
 	ground.centered = false
 	ground.material = ShaderMaterial.new()
@@ -37,14 +28,16 @@ func _ready():
 
 func update_map():
 	ground.texture = MAPS[area]
-	ground.scale = Vector2(970,550)/ground.texture.get_size()
+	ground.scale = Vector2(960,540)/ground.texture.get_size()
 	ground.material.set_shader_parameter("dungeon",float(area))
 
 func _draw():
 	if ground.texture != MAPS[area]: update_map()
 	var offset = Vector2(sin(clock*135),cos(clock*169))*shake
-	ground.position = Vector2(-5,-5)+offset
-	draw_set_transform(offset)
+	ground.position = offset.round()
+	ground.scale = Vector2.ONE*(1.+shake*.004)
+	ground.position -= Vector2(480,270)*shake*.004
+	ambience()
 	for m in mobs:
 		if m.wind>0:
 			if m.k==2:
@@ -54,6 +47,15 @@ func _draw():
 				draw_circle(m.aim,radius,Color(1,.1,.04,.22))
 				ring(m.aim,radius,RED,2)
 				ring(m.aim,radius*(1-m.wind/(.74 if m.k==3 else .51)),CREAM,2)
+	for f in effects:
+		if f.kind == "ashes":
+			var id = int(frames.enemies)+f.extra[0]*128+direction_index(f.extra[1])*16+9
+			var a = f.t/f.life
+			var at = f.p-Vector2(0,26*(1-a))
+			piece(id,at,[.92,.77,.94,1.27][f.extra[0]],Color(.52,.34,.27,a*.68),(1-a)*.49)
+			for j in 17:
+				var q = at+Vector2(21*sin(j*4.+a),-fmod(j*23.+(1-a)*50,87))
+				draw_rect(Rect2(q,Vector2(2,3)),Color(GOLD,a))
 	for d in drops:
 		var col = GOLD if d.boss else ICE
 		var point = d.p-Vector2(0,12+sin(clock*6)*4)
@@ -69,18 +71,12 @@ func _draw():
 		if m.k==-1: draw_hero()
 		else: monster(m)
 	for s in shots:
-		var p = s.p-Vector2(0,15)
+		var p = s.p-Vector2(0,38)
 		draw_line(p,p-s.v*.066,Color(s.c,.6),6)
 		glow(p,s.c,17)
-		draw_circle(p,8,s.c)
-		draw_circle(p,4,CREAM)
+		star(p,10,s.c)
+		diamond(p,4,CREAM)
 	for f in effects: effect(f)
-	for i in 44:
-		var p = Vector2(fposmod(i*173.+clock*17,960),fposmod(i*99.-clock*(12+i%14),540))
-		var c = Color(VIOLET if area else CREAM,.52+sin(i+clock*3)*.44)
-		draw_rect(Rect2(p,Vector2(3,3)),c)
-		if i%6==0: star(p,5,c)
-	draw_set_transform(Vector2.ZERO)
 	hud()
 	if screen: menu()
 
@@ -99,87 +95,106 @@ func star(p,r,c):
 	draw_line(p-Vector2(0,r),p+Vector2(0,r),c,1.5)
 	diamond(p,r*.52,c)
 
+func direction_index(angle):
+	return posmod(roundi((PI*.5-angle)*4/PI),8)
+
+func piece(id,p,scale_factor=1.,color=Color.WHITE,rot=0.,pivot=Vector2.ZERO):
+	var src = sources[id]
+	draw_set_transform(p.round(),rot,Vector2.ONE*scale_factor)
+	draw_texture_rect_region(FIGURES,Rect2(offsets[id]-pivot,src.size),src,color)
+	draw_set_transform(Vector2.ZERO)
+
 func shadow(p,r):
-	draw_set_transform(p,0,Vector2(1,.36))
-	draw_circle(Vector2.ZERO,r,Color(.06,.04,.14,.29))
-	draw_circle(Vector2.ZERO,r*.72,Color(.06,.04,.14,.22))
+	# A long cast shadow and a compact occlusion shadow at the feet.
+	draw_set_transform(p+Vector2(r*.74,r*.32),.39,Vector2(1,.24))
+	draw_circle(Vector2.ZERO,r*1.6,Color(.04,.04,.08,.28))
+	draw_set_transform(p,0,Vector2(1,.34))
+	draw_circle(Vector2.ZERO,r,Color(.06,.04,.12,.33))
+	draw_circle(Vector2.ZERO,r*.61,Color(.06,.04,.11,.21))
 	draw_set_transform(Vector2.ZERO)
 
 func monster(m):
 	var k = m.k
 	var t = clock+m.seed
-	var f = int(t*[6,10,5,4][k])%4
-	var look = m.p.direction_to(hero)
-	var view = roundi(acos(clampf(look.y,-1,1))*4/PI)
-	var atlas = ENEMIES if view==1 else ANGLES
-	var src = FRAMES[k][f] if view==1 else VIEWS[k][[0,0,1,2,3][view]]
-	var size = [56.,69.,63.,139.][k]
-	var dim = Vector2(src[2],src[3])*size/float(src[2])
-	if view!=1:
-		dim *= [54.,49.,64.,132.][k]/dim.y
-		var breath = sin(t*[8,12,4,6][k])
-		dim *= Vector2(1-breath*(.12 if k==1 else .043),1+breath*.051)
-	var jump = [absf(sin(t*4))*6,17+sin(t*5)*5,6+sin(t*3)*3,absf(sin(t*3))*4][k]
-	var col = Color(1.95,1.8,1.65) if m.flash>0 else (Color(.45,1.3,1.55) if m.slow>0 else Color.WHITE)
-	if area and k==3: col *= Color(1.5,.65,2.1)
-	shadow(m.p,size*.41)
-	var scale_x = -1 if m.p.x<hero.x else 1
-	draw_set_transform((m.p-Vector2(0,jump)).round(),0,Vector2(scale_x,.89 if m.wind>0 else 1.))
-	var factor = atlas.get_size()/512
-	draw_texture_rect_region(atlas,Rect2(Vector2(-dim.x/2,-dim.y),dim),Rect2(Vector2(src[0],src[1])*factor,Vector2(src[2],src[3])*factor),col)
+	var view = direction_index(m.p.angle_to_point(hero))
+	var frame = int(t*[9,14,6,6][k])%8
+	if k!=1 and (not started or m.p.distance_to(hero)<[39,38,274,90][k]):
+		frame = 8+int(t*4)%4
+	var scale_factor = [.92,.77,.94,1.27][k]
+	var lift = [0,20+sin(t*5)*4,7+sin(t*3)*4,0][k]
+	var col = Color(2.4,1.9,1.62) if m.flash>0 else (Color(.45,1.3,1.55) if m.slow>0 else Color.WHITE)
+	if area and k==3: col *= Color(1.35,.76,1.17)
+	shadow(m.p,[17,23,21,36][k])
+	var point = m.p-Vector2(0,lift)
+	if m.wind>0:
+		var u = m.wind/(.74 if k==3 else .51)
+		point -= m.p.direction_to(m.aim)*sin(u*PI)*7.
+		col *= Color(1.56,1.,.95)
+		frame = 12+clampi(int((1-u)*4),0,3)
+	var id = int(frames.enemies)+k*128+view*16+frame
+	var shadow_transform = Transform2D(Vector2(scale_factor,0),Vector2(-.49,-.23)*scale_factor,m.p)
+	draw_set_transform_matrix(shadow_transform)
+	draw_texture_rect_region(FIGURES,Rect2(offsets[id],sources[id].size),sources[id],Color(.12,.12,.19,.34))
 	draw_set_transform(Vector2.ZERO)
+	piece(id,point,scale_factor,col)
 	if m.hp<m.max and k!=3:
-		var w = 37
-		var p = m.p-Vector2(w*.5,dim.y+jump+6)
-		draw_rect(Rect2(p-Vector2.ONE,Vector2(w+2,6)),INK)
-		draw_rect(Rect2(p,Vector2(w*float(m.hp)/m.max,4)),RED)
-
-
-func layer(pos,part,row,z,flip,col=Color.WHITE):
-	var dim = Vector2.ONE*z*40
-	draw_set_transform(pos.round(),0,Vector2(flip,1))
-	draw_texture_rect_region(HERO,Rect2(-dim*.5,dim),Rect2(part*40,row*40,40,40),col)
-	draw_set_transform(Vector2.ZERO)
+		var p = point+Vector2(-20,offsets[id].y*scale_factor-7)
+		draw_rect(Rect2(p-Vector2.ONE,Vector2(42,5)),INK)
+		draw_rect(Rect2(p,Vector2(40*float(m.hp)/m.max,3)),RED)
 
 func blade(pos,weapon,angle,z):
-	draw_set_transform(pos,angle,Vector2.ONE*z)
-	draw_texture_rect_region(WEAPONS,Rect2(-20,-31,40,40),Rect2(weapon*40,0,40,40))
-	draw_set_transform(Vector2.ZERO)
+	piece(int(frames.weapons)+weapon,pos,z,Color.WHITE,angle,Vector2(0,-34))
 
 func draw_hero():
 	var e = gear.equipped
-	var row = roundi(acos(clampf(sin(face),-1,1))*4/PI)
-	var flip = -1 if cos(face)<-.01 else 1
-	var stride = sin(walk) if moving else 0.
-	var bob = absf(stride)*4 if moving else sin(clock*3)*1.5
-	var p = hero-Vector2(0,35)
-	var torso = p-Vector2(0,bob)
-	var tint = Color(1.65,1.45,1.35) if invul>.35 and int(clock*24)%2 else Color.WHITE
-	shadow(hero,26)
-
-	var cape = torso+Vector2((-flip)*(2+sin(clock*5)*2),-absf(stride)*2)
-	if row<3: layer(cape,e[2],row,2,flip)
-	for i in [-1,1]:
-		layer(p+Vector2(i*(7 if row%4==0 else 4)+i*stride*cos(face)*9,i*stride*sin(face)*4-maxf(0,i*stride)*4),6+e[3],row,2,flip,tint)
-	layer(torso,3+e[1],row,2,flip,tint)
-	if row>=3: layer(cape,e[2],row,2,flip)
-	layer(torso,9,row,2,flip,tint)
-	layer(torso,10+e[4],row,2,flip,tint)
-	var angle = flip*.77
-	var hand = torso+Vector2(16*flip,11)
+	var row = direction_index(face)
+	var f = int(walk*4/PI)%8+4 if moving else int(clock*4)%4
+	if swing>0: f = 12+clampi(int((.24-swing)*30),0,6)
+	var pose = row*19+f
+	var base = pose*11
+	var tint = Color(1.55,1.35,1.2) if invul>.35 and int(clock*24)%2 else Color.WHITE
+	var wrist = frames.hands[pose]
+	var hand = hero+Vector2(wrist[0],wrist[1])
+	var angle = 1.05 if row<=4 else -1.05
+	if row==0 or row==4: angle = .92 if row==0 else -.92
 	if swing>0:
 		angle = attack_dir+PI*.5
-		if e[0]<4: angle += (swing/.24-.5)*2.65*(1 if combo==1 else -1)
-		hand = torso+Vector2.from_angle(attack_dir)*21+Vector2(0,7)
-	blade(hand,e[0],angle,1.43)
-	if invul>.55: glow(torso,ICE,38)
+		if e[0]<4: angle += (.5-swing/.24)*2.65*(1 if combo==1 else -1)
+		if e[0]==5: angle = attack_dir
+	shadow(hero,24)
+	var back = row in [3,4,5]
+	var behind = row in [2,3] and swing<=0
+	if not back: piece(base+6+e[2],hero,1.,tint)
+	if behind: blade(hand,e[0],angle,.91)
+	piece(base+e[3],hero,1.,tint)
+	piece(base+3+e[1],hero,1.,tint)
+	if back: piece(base+6+e[2],hero,1.,tint)
+	piece(base+9+e[4],hero,1.,tint)
+	if not behind: blade(hand,e[0],angle,.91)
+	if invul>.55: glow(hero-Vector2(0,51),ICE,36)
+
+func ambience():
+	for brazier in [Vector2(170,116),Vector2(790,116),Vector2(62,315),Vector2(898,315),Vector2(260,423),Vector2(700,423)]:
+		for j in 9:
+			var u = fposmod(clock*1.45+j*.111,1.)
+			var x = sin(j*12.23+brazier.x+clock*3)*7
+			var h = (1.-u)*18
+			var q = brazier+Vector2(x,-u*13)
+			draw_line(q,q+Vector2(sin(j+clock*7)*4,-h),Color(1.,.46+.47*u,.09,.55*(1.-u)),4.)
+			if j%3==0: draw_rect(Rect2(q-Vector2(x,u*20),Vector2(1.5,2.5)),Color(GOLD,1.-u))
+	for i in 56:
+		var p = Vector2(fposmod(i*173.+clock*17+10*sin(clock+i),960),fposmod(i*99.+clock*(12+i%14),540))
+		var c = Color(ICE if area else GOLD,.48+sin(i+clock*3)*.44)
+		if i%4==0 and not area:
+			draw_line(p,p+Vector2(cos(clock*3+i),sin(clock*4+i))*5,Color(.83,.29,.07,.87),2)
+		else: draw_rect(Rect2(p,Vector2(2,2)),c)
 
 func effect(f):
 	var a = f.t/f.life
 	var c = Color(f.c,clampf(a*2,0,1))
 	match f.kind:
 		"spark":
-			draw_rect(Rect2(f.p,Vector2.ONE*f.extra),c)
+			draw_line(f.p,f.p+f.v*.035+Vector2.ONE,c,maxf(1.,f.extra*.6*a))
 		"text": label(f.p,f.extra,18,c)
 		"slash":
 			var angle = f.extra[0]
@@ -190,8 +205,8 @@ func effect(f):
 				var start = angle+dir*(u*1.95-1.6*a-.25)
 				var end = start+dir*.14
 				var r = reach*(.75+.27*(1-a))
-				draw_arc(f.p,r,minf(start,end),maxf(start,end),4,c,2+sin(u*PI)*11)
-				draw_arc(f.p,r+4,minf(start,end),maxf(start,end),4,Color(Color.WHITE,c.a),3)
+				draw_arc(f.p,r,minf(start,end),maxf(start,end),4,Color(c,.54*c.a),2+sin(u*PI)*13)
+				draw_arc(f.p,r+4,minf(start,end),maxf(start,end),4,Color(CREAM,c.a),2)
 		"flare":
 			var v = Vector2.from_angle(f.extra+.35*(1-a))
 			var q = f.p+v*(1-a*a)*265.
@@ -214,6 +229,17 @@ func effect(f):
 			draw_circle(f.p,r,Color(c,a*.23))
 			ring(f.p,r,c,2+6*a)
 			ring(f.p,r*.92,Color(CREAM,a),2)
+			if f.extra>200:
+				for j in 24:
+					var v = Vector2.from_angle(j*PI/12+a*.25)
+					var w = v.orthogonal()
+					var q = f.p+v*r*.82
+					draw_line(q-w*6,q+v*13,Color(CREAM,a),2)
+					draw_line(q+v*13,q+w*6,Color(CREAM,a),2)
+					draw_line(q-v*7,q+v*17,c,2)
+				for j in 8:
+					var v = Vector2.from_angle(j*PI/4-a*.2)
+					draw_line(f.p+v*r*.85,f.p+v.rotated(PI*.75)*r*.85,Color(c,a*.54),2)
 			for i in 12:
 				star(f.p+Vector2.from_angle(i*PI/6+1-a)*r,a*14,c)
 
@@ -225,102 +251,84 @@ func label(p,s,size=16,c=CREAM,title=false):
 
 func panel(rect,c=INK):
 	draw_rect(rect,c)
-	draw_rect(rect,BRASS,false,3)
-	draw_rect(rect.grow(-2),GOLD,false,1)
+	draw_rect(rect,Color("090b10"),false,4)
+	draw_rect(rect,BRASS,false,2)
+	draw_rect(rect.grow(-4),Color(BRASS,.56),false,1)
 	for p in [rect.position,rect.end,Vector2(rect.end.x,rect.position.y),Vector2(rect.position.x,rect.end.y)]:
-		diamond(p,5,GOLD)
+		diamond(p,4,GOLD)
+		diamond(p,2,INK)
 
-func disc(p,r,c):
-	draw_circle(p+Vector2(0,3),r+3,Color(INK,.7))
-	draw_circle(p,r+2,INK)
-	draw_circle(p,r,GOLD)
-	draw_circle(p,r-2,BRASS)
-	draw_circle(p,r-4,INK)
-	draw_circle(p,r-7,c)
-	ring(p,r-6,CREAM,1)
-	draw_arc(p,r-9,-2.76,-.81,30,Color(1,1,1,.32),2,true)
-	for i in 4:
-		var q = p+Vector2.from_angle(i*PI/2)*(r-2)
-		diamond(q,4,GOLD)
-		diamond(q,2,CREAM)
+func seal(p,r,k):
+	draw_texture_rect_region(SEALS,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2),Rect2(160*k,0,160,160))
 
 func hud():
 	var e = gear.equipped
-	# Portrait and progress bars
-	panel(Rect2(54,24,181,47),Color(INK,.9))
-	draw_rect(Rect2(75,31,151,19),Color("591b32"))
-	var width = 151.*hp/gear.max_hp()
-	draw_rect(Rect2(75,31,width,19),Color("cf263c"))
-	draw_rect(Rect2(75,33,width,6),Color("ff5948"))
-	draw_rect(Rect2(75,56,151,7),Color("153453"))
-	draw_rect(Rect2(75,56,151*(gear.kills%12)/12.,7),ICE)
-	label(Vector2(155,40),"%d / %d" % [hp,gear.max_hp()],14,Color.WHITE)
-	disc(Vector2(54,49),35,Color("236282"))
-	layer(Vector2(54,66),9,0,1.96,1)
-	layer(Vector2(54,66),10+e[4],0,1.96,1)
-	diamond(Vector2(54,82),15,GOLD)
-	diamond(Vector2(54,82),13,INK)
-	label(Vector2(54,82),str(level),14)
-	var points = PackedVector2Array([Vector2(349,0),Vector2(611,0),Vector2(584,48),Vector2(480,58),Vector2(376,48)])
-	draw_colored_polygon(points,Color(INK,.9))
-	draw_polyline(points,GOLD,2,true)
-	label(Vector2(480,20),"Nightfall Vault" if area else "Sunspire Ruins",21,CREAM,true)
-	label(Vector2(480,41),"WAVE   %d / 3" % wave if wave!=3 else "B O S S",12,GOLD)
+	# Health gauge set into a tapered metal rail.
+	var points = PackedVector2Array([Vector2(45,24),Vector2(250,24),Vector2(228,58),Vector2(45,58)])
+	draw_colored_polygon(points,INK)
+	draw_polyline(points,BRASS,3,true)
+	draw_line(Vector2(50,25),Vector2(248,25),GOLD)
+	var w = 151.*hp/gear.max_hp()
+	draw_rect(Rect2(80,30,151,15),Color("2d1318"))
+	for j in 15:
+		var c = Color("80101b").lerp(Color("ed4840"),.8*exp(-pow(j-4.,2)/8.))
+		draw_rect(Rect2(80,30+j,w,1.3),c)
+	draw_rect(Rect2(80,50,145,3),Color("34333b"))
+	draw_rect(Rect2(80,50,145*(gear.kills%12)/12.,3),GOLD)
+	label(Vector2(156,37),"%d / %d" % [hp,gear.max_hp()],13,CREAM)
+	seal(Vector2(52,43),40,0)
+	diamond(Vector2(52,79),13,GOLD)
+	diamond(Vector2(52,79),12,INK)
+	label(Vector2(52,79),str(level),13)
+	var mantle = PackedVector2Array([Vector2(349,0),Vector2(611,0),Vector2(591,39),Vector2(554,43),Vector2(547,54),Vector2(413,54),Vector2(406,43),Vector2(369,39)])
+	draw_colored_polygon(mantle,Color(INK,.87))
+	draw_polyline(mantle,BRASS,2,true)
+	label(Vector2(480,21),"Nightfall Vault" if area else "Sunspire Ruins",22,CREAM,true)
+	label(Vector2(480,44),"WAVE   %d  /  3" % wave if wave!=3 else "B O S S",12,GOLD)
+	for s in [-1,1]:
+		var p=Vector2(480+s*56,44)
+		diamond(p,4,GOLD)
+		draw_line(p,p+Vector2(s*52,0),GOLD)
 	if wave==3:
 		for m in mobs:
 			if m.k!=3: continue
 			panel(Rect2(382,59,196,20))
-			draw_rect(Rect2(386,63,188.*m.hp/m.max,12),Color("bf253e"))
+			draw_rect(Rect2(386,63,188.*m.hp/m.max,12),Color("98182a"))
 			label(Vector2(480,69),"Hollow King" if area else "Briar King",13,CREAM,true)
-	for x in [388,572]: star(Vector2(x,26),7,GOLD)
-	for x in [860,921]:
-		disc(Vector2(x,45),25,NAVY)
-	for x in [915,924]: draw_rect(Rect2(x,37,5,16),CREAM)
-	draw_arc(Vector2(860,41),6,PI,TAU,12,GOLD,3)
+	for x in [860,921]: seal(Vector2(x,45),27,1)
+	for x in [915,924]: draw_rect(Rect2(x,37,4,16),CREAM)
+	draw_arc(Vector2(860,41),6,PI,TAU,12,GOLD,2)
 	draw_rect(Rect2(850,40,20,16),BRASS)
-	draw_rect(Rect2(850,40,20,16),GOLD,false,2)
-	draw_line(Vector2(850,46),Vector2(870,46),GOLD,2)
-	diamond(Vector2(860,47),4,CREAM)
+	draw_rect(Rect2(850,40,20,16),GOLD,false,1)
+	draw_line(Vector2(850,46),Vector2(870,46),GOLD,1)
+	diamond(Vector2(860,47),3,CREAM)
 	if unread:
 		draw_circle(Vector2(878,26),8,RED)
 		label(Vector2(878,26),"!",12)
-	draw_circle(STICK,65,Color(INK,.45))
-	ring(STICK,65,Color(CREAM,.82),2)
-	ring(STICK,60,Color(GOLD,.61),1)
-	ring(STICK,39,Color(INK,.43),2)
-	for i in 8:
-		var v = Vector2.from_angle(i*PI/4)
-		diamond(STICK+v*51,5 if i%2==0 else 2,Color(CREAM,.86))
+	draw_circle(STICK,65,Color(INK,.52))
+	ring(STICK,64,Color(INK,.86),4)
+	ring(STICK,65,Color(CREAM,.63),1)
+	ring(STICK,59,Color(BRASS,.93),1)
+	ring(STICK,42,Color(CREAM,.28),1)
+	for i in 32:
+		var v = Vector2.from_angle(i*PI/16)
+		if i%4: draw_line(STICK+v*54,STICK+v*57,Color(CREAM,.59))
+		else:
+			var u = v.orthogonal()
+			draw_polyline(PackedVector2Array([STICK+v*48-u*4,STICK+v*56,STICK+v*48+u*4]),GOLD,1.5,true)
 	var knob = STICK+stick*43
-	draw_circle(knob,28,Color(INK,.83))
-	ring(knob,27,GOLD,2)
-	ring(knob,23,Color(CREAM,.5))
-	diamond(knob,11,GOLD)
+	seal(knob,30,1)
+	diamond(knob,10,GOLD)
 	diamond(knob,8,NAVY)
-	diamond(knob,4,CREAM)
+	diamond(knob,3,CREAM)
 	for i in 3:
 		var p = BUTTONS[i]
 		var r = RADII[i]
-		var c = [Color("ad4224"),Color("096997"),[Color("b6720a"),Color("007895"),Color("8024b0")][e[2]]][i]
-		disc(p,r,c)
-		glow(p,c.lightened(.5),r*.8)
-		if i==0:
-			blade(p+Vector2(-13,13),e[0],.785,1.78)
-			star(p+Vector2(-12,-13),6,CREAM)
-		elif i==1:
-			for j in 3:
-				var q = p+Vector2(-17+j*9,8+j*4)
-				draw_colored_polygon(PackedVector2Array([q,q+Vector2(5,-16),q+Vector2(19,-26),q+Vector2(10,-14)]),[ICE,Color.WHITE,ICE][j])
-		else:
-			for j in 8:
-				var v = Vector2.from_angle(j*PI/4)
-				draw_line(p+v*11,p+v*(21 if j%2==0 else 17),CREAM,3)
-			diamond(p,12,CREAM)
-			diamond(p,8,c)
-			diamond(p,5,Color.WHITE)
+		seal(p,r+5,i+2)
+		if i==0: blade(p+Vector2(-17,17),e[0],.785,.92)
 		if cooldown[i]>0:
-			draw_circle(p,r-5,Color(INK,.68))
-			draw_arc(p,r-6,-PI/2,TAU*(1-cooldown[i]/delay[i])-PI/2,48,ICE,3)
+			draw_circle(p,r-4,Color(INK,.7))
+			draw_arc(p,r-5,-PI/2,TAU*(1-cooldown[i]/delay[i])-PI/2,48,GOLD,2)
 			if i: label(p,str(ceili(cooldown[i])),21)
 	if notice>0:
 		panel(Rect2(361,478,238,34),Color(INK,.89))
@@ -330,30 +338,48 @@ func hud():
 
 func gear_icon(p,s,i,z):
 	if s==0:
-		blade(p+Vector2(-8,8)*z,i,.785,z)
+		blade(p+Vector2(-9,9)*z,i,.785,z*.43)
 	else:
-		layer(p+Vector2(0,[0,-4,-6,-12,12][s])*z,[0,3,0,6,10][s]+i,0,z*1.2,1)
+		var id = [0,3,6,0,9][s]+i
+		var src = sources[id]
+		piece(id,p,z*minf(1.2,35./maxf(src.size.x,src.size.y)),Color.WHITE,0.,offsets[id]+src.size*.5)
+
+func equipped_preview():
+	var e = gear.equipped
+	var p = Vector2(128,371)
+	var z = 1.64
+	var pose = 19
+	var base = pose*11
+	var wrist = frames.hands[pose]
+	shadow(p,39)
+	for idx in [6+e[2],e[3],3+e[1],9+e[4]]:
+		piece(base+idx,p,z)
+	blade(p+Vector2(wrist[0],wrist[1])*z,e[0],.46,z*.82)
+	label(Vector2(130,405),"Level "+str(level),18,CREAM,true)
+	label(Vector2(130,429),str(hp)+" / "+str(gear.max_hp())+" HP",14,GOLD)
 
 func menu():
 	draw_rect(Rect2(0,0,960,540),Color(.02,.025,.09,.68))
 	if screen=="bag":
-		panel(Rect2(130,58,700,424),Color("13172b"))
-		label(Vector2(480,93),"Relic Vault",29,CREAM,true)
+		panel(Rect2(28,58,817,424),Color("14161b"))
+		draw_line(Vector2(221,153),Vector2(221,437),BRASS)
+		equipped_preview()
+		label(Vector2(437,93),"Relic Vault",29,CREAM,true)
 		label(Vector2(801,91),"×",28)
-		label(Vector2(290,141),"Equipped",19,GOLD,true)
+		label(Vector2(331,141),"Equipped",19,GOLD,true)
 		label(Vector2(620,135),"Choose "+Gear.SLOTS[slot],18,GOLD,true)
 		for s in 5:
-			var p = Vector2(168,177+s*52)
+			var p = Vector2(236,177+s*52)
 			var i = gear.equipped[s]
-			panel(Rect2(p,Vector2(238,46)),Color("335075") if slot==s else NAVY)
+			panel(Rect2(p,Vector2(182,46)),Color("53402e") if slot==s else NAVY)
 			gear_icon(p+Vector2(27,22),s,i,1.05)
-			label(p+Vector2(130,14),Gear.NAMES[s][i],15)
-			label(p+Vector2(130,32),gear.stats(s,i),12,ICE)
+			label(p+Vector2(111,14),Gear.NAMES[s][i],15)
+			label(p+Vector2(111,32),gear.stats(s,i),12,ICE)
 		for i in gear.ranks[slot].size():
 			var p = Vector2(442,155+49*i)
 			var r = gear.ranks[slot][i]
 			var active = gear.equipped[slot]==i
-			draw_rect(Rect2(p,Vector2(354,45)),Color("235060") if active else NAVY)
+			draw_rect(Rect2(p,Vector2(354,45)),Color("493824") if active else NAVY)
 			gear_icon(p+Vector2(25,21),slot,i,1.1)
 			label(p+Vector2(146,13),Gear.NAMES[slot][i]+("  +"+str(r) if r else ""),15,CREAM if r else Color.LIGHT_SLATE_GRAY)
 			var skill = ""
@@ -369,6 +395,6 @@ func menu():
 	if screen!="pause":
 		lines = ["Level %d    ·    %d foes slain" % [level,gear.kills],"All collected relics are yours to keep.",news]
 	for i in 3: label(Vector2(480,200+i*34),lines[i],16)
-	panel(Rect2(354,310,252,55),Color("22516a"))
+	panel(Rect2(354,310,252,55),Color("51402c"))
 	label(Vector2(480,337),{"pause":"Resume","won":"Enter Vault" if !area else "Next Cycle","lost":"Try Again"}[screen],20,CREAM,true)
 	label(Vector2(480,398),("Sound off" if gear.muted else "Sound on") if screen=="pause" else "Equip Relics",17,GOLD)

@@ -1,129 +1,722 @@
-"""Draw the original hero's interchangeable layers and inventory sprites. Run from project root."""
+"""Orthographic sprite baker. Coordinates are local right, forward and height.
+Each visible equipment slot is packed independently to avoid baking permutations.
+"""
+
 from PIL import Image, ImageDraw
-import math
-ink='#201832'
-gold='#ffbc45'
-shine='#fff3a1'
-brass='#a74a28'
-white='#fffcef'
-steel='#98c3de'
-blue='#48578b'
-def new(n=40):
- global im,d
- im=Image.new('RGBA',(n,n));d=ImageDraw.Draw(im)
-def poly(c,*p,edge=None):d.polygon(p,c,edge)
-def box(c,x,y,w,h):d.rectangle((x,y,x+w-1,y+h-1),c)
-def line(c,*p,w=1):d.line(p,c,w)
-def gem(x,y):
- poly(ink,x-3,y,x,y-4,x+3,y,x,y+4)
- poly(gold,x-2,y,x,y-3,x+2,y,x,y+3)
- poly('#03aace',x-1,y,x,y-2,x+1,y,x,y+2)
- box(white,x,y-1,1,1)
-sheet=Image.new("RGBA",(40*12,40*5))
-def put(i):sheet.paste(im,(i*40,j*40))
-for j in range(5):
- side=[0,1,2,1,0][j]
- for t in range(3):
-  new()
-  a,b,c=[('#80214a','#e02c46','#ff7141'),('#343377','#365cdf','#36e4ff'),('#52246a','#b534c6','#ffc0ff')][t]
-  x=19-side*4
-  poly(a,13,16,24,16,x+6,25,x+9,33,x+1,36,x-3,33,x-10,35,x-7,24,edge=ink)
-  poly(b,14,18,22,18,x+4,26,x+6,32,x,33,x-4,29,x-8,32)
-  poly(c,14,19,17,19,x-4,25,x-7,30)
-  line(gold,x-9,33,x-4,31,x+1,34,x+7,32)
-  put(t)
-  new()
-  dark,mid,light=[('#233663','#327adc','#83eeff'),('#414170',steel,white),('#4a2156','#bc384a','#ff944e')][t]
-  poly(dark,12,17,26,17,24,26,27,30,22,31,20,29,14,31,12,29,15,24,edge=ink)
-  box(mid,15,19,9,6)
-  line(light,16,21,20,23,23,21,w=2)
-  box(ink,14,25,11,2);box(gold,18+side,25,3,2)
-  line(gold,14,29,17,28,21,28,24,29)
-  for k in [-1,1]:
-   x=19+k*(7-side*2)
-   box(ink,x-2,21,6,7);box(brass,x-1,23,4,4);box(gold,x-1,24,4,1)
-   poly(dark,x-4,22,x-2,18,x+2,18,x+4,22,x+2,24,x-3,24,edge=ink)
-   box(mid,x-2,20,5,3);box(light,x-1,19,3,1)
-   box(gold,x-2,22,5,1)
-   if t==2:poly(gold,x,19,x+k*5,16,x+k*3,21)
-  put(3+t)
-  new()
-  box(ink,16,27,7,9);box(dark,17,28,5,7)
-  x=16+side
-  box(ink,x,33,7,4);box(mid,x+1,34,5,2)
-  box(light,x+3,34,3,1);box(gold,17,31,5,1)
-  put(6+t)
- new()
- poly('#a62b33',10,16,28,15,26,20,20,22,12,20,edge=ink)
- line('#ff5842',12,18,20,20,26,18,w=2)
- x=19+side*2
- if j<3:
-  poly('#d0744e',12,9,27,9,27,16,x+2,19,x-5,18,12,15,edge=ink)
-  box('#ffce88',x-5,12,10 if j!=2 else 9,5)
-  box('#ffce88',x-3,17,6,1)
-  for u in ([-3,3] if j<2 else [1]):
-   box(ink,x+u,12,2,4);box('#208599',x+u,15,2,1);box(white,x+u,13,1,1)
-   line(brass,x+u-1,11,x+u+1,12)
-  box('#ec8860',x-5,16,2,1)
- # swept sun-gold hair
- poly(brass,10,14,7,13,10,10,7,7,12,7,10,3,16,5,19,1,20,4,26,2,25,5,30,6,28,9,31,13,27,12,26,15,24,10,20,13,20,10,14,14,14,17,11,16,10,19,edge=ink)
- poly(gold,10,12,12,10,10,8,15,9,12,5,17,7,19,3,19,6,24,4,23,7,28,7,26,9,28,11,24,9,21,11,22,8,14,12,16,10,12,14)
- line(shine,13,7,17,8,19,6,19,8,24,6)
- if j>=2:
-  r=[0,0,17,22,26][j]
-  poly(brass,10,12,r,9,r+1,16,r-3,15,r-4,18,14,17,11,19,edge=ink)
-  poly(gold,11,11,r,8,r-2,14,r-4,12,14,16,15,12,11,14)
-  if j==4:box(brass,24,11,4,5)
- put(9)
- for t in [0,1]:
-  new()
-  a,b=(gold,shine) if t==0 else (steel,white)
-  line(ink,10,9,19,10,28,9,w=3)
-  line(a,10,9,19,10,28,9)
-  for k in [-1,1]:
-   u=19+k*(8-side)
-   poly(a,u,10,u+5*k,2,u+4*k,8,u+2*k,11,edge=ink)
-   line(b,u,9,u+4*k,4)
-  if j<3:gem(x,9)
-  if t:line(white,15,8,16,5,22,5,24,8,w=2)
-  put(10+t)
-sheet.save('art/hero.png')
-gear=Image.new('RGBA',(6*40,40))
-for i in range(6):
- new()
- box(ink,17,9,5,29);box(brass,18,10,3,27);box(gold,18,11,1,25)
- box(gold,18,35,3,2)
- if i in (0,1,2):
-  w=[4,6,2][i];y=[26,26,14][i]
-  poly(steel,19,0,19+w,6,19+w,y-2,19,y+2,19-w,y-2,19-w,6,edge=ink)
-  poly(white,19,2,19,24 if i!=2 else 13,20-w,y-3,20-w,6)
-  line(blue,20,7,20,y-3)
-  poly(gold,10,y-4,19,y,29,y-4,26,y+2,19,y+4,12,y+2,edge=ink)
-  line(shine,12,y-2,19,y+1,27,y-2)
-  gem(19,y+1)
-  if i==1:line('#2affff',19,6,19,23,w=2)
- elif i==3:
-  for k in [-1,1]:
-   poly(steel,19,6,19+k*10,3,19+k*15,11,19+k*13,19,19+k*8,15,19,14,edge=ink)
-   line(white,19+k*10,5,19+k*13,11,19+k*12,16,w=2)
-   line(blue,19+k*7,6,19+k*8,13,w=2)
-  gem(19,10)
- elif i==4:
-  poly('#8c42df',19,0,25,7,19,16,13,7,edge=ink)
-  line(white,15,7,19,2,18,9,w=2)
-  line(gold,10,6,13,14,19,17,26,14,28,6,w=2)
-  gem(19,16)
- else:
-  new()
-  line(white,10,1,10,37)
-  for c,w in [(ink,6),(gold,4),(shine,1)]:line(c,10,2,21,10,24,18,21,28,10,37,w=w)
-  gem(24,18)
- gear.paste(im,(i*40,0))
-gear.save('art/weapons.png')
-new(128)
-box(ink,0,0,128,128)
-for r,c in [(62,brass),(60,shine),(57,'#114067'),(51,'#206487')]:d.ellipse((64-r,64-r,64+r,64+r),c)
-for i in (0,3,9,10):
- layer=sheet.crop((i*40,0,i*40+40,40)).resize((200,200),0)
- im.alpha_composite(layer,(-34,4))
-im.save('art/icon.png')
+from math import sin, cos, pi, hypot
+import json
+from pathlib import Path
+
+art = Path("art")
+
+
+def pal(s):
+    return ["#" + a for a in s.split()]
+
+
+iron = pal("0e1119 191d2a 28313e 414858 737e87 b1bcc1 e8e4d7")
+silver = pal("10121c 212838 394559 667385 98a8af d9dcd2 fff4de")
+gold = pal("1b1416 43281d 75472c ac763b d4a04a ffd278 fff1ac")
+blood = pal("180f19 3a111c 611623 922029 c4312c e65436 ff9061")
+blue = pal("0a1120 131d31 193045 225370 33859a 84d2cf dbfcdf")
+wine = pal("150e20 281331 461843 713263 9f547d d48da0 eec7bd")
+hide = pal("120f14 241920 3a2828 5a3931 80523c af8060 ddb185")
+bone = pal("180f13 322022 624036 946b50 bf9867 e8ce94 fff0cd")
+green = pal("0b1417 142325 244043 415956 677a68 9fa782 e1cc91")
+ink = iron[0]
+tiles = []
+
+
+def clear():
+    global im, d
+    im = Image.new("RGBA", (160, 160))
+    d = ImageDraw.Draw(im)
+
+
+def pack():
+    b = im.getbbox()
+    assert b and b[0] > 0 and b[1] > 0 and b[2] < 160 and b[3] < 160, b
+    tiles.append((im.crop(b), b[0] - 80, b[1] - 134))
+
+
+def dot(p, c, r=0, h=None):
+    x, y = p
+    h = h if h != None else r
+    d.ellipse((x - r, y - h, x + r, y + h), c) if r or h else d.point(p, c)
+
+
+def line(c, *p, w=1):
+    d.line(p, c, w, joint="curve")
+
+
+def poly(c, *p):
+    d.polygon(p, c)
+
+
+def add(p, x, y):
+    return round(p[0] + x), round(p[1] + y)
+
+
+def mix(a, b, t):
+    return round(a[0] + (b[0] - a[0]) * t), round(a[1] + (b[1] - a[1]) * t)
+
+
+def pin(p, r, palette):
+    x, y = p
+    for i in range(r):
+        poly(
+            palette[min(i, 6)],
+            (x - r + i, y),
+            (x, y - r + i),
+            (x + r - i, y),
+            (x, y + r - i),
+        )
+    dot(p, palette[6])
+
+
+def rod(p, q, r, t, m, bright=0):
+    # Light-faceted tapered cross sections with a cold edge opposite the sun.
+    u = q[0] - p[0]
+    v = q[1] - p[1]
+    l = max(hypot(u, v), 1)
+    a, b = -v / l, u / l
+    if a + 0.42 * b > 0:
+        a, b = -a, -b
+
+    def at(pt, w):
+        return add(pt, a * w, b * w)
+
+    poly(m[0], at(p, r), at(q, t), at(q, -t), at(p, -r))
+    for f, g, k in [
+        (-0.86, 0.8, 1),
+        (-0.48, 0.76, 2),
+        (0.08, 0.72, 3),
+        (0.45, 0.72, 4),
+        (0.59, 0.68, 5),
+    ]:
+        poly(
+            m[max(1, min(6, k + bright))],
+            at(p, r * f),
+            at(q, t * f),
+            at(q, t * g),
+            at(p, r * g),
+        )
+    if r > 3:
+        line(m[3], at(p, -r * 0.84), at(q, -t * 0.84))
+
+
+def joint(p, r, h, m, n=0):
+    x, y = p
+    for a, b, k in [
+        (1, 1, 0),
+        (0.84, 0.9, 1),
+        (0.72, 0.79, 2),
+        (0.6, 0.64, 3),
+        (0.47, 0.44, 4),
+        (0.28, 0.21, 5),
+    ]:
+        u = round(x - (1 - a) * r * 0.47)
+        v = round(y - (1 - b) * h * 0.62)
+        dot((u, v), m[min(6, max(0, k + n)) if k else 0], round(r * a), round(h * b))
+    if r >= 4:
+        line(
+            m[6 + n if n < 0 else 6],
+            add(p, -r * 0.61, -h * 0.5),
+            add(p, -r * 0.1, -h * 0.72),
+        )
+
+
+def horn(pts, r, m):
+    for i in range(len(pts) - 1):
+        rod(
+            pts[i],
+            pts[i + 1],
+            r * (1 - i / (len(pts) - 1)),
+            r * (1 - (i + 1) / (len(pts) - 1)),
+            m,
+        )
+
+
+def proj(x, y, z):
+    return round(80 + x * C + y * S), round(134 + 0.5 * (y * C - x * S) - z)
+
+
+def pose(view, f):
+    global S, C, stride, lift, bob, drift, slash, run, attack, lean, phase
+    C = cos(view * pi / 4)
+    S = sin(view * pi / 4)
+    attack = f >= 12
+    run = 4 <= f < 12
+    phase = f * pi / (4 if run else 2)
+    stride = sin(phase) if run else 0
+    lift = cos(phase) if run else 0
+    slash = [-0.42, -0.8, -0.25, 0.78, 1, 0.48, 0][f - 12] if attack else 0
+    lean = (6 if run else 0) + slash * 7
+    bob = (abs(stride) * 2 - 2 if run else sin(phase) * 0.85) - max(0, slash) * 4
+    drift = sin(phase) * 2 + 4
+
+
+def torso(x, y, z):
+    return proj(x, y + lean * (z - 42) / 35, z + bob)
+
+
+def legs(kind, foe=False):
+    m = [iron, silver, gold][kind] if not foe else hide
+    for s in [1, -1] if S > 0 else [-1, 1]:
+        step = s * stride
+        rise = max(0, lift * s) * 10
+        hip = proj(s * 5, 0, 45 + bob)
+        knee = proj(s * 7, 4 + step * 11 + rise, 25 + rise * 0.42 + bob)
+        u = s * (6 if run else 10)
+        v = step * 19 + s * (4 + slash * 6) - rise
+        ank = proj(u, v, 6 + rise)
+        toe = proj(u + s * 2, v + 7, 2 + rise)
+        rod(hip, knee, 6, 4, iron if not foe else hide)
+        rod(knee, ank, 5, 3, m)
+        rod(ank, toe, 4, 3, m)
+        joint(toe, 3, 2, m)
+        for t in [0.14, 0.27, 0.73, 0.85]:
+            q = mix(knee, ank, t)
+            line(ink, add(q, -3, 0), add(q, 3, 0))
+            line(gold[4] if not foe else hide[4], add(q, -3, -1), add(q, 1, 0))
+        joint(knee, 5, 4, m)
+        if not foe:
+            pin(add(knee, S * 3, C * 2), 2, gold)
+            if kind:
+                horn([add(knee, s * 2, 2), add(knee, s * (3 + kind), -7)], 2, m)
+
+
+def mantle(kind):
+    m = [blood, blue, wine][kind]
+
+    def pt(i, j):
+        wave = sin(i * 1.1 + phase - j * 2)
+        return proj(
+            i * (10 + j * 6) - j * j * (14 + drift + stride * 4 + 10 * abs(S)),
+            -5 - j * (24 + run * 18) + wave * 4 * j,
+            72
+            + bob
+            - j * (61 - 7 * abs(i) - 7 * run)
+            + j * j * (wave * 4 + abs(sin(i * 14)) * 6),
+        )
+
+    for idx in range(24):
+        i = idx / 12 - 1
+        for k in range(6):
+            t = k / 6
+            a, b, c, e = (
+                pt(i, t),
+                pt(i + 1 / 12, t),
+                pt(i + 1 / 12, t + 1 / 6),
+                pt(i, t + 1 / 6),
+            )
+            col = int(2.6 + sin(idx * 1.17 + t * 1.2 + stride * 0.3) * 1.12 - 0.68 * t)
+            poly(m[max(1, col)], a, b, c, e)
+            if idx in [1, 22]:
+                line(gold[3], a, e)
+            if k == 5:
+                line(gold[3], mix(a, e, 0.68), mix(b, c, 0.68))
+                line(m[0], e, c)
+                if idx % 3 == 0:
+                    poly(m[2], e, add(e, -2, idx % 7), c)
+    if C < -0.3:
+        q = pt(0, 0.37)
+        pin(q, 7, gold)
+        line(gold[4], q, add(q, 0, 16))
+        line(gold[5], add(q, -5, 2), add(q, 5, 2))
+
+
+def arm(s, m, kind):
+    shoulder = torso(s * 13, 0, 70)
+    elbow = torso(s * 16, 1 - s * stride * 8 + slash * 6, 56 + max(0, slash) * 8)
+    hand = torso(s * (17 + abs(stride) * 2), 7 - s * stride * 14, 45 + abs(stride) * 6)
+    if attack:
+        hand = (
+            torso(
+                s * 16 - slash * 14,
+                13 + slash * 14,
+                58 + max(-slash * 16, 0) - slash * 9,
+            )
+            if s == 1
+            else torso(-18, -slash * 9, 47)
+        )
+    rod(shoulder, elbow, 5, 4, iron)
+    joint(elbow, 4, 4, m)
+    rod(elbow, hand, 5, 3, m)
+    for t in [0.18, 0.29, 0.72]:
+        q = mix(elbow, hand, t)
+        line(gold[3], add(q, -3, 0), add(q, 3, 1))
+    joint(hand, 4, 4, hide)
+    for j in range(3):
+        line(m[4], add(hand, -3, j - 2), add(hand, 0, j - 1))
+    for i in [2, 1, 0]:
+        q = add(shoulder, s * i, i * 3)
+        joint(q, 8 + kind - i, 6, m)
+        line(gold[4], add(q, -6, 1), add(q, -1, 4), add(q, 6, 2))
+        dot(add(q, -5, 0), gold[6])
+    if kind == 2:
+        for i in range(2):
+            horn(
+                [
+                    add(shoulder, s * (3 + i * 3), -2),
+                    add(shoulder, s * (9 + i * 4), -13 + i * 3),
+                ],
+                3,
+                gold,
+            )
+    pin(add(shoulder, -2, 0), 3, gold)
+    return hand
+
+
+def body(kind):
+    m = [iron, silver, green][kind]
+    behind = 1 if S > 0 else -1
+    wrist = arm(behind, m, kind)
+    # overlapping lames, tabard, harness and belt
+    for s in [-1, 1]:
+        rod(torso(s * 6, 0, 46), torso(s * 10, 3, 31), 6, 7, m)
+        for i in range(4):
+            p = torso(s * (7 + i), 5, 44 - i * 3)
+            line(gold[3], add(p, -4, 0), add(p, 1, 2), add(p, 5, 0))
+    if C > 0:
+        rod(torso(0, 7, 48), torso(-drift, 9, 25), 4, 5, blood)
+    rod(torso(0, 0, 46), torso(0, 0, 69), 10, 14, m)
+    for i in range(5):
+        q = torso(0, 0, 48 + i * 3)
+        line(ink, add(q, -9, -1), add(q, 0, 2), add(q, 9, -1), w=2)
+        line(m[4], add(q, -9, -1), add(q, 0, 2), add(q, 7, 0))
+    joint(torso(0, 0, 66), 13, 10, m)
+    for s in [-1, 1]:
+        q = torso(0, 8, 66)
+        line(gold[2], q, torso(s * 10, 5, 72), w=3)
+        line(gold[5], q, torso(s * 10, 5, 72))
+        line(gold[4], torso(0, 8, 61), torso(s * 10, 5, 66))
+    pin(torso(0, 9, 66), 4, gold)
+    for i in range(2):
+        p = torso(0, 0, 44 + i * 4)
+        line(hide[1], add(p, -11, 0), add(p, 10, 1), w=4)
+        line(hide[4], add(p, -10, -1), add(p, 8, 0))
+        for j in range(-9, 9, 4):
+            dot(add(p, j, 0), gold[5])
+    pin(torso(0, 6, 46), 4, gold)
+    near = arm(-behind, m, kind)
+    for i in range(3):
+        q = torso(0, 0, 75 - i * 2)
+        line(blood[2 + i], add(q, -10, -1), add(q, 0, 2), add(q, 9, -1), w=2)
+    return wrist if behind == 1 else near
+
+
+def helm(kind):
+    m = [silver, iron][kind]
+    p = torso(0, 1, 84)
+    # flowing horsehair crest
+    for i in range(6):
+        a = torso(0, -2, 90)
+        line(
+            (blood if not kind else blue)[1 + i % 4],
+            a,
+            add(a, -3, -6 - i * 0.6),
+            add(a, -10, -9 - i * 0.7),
+            add(a, -17, -5 + drift - i),
+            add(a, -22, 5 + drift - i * 2),
+            w=2,
+        )
+    joint(p, 7, 9, m)
+    for s in [-1, 1]:
+        a = torso(s * 6, 0, 84)
+        horn(
+            [
+                a,
+                add(a, s * (3 + kind * 2), -4),
+                add(a, s * (5 + kind * 2), -10 - kind * 4),
+            ],
+            2 + kind,
+            gold if not kind else silver,
+        )
+    if C >= -0.1:
+        u = add(p, S * 5, 1)
+        l = add(p, -6 + max(S, 0) * 5, 0)
+        r = add(p, 6 + min(S, 0) * 5, 0)
+        poly(m[1], l, r, add(u, 0, 8))
+        line(ink, l, add(u, 0, 1), r, w=3)
+        line(gold[5], add(l, 0, -2), add(u, 0, -1), add(r, 0, -2))
+        line(gold[4], add(u, 0, -7), add(u, 0, 7))
+        for i in [-1, 1]:
+            dot(add(u, i * 2, 1), blue[6])
+            line(m[4], add(u, i * 4, 2), add(u, i, 6))
+    pin(add(p, S * 4, -4), 3, gold)
+
+
+def foil(k):
+    # All handles share the pixel (80,100).
+    x = 80
+    if k == 5:
+        line(bone[5], (73, 51), (73, 145))
+        for s in [-1, 1]:
+            horn(
+                [(92, 99), (89, 99 + s * 21), (77, 99 + s * 32), (73, 99 + s * 48)],
+                5,
+                gold,
+            )
+            horn([(90, 99 + s * 7), (95, 99 + s * 18), (83, 99 + s * 30)], 3, iron)
+        pin((92, 99), 5, blue)
+        return
+    line(ink, (x, 33), (x, 138 if k in [2, 4] else 113), w=5)
+    line(hide[4], (x - 1, 33), (x - 1, 137 if k in [2, 4] else 112))
+    for i in range(89, 111, 3):
+        line(gold[3], (79, i), (81, i + 1))
+    pin((80, 112), 4, gold)
+    if k < 3:
+        h = [88, 88, 50][k]
+        b = [4, 6, 5][k]
+        tip = [27, 22, 12][k]
+        poly(
+            ink,
+            (80, tip),
+            (81 + b, tip + 14),
+            (80 + b, h),
+            (80, h + 3),
+            (80 - b, h),
+            (79 - b, tip + 14),
+        )
+        for s in [-1, 1]:
+            poly(
+                silver[5 if s == -1 else 2],
+                (80, tip + 2),
+                (80 + b * s, tip + 14),
+                (80 + s * (b - 1), h),
+                (80, h + 1),
+            )
+            line(
+                silver[6], (80, tip + 2), (80 + b * s, tip + 14), (80 + s * (b - 1), h)
+            )
+            horn([(80, h), (80 + s * 10, h - 1), (80 + s * 15, h - 7)], 4, gold)
+        line(blue[5] if k else gold[4], (80, tip + 12), (80, h - 2))
+        if k == 1:
+            for j in range(4):
+                pin((80, 48 + j * 8), 3, blue)
+        pin((80, h), 6, gold)
+        pin((80, h), 3, blue)
+    elif k == 3:
+        horn([(80, 48), (80, 23)], 5, iron)
+        for s in [-1, 1]:
+            poly(
+                iron[1],
+                (80, 41),
+                (80 + s * 18, 32),
+                (80 + s * 23, 49),
+                (80 + s * 18, 70),
+                (80 + s * 11, 58),
+                (80, 54),
+            )
+            line(
+                silver[5], (80 + s * 18, 33), (80 + s * 22, 49), (80 + s * 18, 68), w=3
+            )
+            line(gold[4], (80, 46), (80 + s * 14, 40), (80 + s * 14, 55), (80, 52))
+        pin((80, 49), 7, gold)
+    else:
+        for s in [-1, 1]:
+            horn([(80, 55), (80 + s * 11, 36), (80 + s * 7, 17)], 5, gold)
+        pin((80, 35), 10, wine)
+        pin((80, 35), 5, silver)
+
+
+def skull(p, m, s=1):
+    joint(p, 7 * s, 8 * s, m)
+    if C < -0.1:
+        return
+    q = add(p, S * 5 * s, 2 * s)
+    for k in [-1, 1]:
+        if k * S < -0.91:
+            continue
+        eye = add(q, k * 3 * s, -s)
+        dot(eye, ink, 3 * s, 2 * s)
+        line(blood[5], eye, add(eye, k * 2, -1), w=s)
+        dot(eye, gold[6])
+        line(m[5], add(q, k * s, 0), add(q, k * 5 * s, -4 * s))
+    line(ink, add(q, 0, s), add(q, 0, 3 * s), w=2 * s)
+    for k in range(-2, 3):
+        line(m[5], add(q, k * s, s * 4), add(q, k * s, 6 * s + abs(k) % 2))
+
+
+def husk():
+    # Sun-cursed infantry with broken mail and exposed ribs
+    legs(0, True)
+    h = torso(0, 9, 65)
+    rod(torso(0, 0, 42), h, 8, 11, hide)
+    for i in range(5):
+        q = mix(torso(0, 1, 45), h, 0.15 * i + 0.1)
+        line(bone[3], add(q, -8, -2), q, add(q, 7, -2))
+        dot(q, blood[4], 1)
+    for s in [-1, 1]:
+        p = torso(s * 11, 8, 64)
+        elbow = torso(s * 17, 1 - 7 * stride * s, 48)
+        claw = torso(s * 16, 18 - 11 * stride * s, 34 + max(0, slash) * 21)
+        rod(p, elbow, 4, 3, hide)
+        rod(elbow, claw, 4, 3, bone)
+        joint(p, 8, 6, iron)
+        line(hide[4], add(p, -6, 2), add(p, 1, 6), add(p, 6, 2))
+        for j in range(3):
+            q0 = mix(elbow, claw, 0.12 + j * 0.123)
+            line(bone[4], add(q0, -2, 0), add(q0, 2, 1))
+        if s == 1:
+            u = add(claw, 8, -12)
+            rod(add(claw, -5, 9), u, 2, 2, hide)
+            horn([u, add(u, 5, -11), add(u, 0, -22), add(u, -6, -26)], 5, iron)
+            line(silver[5], add(u, 5, -3), add(u, 8, -10), add(u, 0, -22))
+            pin(u, 3, blood)
+        for i in range(3):
+            u = add(p, s * i * 2, 0)
+            horn([u, add(u, s * (5 + i * 2), -12 + i * 4)], 3, bone)
+            u = add(claw, s * i * 2, 0)
+            horn([u, add(u, s * 2, 6), add(u, -s * 3, 11 - i)], 2, bone)
+        horn([add(h, s * 4, -3), add(h, s * 9, -10), add(h, s * 7, -18)], 4, hide)
+        rod(torso(s * 4, 2, 46), torso(s * 8 - 4, 2, 23 + 5 * s), 6, 1, blood)
+    head = torso(0, 16, 65)
+    skull(head, bone)
+    for n in range(-2, 3):
+        horn([add(head, 2 * n, -4), add(head, n * 3, -12 - abs(n * 2))], 2, iron)
+    if C < 0:
+        for i in range(-2, 3):
+            line(
+                hide[1],
+                add(head, 2 * i, -5),
+                add(head, 4 * i, 9),
+                add(head, 5 * i - 2, 16 - abs(i) * 2),
+                w=2,
+            )
+        for j in range(6):
+            pin(torso(0, -2, 65 - j * 3), 2, bone)
+
+
+def wings():
+    # A ribbed patagium with an articulated wrist and clawed tips
+    for s in [-1, 1]:
+
+        def wing(x, z):
+            return add(proj(0, 0, 0), s * x * (0.97 - 0.23 * abs(S)), z + s * S * 6)
+
+        root = wing(3, -34)
+        wrist = wing(29, -55 + stride * 14)
+        tips = [
+            wing(x, y + stride * 23)
+            for x, y in [
+                (61, -40),
+                (52, -24),
+                (40, -16),
+                (30, -10),
+                (21, -15),
+                (6, -23),
+            ]
+        ]
+        for i in range(5):
+            a = tips[i]
+            b = tips[i + 1]
+            mid = mix(mix(a, b, 0.5), wrist, 0.24)
+            poly(blood[1], wrist, a, mid, b, root)
+            poly(blood[2 + i % 2], wrist, mix(a, wrist, 0.19), mid, mix(b, wrist, 0.25))
+            line(blood[4], mid, mix(wrist, b, 0.86), wrist)
+        for a in tips:
+            horn([wrist, mix(wrist, a, 0.68), a], 3, iron)
+        horn([root, wing(16, -38 + stride * 5), wrist, add(wrist, s * 2, -9)], 5, iron)
+        line(bone[4], root, wrist, tips[0])
+        horn([wing(3, -26), wing(10, -16), wing(6, -6)], 4, iron)
+    joint(proj(0, 0, 33), 8, 13, iron)
+    h = proj(0, 5, 41)
+    skull(h, hide)
+    for i in [-1, 1]:
+        horn([add(h, 4 * i, -2), add(h, i * 11, -15)], 4, bone)
+
+
+def oracle():
+    m = blood
+    for i in range(-9, 10):
+        x = i * 1.35
+        p = torso(x * 0.46, 0, 55)
+        q = add(
+            torso(x * 1.51 - drift, 0, 5 + abs(i) + sin(i * 4 + phase) * 6),
+            i * S * S * 2,
+            0,
+        )
+        a = add(q, 4 * sin(phase + i * 0.1), 0)
+        poly(m[1 + i % 3], p, a, add(q, 5, -4))
+        if i % 4 == 0:
+            line(gold[3], p, a)
+    rod(torso(0, 0, 67), torso(0, 0, 28), 12, 12, m)
+    for i in range(-2, 3):
+        line(
+            m[2 + i % 2],
+            add(torso(0, 2, 63), i * 4, 0),
+            add(torso(0, 6, 14), i * 6 - drift, 0),
+            w=3,
+        )
+    for s in [-1, 1]:
+        p = torso(s * 12, 0, 63)
+        q = torso(s * 22, 11, 51 + slash * 11)
+        rod(p, q, 5, 5, bone)
+        rod(p, add(q, -3, 25), 9, 2, m)
+        for j in range(3):
+            joint(add(p, 0, -3 * j), 7, 4, gold if j == 1 else iron)
+        if s == 1:
+            rod(add(q, 0, 39), add(q, 0, -30), 2, 3, gold)
+            for i in [-1, 1]:
+                horn([add(q, 0, -25), add(q, i * 8, -33), add(q, i * 5, -47)], 3, gold)
+            pin(add(q, 0, -36), 7, blood)
+    for j in range(3):
+        line(
+            gold[3 + j],
+            torso(-10, 0, 66 - j),
+            torso(0, 5, 54 - 2 * j),
+            torso(10, 0, 66 - j),
+        )
+    for j in [-1, 1]:
+        p = torso(j * 12, 0, 66)
+        horn([p, add(p, j * 4, -10), add(p, j * 4, -19)], 3, gold)
+        for i in range(4):
+            line(gold[3], add(p, j * i, -2), add(p, j * (6 + i), 12 + i))
+    h = torso(0, 1, 75)
+    joint(h, 11, 13, m)
+    poly(m[3], add(h, -8, -5), add(h, 0, -17), add(h, 8, -4))
+    if C >= -0.1:
+        u = add(h, S * 6, 1)
+        poly(ink, add(u, -7, 4), add(u, 0, -8), add(u, 7, 4), add(u, 0, 10))
+        line(gold[4], add(u, -8, 4), add(u, 0, -9), add(u, 8, 4))
+        for i in [-1, 1]:
+            dot(add(u, 2 * i, 0), gold[6], 1)
+
+
+def sovereign():
+    legs(2)
+    h = torso(0, 5, 81)
+    rod(torso(0, 0, 43), torso(0, 0, 70), 13, 21, iron)
+    for i in range(-4, 5):
+        horn(
+            [
+                torso(i * 3, 5, 51),
+                torso(i * 4, 6, 36),
+                torso(i * 5 - drift, 3, 9 + abs(i * 5)),
+            ],
+            5,
+            green if i % 2 else hide,
+        )
+    for i in range(4):
+        joint(torso(0, 1, 53 + i * 4), 16 + i, 8, iron)
+        line(
+            gold[4],
+            torso(-14, 1, 52 + i * 4),
+            torso(0, 8, 48 + i * 4),
+            torso(14, 1, 52 + i * 4),
+        )
+    for s in [-1, 1]:
+        p = torso(s * 21, 0, 69)
+        q = torso(s * 28, 0, 48)
+        a = torso(s * 30, 12, 32 + stride * 6 + slash * 12)
+        rod(p, q, 9, 7, hide)
+        rod(q, a, 9, 6, iron)
+        joint(a, 7, 7, iron)
+        for n in range(-2, 3):
+            rod(add(a, n * 2, -2), add(a, n * 2 - 1, 6 - abs(n)), 2, 1, bone)
+        for j in range(3):
+            joint(add(p, s * j, 6 - j * 4), 13, 9, green)
+            line(
+                gold[4],
+                add(p, -10, 5 - j * 4),
+                add(p, 1, 11 - j * 4),
+                add(p, 10, 7 - j * 4),
+            )
+            pin(add(p, 0, 6 - j * 4), 4, gold)
+            horn(
+                [add(p, s * 5, 1 - j * 4), add(p, s * (19 - j * 4), -7 - j * 8)],
+                4,
+                bone,
+            )
+        # Forking stag crown
+        b = add(h, s * 18, -13)
+        horn([add(h, s * 5, 0), b, add(h, s * 24, -23), add(h, s * 22, -39)], 5, bone)
+        horn([b, add(h, s * 13, -30)], 3, bone)
+        horn([add(h, s * 21, -20), add(h, s * 35, -26), add(h, s * 39, -36)], 3, bone)
+        horn([add(h, s * 26, -22), add(h, s * 30, -32)], 2, bone)
+        if s == 1:
+            rod(add(a, 0, 22), add(a, 7, -54), 4, 4, gold)
+            q = add(a, 7, -49)
+            joint(q, 11, 15, iron)
+            for i in range(8):
+                horn([q, add(q, 18 * cos(i * pi / 4), 24 * sin(i * pi / 4))], 5, gold)
+            pin(q, 7, blood)
+    pin(torso(0, 8, 64), 9, gold)
+    pin(torso(0, 8, 64), 5, blood)
+    skull(h, bone, 2)
+    for i in range(-4, 5):
+        horn(
+            [add(h, i * 2, -6), add(h, i * 2, -13), add(h, i * 3, -18 - (i % 2) * 6)],
+            3,
+            gold,
+        )
+        if i % 2 == 0:
+            pin(add(h, i * 2, -11), 3, blood)
+    if C >= -0.1:
+        u = add(h, S * 8, 6)
+        for j in range(-4, 5):
+            horn(
+                [
+                    add(u, j * 2, 0),
+                    add(u, j * 2, 9),
+                    add(u, j * 2 - 3, 24 - abs(j) * 4),
+                ],
+                3,
+                bone,
+            )
+        for i in [-1, 1]:
+            line(blood[5], add(u, i * 3, -4), add(u, i * 8, -7), w=2)
+            dot(add(u, i * 4, -5), gold[6])
+    else:
+        rod(add(h, -4, -8), add(h, -7, 34), 7, 4, iron)
+
+
+def build():
+    hands = []
+    # 4 resting frames, 8 strides and 7 frames of a committed swing.
+    for v in range(8):
+        for f in range(19):
+            pose(v, f)
+            for fn, n in [(legs, 3), (body, 3), (mantle, 3), (helm, 2)]:
+                for style in range(n):
+                    clear()
+                    q = fn(style)
+                    if fn == body and style == 0:
+                        hands.append([q[0] - 80, q[1] - 134])
+                    pack()
+    enemies = len(tiles)
+    for fn in [husk, wings, oracle, sovereign]:
+        for v in range(8):
+            for f in range(16):
+                pose(v, 4 + f if f < 8 else f - 8 if f < 12 else 12 + (f - 12) * 2)
+                clear()
+                fn()
+                pack()
+    weapons = len(tiles)
+    for i in range(6):
+        clear()
+        foil(i)
+        pack()
+    # Shelf pack by height. The renderer addresses cropped pieces by original order.
+    atlas = Image.new("RGBA", (2048, 4096))
+    boxes = [None] * len(tiles)
+    x = y = h = 0
+    for i, (piece, u, v) in sorted(enumerate(tiles), key=lambda p: -p[1][0].height):
+        if x + piece.width + 2 > atlas.width:
+            y += h + 2
+            x = h = 0
+        assert y + piece.height <= atlas.height
+        atlas.paste(piece, (x, y))
+        boxes[i] = [x, y, piece.width, piece.height, u, v]
+        x += piece.width + 2
+        h = max(h, piece.height)
+    atlas.crop((0, 0, 2048, y + h)).save(art / "figures.png")
+    data = dict(boxes=boxes, hands=hands, enemies=enemies, weapons=weapons)
+    (art / "frames.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
+    print(len(tiles), "parts", y + h, "rows")
+
+
+if __name__ == "__main__":
+    build()

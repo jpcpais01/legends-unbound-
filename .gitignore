@@ -2,3 +2,7 @@
 export_credentials.cfg
 *.apk
 *.aab
+
+__pycache__/
+
+docs/*.import

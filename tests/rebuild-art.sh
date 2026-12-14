@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# The image builders must work with no input images or prior atlas present.
+set -euo pipefail
+root=$(pwd)
+output=$(mktemp -d)
+mkdir "$output/art"
+cd "$output"
+for builder in draw metal sanctuary; do
+  python "$root/tools/$builder.py"
+done
+for file in "$root"/art/*.png "$root"/art/frames.json; do
+  cmp "$file" "art/${file##*/}"
+  echo "Reproduced ${file##*/}"
+done

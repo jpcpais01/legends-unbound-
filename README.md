@@ -30,7 +30,29 @@ The test uses a temporary Linux data directory and simulates movement, simultane
 
 - battle.gd owns the simulation, targeting and input. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
 - gear.gd defines 17 items in five slots. sound.gd generates short combat sounds once and plays the looping scores.
-- The assets are checked in. Optional regeneration from the root uses `python tools/draw.py` (Pillow) for the hero, weapons and icon and `python tools/music.py` (NumPy and ffmpeg) for music. The arena paintings and monster sheets were generated for this game. Cinzel is distributed under the included SIL OFL.
+## Code-drawn art
+
+![Battle in Nightfall Vault](docs/nightfall.png)
+
+The runtime loads precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
+
+- `tools/sanctuary.py` draws the plazas, portals, stonework, foliage and lighting into two 960 × 540 backgrounds. The Godot shader animates light rays, and the game draws flames, sparks and falling leaves.
+- `tools/draw.py` projects articulated figures from local coordinates. Each hero direction has four idle, eight running and seven attack frames. Separate cape, helmet, torso and leg layers share a packed atlas with the monsters and weapons. The frame table includes wrist positions for weapon attachment.
+- `tools/metal.py` draws the interface medallions and launcher crest. The Relic Vault displays equipped gear on a larger character model.
+- `tools/music.py` synthesizes the music with NumPy and ffmpeg.
+
+![Equipped hero in the Relic Vault](docs/vault.png)
+
+The baked assets are included in Git. From the project root, regenerate the visuals with Python, Pillow, NumPy and SciPy.
+
+```sh
+python tools/draw.py
+python tools/metal.py
+python tools/sanctuary.py
+./tests/rebuild-art.sh
+```
+
+The check rebuilds the images and frame table in an empty directory and compares them byte for byte. For exact rasterization this build used Python 3.12.14, Pillow 13.0.0, NumPy 2.3.5 and SciPy 1.17.0.
 
 ## Android
 

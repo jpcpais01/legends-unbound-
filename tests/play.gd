@@ -28,6 +28,17 @@ func run():
 	a = load("res://Arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
+	check(a.frames.hands.size()==8*19 and a.sources.size()==8*19*11+4*8*16+6,"every actor pose and weapon is present")
+	var valid = true
+	var bounds = Rect2(Vector2.ZERO,a.FIGURES.get_size())
+	for src in a.sources:
+		if not src.has_area() or not bounds.encloses(src): valid = false
+	check(valid,"all sprite regions lie within the packed texture")
+	for i in 8:
+		var theta = PI/2-i*PI/4
+		for delta in [-.38,0.,.38]:
+			if a.direction_index(theta+delta)!=i: valid=false
+	check(valid,"nearest facing over all eight sectors")
 	var pos = a.hero
 	touch(0,a.STICK+Vector2(45,12))
 	touch(1,a.BUTTONS[0])
@@ -90,6 +101,9 @@ func run():
 		for j in 35: a._process(.016)
 		a.cast(2)
 		check(a.cooldown[1]>0 and a.cooldown[2]>0 and a.effects.size()>0,"skills "+str(k))
+	a.sound.music.stop()
+	for voice in a.sound.voices: voice.stop()
+	await create_timer(.45).timeout
 	a.queue_free()
 	await create_timer(.2).timeout
 	quit(failures)

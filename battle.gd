@@ -8,10 +8,10 @@ const RADII = [46,34,34]
 const REACH = [93,111,144,99,410,460]
 const DELAY = [.32,.45,.36,.51,.39,.29]
 const POWER = [1.,1.5,1.1,1.75,1.13,.83]
-const GOLD = Color("ffce66")
-const ICE = Color("65f6ff")
-const RED = Color("ff503d")
-const VIOLET = Color("ea79ff")
+const GOLD = Color("dbb578")
+const ICE = Color("91d5dc")
+const RED = Color("ee4432")
+const VIOLET = Color("c78cb9")
 var gear = Gear.new()
 var sound = preload("res://sound.gd").new()
 var hero = CENTER
@@ -118,9 +118,9 @@ func _notification(what):
 
 func menu_click(p):
 	if screen == "bag":
-		if p.distance_to(Vector2(801,91)) < 28 or not Rect2(130,58,700,424).has_point(p):
+		if p.distance_to(Vector2(801,91)) < 28 or not Rect2(28,58,817,424).has_point(p):
 			change_screen("")
-		elif p.x > 165 and p.x < 418 and p.y >= 177 and p.y < 437:
+		elif p.x > 229 and p.x < 418 and p.y >= 177 and p.y < 437:
 			slot = int((p.y-177)/52)
 		elif p.x > 438 and p.x < 805 and p.y >= 155:
 			var idx = int((p.y-155)/49)
@@ -210,7 +210,7 @@ func hurt(amount):
 	hp = maxi(0,hp-amount)
 	sound.play(5)
 	shake = 4.
-	fx("text",hero-Vector2(0,61),RED,.66,"-"+str(amount),Vector2(0,-39))
+	fx("text",hero-Vector2(0,108),RED,.66,"-"+str(amount),Vector2(0,-39))
 	if hp == 0:
 		collect_all()
 		gear.save()
@@ -223,10 +223,11 @@ func hit(m,amount,push=0.):
 	m.hp -= dmg
 	m.flash = .12
 	m.push = hero.direction_to(m.p)*push*(.24 if m.k==3 else 1.)
-	fx("text",m.p-Vector2(0,55 if m.k!=3 else 105),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
-	sparks(m.p-Vector2(0,19),GOLD if crit else ICE,5)
+	fx("text",Vector2(m.p.x,maxf(126 if m.k==3 else 92,m.p.y-(86 if m.k!=3 else 136))),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
+	sparks(m.p-Vector2(0,41),GOLD if crit else ICE,5)
 	if m.hp <= 0:
-		sparks(m.p-Vector2(0,18),VIOLET if area else GOLD,15)
+		fx("ashes",m.p,GOLD,.42,[m.k,m.p.angle_to_point(hero)])
+		sparks(m.p-Vector2(0,39),VIOLET if area else GOLD,15)
 		gear.kills += 1
 		if gear.kills%12==0:
 			level += 1
@@ -267,7 +268,7 @@ func cast(index):
 	cooldown[index] = delay[index]
 	swing = .24
 	combo = (combo+1)%3
-	var origin = hero-Vector2(0,26)
+	var origin = hero-Vector2(0,48)
 	sound.play([0,2,3][index])
 	if index == 2:
 		var tint = [GOLD,ICE,VIOLET][cape]
@@ -385,7 +386,7 @@ func _process(elapsed):
 		hero = bounded(hero+dash*minf(dt,dash_time))
 		dash_time -= dt
 	elif moving:
-		if swing<.08: face = v.angle()
+		if swing<=0: face = v.angle()
 		walk += dt*14
 		hero = bounded(hero+v*(162+mini(gear.rank_at(3),10)*3+gear.equipped[3]*8)*dt)
 	for i in 3:
