@@ -433,5 +433,11 @@ func contact(a,f):
 			var pose = a.hero_pose(a.direction_index(f.extra[0]),f.extra[1],f.extra[2])
 			var e = a.gear.equipped
 			var order = [3,1,2,4] if sin(f.extra[0])<0. else [2,3,1,4]
-			for slot in order:
-				a.piece(pose*a.LAYERS+a.SLOT_START[slot]+e[slot],f.p,1.,Color(.64,1.42,1.95,fade*.36))
+			var body = Transform2D(0.,f.p)
+			var tint = Color(.64,1.42,1.95,fade*.36)
+			for near in [false,true]:
+				a.draw_arms(f.extra[3],body,e[1],tint,near)
+				a.draw_hands(f.extra[3],body,e[1],tint,f.extra[4],near)
+				if not near:
+					for slot in order:
+						a.piece(pose*a.LAYERS+a.SLOT_START[slot]+e[slot],f.p,1.,tint)

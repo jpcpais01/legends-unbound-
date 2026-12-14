@@ -86,7 +86,7 @@ func _ready():
 	layout()
 	# Render the panorama independently of the large sprite sheets and map.
 	pending = [DAWNLAND,"res://art/grove.png","res://art/magic.png"]
-	for i in 11: pending.append("res://art/figures%d.png"%i)
+	for i in 10: pending.append("res://art/figures%d.png"%i)
 	for path in pending:
 		if ResourceLoader.load_threaded_request(path)!=OK:
 			view = View.FAILED

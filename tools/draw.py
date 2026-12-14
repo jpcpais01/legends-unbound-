@@ -210,27 +210,6 @@ def action_pose(clip, frame):
             for p,x,y,q in zip(prev,a,b,after)]
 
 
-def attack_arm(side):
-    global wrist_depth
-    # Match the shoulder in torso(). Bend out and down, including when
-    # the projected hand passes directly in front of the shoulder.
-    root = (side*13*cos(twist), side*13*sin(twist)+lean*.8, 70)
-    target = action[2:5] if side==1 else action[5:8]
-    axis = [x-y for x,y in zip(target,root)]
-    length = max(.01,hypot(*axis))
-    axis = [x/length for x in axis]
-    reach = min(31.,length)
-    hand = [x+a*reach for x,a in zip(root,axis)]
-    pole = (side*.72, -.56, -1.)
-    parallel = sum(x*y for x,y in zip(pole,axis))
-    bend = [x-parallel*y for x,y in zip(pole,axis)]
-    radius = (15.6**2-(reach*.5)**2)**.5 / max(.05,hypot(*bend))
-    mid = [(x+y)*.5+r*radius for x,y,r in zip(root,hand,bend)]
-    if side==1:
-        wrist_depth = round(hand[1]*C-hand[0]*S, 2)
-    return proj(*mid), proj(*hand)
-
-
 CLIPS = {"idle":32, "walk":16, "jog":16, "run":20, **dict.fromkeys(ACTIONS,25)}
 MOB_CLIPS = {"run": 24, "idle": 16, "strike": 25, "recoil": 9}
 
@@ -335,12 +314,9 @@ def pose(view, clip, f, count, mob=False):
     drift = sin(phase) * 2 + 4 + follow * 3 + billow*4
 
 
-def torso(x, y, z, wrist=False):
-    global wrist_depth
+def torso(x, y, z):
     a = twist * max(0, min(1, (z - 43) / 24))
     x, y = x * cos(a) - y * sin(a), x * sin(a) + y * cos(a) + lean * (z - 42) / 35
-    if wrist:
-        wrist_depth = round(y * C - x * S, 2)
     return proj(x, y, z + bob)
 
 
@@ -507,37 +483,8 @@ def mantle(kind):
         pin(q, 3, [blood, blue, silver, green, wine][kind])
 
 
-def arm(s, m, kind):
-    global free_hand
+def pauldron(s, m, kind):
     shoulder = torso(s * 13, 0, 70)
-    if run:
-        # The elbow leads and the forearm follows. Keep a little more flex
-        # in the carrying arm so the wrist doesn't swing through the breastplate.
-        # Bring the elbows back and fold the forearms as the stride opens.
-        # The hands peak just before landing, then drive through on push-off.
-        upper = -.16 - .24 * effort - s * (.31 + .34 * effort) * sin(phase - .1 + .34 * effort)
-        flex = .66 if s == 1 else .48
-        # The loaded wrist trails the elbow, then lifts at the end of the swing.
-        lag = .59 if s == 1 else .36
-        lower = flex + (1.13 - flex) * effort - s * (.39 + .23 * effort) * sin(phase - lag + .34 * effort)
-        y = lean * .8 - s * 2.6 * stride + 14 * sin(upper)
-        z = 70 - 14 * cos(upper)
-        elbow = torso(s * 16, y, z)
-        hand = torso(s * 18, y + 14 * sin(lower), z - 14 * cos(lower), wrist=s == 1)
-    else:
-        elbow = torso(s * 16, 1, 56)
-        hand = torso(s * 17, 7, 45, wrist=s == 1)
-    if attack:
-        elbow, hand = attack_arm(s)
-    rod(shoulder, elbow, 5, 4, iron)
-    joint(elbow, 4, 4, m)
-    rod(elbow, hand, 5, 3, m)
-    for t in [0.18, 0.29, 0.72]:
-        q = mix(elbow, hand, t)
-        line(gold[3], add(q, -3, 0), add(q, 3, 1))
-    joint(hand, 4, 4, hide)
-    for j in range(3):
-        line(m[4], add(hand, -3, j - 2), add(hand, 0, j - 1))
     for i in [2, 1, 0]:
         q = add(shoulder, s * i * C, i * 3 - S*s*i)
         joint(q, 8 + min(2, kind) - i, 6, m)
@@ -557,15 +504,50 @@ def arm(s, m, kind):
         for i in range(3):
             horn([shoulder, add(shoulder, -S*10 + C*s*11, -9+i*5)], 3, blood)
     pin(add(shoulder, -2, 0), 3, gold)
-    if s == -1:
-        free_hand = (hand[0] - 80, hand[1] - 134)
-    return hand
+
+
+def arm_tiles():
+    # Separate vambraces and fists keep the knuckles at full size when
+    # either the forearm or the carried item is foreshortened.
+    for m in (iron, silver, green, blood, wine):
+        clear()
+        rod((80, 100), (80, 116), 5, 4, iron)
+        for y in (105, 108, 111):
+            line(iron[1], (76, y), (81, y+1), (84, y))
+            line(iron[4], (77, y-1), (81, y))
+        pack()
+        clear()
+        rod((80, 101), (80, 116), 5, 3, m)
+        for y, r in ((103, 5), (106, 4), (112, 3)):
+            line(ink, (80-r, y), (80, y+2), (80+r, y), w=2)
+            line(gold[4], (80-r, y-1), (80, y+1), (80+r, y-1))
+            dot((81-r, y), gold[6])
+        pack()
+        clear()
+        joint((80, 100), 5, 5, m)
+        line(gold[4], (76, 100), (79, 103), (83, 101))
+        pack()
+        clear()
+        # Leather palm, three overlapping finger plates and a curled thumb.
+        poly(ink, (75, 97), (78, 95), (83, 95), (85, 99), (84, 104),
+             (78, 105), (75, 102))
+        dot((80, 100), hide[2], 4)
+        for j in range(3):
+            y = 97 + j*2
+            line(m[2], (77, y), (82, y), (83, y+1), w=2)
+            line(m[5-j//2], (77, y), (80, y))
+            dot((78, y), silver[6-j])
+        line(ink, (84, 101), (83, 98), (80, 98), w=3)
+        line(gold[4], (84, 100), (82, 97), (80, 97))
+        dot((82, 97), gold[6])
+        line(m[3], (78, 103), (82, 103))
+        pack()
 
 
 def body(kind):
     m = [iron, silver, green, blood, wine][kind]
     behind = 1 if S*cos(twist)-C*sin(twist) > .05 else -1
-    wrist = arm(behind, m, kind)
+    pauldron(behind, m, kind)
     # overlapping lames, tabard, harness and belt
     for s in [-1, 1]:
         rod(torso(s * 6, 0, 46), torso(s * 10, 3, 31), 6, 7, m)
@@ -600,11 +582,10 @@ def body(kind):
         for j in range(-9, 9, 4):
             dot(add(p, j, 0), gold[5])
     pin(torso(0, 6, 46), 4, gold)
-    near = arm(-behind, m, kind)
+    pauldron(-behind, m, kind)
     for i in range(3):
         q = torso(0, 0, 75 - i * 2)
         line(blood[2 + i], add(q, -10, -1), add(q, 0, 2), add(q, 9, -1), w=2)
-    return wrist if behind == 1 else near
 
 
 def helm(kind):
@@ -1133,23 +1114,24 @@ def sovereign():
 def build():
     import numpy as np
 
-    hands = []
+    skeleton = []
     for v in range(VIEWS):
         for clip, count in CLIPS.items():
             for f in range(count):
                 pose(v, clip, f, count)
+                if v == 0:
+                    # View-independent shoulder twist, lean and local hand targets.
+                    skeleton.append([round(x, 4) for x in (action if attack else (twist, lean))])
                 for fn, n in [(legs, 4), (body, 5), (mantle, 5), (helm, 4)]:
                     for style in range(n):
                         clear()
                         if fn == legs:
                             # Only portraits, item icons and dash echoes need full leg art.
                             pose(v, "idle", 0, 8)
-                            q = fn(style)
+                            fn(style)
                             pose(v, clip, f, count)
                         else:
-                            q = fn(style)
-                        if fn == body and style == 0:
-                            hands.append([q[0] - 80, q[1] - 134, wrist_depth, *free_hand])
+                            fn(style)
                         pack()
     oracle_gems = []
     enemies = len(tiles)
@@ -1181,11 +1163,10 @@ def build():
         for v in range(VIEWS):
             clear()
             grips.append(held_weapon(k, v))
-            # Fingers wrap across the grip, with the pommel visible below.
-            joint((80, 100), 4, 4, hide)
-            for i in range(-2, 3, 2):
-                line(iron[4], (77, 100 + i), (81, 101 + i))
             pack()
+
+    arms = len(tiles)
+    arm_tiles()
 
     # Continuous leg rig. All pieces have the same local origin at (80,100).
     # Vertical long bones are 21 px from pivot to pivot. Boot toes are
@@ -1265,7 +1246,8 @@ def build():
     save_page()
     data = dict(
         boxes=boxes,
-        hands=hands,
+        skeleton=skeleton,
+        arms=arms,
         enemies=enemies,
         oracle_gems=oracle_gems,
         weapons=weapons,

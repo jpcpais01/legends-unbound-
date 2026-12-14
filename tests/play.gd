@@ -117,6 +117,47 @@ func check_camera():
 	a.reset()
 	check(a.look_ahead==Vector2.ZERO,"camera lead resets on region entry")
 
+func check_grips():
+	var locked = true
+	var smooth = true
+	var distinct = {}
+	for item in 12:
+		var k = item%6
+		a.gear.equipped[0] = item
+		a.attack_weapon = k
+		for row in 16:
+			a.face = PI*.5-row*PI/8.
+			a.attack_dir = a.face
+			a.arc_side = -1. if cos(a.face)<-.28 else 1.
+			a.feet.reset(a.hero,a.face)
+			a.weapon_start = a.guard_angle(item)
+			var action = "drive" if k==2 else "hew"
+			var states = ["idle","run",action] if k in [1,2,3] else ["idle","run"]
+			for state in states:
+				a.clip = state
+				a.feet.speed = 160. if state=="run" else 0.
+				a.feet.run_mix = 1. if state=="run" else 0.
+				var last
+				for i in 32:
+					var t = i/32.
+					a.feet.phase = t
+					a.swing = a.duration*(1.-t) if state==action else 0.
+					var angle = a.weapon_rotation(item,t)
+					var rig = a.Arms.sample(a,item,state,t,a.face,false,angle)
+					var hand = a.Arms.xy(rig[0][2])
+					if row==0 and state=="idle": distinct[hand]=true
+					if state=="run" and i>0 and hand.distance_to(last)>4.: smooth=false
+					last = hand
+					if k in [1,2,3]:
+						var offset = a.Arms.xy(rig[1][2])-hand
+						var axis = Vector2.DOWN.rotated(angle)
+						if absf(offset.cross(axis))>.2 or offset.dot(axis)<3.: locked=false
+	check(distinct.size()==6,"six distinct resting grips shared by the arsenal and relics")
+	check(locked,"supporting palm stays on the handle at rest, running, driving and hewing in 16 directions")
+	check(smooth,"all 12 grips move continuously through a running stride")
+	a.gear.equipped[0] = 0
+	a.reset()
+
 func check_combo(fps):
 	a.gear.equipped[0] = 0
 	a.reset()
@@ -399,8 +440,10 @@ func check_launches():
 					if a.shots.size()!=expected: valid = false
 					var t = a.progress()
 					var pose = a.upper_pose(a.clip,t)
-					var w = a.frames.hands[a.hero_pose(row,a.clip,t)]
-					var origin = pose*Vector2(w[0],w[1])
+					# Independent projection of the two authored release targets.
+					var w = Vector3(7,39,63) if item%6==4 else Vector3(3,41,70)
+					var view = row*PI/8.
+					var origin = pose*Vector2(w.x*cos(view)+w.y*sin(view),.5*(w.y*cos(view)-w.x*sin(view))-w.z)
 					if item%6==4:
 						var grip = a.frames.grips[item*16+row]
 						var radius = grip[2]*(65./80. if item==4 else 62./82.)
@@ -483,8 +526,9 @@ func run():
 	a.set_process(false)
 	# Thigh plus four sets of shin, knee and boot, all directional.
 	var limbs = 16*(1+4*3)
-	check(a.frames.views==16 and a.frames.hands.size()==16*259 and a.sources.size()==16*259*18+4*16*74+12+192+limbs,"every actor pose and weapon is present")
+	check(a.frames.views==16 and a.frames.skeleton.size()==259 and a.sources.size()==16*259*18+4*16*74+12+192+5*4+limbs,"every actor pose and weapon is present")
 	check_camera()
+	check_grips()
 	var held = {}
 	for i in 192:
 		var id = int(a.frames.held)+i
@@ -515,8 +559,13 @@ func run():
 					var id = pose*a.LAYERS+layer
 					views[[a.pages[id],a.sources[id],a.offsets[id]]] = true
 					if layer==4:
-						var wrist = a.frames.hands[pose]
-						if wrist.size()!=5 or not Rect2(a.offsets[id],a.sources[id].size).has_point(Vector2(wrist[0],wrist[1])): valid=false
+						var face = PI*.5-row*PI/8.
+						for arm in a.Arms.sample(a,0,state,tick/24.,face).slice(0,2):
+							if not Rect2(a.offsets[id],a.sources[id].size).has_point(a.Arms.xy(arm[0])): valid=false
+							for j in 2:
+								var bone = arm[j+1]-arm[j]
+								bone.y -= .5*bone.z
+								if absf(bone.length()-15.6)>.01: valid=false
 				if views.size()!=16: valid=false
 	check(valid,"all 25 frames of seven attack clips have directional layers and attached hands")
 	valid = true

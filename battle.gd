@@ -3,6 +3,7 @@ extends Node2D
 signal home_requested
 var on_title = false
 
+const Arms = preload("res://arms.gd")
 const Gear = preload("res://gear.gd")
 const DESIGN_SIZE = Vector2(960,540)
 const CENTER = Vector2(480,293)
@@ -519,16 +520,8 @@ func upper_pose(state,t):
 		tilt += .09*feet.run_mix*front.x
 		tilt -= front.x*recoil*(.065 if attack_weapon>=4 else .033)
 		offset -= front*recoil*(3.3 if attack_weapon>=4 else 1.8)
-		# Ease toward the actual running wrist at either end of the clip.
-		# Limit the shift so that the belt stays over the planted hips.
-		var blend = 1.-smoothstep(0.,.19,t)+smoothstep(.72,1.,t)
-		offset += front*stride*sin(beat-.4)*2.1*(1.-blend)
-		if blend>0. and stride>0.:
-			var row = direction_index(face)
-			var gait = frames.hands[hero_pose(row,stride_name(),feet.phase)]
-			var neutral = frames.hands[hero_pose(row,state,0.)]
-			var delta = Vector2(gait[0]-neutral[0],gait[1]-neutral[1])
-			offset += delta.limit_length(4.)*stride*blend
+		var drive_weight = smoothstep(0.,.19,t)*(1.-smoothstep(.72,1.,t))
+		offset += front*stride*sin(beat-.4)*2.1*drive_weight
 	tilt += stride*(.036+.026*feet.run_mix)*sin(beat-.53)
 	var pivot = hero+feet.weight-Vector2(0,45)
 	return Transform2D(tilt,pivot+(Vector2(0,45)+offset).rotated(tilt))
@@ -547,9 +540,10 @@ func weapon_socket():
 	var row = direction_index(face)
 	var t = progress()
 	var pose = upper_pose(clip,t)
-	var wrist = frames.hands[hero_pose(row,clip,t)]
-	var hand = pose*Vector2(wrist[0],wrist[1])
-	return launch_point(hand,attack_item,row,weapon_rotation(attack_item,t)+pose.get_rotation(),carry_scale(attack_item,clip,t))
+	var angle = weapon_rotation(attack_item,t)
+	var wrist = Arms.sample(self,attack_item,clip,t,face,false,angle)[0][2]
+	var hand = pose*Arms.xy(wrist)
+	return launch_point(hand,attack_item,row,angle+pose.get_rotation(),carry_scale(attack_item,clip,t))
 
 # Launch every lane from a common point. Sweep the short distance from
 # the caster to the socket too, so close targets and walls cannot be skipped.
@@ -577,22 +571,18 @@ func oracle_socket(m):
 	var gem = frames.oracle_gems[key]
 	return m.p+Vector2.from_angle(m.dir)*12.-Vector2(0,8+sin((clock+m.seed)*3)*4)+Vector2(gem[0],gem[1])*.94
 
-func carry_angle(weapon,facing):
-	if weapon%Gear.FAMILIES==5: return 1.04*sin(PI*.5-facing+.88)
-	# Interpolate between the projected grips as the hero turns.
-	var view = fposmod((PI*.5-facing)*16./TAU,16.)
-	var row = int(view)
-	var from = frames.grips[weapon*16+row][0]
-	var to = frames.grips[weapon*16+(row+1)%16][0]
-	return lerp_angle(from,to,view-row)
-
 func guard_angle(weapon):
+	var k = weapon%Gear.FAMILIES
 	var effort = smoothstep(0.,148.,feet.speed)
 	var phase = feet.phase*TAU
-	var sway = (.16+.09*feet.run_mix)*sin(phase-.91)*effort
-	sway += .054*sin(phase*2.-1.4)*effort
-	var breath = sin(clock*2.7-.58)*.043*(1.-effort)
-	return carry_angle(weapon,face)+sway+breath
+	# Heavy heads trail the change in wrist direction. The pulse of each
+	# footfall is smaller than the pendulum through the full gait cycle.
+	var lag = [.76,1.08,.94,1.24,.88,.67][k]
+	var swing_size = [.22,.115,.095,.15,.13,.18][k]
+	var sway = swing_size*(.68+.46*feet.run_mix)*sin(phase-lag)*effort
+	sway += .037*sin(phase*2.-lag*1.6)*effort
+	var breath = sin(clock*2.7-lag)*.042*(1.-effort)
+	return Arms.carry_angle(k,face,feet.run_mix)+(sway+breath)*sin(PI*.5-face+Arms.YAW[k])
 
 # The entry, pass through contact and recovery use the same signed arc.
 # Match the angular speed on either side of contact, letting the heavier
@@ -826,13 +816,21 @@ func advance_rush(f,t):
 	f.done = head>=f.extra[1]
 
 func carry_scale(item,state,t):
-	var scale_factor = 1.03 if item%Gear.FAMILIES==2 else .91
+	var family = item%Gear.FAMILIES
+	var scale_factor = 1.03 if family==2 else .91
+	if family==5: return scale_factor
+	# The baked angles are quantised. Blend their lengths across the
+	# sector boundary so rotating through a view cannot pop the tip.
+	var sector = fposmod((PI*.5-face)*16./TAU,16.)
+	var row = int(sector)
+	var a = frames.grips[item*16+row][2]
+	var b = frames.grips[item*16+(row+1)%16][2]
+	var grip = frames.grips[item*16+direction_index(face)]
+	scale_factor *= lerpf(a,b,sector-row)/grip[2]
 	if state in ["cut","return","drive","sweep","hew"]:
 		var extension = smoothstep(.12,CONTACT,t)*(1.-smoothstep(.52,.9,t))
 		var angle = weapon_rotation(item,t)
-		var view = direction_index(face)
-		var grip = frames.grips[item*16+view]
-		var span = [71.,74.,84.,76.,0.,0.,73.,77.,84.,72.][item]
+		var span = Arms.SPAN[item]
 		var projected = sqrt(1.-.53*pow(cos(angle),2))
 		if item%Gear.FAMILIES==2:
 			projected = 1.03*sqrt(1.-.34*pow(cos(angle),2))
@@ -855,11 +853,12 @@ func hero_pose(row,state,u):
 # intermediate angles too, so a dropped frame cannot skip a narrow target.
 func blade_at(t):
 	var row = direction_index(face)
-	var wrist = frames.hands[hero_pose(row,clip,t)]
+	var angle = weapon_rotation(attack_item,t)
+	var wrist = Arms.sample(self,attack_item,clip,t,face,false,angle)[0][2]
 	var pose = upper_pose(clip,t)
-	var hand = pose*Vector2(wrist[0],wrist[1])
+	var hand = pose*Arms.xy(wrist)
 	var length = frames.grips[attack_item*16+row][2]*carry_scale(attack_item,clip,t)
-	var tip = hand+Vector2.UP.rotated(weapon_rotation(attack_item,t)+pose.get_rotation())*length
+	var tip = hand+Vector2.UP.rotated(angle+pose.get_rotation())*length
 	return [hand,tip]
 
 func sweep_melee():
@@ -1020,7 +1019,9 @@ func advance_hero(input,dt):
 	var start = hero
 	if dash_time>0:
 		if echo_timer<=0.:
-			fx("echo",hero,ICE,.155,[face,clip,progress()])
+			var angle = weapon_rotation(gear.equipped[0])
+			var rig = Arms.sample(self,gear.equipped[0],clip,progress(),face,false,angle)
+			fx("echo",hero,ICE,.155,[face,clip,progress(),rig,angle])
 			echo_timer=.022
 		hero = world.move(hero,dash*minf(dt,dash_time))
 		dash_time -= dt
