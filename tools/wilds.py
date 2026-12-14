@@ -2,10 +2,12 @@
 
 import json
 import random as R
-from math import cos, sin, tau
+from math import sin
 
+import ancients
 import numpy as np
 import sanctuary as s
+from cathedral import Cathedral
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import distance_transform_edt
 
@@ -27,104 +29,26 @@ def save(key):
     sprites[key] = (s.im.crop(b), b[0] - 210, b[1] - 400)
 
 
-def oak(k):
-    colors = [
-        "102831 16362e 25523b 467438 769636 aabb43 d4ce55 ffe696",
-        "231f2b 482329 832823 ad3620 cf531d eb8424 f6b82c ffff95",
-        "172432 1b3433 22524b 39725a 5b9353 8dac4e afcf66 e1eea1",
-        "101328 17203a 202e4c 294362 356075 56939a 83b8be afebe0",
-        "16142b 311934 502044 722549 a13649 ca5457 e88678 eec7af",
-    ][k % 5].split()
-    begin()
-
-    # Forked boughs, braided roots and old split bark.
-    def stem(x, y, u, v, r):
-        for dx, col, fac in [
-            (0, "171b20", 1.14),
-            (0, "49342a", 1.0),
-            (0.18, "2b2023", 0.62),
-            (-0.21, "775039", 0.39),
-            (-0.31, "c18b53", 0.08),
-        ]:
-            s.path(col, (x + r * dx, y), (u + r * dx, v), w=max(1, int(r * fac)))
-        for _ in range(int(r * 0.46)):
-            q = U(-0.5, 0.5) * r
-            t = U(0.12, 0.77)
-            px = x + (u - x) * t + q
-            py = y + (v - y) * t
-            s.path(
-                pick(["2a2221", "52382e", "836346"]),
-                px,
-                py,
-                px + (u - x) * 0.18,
-                py + (v - y) * 0.18,
-            )
-
-    for i in range(13):
-        r = rand(23, 66)
-        stem(210, 383, 210 + cos(i * 2.4) * r, 397 + sin(i * 2.4) * 13, rand(5, 14))
-    tops = []
-
-    def fork(x, y, a, r, w, n):
-        u, v = x + sin(a) * r, y - cos(a) * r
-        stem(x, y, u, v, w)
-        if n > 0:
-            for j in [-1, 1]:
-                fork(
-                    u,
-                    v,
-                    a * 0.71 + j * U(0.31, 1.02),
-                    r * U(0.68, 0.87),
-                    w * 0.61,
-                    n - 1,
-                )
-        else:
-            tops.append((u, v))
-
-    fork(210, 393, U(-0.13, 0.13), 92, 35, 4)
-    for j in [-1, 1]:
-        fork(210, 343, j * 1.0, 67, 17, 3)
-    for x, y in sorted(tops, key=lambda p: p[1]):
-        for j in range(6):
-            a = U(0, tau)
-            xx = np.clip(x + cos(a) * U(0, 49), 52, 365)
-            yy = np.clip(y + sin(a) * U(0, 38), 64, 291)
-            r = rand(20, 50)
-            s.oval(xx, yy, r * 0.92, r * 0.63, colors[0])
-            bias = U(1.7, 3.8) + (211 - yy) * 0.012
-            # Individual clusters of leaves face the key light.
-            for _ in range(int(r * 3.4)):
-                a = U(0, tau)
-                t = U(0.02, 1.18) ** 0.66
-                u, v = cos(a) * t, sin(a) * t
-                px, py = xx + u * r, yy + v * r * 0.72
-                z = int(max(0, min(6, bias - 1.6 * v - 1.15 * u + U(-1, 1))))
-                s.oval(px, py, rand(2, 7), rand(1, 4), colors[max(0, z - 1)])
-                for _ in range(3):
-                    bx, by = px + rand(-6, 6), py + rand(-4, 1)
-                    s.path(colors[z], bx - 1, by, bx + rand(1, 5), by - 1, w=rand(1, 3))
-                    if rand(0, 2) == 0:
-                        s.box(bx, by - 2, 2, 1, colors[z + 1])
-    save(f"oak{k}")
-
-
 def make_props():
     s.palette(False)
     R.seed(366)
     for i in range(10):
-        oak(i)
+        begin()
+        ancients.oak(i)
+        save(f"oak{i}")
     for dark in [0, 1]:
         s.palette(bool(dark))
+        masonry = Cathedral(dark)
         x, y = 210, 400
         for i in range(8):
             begin()
             greens = (
-                "142837 234854 39676b 529699 6bb1ac 9dd0cc"
+                "0d162a 172c41 244156 38667a 5a8996 97bdc0"
                 if dark
                 else [
-                    "25381d 465925 627a29 86a438 aab743 d1d364",
-                    "35391a 565f1b 867920 b7992e dbbb51 ffe290",
-                    "163732 30582e 487438 67a549 9abd4c ccdc83",
+                    "112327 1f352e 365038 546a38 93924a c9b364",
+                    "1d2921 413d23 705828 9c6d29 c89e43 ffda87",
+                    "0e2429 1c4138 30543f 437353 72924c b8ba74",
                 ][i % 3]
             ).split()
             for j in range(55):
@@ -158,7 +82,7 @@ def make_props():
                         2,
                         1,
                         pick(
-                            ["ffeebb", "e9a1cb", "ffa133"]
+                            ["ffedc9", "9f1f22", "efa23c"]
                             if not dark
                             else ["70e8fc", "b690ed"]
                         ),
@@ -227,70 +151,26 @@ def make_props():
             save(f"rock{dark}_{i}")
         for i in range(3):
             begin()
-            height = [83, 161, 212][i]
-            s.column(x, y, 19, height)
-            if i == 2:
-                s.flag(x, y - height + 6, 21, 107)
-            for _ in range(92):
-                a = x + rand(-29, 24)
-                b = y - height + rand(-2, 8)
-                s.box(a, b, rand(2, 5), 2, pick(s.grasses))
-                if rand(0, 5) == 0:
-                    for m in range(rand(7, 29)):
-                        s.box(
-                            a + int(sin(m * 0.32) * 2),
-                            b + m * 2,
-                            rand(2, 5),
-                            2,
-                            pick(s.grasses),
-                        )
+            masonry.ruin(x, y, i)
+            masonry.weather()
             save(f"pillar{dark}_{i}")
         begin()
         s.brazier(x, y)
+        for side in (-1, 1):
+            masonry.finial(x + side * 16, y - 20, 4, 26)
+        masonry.jewel_cut(x, y - 14, 3)
         save(f"fire{dark}")
-        begin()
-        for r in range(5):
-            s.block(x - 41 + r * 5, y - r * 7 - 7, 82 - r * 10, 8, s.stone)
-        s.column(x, y - 30, 14, 55)
-        for side in [-1, 1]:
-            for j in range(5):
-                s.poly(
-                    s.bronze,
-                    x + side * 7,
-                    y - 79,
-                    x + side * (42 - 6 * j),
-                    y - 109 - j * 4,
-                    x + side * 15,
-                    y - 89 + j * 2,
-                )
-                s.path(
-                    s.gilt,
-                    x + side * 9,
-                    y - 83,
-                    x + side * (42 - 6 * j),
-                    y - 109 - j * 4,
-                )
-        save(f"altar{dark}")
-        begin()
-        for i in [-1, 1]:
-            s.column(x + 95 * i, y, 22, 214)
-            s.flag(x + i * 104, y - 187, 19, 108)
-        s.arch(x, y, 88, 316)
-        for i in range(-2, 3):
-            xx = x + i * 42
-            yy = y - 291 + abs(i) * 28
-            s.gem(xx, yy, 12, 39, s.shade)
-            s.gem(xx, yy, 8, 35, s.stone)
-            s.gem(xx, yy, 3, 23, s.gilt)
-        save(f"gate{dark}")
-        begin()
-        for yy in [y - 10, y - 21]:
-            s.block(x - 27, yy, 54, 11, "674129")
-        for a in [-23, 0, 23]:
-            s.block(x + a - 3, y - 23, 6, 24, s.bronze)
-            s.box(x + a - 3, y - 23, 2, 23, s.gilt)
-        s.gem(x, y - 11, 6, 8, s.gilt)
-        save(f"chest{dark}")
+        for key, draw in [
+            ("watchman", masonry.watchman),
+            ("gate", masonry.gate),
+            ("bars", masonry.portcullis),
+            ("altar", masonry.altar),
+            ("chest", masonry.chest),
+        ]:
+            begin()
+            draw(x, y)
+            masonry.weather()
+            save(f"{key}{dark}")
     table = {}
     atlas = Image.new("RGBA", (1920, 2048))
     x0 = y0 = h = 2
@@ -492,12 +372,16 @@ def bridge(x, end, y, dark):
             s.gem(u + 20, y - 1, 9, 5, s.gilt)
             s.gem(u + 20, y - 1, 7, 4, s.accent)
 
+    Cathedral(dark).viaduct(x, end, y, n)
+
 
 def landscape(dark, data):
     from scipy.ndimage import label
 
     s.palette(dark)
     s.pave()
+    s.stone = "414554" if dark else "897e69"
+    s.shade = "161826" if dark else "2c292b"
     medallion = s.im.crop((410, 147, 910, 437))
     rng = np.random.default_rng(42 + dark)
 
@@ -568,19 +452,23 @@ def landscape(dark, data):
 
     sea = ramp(
         depth,
-        "409998 327581 275c73 204964 1c3959 182e4a 142740 101e38 0c192e"
+        "416577 294758 213549 192c43 14233b 111d33 0e162a 0b1222 080f1c"
         if dark
-        else "a0d8b6 68c3aa 48aa9d 338f90 247884 216479 1b566f 174964 173e58",
+        else "95b7a0 499589 317874 236263 1b5058 173c4c 143044 10263a 0a192d",
     )
     soil = ramp(
         0.55 + cloud * 0.49 + patches * 0.38 + grain * 0.24 + rough * 0.13,
         "141822 1c2030 232938 283344 303b4a 3a4756 435363 485663 545c68"
         if dark
-        else "172f33 203f38 2a4b39 3e603d 506f3e 648240 819543 9ba24e b7ae59",
+        else "101e2b 182f30 203a33 304637 3a5036 4c5b39 69703a 867e41 a58c4c",
     )
     color = np.where(land[:, :, None], soil, sea)
     del sea, soil
     seam = noise(19)[::7].repeat(7, axis=0)[:H]
+    # Vertical fracture planes and horizontal shelves under the lip of the bank.
+    fissure = noise(7)[::39].repeat(39, axis=0)[:H]
+    ledge = np.mod(drop + grain * 6 + patches * 14, 19)
+    seam += fissure * 0.62 + (ledge < 2) * 0.24 - (ledge > 16) * 0.36
     rock = ramp(
         0.61 - drop * 0.005 + seam * 0.5 + rough * 0.11 + grain * 0.14,
         "0b1423 122035 1a293a 273348 354057 425067 586980"
@@ -588,14 +476,14 @@ def landscape(dark, data):
         else "0e1e2b 172a34 25383c 364643 495649 63654b 827952",
     )
     color[cliff] = rock[cliff]
-    del rock
+    del rock, fissure, ledge
     color[(drop < 6) & cliff] *= 1.48
     color[(abs(dist) < 3) & land] *= 1.31
     alpha = np.uint8(np.where(land | cliff, 255, 244 - np.floor(depth * 28) * 8))
     # Tile the spine of each path, then erode it back into grass at the edges.
     road = path + grain * 15 + patches * 68 + rough * 6
     track = (road < 90) & land
-    color[track] = s.rgb("373344" if dark else "92764d")
+    color[track] = s.rgb("373344" if dark else "6a563e")
     s.im = Image.fromarray(np.uint8(color))
     s.d = ImageDraw.Draw(s.im)
     del color
@@ -622,6 +510,19 @@ def landscape(dark, data):
                     u + 2,
                     v + 6,
                 )
+    # Small chipped facets and fractured corners rather than solid floor diamonds.
+    wear = R.Random(727 + dark)
+    for i in range(67000):
+        x, y = wear.randrange(W), wear.randrange(H)
+        if road[y, x] > 95 or dist[y, x] < 16:
+            continue
+        color = s.im.getpixel((x, y))
+        r = wear.randint(2, 8)
+        shade = s.tone(color, wear.uniform(0.53, 0.87))
+        s.path(s.tone(color, 1.25), x, y + 1, x + r, y - r * 0.46 + 1)
+        s.path(shade, x, y, x + r, y - r * 0.46)
+        if i % 5 == 0:
+            s.poly(shade, x, y, x + r, y - r * 0.46, x + 2, y - 2)
     for i in range(145000):
         x, y = rand(0, W - 1), rand(0, H - 1)
         if not land[y, x]:
@@ -637,7 +538,7 @@ def landscape(dark, data):
         else:
             petals = (
                 pick(
-                    ["fee7ac", "ef9d4b", "efe5da", "c09bd2"]
+                    ["daac6b", "bd5a35", "e6ce9d", "962834"]
                     if not dark
                     else ["c86667", "9cd6e7"]
                 )
@@ -687,7 +588,7 @@ def landscape(dark, data):
         tree = key.startswith("oak")
         # Shadows project away from the high light at the top left.
         ax = int(h * 0.41)
-        if tree or key.startswith("pillar"):
+        if tree or key.startswith(("pillar", "gate", "altar", "watchman")):
             silhouette = sprite.getchannel("A").resize(
                 (int(sprite.width * scale * 0.9), int(h * 0.38))
             )
@@ -698,7 +599,7 @@ def landscape(dark, data):
                 (1, -1, 0, 0, 1, 0),
             )
             shade.paste(
-                122,
+                156,
                 (
                     x + int(dx * scale * 0.9),
                     y,
@@ -712,7 +613,10 @@ def landscape(dark, data):
         if key.startswith(("fire", "altar")):
             gl.ellipse((x - 76, y - 49, x + 76, y + 49), 210)
         if key.startswith(("pillar", "rock", "oak")):
-            a = int((23 if tree else min(39, r * 0.75)) * scale)
+            a = int(
+                (23 if tree else 26 if key.startswith("pillar") else min(39, r * 0.75))
+                * scale
+            )
             grid[y - 14 : y + 14, x - a : x + a] = 0
 
     for x, end, y in data["bridges"]:
@@ -744,16 +648,71 @@ def landscape(dark, data):
         add(f"chest{dark}", x, y)
     x, y = data["exit"]
     add(f"gate{dark}", x, y)
+    a, b = point((x, y))
+    grid[b - 31 : b - 9, a - 174 : a + 175] = 0
+    # Inlaid stone steps draw the central path up to the gate.
+    for j in range(5, -1, -1):
+        radius = 156 + j * 10
+        v = b + j * 9
+        s.poly(
+            s.shade,
+            a - radius,
+            v - 12,
+            a + radius,
+            v - 12,
+            a + radius,
+            v - 4,
+            a + radius - 26,
+            v + 8,
+            a - radius + 26,
+            v + 8,
+            a - radius,
+            v - 4,
+        )
+        s.poly(
+            s.tone(s.stone, 1.0 - j * 0.037),
+            a - radius,
+            v - 12,
+            a + radius,
+            v - 12,
+            a + radius,
+            v - 9,
+            a + radius - 26,
+            v + 3,
+            a - radius + 26,
+            v + 3,
+            a - radius,
+            v - 9,
+        )
+        s.path(
+            s.light,
+            a - radius,
+            v - 9,
+            a - radius + 26,
+            v + 3,
+            a + radius - 26,
+            v + 3,
+            a + radius,
+            v - 9,
+        )
+        for side in (-1, 1):
+            for i in range(3):
+                u = a + side * (36 + i * 39 + j * 4)
+                s.path(s.shade, u, v + 5, u, v + 3, u - side * 4, v - 5)
+                s.path(s.bronze, u + 1, v + 2, u - side * 4 + 1, v - 5)
+        s.gem(a, v, 17, 4, s.bronze)
+        s.gem(a, v, 11, 3, s.gilt)
+        s.gem(a, v, 7, 2, s.accent)
     for sign in [-1, 1]:
         add(f"fire{dark}", x + sign * 107, y + 21)
         a, b = point((x + sign * 95, y))
         grid[b - 17 : b + 17, a - 25 : a + 25] = 0
     for x, y, k in [
-        (158, 234, 1),
-        (342, 122, 2),
-        (660, 99, 0),
-        (34, 367, 0),
-        (107, 516, 2),
+        (117, 271, 1),
+        (355, 117, 2),
+        (665, 140, 0),
+        (-29, 377, 0),
+        (65, 572, 2),
         (144, 700, 2),
     ]:
         add("oak" + str(k + 3 if dark and k < 2 else 8 if dark else k), x, y, 0.87)
@@ -791,7 +750,21 @@ def landscape(dark, data):
             key = f"pillar{dark}_{rand(0, 2)}"
         else:
             key = f"rock{dark}_{rand(0, 4)}"
-        add(key, x, y, round(U(0.64, 1.07), 2))
+        z = round(U(0.64, 1.07), 2)
+        # Reserve a clear apron for the arch without shifting other placements.
+        gx, gy = data["exit"]
+        if abs(x - gx) < 397 and -165 < y - gy < (537 if tree else 385):
+            occupied.append((x, y))
+            continue
+        add(key, x, y, z)
+    for sign in (-1, 1):
+        x, y = data["exit"]
+        x += sign * 283
+        y += 66
+        add(f"watchman{dark}", x, y)
+        add(f"fire{dark}", x + sign * 58, y + 10)
+        a, b = point((x, y))
+        grid[b - 18 : b + 8, a - 61 : a + 62] = 0
     for i in range(1280 if not dark else 580):
         x, y = rand(-156, 3500), rand(-92, 2110)
         if i < 6:
@@ -810,7 +783,42 @@ def landscape(dark, data):
                     for p, q in data["shrines"] + [data["boss"], (480, 293)]
                 )
             ):
-                add(f"grass{dark}_{rand(0, 7)}", u, v, round(U(0.71, 1.21), 2))
+                key = f"grass{dark}_{rand(0, 7)}"
+                z = round(U(0.71, 1.21), 2)
+                gx, gy = data["exit"]
+                if abs(u - gx) > 193 or abs(v - gy) > 95:
+                    add(key, u, v, z)
+    # Windrows of fallen copper leaves and sharp slivers of masonry at old roots.
+    debris = R.Random(3661 + dark)
+    for key, u, v, z in props:
+        if not key.startswith(("pillar", "oak", "watchman", "gate")):
+            continue
+        for j in range(70):
+            a = u + OX + int(debris.gauss(0, 51))
+            b = v + OY + int(debris.gauss(1, 20))
+            if not land[b, a]:
+                continue
+            w = debris.randint(3, 10)
+            col = (
+                debris.choice(["8e402b", "d07b37", "b23c28", "88552d"])
+                if key.startswith("oak") and not dark
+                else s.stone
+            )
+            s.path("171927", a, b, a + w, b - 2, w=3)
+            s.poly(
+                s.tone(col, 0.72),
+                a,
+                b - 1,
+                a + w * 0.3,
+                b - w * 0.6,
+                a + w,
+                b - 3,
+                a + w * 0.4,
+                b - 1,
+            )
+            s.path(
+                s.tone(col, 1.3), a, b - 2, a + w * 0.3, b - w * 0.6, a + w - 1, b - 4
+            )
     # Fractured outcrops and lily pads give the river a readable surface.
     for i in range(1200):
         x = rand(140, W - 141)
@@ -878,11 +886,11 @@ def landscape(dark, data):
                     s.oval(u, v - 3, 4, 3, "ffd3c6")
                     s.box(u, v - 4, 2, 2, "ffb420")
     c = np.array(s.im, dtype="f")
-    illumination = 1 + cloud * 0.43 + grain * 0.12 + patches * 0.18 + rough * 0.085
-    illumination -= np.asarray(shade.filter(ImageFilter.GaussianBlur(3))) * 0.00285
+    illumination = 1 + cloud * 0.53 + grain * 0.12 + patches * 0.18 + rough * 0.085
+    illumination -= np.asarray(shade.filter(ImageFilter.GaussianBlur(3))) * 0.00338
     c *= illumination[:, :, None]
     c += np.asarray(light.filter(ImageFilter.GaussianBlur(44)))[:, :, None] * np.array(
-        [0.59, 0.26, 0.055], dtype="f"
+        [0.87, 0.35, 0.055], dtype="f"
     )
     out = Image.fromarray(np.uint8(np.clip(c, 0, 255)))
     out.putalpha(Image.fromarray(alpha))

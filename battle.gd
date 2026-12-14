@@ -61,6 +61,7 @@ var world = preload("res://exploration.gd").new()
 var exploring = true
 var camera = Vector2.ZERO
 var focus_point = Vector2.ZERO
+var gate_view = 0.
 var guardian = null
 var screen = ""
 var slot = 0
@@ -151,7 +152,20 @@ func follow(dt):
 	var bounds = world.ORIGIN+extra
 	var limit = world.ORIGIN+Vector2(world.SIZE)*world.TILE-DESIGN_SIZE-extra
 	var aim = (hero-CENTER+velocity*.39).clamp(bounds,limit)
+	# Reveal the high spire on approach. Never pull the camera away from a fight.
+	var reveal = 1.-smoothstep(115.,322.,hero.distance_to(world.data.exit))
+	if guardian!=null and guardian.hp>0: reveal = 0.
+	if reveal>0.:
+		for m in mobs:
+			if m.awake and m.hp>0 and hero.distance_to(m.p)<271.:
+				reveal = 0.
+				break
+	gate_view = lerpf(gate_view,reveal,1.-exp(-dt*6.) if dt else 1.)
+	var framing = Vector2(hero.x-CENTER.x, maxf(hero.y-470.,world.data.exit.y-412.))
+	aim = aim.lerp(framing.clamp(bounds,limit),gate_view)
 	focus_point = focus_point.lerp(aim,1.-exp(-dt*9.) if dt else 1.)
+	# Keep the boots above the bottom edge even during a sudden reversal.
+	focus_point.y = maxf(focus_point.y,hero.y-479.)
 	camera = (focus_point+Vector2(sin(clock*135),cos(clock*169))*shake).round()
 	position = extra-camera
 

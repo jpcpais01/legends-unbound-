@@ -1,10 +1,11 @@
 shader_type canvas_item;
 #include "res://art/radiance.gdshaderinc"
+#include "res://art/skylight.gdshaderinc"
 uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
 uniform vec2 origin;
 uniform vec2 hero_at;
 uniform float time_of_day;
-varying float elevation;
+varying vec2 local;
 uniform float dungeon = 0.0;
 uniform float pulse = 0.0;
 uniform vec2 flare_at;
@@ -14,8 +15,34 @@ varying vec2 world;
 
 void vertex() {
 	tint = COLOR;
-	elevation = -VERTEX.y;
+	local = VERTEX;
 	world = (MODEL_MATRIX * vec4(VERTEX,0.,1.)).xy - origin;
+}
+
+// Inside the arch, the gate opens onto a fissure of moving light.
+vec4 passage(vec2 pos,float t) {
+	vec2 p = floor(pos);
+	float h = clamp((-p.y-165.)/81.,0.,1.);
+	float edge = 59.*(1.-h*h)-abs(p.x);
+	vec2 q = vec2(p.x,(p.y+113.)*.52);
+	float r = length(q);
+	float angle = atan(q.y,q.x+.01);
+	// Spiral inwards through successive bright and dark strata. Only the
+	// arch interior pays for the polar coordinates and the star field.
+	float arm = angle*3.+r*.125+t*1.59;
+	float flow = sin(arm)+.41*sin(2.*arm+r*.24-t*.81)+.21*cos(arm*5.+r*.65);
+	float fold = r + flow*4.;
+	float wisp = smoothstep(.3,1.52,flow);
+	float thread = smoothstep(.875,1.,sin(fold*1.07+t*3.3))*wisp;
+	float rim = exp(-max(0.,edge)*.21);
+	float core = exp(-r*.075);
+	float orbit = 1.-smoothstep(.15,1.75,abs(fold-29.));
+	float spark = step(.993,fract(sin(dot(p,vec2(34.56,17.74)))*1329.))*(.5+.5*cos(r+t*3.));
+	float depth = floor((.06+.44*wisp+.24*thread+.27*orbit+.37*rim)*13.)/13.;
+	vec3 c = vec3(.015,.021,.078)+mix(vec3(.09,.62,.94),vec3(.39,.21,.97),dungeon)*depth;
+	c += vec3(.56,1.,1.)*(core*1.85+orbit*.27+thread*.44+spark);
+	c += vec3(.64,.83,1.)*smoothstep(.67,1.,core);
+	return vec4(c,step(0.,edge)*smoothstep(0.,6.,-p.y));
 }
 
 // Wide, single-channel sheets use byte indices. UI art and glyphs are RGBA.
@@ -39,15 +66,19 @@ void fragment() {
 			COLOR = vec4(tex.rgb*tint.rgb + light*(.23+luma),tex.a*tint.a);
 		}
 	}
+	else if (textureSize(TEXTURE,0).x == 1920 && tint.b<.5) {
+		COLOR = passage(local,time_of_day);
+	}
 	else if (textureSize(TEXTURE,0).x == 1920) {
 		// The grove sheet is anchored at the roots. A wind front travels
 		// across the tops, with a much smaller high-frequency flutter.
-		float sway = smoothstep(97.,250.,elevation);
+		float sway = (1.-step(.75,tint.r))*smoothstep(130.,260.,-local.y);
 		float wind = sin(world.x*.022 + world.y*.018 - time_of_day*3.);
 		vec2 flick = vec2(wind,sin(world.x*.06+time_of_day*4.));
 		vec4 leaf = texture(TEXTURE,UV+floor(flick*sway*1.35+.5)*TEXTURE_PIXEL_SIZE);
 		float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
-		leaf.rgb *= .953 + .091*wind*sway;
+		leaf.rgb = skylight(leaf.rgb,world,time_of_day,dungeon);
+		leaf.rgb *= 1.05 + .095*wind*sway;
 		leaf.rgb += (.23+leaf.g*.53)*(radiance(world,1.)+flare_color*flare);
 		// Foreground crowns part around the player while their outer edges
 		// remain solid. Preserve the silhouette of nearby melee targets.

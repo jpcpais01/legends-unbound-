@@ -36,15 +36,14 @@ The test uses a temporary Linux data directory. It checks the 16 facing sectors,
 
 With a graphical display, run the following checks from the project root.
 
-- `./tests/layout.sh` checks inventory redraws and input across six landscape aspect ratios, grass contact and recovery, and map and bag access after the camera moves.
+- `./tests/layout.sh` checks inventory redraws and input across six landscape aspect ratios, grass contact and recovery, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in both regions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all nine skills in both regions, checks damage, light and wave state, and verifies cleanup after reset.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/motion.avi --fixed-fps 60 -s tests/motion.gd` runs a scripted walk, turn, run and moving sword combo.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/abilities.avi --fixed-fps 30 -s tests/abilities.gd` stages the six weapon skills and three cape specials with captions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot -s tests/capture.gd` writes reference frames in /tmp.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd` records a scripted showcase. It cuts between the Dawnwild crossing, a shrine and a staged Nightfall guardian fight.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd` records a scripted showcase. It follows the hero under the oaks, across the bridge, up to the open gate and into a staged Nightfall guardian fight.
 
 ## Game code
-
 
 - exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement.
 - grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground canopies fade around the hero.
@@ -55,12 +54,15 @@ With a graphical display, run the following checks from the project root.
 
 ## Code-drawn art
 
+![The open gate to Nightfall Vault](docs/gate.png)
+
 ![Battle in Nightfall Vault](docs/nightfall.png)
 
 The runtime loads precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
-- `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Its alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake, and casts shifting shafts of light.
-- The builder also draws a separate scenery sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
+- `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Its alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake. The ground and scenery share `art/skylight.gdshaderinc` so shafts of sunlight and moonlight move across the landscape and the objects above it.
+- `tools/ancients.py` draws each oak with tapered, curved limbs, ridges of bark, roots, moss and clusters of leaves. `tools/cathedral.py` draws the carved pillars, winged sentinels, gates, bridges and smaller stonework.
+- `tools/wilds.py` packs the scenery into a separate sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
 - `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has eight idle frames, 16 walking frames, 20 running frames and five 19-frame actions covering cuts, return swings, thrusts, spellcasting and bow draws. The frame table stores the wrist position for each pose.
 - Three single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The feet can animate independently of the torso during an attack.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.

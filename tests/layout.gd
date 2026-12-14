@@ -117,6 +117,28 @@ func run():
 	tap(Vector2(1220,45))
 	await snapshot()
 	check(arena.screen=="bag","inventory remains anchored after travel")
+	arena.change_screen("")
+	for area in 2:
+		arena.area = area
+		arena.reset()
+		var gate = arena.world.data.exit
+		arena.hero = gate+Vector2(0,62)
+		arena.feet.reset(arena.hero,0.)
+		arena.follow(0.)
+		arena.queue_redraw()
+		var closed = await snapshot()
+		var top = gate.y-arena.camera.y+arena.world.atlas["gate%d"%area][5]
+		check(top>=0 and arena.hero.y-arena.camera.y<480,"approach frames spire and hero in region %d"%area)
+		arena.world.unlocked = true
+		arena.queue_redraw()
+		var opened = await snapshot()
+		var aperture = Rect2i(Vector2i(gate-arena.camera+arena.extra)-Vector2i(44,170),Vector2i(88,70))
+		check(closed.get_region(aperture).get_data()!=opened.get_region(aperture).get_data(),"opening replaces iron gate in region %d"%area)
+		var m = arena.dict_mob(gate+Vector2(85,65),0,100)
+		m.awake = true
+		arena.mobs = [m]
+		arena.follow(0.)
+		check(arena.gate_view==0. and arena.hero.y-arena.camera.y==arena.CENTER.y,"active combat keeps the hero centered in region %d"%area)
 	arena.sound.music.stop()
 	await create_timer(.3).timeout
 	arena.queue_free()

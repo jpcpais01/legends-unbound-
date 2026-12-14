@@ -26,6 +26,16 @@ func run():
 		arena.travel()
 		arena.queue_redraw()
 		await shot(info[0])
+	# Frame the entire arch with space for its spire and the approach.
+	arena.hero = arena.world.data.exit+Vector2(0,62)
+	arena.feet.reset(arena.hero,0.)
+	arena.follow(0.)
+	arena.travel()
+	arena.queue_redraw()
+	await shot("sealed")
+	arena.world.unlocked = true
+	arena.queue_redraw()
+	await shot("open")
 	arena.area = 1
 	arena.reset()
 	await shot("night")
@@ -40,6 +50,13 @@ func run():
 	arena.started = true
 	for j in 17: arena._process(1./60.)
 	await shot("boss")
+	arena.reset()
+	arena.hero = arena.world.data.exit+Vector2(0,62)
+	arena.feet.reset(arena.hero,0.)
+	arena.follow(0.)
+	arena.travel()
+	arena.queue_redraw()
+	await shot("spire")
 	for i in 16:
 		arena.reset()
 		arena.face = i*PI/8

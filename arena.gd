@@ -63,6 +63,8 @@ func update_map():
 func _draw():
 	if loaded_area!=area: update_map()
 	var view = Rect2(camera-extra,get_viewport_rect().size)
+	var gate = world.data.exit
+	ground.material.set_shader_parameter("gate", Vector3(gate.x,gate.y,float(world.unlocked and view.grow(160.).has_point(gate))))
 	ground.material.set_shader_parameter("walker",Vector3(hero.x,hero.y,feet.speed/170.))
 	material.set_shader_parameter("origin",position)
 	material.set_shader_parameter("hero_at",hero)
@@ -316,12 +318,15 @@ func draw_hero(shadow_pass):
 
 func ambience():
 	var size = get_viewport_rect().size
-	for i in 56:
-		var wind = Vector2(i*173.+clock*17+10*sin(clock+i),i*99.+clock*(12+i%14))
-		var p = (wind-camera*1.12).posmodv(size)+camera-extra
-		var c = Color(ICE if area else GOLD,.48+sin(i+clock*3)*.44)
-		if i%4==0 and not area:
-			draw_line(p,p+Vector2(cos(clock*3+i),sin(clock*4+i))*5,Color(.83,.29,.07,.87),2)
+	# Ash travels at several depths. Flecks crossing a shaft briefly catch firelight.
+	for i in 74:
+		var depth = .79 + .18*(i%4)
+		var wind = Vector2(i*173.+clock*27+13*sin(clock+i),i*99.+clock*(8+i%16)+8*sin(i+clock*.61))
+		var p = (wind-camera*depth).posmodv(size)+camera-extra
+		var c = Color(ICE if area else GOLD,.39+sin(i+clock*2)*.36)
+		if i%10==0: halo(p,c,9.,c.a*.29)
+		if i%8==0 and not area:
+			draw_line(p,p+Vector2(cos(clock*3+i),sin(clock*4+i))*5,Color(.79,.28,.08,.74),2)
 		else: draw_rect(Rect2(p,Vector2(2,2)),c)
 
 func label(p,s,size=16,c=CREAM,title=false):
@@ -362,7 +367,7 @@ func hud():
 	diamond(Vector2(52,79),13,GOLD)
 	diamond(Vector2(52,79),12,INK)
 	label(Vector2(52,79),str(level),13)
-	draw_at(Vector2(0,top_left.y))
+	draw_at(Vector2(0,top_left.y-round(61.*smoothstep(.65,.97,gate_view))))
 	var mantle = PackedVector2Array([Vector2(349,0),Vector2(611,0),Vector2(591,39),Vector2(554,43),Vector2(547,54),Vector2(413,54),Vector2(406,43),Vector2(369,39)])
 	draw_colored_polygon(mantle,Color(INK,.87))
 	draw_polyline(mantle,BRASS,2,true)

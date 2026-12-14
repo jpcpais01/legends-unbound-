@@ -1,6 +1,6 @@
 extends SceneTree
-# Staged gameplay capture, 30 Hz. Cut from the crossing to the river
-# shallows and then to the Nightfall guardian.
+# Staged gameplay capture, 30 Hz. Cut from the ancient trees to the
+# river crossing, the open gate and the Nightfall guardian.
 var a
 var frame = 0
 
@@ -28,21 +28,33 @@ func _process(_delta):
 			a.sound.music.stop()
 			for v in a.sound.voices: v.stop()
 		return frame>586
-	if frame==20: a.stick = Vector2(.71,.14)
-	if frame==66: a.cast(2,true)
-	if frame==76: a.stick = Vector2.RIGHT
+	if frame==20: a.stick = Vector2(-.65,.035)
+	if frame==110:
+		a.reset()
+		place(Vector2(830,324))
+		a.stick = Vector2.RIGHT
+		a.cast(2,true)
 	if frame==141: a.stick = Vector2(.67,0.)
 	if frame==185: a.stick = Vector2.RIGHT
 	if frame==199: a.cast(1,true)
 	if frame==226: a.touches[1] = 0
-	if frame==278: a.change_screen("map")
-	if frame==320:
-		a.change_screen("")
-		a.mobs.clear()
-		place(Vector2(1420,24))
-		a.stick = Vector2(.78,0.)
-	if frame==383: a.stick = Vector2.ZERO
+	if frame==278:
+		a.exploring = false
+		a.reset()
+		a.world.lit = a.world.data.shrines.duplicate()
+		a.world.unlocked = true
+		a.world.last_cell = Vector2i(-1,-1)
+		a.hero = a.world.data.exit+Vector2(0,250)
+		a.face = -PI/2
+		a.travel_face = a.face
+		a.feet.reset(a.hero,a.face)
+		a.follow(0.)
+		a.stick = Vector2.UP*.72
+		a.started = true
+	if frame>=278 and frame<390 and a.hero.y-a.world.data.exit.y<73.:
+		a.stick = Vector2.ZERO
 	if frame==390:
+		a.exploring = true
 		a.area = 1
 		a.reset()
 		a.world.lit = a.world.data.shrines.duplicate()

@@ -1,0 +1,16 @@
+// The same world-space shafts fall across stone, water and overhanging boughs.
+// Cool skylight in the umbra, amber rim in the sun, silver in the vault.
+vec3 skylight(vec3 base, vec2 pos, float time, float night) {
+	float x = pos.x-.57*pos.y-310.;
+	float drift = sin(x*.013+time*.33);
+	float opening = sin(x*.0091+.83+drift*.51)+.45*sin(pos.y*.012-x*.003+time*.16);
+	float gap = smoothstep(-.63,.93,opening);
+	float streak = sin(x*.042+drift*.74) + .36*sin(x*.085-time*.11);
+	float shaft = smoothstep(.18,1.12,streak);
+	float thread = smoothstep(.77,1.27,sin(x*.119+.4*drift)+.39*streak);
+	float beam = gap*(.56+.35*shaft+.18*thread);
+	vec3 ambient = mix(vec3(.48,.62,.78),vec3(.57,.59,.79),night);
+	vec3 key = mix(vec3(1.,.79,.49),vec3(.42,.69,1.),night);
+	vec3 direct = base*(ambient + beam*key*.83);
+	return direct + key*(.015+.075*shaft+.04*thread)*gap + vec3(.009,.014,.026);
+}
