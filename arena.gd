@@ -711,7 +711,7 @@ func menu():
 	if can_return:
 		panel(Rect2(354,426,252,48),NAVY)
 		label(Vector2(480,450),"Home",18,CREAM,true)
-	label(Vector2(480,143),{"pause":"Legends Unbound","won":"Frostmarch","lost":"Fallen"}[screen],32,GOLD,true)
+	label(Vector2(480,143),{"pause":"Infinite Kingdom","won":"Frostmarch","lost":"Fallen"}[screen],32,GOLD,true)
 	var lines = ["Move   ·   Left stick or WASD     Map   ·   M","Hold attack   ·   J      "+Gear.SKILLS[gear.equipped[0]]+"   ·   K",Gear.SUPERS[gear.equipped[2]]+"   ·   L      Relic Vault   ·   I"]
 	if screen!="pause":
 		lines = ["Level %d    ·    %d foes slain" % [level,gear.kills],"All collected relics are yours to keep.",news]

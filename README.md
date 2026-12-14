@@ -1,14 +1,24 @@
-<img src="art/icon_splash.png" width="92" align="right" alt="Legends Unbound knight">
+<img src="art/icon_splash.png" width="92" align="right" alt="Infinite Kingdom knight">
 
-# Legends Unbound
+# Infinite Kingdom
 
 **[Download the latest Android APK](https://raw.githubusercontent.com/jpcpais01/legends-unbound-/android-apk/LegendsUnbound.apk)** · [GitHub Releases](https://github.com/jpcpais01/legends-unbound-/releases/latest)
 
 Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed test build.
 
-![Legends Unbound home screen](docs/home.png)
+![Infinite Kingdom home screen](docs/home.png)
 
 An offline, landscape action RPG for ARM64 Android. Explore three connected regions with 36 named locations, 27 enemy camps, ten bridges and nine treasure chests. The road runs from the Dawnwild through Nightfall Vault and the Sunmeads to the first snows of Frostmarch.
+
+## Choose a map in v0.15.1
+
+**Begin Journey** opens a temporary map picker. Start a new campaign in **The Dawnwild** or jump directly to **Nightfall Vault** or **The Sunmeads** to test them. Frostmarch is the last stretch of the Sunmeads.
+
+If you already have a saved journey, choose **Resume** to continue it. Selecting any map starts a temporary run with a copy of your equipment. Test loot, kills and checkpoints stay in that run. Use **Pause → Home → Begin Journey** to switch maps, **Resume Test** to continue the active test or **Load Save** to return to the last campaign checkpoint. Closing the game ends a test. Sound and motion preferences persist.
+
+![Illustrated starting map picker](docs/maps.png)
+
+The launcher and title screen now say Infinite Kingdom. The Android package ID, signing certificate and GitHub download filename stay the same for existing installations.
 
 ## The Sunmeads in v0.15.0
 
@@ -44,10 +54,10 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 
 ## Play
 
-- Tap during the opening to skip the camera move once loading is complete. Select **Begin Journey** to enter the Dawnwild, **Relic Vault** to inspect and equip gear, or **Options** to change sound and title motion. On a keyboard use arrows and Enter, I for the vault and Escape to close it or leave Options.
+- Tap during the opening to skip the camera move once loading is complete. Select **Begin Journey** to choose a starting map or resume, **Relic Vault** to inspect and equip gear, or **Options** to change sound and title motion. On a keyboard use arrows and Enter, I for the vault and Escape to go back.
 - Select **Home** from pause to return to the title. **Resume** continues that encounter while the app stays open. Opening the vault from home returns to home when you close it.
 
-![Dawnwild gameplay in Legends Unbound](docs/sunspire.png)
+![Dawnwild gameplay in Infinite Kingdom](docs/sunspire.png)
 
 - In the Dawnwild and Nightfall Vault, walk up to both shrines in either order to restore health and awaken the region’s king. Kill him and enter the gate. You can bypass enemy camps or search the side trails for treasure.
 - Tap the compass beside the bag (M) to pause and see your route. Tap anywhere to close the map. A gold arrow points along the path. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
@@ -100,7 +110,7 @@ With a graphical display, run the following checks from the project root.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/camps.avi --fixed-fps 30 --resolution 1280x720 -s tests/camps.gd` records the opening and the first camp before and after the player moves.
 
-- `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause, resuming a live encounter and restarting at a saved bell. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause, resuming a live encounter, restarting at a saved bell and switching maps without overwriting campaign progress. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for all 12 equipped weapons and the four enemy types. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/perspective.gd` checks the scenery meshes, the eight original river spans, both sides of each combat region’s banner pillar, wind and stability when returning to a view. Record a staged walk through both combat regions with `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/crossings.avi --fixed-fps 30 --resolution 1280x720 -s tests/crossings.gd`.
 - `./tests/layout.sh` checks drag rotation, all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in both combat regions.
@@ -164,7 +174,7 @@ Characters and solid scenery use real-time geometry. The landscapes, grass, surf
 - `art/cast.gdshader` deforms cloth and crests from fixed anchors, shades broad facets in discrete bands and packs material, shade and depth into the render target. Embroidery, visor slits and trim use palette steps chosen in the model builder. Both kinds of surface still receive light from the scene. `art/actors.gdshader` resolves the palette and draws silhouette outlines, contact seams and highlights from the world lights. The shadow is projected from the live silhouette.
 - The Husk, Nightwing, Oracle and Hollow King each have a separate set of parts. The shared runtime poses their limbs through pursuit, anticipation, attack, recoil and recovery. Wings fold on the dive and the Oracle's staff passes through the same release pose used by the projectile code.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
-- `tools/horizon.py` draws the castle, lake, foreground, knight, windblown fabric and embossed title. The cloud field moves behind the sunlit towers. A shared gust drives 20 pennants, swaying pines, branches, meadow flowers, the helmet plume and the cape. The knight's shoulder movement carries the cloth and blade while the boots stay planted. Options → Motion → Reduced freezes the panorama.
+- `tools/horizon.py` draws the castle, lake, foreground, knight, windblown fabric, embossed title and map illustrations. The cloud field moves behind the sunlit towers. A shared gust drives 20 pennants, swaying pines, branches, meadow flowers, the helmet plume and the cape. The knight's shoulder movement carries the cloth and blade while the boots stay planted. Options → Motion → Reduced freezes the panorama.
 - `tools/nightfall.cjs` draws the vector layers and `tools/icon.py` renders the knight portrait for the launcher and startup screen, with separate sky, armor and themed icon layers for Android.
 - `tools/metal.py` draws the interface medallions and sets the same portrait inside the health bezel. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` and `tools/overture.py` reproduce the earlier synthesized scores in `art/`. Android exports exclude those tracks.
@@ -186,6 +196,7 @@ python tools/icon.py
 python tools/horizon.py
 python tools/sanctuary.py
 python tools/wilds.py
+python tools/sunmeads.py
 python tools/relief.py
 ./tests/rebuild-art.sh
 ```

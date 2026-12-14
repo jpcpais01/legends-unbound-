@@ -492,11 +492,11 @@ def wordmark():
         p(c,(0,390),(s*9,401),(0,412))
     for w,h,c in [(14,23,'612719'),(10,18,'ffbd48'),(6,13,'da411c'),(3,8,'fff7ad')]:
         p(c,(0,73-h),(w,73),(0,73+h),(-w,73))
-    for word,base,height,tracking in [('LEGENDS',262,156,-2),('UNBOUND',357,83,23)]:
+    for word,base,height,tracking in [('INFINITE',262,156,4),('KINGDOM',357,83,26)]:
         mask=Image.new("L",size)
         letters=[]
         for i,char in enumerate(word):
-            scale=1.19 if i in (0,len(word)-1) and word=='LEGENDS' else 1
+            scale=1.19 if i in (0,len(word)-1) and word=='INFINITE' else 1
             font=ImageFont.truetype(str(Path(__file__).resolve().parents[1]/'Cinzel.ttf'),round(height*scale))
             font.set_variation_by_axes([700])
             letters.append((char,font,font.getlength(char)))
@@ -521,8 +521,108 @@ def wordmark():
     shadow.alpha_composite(mark)
     shadow.save('art/logotype.png')
 
+def landscapes():
+    """Miniature paintings for the three map choices. Text sits on the left."""
+    rng = Random(538)
+    canvas = Image.new("RGB",(680,3*136))
+    for k in range(3):
+        scene=Image.new("RGB",(680,136))
+        p,l,e,r=paint(scene,(0,0))
+        a,b=[('539fbd','ffd38c'),('130e29','7654a4'),('499abd','ffe6a3')][k]
+        for j in range(136):
+            l(mix(a,b,j/80),(0,j),(679,j))
+        for _ in range(170):
+            x,y=rng.randint(230,680),rng.randrange(65)
+            l(mix(a,b,y/80+.18),(x,y),(x+rng.randint(5,68),y))
+        e('fff6cd',470,47,24,24)
+        for row,c in enumerate(['948097','625a79','30425b']):
+            for x in range(200,680):
+                y=round(58+row*14+16*sin(x/48+row)+7*cos(x/20)+rng.uniform(-2,2))
+                l(c,(x,y),(x,136))
+        if k==0:
+            # Turquoise water, twin arches and scarlet pennants.
+            for j in range(91,136):
+                l(mix('5abeb3','092943',(j-91)/45),(200,j),(680,j))
+                for _ in range(12):
+                    x=rng.randint(295,670)
+                    l(rng.choice(['316675','ffe0a2','abd6bd']),(x,j),(x+rng.randrange(12),j))
+            for x in (439,551):
+                for i in range(-56,57):
+                    y=110-int(39*max(0,1-(i/48)**2)**.5)
+                    l('412d32',(x+i,62),(x+i,y))
+                    l('c88050',(x+i,67),(x+i,y-5))
+                    l('ffe7a4',(x+i,y-8),(x+i,y-6))
+            for j,c in enumerate(['ffebaf','9c5941','3c2832','e6a367','4a303e']):
+                l(c,(335,59+j*2),(650,59+j*2),w=2)
+            for x in [386,497,608]:
+                r('362433',x-11,28,x+11,109)
+                r('cc8350',x-9,28,x+1,108)
+                p('213451',(x-15,29),(x,1),(x+15,29))
+                l('ffcc7b',(x-14,28),(x,1))
+                for y in [29,33,57,99,105]:
+                    l('ffe59f',(x-13,y),(x+13,y),w=2)
+                p('a2172b',(x-7,35),(x+7,35),(x+7,74),(x,83),(x-7,74))
+                p('ffcd65',(x,39),(x+4,53),(x,64),(x-4,53))
+            for x in (343,650):
+                for i in range(470):
+                    u=x+rng.randint(-48,48)
+                    v=rng.randint(12,82)+abs(x-u)*.5
+                    e(rng.choice(['712133','c84223','e76922','8b2730','fead3d']),u,v,rng.randrange(2,9),3)
+        elif k==1:
+            r('12152e',0,0,679,135)
+            for x in [350,426,506,586,662]:
+                for i in range(-32,33):
+                    top=5+int(abs(i)**1.11)
+                    l('69588e',(x+i,top),(x+i,112))
+                    l(mix('ae95fc','226191',abs(i)/28),(x+i,top+5),(x+i,105))
+                for i in [-24,-12,0,12,24]:
+                    l('201d45',(x+i,12+abs(i)),(x+i,105),w=3)
+                for j in [52,81,104]:
+                    l('2b2350',(x-32,j),(x+32,j),w=3)
+                e('302054',x,45,19,19)
+                for i in range(8):
+                    e('77ddfe',x+11*cos(pi*i/4),45+11*sin(pi*i/4),3,3)
+                e('ffecab',x,45,5,5)
+                for j in range(5):
+                    l('635780',(x-39,108+6*j),(x+39,108+6*j),w=2)
+                u=x+39
+                r('100f29',u-10,0,u+10,119)
+                for i in [-7,-2,4]: l('625180',(u+i,0),(u+i,118),w=2)
+                for y in [7,21,89,99,114]:
+                    r('947499',u-14,y,u+14,y+3)
+                p('e35825',(u-6,88),(u-2,76),(u,64),(u+7,85),(u,91))
+                e('ffe283',u,85,4,7)
+        else:
+            for i,c in enumerate(['a2aa40','eca745','af5c26']):
+                for x in range(200,680):
+                    y=round(79+21*i+9*sin(x/54+i))
+                    l(c,(x,y),(x,135))
+                    for _ in range(3):
+                        j=y+rng.randrange(20)
+                        l(rng.choice(['ffdd67','cc8322','fff1aa']),(x,j),(x+3,j-6))
+            for x,y,z in [(423,88,.58),(567,110,1.)]:
+                p('693d33',(x-25*z,y),(x-13*z,y-65*z),(x+14*z,y-65*z),(x+23*z,y))
+                p('ffdc9b',(x-21*z,y),(x-12*z,y-65*z),(x+5*z,y-65*z),(x+9*z,y))
+                p('263249',(x-22*z,y-62*z),(x,y-93*z),(x+22*z,y-62*z))
+                r('4a2434',x-5*z,y-19*z,x+5*z,y)
+                for n in range(4):
+                    angle=n*pi*.5+.52
+                    def tip(t,d):
+                        return x+z*(t*cos(angle)-d*sin(angle)),y+z*(-54+t*sin(angle)+d*cos(angle))
+                    p('743c29',tip(0,-2),tip(54,-2),tip(54,13),tip(16,10),tip(16,1))
+                    p('fff3c1',tip(19,1),tip(52,1),tip(52,11),tip(19,8))
+                    l('b64827',tip(47,0),tip(47,11),w=2)
+                e('482735',x,y-54*z,5,5)
+        # Keep a softly vignetted edge beneath the map title.
+        y,x=np.ogrid[:136,:680]
+        f=np.clip((x-240)/195,0,1)*np.clip((683-x)/49,0,1)*(.99-.38*((y-60)/80)**2)
+        pixels=np.array(scene)*f[:,:,None]+np.array(rgb('10182b'))*(1-f[:,:,None])
+        canvas.paste(Image.fromarray(np.uint8(pixels)),(0,136*k))
+    canvas.save('art/regions.png')
+
 if __name__ == '__main__':
     citadel(sky()).save("art/horizon.png")
     bluff()
     knight()
     wordmark()
+    landscapes()

@@ -2,8 +2,8 @@ config_version=5
 [application]
 run/max_fps=60
 config/quit_on_go_back=false
-config/name="Legends Unbound"
-config/version="0.15.0"
+config/name="Infinite Kingdom"
+config/version="0.15.1"
 run/main_scene="res://Home.tscn"
 config/icon="res://art/icon.png"
 boot_splash/image="res://art/icon_splash.png"

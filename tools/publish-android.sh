@@ -29,8 +29,8 @@ tree=$(printf '100644 blob %s\t%s\n' "$blob" "$file" | git mktree)
 commit=$(git commit-tree "$tree" "${parents[@]}" -m "Android $tag from $source")
 git push origin "$commit:refs/heads/$branch"
 gh release create "$tag" --repo "$repo" --target "$source" --latest \
-  --title "Legends Unbound $tag · Android" --notes-file - <<NOTES
-**[Download Legends Unbound for Android](https://raw.githubusercontent.com/$repo/$commit/$file)**
+  --title "Infinite Kingdom $tag · Android" --notes-file - <<NOTES
+**[Download Infinite Kingdom for Android](https://raw.githubusercontent.com/$repo/$commit/$file)**
 
 Open the APK on an ARM64 Android phone running Android 7.0 or later. This is a debug-signed test build.
 

@@ -47,6 +47,8 @@ var equipped = [0,0,0,0,0]
 var ranks = []
 var cycle = 0
 var journey = {}
+# Map tests borrow the campaign loadout. Only preferences can cross back.
+var campaign = null
 var kills = 0
 var muted = false
 var reduced_motion = false
@@ -59,9 +61,25 @@ func _init():
 		row[0] = 1
 		ranks.append(row)
 
+func practice_copy():
+	var copy = get_script().new()
+	copy.campaign = self
+	copy.ranks = ranks.duplicate(true)
+	copy.equipped = equipped.duplicate()
+	copy.kills = kills
+	copy.cycle = cycle
+	copy.muted = muted
+	copy.reduced_motion = reduced_motion
+	return copy
+
 func restore():
 	var file = ConfigFile.new()
-	if file.load(PATH) == OK:
+	var path = PATH
+	# Desktop user:// is derived from the display name. Android uses the same
+	# private app storage across updates, regardless of the launcher label.
+	if OS.has_feature("pc") and not FileAccess.file_exists(PATH):
+		path = OS.get_user_data_dir().get_base_dir().path_join("Legends Unbound/relics.cfg")
+	if file.load(path) == OK:
 		var old = file.get_value("hero","ranks",[])
 		var slots = file.get_value("hero","slots",equipped)
 		for s in mini(old.size(),ranks.size()):
@@ -76,6 +94,12 @@ func restore():
 		reduced_motion = file.get_value("hero","reduced_motion",false)
 
 func save():
+	if campaign:
+		if campaign.muted!=muted or campaign.reduced_motion!=reduced_motion:
+			campaign.muted = muted
+			campaign.reduced_motion = reduced_motion
+			campaign.save()
+		return
 	var file = ConfigFile.new()
 	file.set_value("hero","slots",equipped)
 	file.set_value("hero","ranks",ranks)

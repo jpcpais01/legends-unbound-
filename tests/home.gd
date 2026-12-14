@@ -20,6 +20,12 @@ func tap(at):
 		event.pressed = down
 		root.push_input(event,true)
 
+func press_key(code):
+	var e = InputEventKey.new()
+	e.pressed = true
+	e.keycode = code
+	root.push_input(e,true)
+
 func choose(i):
 	tap(home.to_global(home.title+home.buttons()[i].get_center()))
 
@@ -119,16 +125,28 @@ func run():
 	if OS.get_cmdline_user_args().has("--film"):
 		await create_timer(9.8).timeout
 		choose(0)
+		check(home.view==home.View.MAPS,"Begin Journey opens map picker")
+		choose(0)
 		await wait_view(home.View.PLAY)
 		await create_timer(1.7).timeout
 	else:
 		check_landscape(a.landscape)
 		await shot("home")
+		choose(0)
+		await shot("maps")
+		press_key(KEY_UP)
+		check(home.focus==3,"keyboard wraps to Back")
+		press_key(KEY_ESCAPE)
+		check(home.view==home.View.HOME,"Escape returns to the title")
 		await check_panorama()
 		for dimensions in [Vector2i(960,720),Vector2i(960,540),Vector2i(1200,540),Vector2i(1350,540)]:
 			root.size = dimensions
 			await process_frame
 			await process_frame
+			choose(0)
+			check(home.view==home.View.MAPS and home.map_choices()==[0,1,2,home.BACK],"all maps available at "+str(dimensions))
+			home._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+			check(home.view==home.View.HOME,"Android back closes picker")
 			choose(2)
 			check(home.view==home.View.OPTIONS,"options at "+str(dimensions))
 			choose(2)
@@ -155,6 +173,8 @@ func run():
 		await wait_view(home.View.HOME)
 		check(a.gear.equipped[0]==1 and not home.returning and a.clock==0.,"vault equips and returns to title")
 		choose(0)
+		check(home.view==home.View.MAPS,"Begin Journey opens map picker")
+		choose(0)
 		await wait_view(home.View.PLAY)
 		check(a.screen=="" and a.visible and a.is_processing() and home.music.stream_paused,"journey begins")
 		a.started=true
@@ -173,6 +193,8 @@ func run():
 		tap(Vector2(801,91)+a.extra+a.BAG_OFFSET)
 		await wait_view(home.View.HOME)
 		choose(0)
+		check(home.view==home.View.MAPS,"Begin Journey opens map picker")
+		choose(0)
 		await wait_view(home.View.PLAY)
 		check(before==[a.clock,a.hero,a.hp,a.mobs.size()] and a.screen=="","resume preserves encounter, health, time and position")
 		check(a.gear.equipped[0]==1 and not a.sound.music.stream_paused,"equipment and game score restored")
@@ -190,10 +212,43 @@ func run():
 		home.skip = true
 		await wait_view(home.View.HOME)
 		choose(0)
+		check(home.view==home.View.MAPS,"Begin Journey opens map picker")
+		choose(0)
 		await wait_view(home.View.PLAY)
 		a = home.arena
 		check(a.hero==saved_at and a.world.lit.size()==1 and a.area==2 and a.loaded_area==2,"cold launch resumes at the saved bell in the Sunmeads")
 		check(a.mobs.is_empty() and a.sound.track==4 and not a.world.unlocked,"quiet meadow and locked pass after resume")
+		var saved = FileAccess.get_file_as_bytes("user://relics.cfg")
+		for region in [1,2,0]:
+			home.back_home()
+			await wait_view(home.View.HOME)
+			choose(0)
+			if region==1: await shot("resume")
+			if region==2:
+				await shot("testing")
+				press_key(KEY_UP)
+				check(home.focus==5,"keyboard includes both resume options and Back")
+				press_key(KEY_DOWN)
+				press_key(KEY_ENTER)
+				await wait_view(home.View.PLAY)
+				check(a.area==1 and a.world.lit.size()==1,"resume active test keeps temporary progress")
+				home.back_home()
+				await wait_view(home.View.HOME)
+				choose(0)
+			choose(home.map_choices().find(region))
+			await wait_view(home.View.PLAY)
+			check(a.area==region and a.loaded_area==region and a.hero==a.CENTER and a.world.lit.is_empty() and not a.world.unlocked,"fresh entrance to "+home.MAP_NAMES[region])
+			check(a.gear.campaign!=null and a.gear.equipped[0]==1 and a.sound.track==[0,1,4][region] and a.mobs.is_empty()==(region==2),"loadout, music and encounters match selected region")
+			a.hero = a.world.data.shrines[0]
+			a.travel()
+			a.gear.drop(0,0,false)
+			check(FileAccess.get_file_as_bytes("user://relics.cfg")==saved,"test loot and landmarks leave campaign intact")
+		home.back_home()
+		await wait_view(home.View.HOME)
+		choose(0)
+		choose(home.map_choices().find(home.RETURN_TO_SAVE))
+		await wait_view(home.View.PLAY)
+		check(a.gear.campaign==null and a.area==2 and a.hero==saved_at and a.world.lit.size()==1,"load the original checkpoint after map testing")
 	home.music.stop()
 	a.sound.music.stop()
 	a.sound.outgoing.stop()

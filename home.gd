@@ -1,7 +1,15 @@
 extends Node2D
 # The title owns one Arena instance. Keep it suspended behind the menu so a
 # trip home never respawns a camp or changes the player's position.
-enum View { LOADING, HOME, OPTIONS, VAULT, PLAY, FAILED }
+enum View { LOADING, HOME, OPTIONS, VAULT, PLAY, FAILED, MAPS }
+# Turn this off to restore direct Begin Journey / Resume after playtesting.
+const MAP_PICKER = true
+const REGIONS = preload("res://art/regions.png")
+const MAP_NAMES = ["The Dawnwild","Nightfall Vault","The Sunmeads"]
+const RESUME = -1
+const RETURN_TO_SAVE = -2
+const BACK = -3
+var start_choice = RESUME
 const SCENE = "res://Arena.tscn"
 const LOGO = preload("res://art/logotype.png")
 const FACE = preload("res://Cinzel.ttf")
@@ -232,6 +240,26 @@ func transition(target):
 		arena.set_process(false)
 		arena.sound.ui("journey" if target==View.PLAY else ("open" if target==View.VAULT else "close"))
 
+func enter_region():
+	if start_choice==RESUME:
+		if not returning and gear.journey: arena.resume_journey()
+	else:
+		var profile = gear.campaign if gear.campaign else gear
+		var test_run = start_choice>=0 and (start_choice!=0 or not profile.journey.is_empty())
+		gear = profile.practice_copy() if test_run else profile
+		arena.gear = gear
+		if start_choice==RETURN_TO_SAVE:
+			arena.resume_journey()
+		else:
+			arena.area = start_choice
+			arena.reset()
+			if arena.area==arena.world.MEADOW: arena.arrival = 3.8
+			arena.remember_journey()
+		arena.unread = false
+	start_choice = RESUME
+	returning = true
+	arena.change_screen("")
+
 func swap_view():
 	view = next_view
 	focus = 0
@@ -244,10 +272,7 @@ func swap_view():
 	arena.sound.suspend(gear.muted or view!=View.PLAY)
 	music.stream_paused = gear.muted or view==View.PLAY
 	if view==View.PLAY:
-		if not returning and gear.journey:
-			arena.resume_journey()
-		returning = true
-		arena.change_screen("")
+		enter_region()
 	elif view==View.VAULT:
 		arena.change_screen("bag")
 	else:
@@ -294,7 +319,7 @@ func animate_scene():
 	pennants.queue_redraw()
 	leaves.queue_redraw()
 	var alpha = smoothstep(.47,.94,reveal)
-	lettering.visible = view!=View.OPTIONS and alpha>0.
+	lettering.visible = view not in [View.OPTIONS,View.MAPS] and alpha>0.
 	lettering.modulate.a = alpha
 	lettering.position = title-Vector2(230,195)+Vector2(0,(1.-alpha)*22.)
 	lettering.material.set_shader_parameter("time",clock if not gear.reduced_motion else 3.)
@@ -320,7 +345,30 @@ func _process(elapsed):
 		animate_scene()
 	queue_redraw()
 
+func map_choices():
+	var choices = []
+	if returning or gear.journey: choices.append(RESUME)
+	if gear.campaign and gear.campaign.journey: choices.append(RETURN_TO_SAVE)
+	choices.append_array([0,1,2,BACK])
+	return choices
+
 func buttons():
+	if view==View.MAPS:
+		var choices = map_choices()
+		var rows = []
+		var y = -109 if choices.front()==RESUME else -127
+		for action in choices:
+			if action==BACK:
+				rows.append(Rect2(-85,y+4,170,44))
+			elif action<0:
+				if RETURN_TO_SAVE in choices:
+					rows.append(Rect2(-170 if action==RESUME else 4,y-44,166,43))
+				else:
+					rows.append(Rect2(-170,y-44,340,43))
+			else:
+				rows.append(Rect2(-170,y+6,340,68))
+				y += 77
+		return rows
 	if view==View.OPTIONS:
 		return [Rect2(-141,-26,282,48),Rect2(-141,29,282,48),Rect2(-141,91,282,52)]
 	return [Rect2(-152,45,304,58),Rect2(-162,111,172,54),Rect2(10,111,152,54)]
@@ -333,7 +381,17 @@ func hit(at):
 	return -1
 
 func activate(index):
-	if view==View.OPTIONS:
+	if view==View.MAPS:
+		var action = map_choices()[index]
+		if action==BACK:
+			view = View.HOME
+			focus = 0
+			pressed = -1
+			arena.sound.ui("close")
+		else:
+			start_choice = action
+			transition(View.PLAY)
+	elif view==View.OPTIONS:
 		if index==0:
 			gear.muted = not gear.muted
 			music.stream_paused = gear.muted
@@ -349,7 +407,12 @@ func activate(index):
 		arena.sound.ui("select")
 		gear.save()
 	elif index==0:
-		transition(View.PLAY)
+		if MAP_PICKER:
+			view = View.MAPS
+			focus = 0
+			arena.sound.ui("open")
+		else:
+			transition(View.PLAY)
 	elif index==1:
 		transition(View.VAULT)
 	else:
@@ -361,7 +424,7 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressed = -1
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and not fading_out:
-		if view==View.OPTIONS: activate(2)
+		if view in [View.OPTIONS,View.MAPS]: activate(buttons().size()-1)
 		elif view==View.LOADING: skip = true
 		elif view in [View.HOME,View.FAILED]: get_tree().quit()
 
@@ -378,11 +441,11 @@ func _input(e):
 	var was = focus
 	if key:
 		match e.keycode:
-			KEY_LEFT,KEY_UP: focus = (focus+2)%3
-			KEY_RIGHT,KEY_DOWN,KEY_TAB: focus = (focus+1)%3
+			KEY_LEFT,KEY_UP: focus = posmod(focus-1,buttons().size())
+			KEY_RIGHT,KEY_DOWN,KEY_TAB: focus = (focus+1)%buttons().size()
 			KEY_ENTER,KEY_SPACE: activate(focus)
 			KEY_ESCAPE:
-				if view==View.OPTIONS: activate(2)
+				if view in [View.OPTIONS,View.MAPS]: activate(buttons().size()-1)
 			KEY_I:
 				if view==View.HOME: activate(1)
 	elif e is InputEventMouseMotion:
@@ -536,8 +599,59 @@ func primary(at,text,alpha):
 		if active: flare(gem,8.,alpha*(.37+light*.58))
 	label(at+Vector2(0.,1. if down else 0.),text,21,Color("2a160f"),alpha)
 
+func map_menu(at):
+	var choices = map_choices()
+	var rows = buttons()
+	var has_resume = choices.front()==RESUME
+	var half = Vector2(189,216 if has_resume else 192)
+	plate(at,half,20,GOLD)
+	plate(at,half-Vector2(2,2),19,Color("0c1222",.98))
+	var profile = gear.campaign if gear.campaign else gear
+	var hint = "Map tests leave your save unchanged." if profile.journey else "Start in the Dawnwild to save your journey."
+	label(at+Vector2(0,half.y-21),hint,13,Color("d9cfb8"),1.,ThemeDB.fallback_font)
+	var header = at-Vector2(0,half.y-33)
+	label(header,"Choose a Map",25,PALE)
+	for s in [-1,1]:
+		var ornament = header+Vector2(139*s,0)
+		draw_line(ornament-Vector2(27,0),ornament+Vector2(27,0),GOLD)
+		diamond(ornament,6,GOLD)
+		diamond(ornament,4,INK)
+		diamond(ornament,2,PALE)
+	for i in choices.size():
+		var action = choices[i]
+		var rect = Rect2(at+rows[i].position,rows[i].size)
+		var center = rect.get_center()
+		var active = i==focus
+		var trim = GOLD if active else Color("83633f")
+		if action>=0:
+			draw_rect(rect.grow(1.),trim)
+			draw_texture_rect_region(REGIONS,rect,Rect2(0,136*action,680,136))
+			if active:
+				draw_rect(rect.grow(-2),Color(GOLD,.47),false,1.)
+				flare(rect.position+Vector2(0,34),10,.9)
+			var line_at = rect.position+Vector2(15,27)
+			draw_string(FACE,line_at,MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,17,PALE)
+			var detail = ["Shrines and ruins","The Hollow King","Fields and rivers"][action]
+			if action==0 and not profile.journey: detail = "Start campaign"
+			draw_string(ThemeDB.fallback_font,line_at+Vector2(0,22),detail,HORIZONTAL_ALIGNMENT_LEFT,-1,13,GOLD)
+		else:
+			plate(center,rect.size*.5,10,trim)
+			plate(center,rect.size*.5-Vector2(1.5,1.5),9,Color("402931" if active else "141d2e"))
+			var text = "Back"
+			if action==RESUME:
+				text = "Resume Test" if gear.campaign else "Resume"
+				if not gear.campaign:
+					text += "  ·  "+MAP_NAMES[arena.area if returning else gear.journey.area]
+			elif action==RETURN_TO_SAVE:
+				text = "Load Save"
+			label(center,text,16,PALE if active else GOLD)
+		if i==pressed: draw_rect(rect,Color(INK,.34))
+
 func menu(alpha):
 	var at = title+Vector2(0,(1.-alpha)*22.)
+	if view==View.MAPS:
+		map_menu(at)
+		return
 	if view==View.OPTIONS:
 		plate(at,Vector2(179,178),25,Color(GOLD,.84))
 		plate(at,Vector2(177,176),24,Color(INK,.98))
@@ -552,7 +666,7 @@ func menu(alpha):
 		return
 	var logo = at-Vector2(0,85.)
 	flare(logo-Vector2(0,73),14.,alpha*(.78+.22*sin(clock*2.)))
-	primary(at+buttons()[0].get_center(),"Resume" if returning or gear.journey else "Begin Journey",alpha)
+	primary(at+buttons()[0].get_center(),"Resume" if not MAP_PICKER and (returning or gear.journey) else "Begin Journey",alpha)
 	for j in [1,2]:
 		var pos = at+buttons()[j].get_center()
 		var tint = Color(PALE if j==focus else GOLD,alpha)
@@ -590,7 +704,7 @@ func loading(rect):
 		diamond(at+side*span,5.,Color(GOLD,alpha))
 		diamond(at+side*span,3.,Color(INK,alpha))
 	flare(at+span*(progress*2.-1.),11.,alpha)
-	label(at-Vector2(0,23),"Entering the Dawnwild" if progress>=1. else "Loading the Dawnwild",16,PALE,alpha)
+	label(at-Vector2(0,23),"Infinite Kingdom" if progress>=1. else "Loading the kingdom",16,PALE,alpha)
 
 func _draw():
 	var rect = Rect2(CENTER-size*.5,size)
