@@ -1,0 +1,31 @@
+name: Attach signed Android APK
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing Android release tag
+        required: true
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch and verify the exact APK linked in the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          notes=$(gh release view "$TAG" --json body --jq .body)
+          commit=$(sed -nE 's/^APK commit ([0-9a-f]{40})$/\1/p' <<<"$notes")
+          digest=$(sed -nE 's/^SHA-256 ([0-9a-f]{64})$/\1/p' <<<"$notes")
+          [[ "$commit" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GH_REPO/contents/LegendsUnbound.apk?ref=$commit" > LegendsUnbound.apk
+          echo "$digest  LegendsUnbound.apk" | sha256sum -c -
+          gh release upload "$TAG" LegendsUnbound.apk
