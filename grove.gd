@@ -9,6 +9,7 @@ var next_heat = 0.
 const PATCH = 56.
 const FIRE_LIMIT = 64
 var area = -1
+var spans = []
 var bar_source
 var bar_rect
 
@@ -17,6 +18,12 @@ func bucket(p):
 
 func load_region(world):
 	area = world.area
+	spans.clear()
+	for i in world.data.bridges.size():
+		var bridge = world.data.bridges[i]
+		var at = Vector2(bridge[0],bridge[2])
+		var box = Rect2(at-Vector2(49,102),Vector2(bridge[1]-bridge[0]+98,273))
+		spans.append({"p":at,"key":"span%d_%d"%[area,i],"bounds":box})
 	var gate_bars = world.atlas["bars%d"%area]
 	bar_source = Rect2(gate_bars[0],gate_bars[1],gate_bars[2],gate_bars[3])
 	bar_rect = Rect2(Vector2(gate_bars[4],gate_bars[5]),bar_source.size)
@@ -33,9 +40,9 @@ func load_region(world):
 		if not id in buckets: buckets[id] = []
 		var size = Vector2(b[2],b[3])
 		var dest = Rect2(Vector2(b[4],b[5])*entry[3],size*entry[3])
-		var item = {"p":point,"k":-4,"name":key.rstrip("0123456789_"),
+		var item = {"key":key,"scale":entry[3],"p":point,"k":-4,"name":key.rstrip("0123456789_"),
 			"source":Rect2(Vector2(b[0],b[1]),size),"rect":dest,
-			"bounds":Rect2(point+dest.position,dest.size).grow(24),
+			"bounds":Rect2(point+dest.position,dest.size).grow(55 if key.begins_with("oak") else 30),
 			"bend":0.,"squash":0.,"last":-1.}
 		if item.name=="fire": braziers.append(point)
 		if item.name=="grass":
@@ -118,13 +125,28 @@ func gather(world,actors,view):
 			for item in buckets.get(Vector2i(x,y),[]):
 				if item.bounds.intersects(view): actors.append(item)
 
+func crossings(a,view):
+	if area!=a.area: load_region(a.world)
+	for span in spans:
+		if view.intersects(span.bounds):
+			a.draw_set_transform(span.p)
+			a.draw_mesh(a.scenery[span.key],a.RELIEF)
+	a.draw_set_transform(Vector2.ZERO)
+
+# Match the fixed-lens transform in actors.gdshader for glows, hovering
+# markers and fire, leaving gameplay positions on the ground plane.
+func socket(a,m,lift,depth):
+	var p = m.p-Vector2(0.,lift*m.scale)
+	var slope = ((p-a.camera-a.CENTER)/Vector2(1050.,2180.)).clamp(Vector2(-.76,-.22),Vector2(.76,.22))
+	return p+slope*Vector2(depth+.067*lift,depth)*m.scale
+
 func paint(a,m):
 	var p = m.p
 	var hero_offset = p-a.hero
 	var t = a.clock
 	var slant = 0.
 	var height = 1.
-	# Red tags animated foliage and blue tags the portal in the grove shader.
+	# The grass tint carries burn and frost state to the shader.
 	var tint = Color.WHITE
 	var opacity = 1.
 	var gust = sin(t*2.7-p.x*.014+p.y*.021)+.4*sin(t*5.2-p.x*.032)
@@ -153,21 +175,18 @@ func paint(a,m):
 		slant = (.035*gust+.48*m.bend)*(1.-charred)
 		height = (1.-.43*m.squash)*(1.-.78*charred)
 	elif m.name in ["oak","pillar","watchman"]:
-		if m.name=="oak":
-			# Keep the trunk fixed. Only crown texels move in the shader.
-			tint.r = .5
 		opacity = lerpf(1.,.14,smoothstep(0.,32.,hero_offset.y))
 	elif m.name=="altar" or m.name=="gate":
 		opacity = lerpf(1.,.25,smoothstep(0.,32.,hero_offset.y))
 	elif m.name=="chest" and p in a.world.opened:
 		return
 	if m.name=="watchman":
-		a.halo(p-Vector2(0,241),a.ICE if a.area else a.GOLD,130.,.21+.023*gust)
+		a.halo(socket(a,m,241.,19.),a.ICE if a.area else a.GOLD,130.,.21+.023*gust)
 	if m.name=="gate":
-		a.halo(p-Vector2(0,283),a.RED if a.area else a.ICE,100.,.27+.05*gust)
+		a.halo(socket(a,m,283.,0.),a.RED if a.area else a.ICE,100.,.27+.05*gust)
 		a.draw_set_transform(p)
 		if a.world.unlocked:
-			a.draw_texture_rect_region(a.GROVE,Rect2(-61,-246,122,246),m.source,Color(1.,1.,0.))
+			a.draw_texture_rect_region(a.GROVE,Rect2(-61,-246,122,246),bar_source,Color(1.,1.,0.))
 		else:
 			a.draw_texture_rect_region(a.GROVE,bar_rect,bar_source,Color(1.,1.,1.,opacity))
 		a.draw_set_transform(Vector2.ZERO)
@@ -177,8 +196,12 @@ func paint(a,m):
 				var u = fposmod(t*.32+i*.097,1.)
 				var q = p+Vector2(sin(i*12.+t)*66.,-u*205.)
 				a.draw_rect(Rect2(q,Vector2(2,4)),Color(a.ICE,1.-u))
-	a.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(-slant,height),p))
-	a.draw_texture_rect_region(a.GROVE,m.rect,m.source,Color(tint,opacity))
+	if m.key in a.scenery:
+		a.draw_set_transform(p,0.,Vector2.ONE*m.scale)
+		a.draw_mesh(a.scenery[m.key],a.RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
+	else:
+		a.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(-slant,height),p))
+		a.draw_texture_rect_region(a.GROVE,m.rect,m.source,Color(tint,opacity))
 	a.draw_set_transform(Vector2.ZERO)
 	match m.name:
 		"grass":
@@ -198,7 +221,7 @@ func paint(a,m):
 		"altar":
 			var active = p in a.world.lit
 			var c = a.ICE if active else a.GOLD
-			var q = p-Vector2(0,110+sin(3*t)*4)
+			var q = socket(a,m,110.,21.)-Vector2(0,sin(3*t)*4)
 			a.halo(q,c,83.,.51)
 			a.diamond(q,11,a.INK)
 			a.diamond(q,9,c)
@@ -206,14 +229,14 @@ func paint(a,m):
 			a.diamond(q,4,c)
 			if not active: a.label(q-Vector2(0,37),"Light shrine",15,a.CREAM)
 		"fire":
-			var q = p-Vector2(0,36)
+			var q = socket(a,m,36.,10.)
 			a.halo(q,Color("ff801f"),96.,.41+.065*gust)
 			a.magic.stamp(a,"flame",q,t*20+p.x,Vector2(.55,.79))
 		"chest":
-			a.halo(p-Vector2(0,18),a.GOLD,39.,.4+.12*gust)
-			a.diamond(p-Vector2(0,39+sin(4*t)*3),6,a.GOLD)
+			a.halo(socket(a,m,18.,15.),a.GOLD,39.,.4+.12*gust)
+			a.diamond(socket(a,m,39.,15.)-Vector2(0,sin(4*t)*3),6,a.GOLD)
 		"gate":
 			if (p-a.camera).y>163.:
 				a.label(p-Vector2(0,56),"Enter" if a.world.unlocked else "Sealed",16,a.CREAM,true)
 		"watchman":
-			a.halo(p-Vector2(-4,222),a.RED if a.area else a.ICE,28.,.34+.055*gust)
+			a.halo(socket(a,m,222.,19.)+Vector2(4,0),a.RED if a.area else a.ICE,28.,.34+.055*gust)

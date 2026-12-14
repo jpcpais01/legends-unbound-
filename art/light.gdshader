@@ -5,6 +5,8 @@ uniform float dungeon = 0.0;
 uniform float phase;
 uniform vec3 walker;
 uniform vec3 gate;
+uniform vec4 spans[5];
+uniform int span_count;
 uniform vec2 flare_at;
 uniform float pulse;
 uniform vec3 flare_color;
@@ -41,6 +43,7 @@ void fragment() {
 	vec4 surface = texture(TEXTURE,uv+offset*TEXTURE_PIXEL_SIZE);
 	vec3 c = surface.rgb;
 	vec3 reflected = vec3(0.);
+	float shelter = 0.;
 	// Alpha stores the depth of the river bed. Sample refracted strata beneath
 	// the surface, then add narrow ridges of reflected sky and shoreline foam.
 	if (surface.a < .99) {
@@ -66,6 +69,27 @@ void fragment() {
 			float glint = smoothstep(.48,1.42,eddy+broken*.4+crestline);
 			reflected += hues[i].rgb*hues[i].w*mask*mask*(.13+glint*1.35);
 		}
+		// Barrel vaults exclude overhead light. At either mouth, small
+		// wavelets catch the gold of the braziers against the dark stone.
+		for (int i=0; i<span_count; i++) {
+			vec4 span = spans[i];
+			vec2 local = point-span.xy;
+			if (local.y< -215. || local.y>283. || local.x< -64. || local.x>span.z+64.) continue;
+			float pitch = span.z/span.w;
+			float pier = abs(local.x-clamp(round(local.x/pitch),0.,span.w)*pitch);
+			float opening = smoothstep(-16.,20.,min(local.x,span.z-local.x));
+			float vault = 1.-smoothstep(83.,164.,abs(local.y-8.)+eddy*2.);
+			float footing = 1.-smoothstep(8.,34.,length(vec2(pier,(local.y-140.)*1.35)));
+			shelter = max(shelter,max(opening*vault,footing*.81));
+			float radius = length(vec2(pier,(local.y-148.)*2.7));
+			float rim = smoothstep(.67,1.,sin(radius*.62-t*3.1+swell));
+			float froth = (1.-smoothstep(16.,32.,radius))*rim*smoothstep(-.4,.74,broken);
+			reflected += vec3(.34,.74,.79)*froth*.61;
+			float bank = min(abs(local.x-7.),abs(local.x-span.z+7.));
+			float flame = pool(vec2((bank+eddy*7.+swell*4.)*2.3,local.y-158.),92.);
+			float fleck = smoothstep(.22,1.42,eddy+broken*.64+crestline);
+			reflected += vec3(1.,.51,.12)*flame*flame*(.12+.85*fleck);
+		}
 		float ripple = length((point-walker.xy)*vec2(1.,1.97));
 		float wake = max(0.,1.-ripple/69.)*smoothstep(.44,.97,sin(ripple*.37-t*6.+eddy*.64))*walker.z;
 		c += vec3(.51,.89,1.)*(shore*(.26+.16*eddy)+shine*surface.a+crestline*.32+wake*.67);
@@ -83,6 +107,7 @@ void fragment() {
 	// Keep the mortar dark and catch the light on raised stone pixels.
 	vec3 spill = radiance(point,0.,vec2(0.)) + wave_color*crest;
 	c += spill*(.14+.62*stone) - c*(vec3(1.)-min(spill,vec3(1.)))*.19*max(spill.r,max(spill.g,spill.b));
+	c *= mix(vec3(1.),vec3(.19,.35,.48),shelter);
 	c += reflected;
 	c *= 1.06-.66*dot(SCREEN_UV-.5,SCREEN_UV-.5);
 	COLOR=vec4(c,1.);

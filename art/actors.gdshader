@@ -3,6 +3,9 @@ shader_type canvas_item;
 #include "res://art/skylight.gdshaderinc"
 uniform sampler2D grove_sheet : source_color, filter_linear, repeat_disable;
 uniform sampler2D livery : source_color, filter_nearest, repeat_disable;
+uniform sampler2D relief_sheet : source_color, filter_linear, repeat_disable;
+uniform vec2 eye;
+varying vec3 relief;
 uniform vec2 origin;
 uniform vec2 hero_at;
 uniform float time_of_day;
@@ -74,6 +77,37 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 }
 
 void vertex() {
+	relief = vec3(0.);
+	// Ground anchors never move. Project perpendicular returns toward
+	// the view center, with a gentler convergence along the vertical.
+	if (abs(TEXTURE_PIXEL_SIZE.x-1./2176.)<.000001) {
+		vec2 foot = MODEL_MATRIX[3].xy-origin;
+		vec2 offset = (MODEL_MATRIX*vec4(VERTEX,0.,0.)).xy;
+		float depth = (COLOR.r*255.-128.)*.5;
+		float attr = COLOR.b*255.;
+		float kind = floor((attr+.1)/32.);
+		float flex = (attr-32.*kind)/31.;
+		vec2 angle = (foot+offset-eye)/vec2(1050.,2180.);
+		angle = clamp(angle,vec2(-.76,-.22),vec2(.76,.22));
+		float lift = max(-VERTEX.y,0.);
+		float bias = min(lift,300.)*.067;
+		if (kind==3. || kind==5.) {
+			float crown = smoothstep(56.,305.,lift);
+			bias = 17.*crown;
+			float gust = sin(time_of_day*1.52+foot.x*.026+VERTEX.y*.021);
+			VERTEX.x += crown*gust*(kind==3. ? 2.4 : .84);
+		}
+		if (kind==4.) {
+			float phase = time_of_day*3.5+foot.x*.021-flex*5.7;
+			VERTEX.x += flex*(2.5+3.1*sin(phase)+1.55*sin(phase*1.71));
+			depth += flex*(4.+4.*cos(phase));
+			VERTEX.y -= flex*flex*(2.4+2.*sin(phase));
+		}
+		// The horizontal parallax of high objects adds a little lean.
+		// Stone fronts keep their original texel spacing at the center.
+		VERTEX += angle*depth + vec2(angle.x*bias,0.);
+		relief = vec3(kind,angle.x,COLOR.g*255./160.);
+	}
 	pivot_y = MODEL_MATRIX[3].y - origin.y;
 	tint = COLOR;
 	local = VERTEX;
@@ -153,19 +187,53 @@ void fragment() {
 			COLOR = vec4(col,split ? 1. : tint.a);
 		}
 	}
+	else if (textureSize(TEXTURE,0).x == 2176) {
+		float kind = round(relief.x);
+		// Only the inward-facing return is visible from a given side.
+		if ((kind==1. && relief.y<=0.) || (kind==2. && relief.y>=0.)) discard;
+		vec2 tc = UV/TEXTURE_PIXEL_SIZE;
+		// Narrow reconstruction at pixel boundaries keeps carvings sharp
+		// without flashing between adjacent texels on a fractional pan.
+		vec2 edge = clamp(fwidth(tc)*.38,vec2(.13),vec2(.5));
+		vec2 frac = smoothstep(.5-edge,.5+edge,fract(tc-.5));
+		vec2 sample_at = (floor(tc-.5)+.5+frac)*TEXTURE_PIXEL_SIZE;
+		if (kind==3.) {
+			float wind = sin(world.x*.022 + world.y*.018 - time_of_day*3.);
+			float flick = sin(world.x*.06+time_of_day*4.);
+			sample_at += vec2(wind,flick)*TEXTURE_PIXEL_SIZE*.67;
+		}
+		vec4 stone = texture(relief_sheet,sample_at);
+		if (stone.a<.02) discard;
+		vec2 n = vec2(kind==1. ? -1. : (kind==2. ? 1. : 0.),0.);
+		vec3 base = stone.rgb*relief.z;
+		vec3 c = skylight(base,world,time_of_day,dungeon);
+		vec3 lamps_here = radiance(world,1.,n)+flare_color*pulse*max(0.,1.-length(world-flare_at)*.006);
+		c += lamps_here*(.17+.59*base);
+		if (kind==3.) {
+			float drift = sin(time_of_day*1.7+world.x*.046+world.y*.022);
+			c *= 1.07+.085*drift;
+		}
+		if (kind==6.) c *= vec3(.48,.65,.82);
+		if (kind==7.) {
+			float torch = texture(light_field,(world-map_origin)/map_span).b;
+			float glimmer = sin(world.x*.14+world.y*.36+time_of_day*2.);
+			float tide = smoothstep(97.,147.,local.y);
+			c *= 1.-.33*tide;
+			c += base*vec3(.13,.41,.58)*tide*(.71+.36*glimmer);
+			c += vec3(1.,.48,.13)*torch*(.38+.08*glimmer)*(.12+base);
+		}
+		if (tint.a<.99) stone.a *= mix(tint.a,1.,smoothstep(100.,196.,distance(world,hero_at+vec2(0.,-48.))));
+		COLOR = vec4(c,stone.a);
+	}
 	else if (textureSize(TEXTURE,0).x == 1920 && tint.b<.5) {
 		COLOR = passage(local,time_of_day);
 	}
 	else if (textureSize(TEXTURE,0).x == 1920) {
-		// The grove sheet is anchored at the roots. A wind front travels
-		// across the tops, with a much smaller high-frequency flutter.
-		float sway = (1.-step(.75,tint.r))*smoothstep(130.,260.,-local.y);
-		float wind = sin(world.x*.022 + world.y*.018 - time_of_day*3.);
-		vec2 flick = vec2(wind,sin(world.x*.06+time_of_day*4.));
-		vec4 leaf = texture(grove_sheet,UV+flick*sway*.85*TEXTURE_PIXEL_SIZE);
+		// Grass bends about its root in grove.gd.
+		vec4 leaf = texture(grove_sheet,UV);
 		float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
 		leaf.rgb = skylight(leaf.rgb,world,time_of_day,dungeon);
-		leaf.rgb *= 1.05 + .095*wind*sway;
+		leaf.rgb *= 1.05;
 		// Red marks the trees. Green marks burned grass, blue frost.
 		leaf.rgb = mix(leaf.rgb,leaf.rgb*vec3(.31,.17,.12),1.-tint.g);
 		leaf.rgb = mix(leaf.rgb,vec3(.55,.82,1.)*(.28+leaf.g*.84),2.*(1.-tint.b));

@@ -10,7 +10,15 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore two connected regions with 24 named locations, 27 enemy camps, eight bridges and six treasure chests. The Dawnwild opens into Nightfall Vault. Defeating the Hollow King and entering his gate lets you start a harder cycle.
 
-![The crossing into Sunspire](docs/crossing.png)
+## World perspective in v0.14.0
+
+Watch the pillars as you cross Amber Ford. You see the right side of a pillar on your left, its face as you pass it, then the left side as it moves to your right. The camera keeps the same bearing. The painted paths, grass and riverbed stay in place.
+
+![Sunlight on the arches at Amber Ford](docs/crossing.png)
+
+The wind lifts the ends of the banners and moves the oak crowns above their trunks. All eight bridges have arched interiors, shadows on the current and torchlight broken up by the ripples.
+
+![The same pillars, watchman and shrine at the left edge, center and right edge of the screen](docs/perspective.png)
 
 ## Live pixel characters in v0.13.1
 
@@ -74,6 +82,7 @@ With a graphical display, run the following checks from the project root.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause and resuming a live encounter. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for all 12 equipped weapons and the four enemy types. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/perspective.gd` checks the scenery meshes, the eight river spans, both sides of each region’s banner pillar, wind and stability when returning to a view. Record a staged walk through both regions with `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/crossings.avi --fixed-fps 30 --resolution 1280x720 -s tests/crossings.gd`.
 - `./tests/layout.sh` checks drag rotation, all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in both regions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 960x540 -s tests/lighting.gd` checks the rendered hero, enemy, shadow, scenery occlusion, brazier light, inventory and moonlight. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/light.avi --fixed-fps 30 -s tests/sunlight.gd` to capture a walk through the light in both regions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all 17 abilities in both regions, checks damage, lighting, projected shadows and wave state, and verifies cleanup after reset.
@@ -121,11 +130,12 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 
 ![Battle in Nightfall Vault](docs/nightfall.png)
 
-Characters are rendered in real time. Scenery and most interface elements use precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
+Characters and solid scenery use real-time geometry. The landscapes, grass, surface textures and most interface elements use precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
 - `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Each bridge spans a channel cut between its banks. Open arches preserve the moving water below. The landscape’s alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake. Terrain, scenery, actors and their projected shadows sample the same moving shafts in `art/skylight.gdshaderinc`. The two quarter-resolution light maps store shadow coverage, the height of the object casting the shadow and light from fires and shrines. This lets a character's boots enter shadow while the helmet still catches the sun.
 - `tools/ancients.py` draws each oak with tapered, curved limbs, ridges of bark, roots, moss and clusters of leaves. `tools/cathedral.py` draws the carved pillars, winged sentinels, gates, bridges and smaller stonework.
-- `tools/wilds.py` packs the scenery into a separate sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
+- `tools/wilds.py` packs grass and gate bars into a sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
+- `tools/relief.py` builds the scenery meshes and paints their textures. Run it after `tools/wilds.py`. The fixed camera pitch is built into the mesh coordinates. `relief.gd` loads each mesh once, encoding its depth in the red vertex channel. `art/actors.gdshader` projects the surfaces relative to the center of the view. Each prop still sorts with the actors at its original ground anchor.
 - `tools/figures.py` builds 65 joint-local parts in `art/cast.meshbin`, a nine-ramp palette and 259 pose samples in `art/rig.json`. The hero has five armor assemblies, five mantles, four sets of greaves and boots and four helmets. The character builder reuses the color ramps and action curves in `tools/draw.py` and the solid geometry in `tools/armory.py`. The 45 earlier character sheets and the old frame table remain available for comparison and are excluded from Android exports.
 - `arms.gd` solves elbows in 3D, blends stride effort into the torso pose and holds both palms at a fixed spacing for two-handed items. Hands, collars and the projected blade turn in the same coordinate system. The model axis drives the attack sweep and projectile socket. Arrows draw from the animated bowstring and both Oracle and player spell effects use their respective crystal positions.
 - `cast.gd` uses one orthographic 3D viewport. It reuses geometry instances and gives each visible character a separate region. Depth testing resolves the limbs, cape and held item. The canvas compositor uses the stored depth to sort sections of the knight around props, enemies and trails in the 2D world. Inventory portraits, slot icons, dash echoes and tumbling drops use the same meshes.
@@ -154,6 +164,7 @@ python tools/icon.py
 python tools/horizon.py
 python tools/sanctuary.py
 python tools/wilds.py
+python tools/relief.py
 ./tests/rebuild-art.sh
 ```
 

@@ -35,7 +35,7 @@ def spline(points):
             yield (*coords, v / length, -u / length)
 
 
-def oak(k):
+def oak(k, split=None):
     rng = Random(513 + k)
     rand, choose, U = rng.randint, rng.choice, rng.uniform
     night = k % 5 >= 3
@@ -217,6 +217,7 @@ def oak(k):
                 break
 
     # Broken, asymmetric outer crown with gaps exposing the upper forks.
+    if split is not None: split()
     for i in range(12 if bare else 43):
         x = rand(53, 368)
         y = rand(62, 183) + abs(x - 210) * 0.34

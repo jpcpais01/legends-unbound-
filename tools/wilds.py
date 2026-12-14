@@ -177,6 +177,11 @@ def make_props():
     for key, (img, dx, dy) in sorted(
         sprites.items(), key=lambda item: -item[1][0].height
     ):
+        # Mesh props only need the original silhouette bounds for culling
+        # and terrain shadows. Do not upload a second copy of their art.
+        if not key.startswith(("grass", "bars")):
+            table[key] = [0, 0, *img.size, dx, dy]
+            continue
         if x0 + img.width + 2 > atlas.width:
             x0 = 2
             y0 += h + 4

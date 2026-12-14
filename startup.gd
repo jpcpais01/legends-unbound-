@@ -8,6 +8,7 @@ var world
 var grove
 var bank = {}
 var models = {}
+var masonry = {}
 var landscape = Landscape.new()
 
 # The river shader can refract up to 10 pixels beyond a strip's edge.
@@ -45,6 +46,7 @@ class Landscape:
 
 func prepare():
 	models = preload("res://cast.gd").read_models()
+	masonry = preload("res://relief.gd").read()
 	frames = JSON.parse_string(FileAccess.get_file_as_string("res://art/rig.json"))
 	if not frames or not frames.has("skeleton") or models.is_empty(): return false
 	world = preload("res://exploration.gd").new()

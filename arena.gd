@@ -1,5 +1,7 @@
 extends "res://battle.gd"
 
+const RELIEF = preload("res://art/relief.png")
+var scenery = {}
 const GROVE = preload("res://art/grove.png")
 const Startup = preload("res://startup.gd")
 const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/vault_light.png")]
@@ -23,6 +25,7 @@ var font = ThemeDB.fallback_font
 
 func install(data):
 	for key in data.models: stage3d.upload(key,data.models[key])
+	scenery = preload("res://relief.gd").upload(data.masonry)
 	frames = data.frames
 	world = data.world
 	grove = data.grove
@@ -42,6 +45,7 @@ func _ready():
 	material = ShaderMaterial.new()
 	material.shader = preload("res://art/actors.gdshader")
 	material.set_shader_parameter("grove_sheet",GROVE)
+	material.set_shader_parameter("relief_sheet",RELIEF)
 	material.set_shader_parameter("livery",preload("res://art/livery.png"))
 	falloff.width = 96
 	falloff.height = 96
@@ -79,6 +83,13 @@ func update_map():
 		vault = load("res://art/vault.png")
 	var span = vault.get_size() if vault else landscape.span
 	ground.queue_redraw()
+	var spans = PackedVector4Array()
+	for bridge in world.data.bridges:
+		var width = bridge[1]-bridge[0]
+		spans.append(Vector4(bridge[0],bridge[2],width,roundf(width/150.)))
+	ground.material.set_shader_parameter("span_count",spans.size())
+	spans.resize(5)
+	ground.material.set_shader_parameter("spans",spans)
 	material.set_shader_parameter("light_field",LIGHT_FIELDS[area])
 	material.set_shader_parameter("map_origin",world.ORIGIN)
 	material.set_shader_parameter("map_span",span)
@@ -92,6 +103,7 @@ func _draw():
 	ground.material.set_shader_parameter("gate", Vector3(gate.x,gate.y,float(world.unlocked and view.grow(160.).has_point(gate))))
 	ground.material.set_shader_parameter("walker",Vector3(hero.x,hero.y,feet.speed/170.))
 	material.set_shader_parameter("origin",position)
+	material.set_shader_parameter("eye",view.get_center())
 	material.set_shader_parameter("hero_at",hero)
 	material.set_shader_parameter("time_of_day",clock)
 	material.set_shader_parameter("dungeon",float(area))
@@ -101,6 +113,7 @@ func _draw():
 	for shader in [ground.material,material]:
 		shader.set_shader_parameter("pulse",pulse)
 		shader.set_shader_parameter("flare_color",Vector3(flash_color.r,flash_color.g,flash_color.b))
+	grove.crossings(self,view)
 	var actors = mobs.filter(func(m): return view.grow(160.).has_point(m.p))
 	magic.ground_pass(self,actors)
 	for m in actors:

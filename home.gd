@@ -120,6 +120,7 @@ func _ready():
 	pending = ["res://art/grove.png","res://art/magic.png",
 		"res://art/reach_light.png","res://art/vault_light.png","res://art/seals.png"]
 	pending.append("res://art/livery.png")
+	pending.append("res://art/relief.png")
 	resources_total = pending.size()
 	animate_scene()
 
