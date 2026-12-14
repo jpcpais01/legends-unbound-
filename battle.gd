@@ -1,4 +1,8 @@
 extends Node2D
+
+signal home_requested
+var on_title = false
+
 const Gear = preload("res://gear.gd")
 const DESIGN_SIZE = Vector2(960,540)
 const CENTER = Vector2(480,293)
@@ -130,7 +134,7 @@ func _ready():
 		hero_start[state] = hero_length
 		hero_length += int(frames.hero_clips[state])
 	gear.restore()
-	sound.muted = gear.muted
+	sound.muted = gear.muted or on_title
 	add_child(sound)
 	reset()
 	set_process_input(true)
@@ -256,6 +260,9 @@ func dict_mob(p,k,health):
 	return {"home":p,"awake":false,"repath":0.,"via":p,"p":p,"k":k,"hp":health,"max":health,"seed":randf()*5,"wait":.6+randf(),"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"reaction":Vector2.ZERO,"phase":0,"dir":p.angle_to_point(hero),"stride":0.,"running":false,"recover":0.}
 
 func change_screen(s):
+	if on_title and screen=="bag" and s=="":
+		home_requested.emit()
+		return
 	screen = s
 	buffered = -1
 	touches.clear()
@@ -268,6 +275,7 @@ func change_screen(s):
 	queue_redraw()
 
 func _notification(what):
+	if on_title and screen!="bag": return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if screen in ["","bag","pause","map"]: change_screen("pause" if screen=="" else "")
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -308,7 +316,9 @@ func menu_click(p):
 				sound.play(4)
 				gear.save()
 		return
-	if Rect2(354,310,252,55).has_point(p):
+	if screen=="pause" and Rect2(354,426,252,48).has_point(p) and home_requested.has_connections():
+		home_requested.emit()
+	elif Rect2(354,310,252,55).has_point(p):
 		if screen == "pause":
 			change_screen("")
 		else:

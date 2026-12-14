@@ -1,0 +1,112 @@
+extends SceneTree
+# Run with a fresh XDG_DATA_HOME. With --write-movie, capture the real startup path.
+var home
+var failures = 0
+
+func _initialize():
+	run.call_deferred()
+
+func check(ok, description):
+	if ok: print("PASS: ",description)
+	else:
+		printerr("FAIL: ",description)
+		failures += 1
+
+func tap(at):
+	for down in [true,false]:
+		var event = InputEventScreenTouch.new()
+		event.index = 1
+		event.position = at
+		event.pressed = down
+		root.push_input(event,true)
+
+func choose(i):
+	tap(home.to_global(home.title+home.buttons()[i].get_center()))
+
+func wait_view(target):
+	for i in 600:
+		await process_frame
+		if home.view==target and not home.fading_out and home.fade==0.: return
+	printerr("FAIL: view timed out ",target," from ",home.view)
+	quit(1)
+
+func shot(file):
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(OS.get_environment("XDG_DATA_HOME")+"/"+file+".png")
+
+func run():
+	if FileAccess.file_exists("user://relics.cfg") or not OS.has_environment("XDG_DATA_HOME"):
+		quit(2)
+		return
+	home = load("res://Home.tscn").instantiate()
+	root.add_child(home)
+	check(home.view==home.View.LOADING and home.arena==null,"panorama starts before the arena")
+	await wait_view(home.View.HOME)
+	var a = home.arena
+	check(home.progress==1. and not a.visible and not a.can_process(),"world loaded behind title")
+	if OS.get_cmdline_user_args().has("--film"):
+		await create_timer(3.8).timeout
+		choose(0)
+		await wait_view(home.View.PLAY)
+		await create_timer(1.7).timeout
+	else:
+		await shot("home")
+		for dimensions in [Vector2i(960,720),Vector2i(960,540),Vector2i(1200,540),Vector2i(1350,540)]:
+			root.size = dimensions
+			await process_frame
+			await process_frame
+			choose(2)
+			check(home.view==home.View.OPTIONS,"options at "+str(dimensions))
+			choose(2)
+			check(home.view==home.View.HOME,"back at "+str(dimensions))
+		choose(2)
+		choose(0)
+		choose(1)
+		var loaded = load("res://gear.gd").new()
+		loaded.restore()
+		check(loaded.muted and loaded.reduced_motion and home.music.stream_paused,"sound and motion persist")
+		var t = home.clock
+		await process_frame
+		await process_frame
+		check(t==home.clock,"reduced motion stops animation")
+		choose(1)
+		choose(0)
+		choose(2)
+		a.gear.ranks[0][1] = 2
+		choose(1)
+		await wait_view(home.View.VAULT)
+		check(a.screen=="bag" and a.clock==0. and not a.is_processing(),"vault is interactive without simulation")
+		tap(Vector2(650,222)+a.extra+a.BAG_OFFSET)
+		tap(Vector2(801,91)+a.extra+a.BAG_OFFSET)
+		await wait_view(home.View.HOME)
+		check(a.gear.equipped[0]==1 and not home.returning and a.clock==0.,"vault equips and returns to title")
+		choose(0)
+		await wait_view(home.View.PLAY)
+		check(a.screen=="" and a.visible and a.is_processing() and home.music.stream_paused,"journey begins")
+		a.started=true
+		a.hp=68
+		await process_frame
+		tap(Vector2(860+70,45)+a.extra+a.top_right)
+		check(a.screen=="pause","pause input reached arena")
+		await shot("pause")
+		check(a.to_global(a.camera+Vector2(480,450)).is_equal_approx(a.extra+Vector2(480,450)), "drawn Home control aligns with its touch target")
+		var before = [a.clock,a.hero,a.hp,a.mobs.size()]
+		tap(Vector2(480,450)+a.extra)
+		await wait_view(home.View.HOME)
+		check(home.returning and not a.can_process() and not home.music.stream_paused,"home suspends run and restores title score")
+		choose(1)
+		await wait_view(home.View.VAULT)
+		tap(Vector2(801,91)+a.extra+a.BAG_OFFSET)
+		await wait_view(home.View.HOME)
+		choose(0)
+		await wait_view(home.View.PLAY)
+		check(before==[a.clock,a.hero,a.hp,a.mobs.size()] and a.screen=="","resume preserves encounter, health, time and position")
+		check(a.gear.equipped[0]==1 and not a.sound.music.stream_paused,"equipment and game score restored")
+	home.music.stop()
+	a.sound.music.stop()
+	for voice in a.sound.voices: voice.stop()
+	await create_timer(.3).timeout
+	home.queue_free()
+	await create_timer(.25).timeout
+	quit(1 if failures else 0)

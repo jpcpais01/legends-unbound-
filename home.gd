@@ -1,0 +1,454 @@
+extends Node2D
+# The title owns one Arena instance. Keep it suspended behind the menu so a
+# trip home never respawns a camp or changes the player's position.
+enum View { LOADING, HOME, OPTIONS, VAULT, PLAY, FAILED }
+const SCENE = "res://Arena.tscn"
+const DAWNLAND = "res://art/reach.png"
+const LOGO = preload("res://art/logotype.png")
+const FACE = preload("res://Cinzel.ttf")
+const GOLD = Color("e9b568")
+const PALE = Color("fff3d4")
+const INK = Color("0a1021")
+const CENTER = Vector2(480,270)
+var gear = preload("res://gear.gd").new()
+var music = AudioStreamPlayer.new()
+var arena
+var lettering: Sprite2D
+var sky: Sprite2D
+var woods: Sprite2D
+var ridge: Sprite2D
+var pending = []
+var warmed = []
+var knight: Sprite2D
+var silk: Sprite2D
+var view = View.LOADING
+var next_view = View.HOME
+var returning = false
+var clock = 0.
+var age = 0.
+var reveal = 0.
+var progress = 0.
+var skip = false
+var focus = 0
+var pressed = -1
+var finger = -1
+var fade = 0.
+var fading_out = false
+var size = Vector2(960,540)
+var title = Vector2(252,270)
+var motes = []
+var halo = GradientTexture2D.new()
+
+func layer(texture, depth, shader=null):
+	var sprite = Sprite2D.new()
+	sprite.centered = false
+	sprite.texture = texture
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sprite.z_index = depth
+	if shader:
+		sprite.material = ShaderMaterial.new()
+		sprite.material.shader = shader
+	add_child(sprite)
+	return sprite
+
+func _ready():
+	gear.restore()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sky = layer(preload("res://art/horizon.png"),-4,preload("res://art/dawn.gdshader"))
+	woods = layer(preload("res://art/bluff.png"),-3)
+	ridge = layer(woods.texture,-3)
+	for node in [woods,ridge]: node.region_enabled = true
+	woods.region_rect = Rect2(0,0,840,720)
+	ridge.region_rect = Rect2(840,0,720,720)
+	knight = layer(preload("res://art/sentinel.png"),-2)
+	silk = layer(preload("res://art/mantle.png"),-1,preload("res://art/silk.gdshader"))
+	lettering = layer(LOGO,-1,preload("res://art/gilding.gdshader"))
+	lettering.scale = Vector2(.5,.5)
+	lettering.visible = false
+	halo.width = 64
+	halo.height = 64
+	halo.fill = GradientTexture2D.FILL_RADIAL
+	halo.fill_from = Vector2(.5,.5)
+	halo.fill_to = Vector2(1.,.5)
+	halo.gradient = Gradient.new()
+	halo.gradient.offsets = PackedFloat32Array([0.,.17,.52,1.])
+	halo.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,.48),Color(1,1,1,.12),Color(1,1,1,0)])
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 73482
+	for i in 117:
+		motes.append(Vector4(rng.randf()*1950.,rng.randf()*850.,rng.randf_range(.28,1.),rng.randf()*TAU))
+	add_child(music)
+	music.stream = preload("res://art/overture.ogg")
+	music.volume_db = -12
+	music.play()
+	music.stream_paused = gear.muted
+	get_viewport().size_changed.connect(layout)
+	layout()
+	# Render the panorama independently of the large sprite sheets and map.
+	pending = [DAWNLAND,"res://art/grove.png","res://art/magic.png"]
+	for i in 11: pending.append("res://art/figures%d.png"%i)
+	for path in pending:
+		if ResourceLoader.load_threaded_request(path)!=OK:
+			view = View.FAILED
+
+func layout():
+	var window = get_viewport_rect().size
+	scale = Vector2.ONE*maxf(1.,maxf(window.x/1390.,window.y/706.))
+	size = window/scale
+	position = window*.5-CENTER*scale
+	title = Vector2(252.-maxf(0.,size.x-960.)*.22,270.)
+	pressed = -1
+	queue_redraw()
+
+func load_world(dt):
+	if arena==null:
+		# Keep textures referenced until Arena has acquired them. Compile scripts
+		# on the main thread, after the large texture reads have completed.
+		for i in range(pending.size()-1,-1,-1):
+			var path = pending[i]
+			match ResourceLoader.load_threaded_get_status(path):
+				ResourceLoader.THREAD_LOAD_FAILED,ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+					view = View.FAILED
+					return
+				ResourceLoader.THREAD_LOAD_LOADED:
+					warmed.append(ResourceLoader.load_threaded_get(path))
+					pending.remove_at(i)
+		var done = float(warmed.size())/(pending.size()+warmed.size())
+		progress = move_toward(progress,done*.9,dt*.63)
+		if pending: return
+		var packed = load(SCENE)
+		if not packed:
+			view = View.FAILED
+			return
+		arena = packed.instantiate()
+		# Arena already lays itself out in viewport coordinates, including ultrawide margins.
+		arena.top_level = true
+		arena.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		arena.on_title = true
+		arena.visible = false
+		arena.z_index = -10
+		arena.process_mode = Node.PROCESS_MODE_DISABLED
+		arena.home_requested.connect(back_home)
+		add_child(arena)
+		warmed.clear()
+		gear = arena.gear
+	progress = move_toward(progress,1.,dt*.73)
+	if skip or gear.reduced_motion:
+		progress = 1.
+		reveal = 1.
+	elif progress>=1.:
+		reveal = minf(1.,reveal+dt*.71)
+	if reveal>=1.:
+		view = View.HOME
+		age = 0.
+
+func back_home():
+	if view in [View.PLAY,View.VAULT]: transition(View.HOME)
+
+func transition(target):
+	if fading_out or fade>0.: return
+	next_view = target
+	fading_out = true
+	pressed = -1
+	if arena:
+		arena.set_process_input(false)
+		arena.set_process(false)
+		if not gear.muted:
+			arena.sound.muted = false
+			arena.sound.play(9,.83,-9.)
+			arena.sound.muted = gear.muted or arena.on_title
+
+func swap_view():
+	view = next_view
+	focus = 0
+	age = 0.
+	var in_game = view in [View.PLAY,View.VAULT]
+	for node in [sky,woods,ridge,knight,silk,lettering]: node.visible = not in_game
+	arena.visible = in_game
+	arena.on_title = view!=View.PLAY
+	arena.process_mode = Node.PROCESS_MODE_INHERIT if in_game else Node.PROCESS_MODE_DISABLED
+	arena.sound.muted = gear.muted or not in_game
+	arena.sound.music.stream_paused = gear.muted or view!=View.PLAY
+	music.stream_paused = gear.muted or view==View.PLAY
+	if view==View.PLAY:
+		returning = true
+		arena.change_screen("")
+	elif view==View.VAULT:
+		arena.change_screen("bag")
+	else:
+		arena.change_screen("pause")
+	queue_redraw()
+
+func animate_scene():
+	var u = smoothstep(0.,1.,reveal)
+	var zoom = lerpf(1.31+maxf(0.,2.-age)*.045,1.,u)
+	var drift = Vector2(3.*sin(clock*.21),2.*sin(clock*.34))
+	var pan = Vector2(625,218).lerp(CENTER,u)+drift
+	sky.scale = Vector2.ONE*zoom
+	sky.position = CENTER-(pan+Vector2(300,90))*zoom
+	sky.material.set_shader_parameter("reveal",u)
+	sky.material.set_shader_parameter("time",clock)
+	var front_zoom = 1.+(1.-u)*.34
+	var parallax = CENTER*(1.-front_zoom)-drift*1.9
+	woods.scale = Vector2.ONE*front_zoom
+	woods.position = parallax-Vector2(300,90)*front_zoom-Vector2((1.-u)*126.,0.)
+	var offset = lerpf(size.x*.5-195.,(size.x-960.)*.16,u)
+	var front = parallax+Vector2(offset,0.)
+	ridge.scale = Vector2.ONE*front_zoom
+	ridge.position = front+Vector2(540,-90)*front_zoom
+	knight.scale = ridge.scale
+	knight.position = front+Vector2(658,200)*front_zoom
+	silk.scale = ridge.scale
+	silk.position = knight.position
+	silk.material.set_shader_parameter("time",clock)
+	var alpha = smoothstep(.35,1.,reveal)
+	lettering.visible = view!=View.OPTIONS and alpha>0.
+	lettering.modulate.a = alpha
+	lettering.position = title-Vector2(230,195)+Vector2(0,(1.-alpha)*22.)
+	lettering.material.set_shader_parameter("time",clock if not gear.reduced_motion else 3.)
+
+func _process(elapsed):
+	if view==View.PLAY and not fading_out and fade==0.: return
+	var dt = minf(elapsed,.08)
+	age += dt
+	if view==View.LOADING: load_world(dt)
+	if fading_out or fade>0.:
+		fade = move_toward(fade,1. if fading_out else 0.,dt*(8. if gear.reduced_motion else 3.2))
+		if fade>=1. and fading_out:
+			swap_view()
+			fading_out = false
+		if fade==0. and not fading_out and view in [View.PLAY,View.VAULT]:
+			arena.set_process_input(true)
+			arena.set_process(view==View.PLAY)
+		music.volume_db = -12.-fade*34.
+		arena.sound.music.volume_db = -10.-fade*34.
+	if view not in [View.PLAY,View.VAULT]:
+		if not gear.reduced_motion: clock += dt
+		animate_scene()
+	queue_redraw()
+
+func buttons():
+	if view==View.OPTIONS:
+		return [Rect2(-141,-26,282,48),Rect2(-141,29,282,48),Rect2(-141,91,282,52)]
+	return [Rect2(-152,45,304,58),Rect2(-162,111,172,54),Rect2(10,111,152,54)]
+
+func hit(at):
+	var p = to_local(at)-title
+	var list = buttons()
+	for i in list.size():
+		if list[i].has_point(p): return i
+	return -1
+
+func activate(index):
+	if view==View.OPTIONS:
+		if index==0:
+			gear.muted = not gear.muted
+			music.stream_paused = gear.muted
+		elif index==1:
+			gear.reduced_motion = not gear.reduced_motion
+		else:
+			view = View.HOME
+			focus = 0
+			return
+		gear.save()
+	elif index==0:
+		transition(View.PLAY)
+	elif index==1:
+		transition(View.VAULT)
+	else:
+		view = View.OPTIONS
+		focus = 0
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		pressed = -1
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and not fading_out:
+		if view==View.OPTIONS: activate(2)
+		elif view==View.LOADING: skip = true
+		elif view in [View.HOME,View.FAILED]: get_tree().quit()
+
+func _input(e):
+	if fading_out or fade>0. or view in [View.PLAY,View.VAULT]: return
+	var key = e is InputEventKey and e.pressed and not e.echo
+	var click = e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT)
+	if view==View.LOADING:
+		if key or (click and e.pressed): skip = true
+		return
+	if view==View.FAILED:
+		if key or (click and e.pressed): get_tree().reload_current_scene()
+		return
+	if key:
+		match e.keycode:
+			KEY_LEFT,KEY_UP: focus = (focus+2)%3
+			KEY_RIGHT,KEY_DOWN,KEY_TAB: focus = (focus+1)%3
+			KEY_ENTER,KEY_SPACE: activate(focus)
+			KEY_ESCAPE:
+				if view==View.OPTIONS: activate(2)
+			KEY_I:
+				if view==View.HOME: activate(1)
+	elif e is InputEventMouseMotion:
+		var hover = hit(e.position)
+		if hover>=0: focus = hover
+	elif click:
+		var id = e.index if e is InputEventScreenTouch else -1
+		if e.pressed:
+			finger = id
+			pressed = hit(e.position)
+			if pressed>=0: focus = pressed
+		elif finger==id:
+			var index = pressed
+			pressed = -1
+			if index>=0 and hit(e.position)==index: activate(index)
+
+func glow(at,r,c):
+	draw_texture_rect(halo,Rect2(at-Vector2.ONE*r,Vector2.ONE*r*2.),false,c)
+
+func diamond(at,r,c):
+	var points = PackedVector2Array()
+	for d in [Vector2.LEFT,Vector2.UP,Vector2.RIGHT,Vector2.DOWN]:
+		points.append(at+d*r)
+	draw_colored_polygon(points,c)
+
+func label(at,text,px,c,alpha=1.,font=FACE):
+	var width = font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	var start = at+Vector2(-width*.5,(font.get_ascent(px)-font.get_descent(px))*.5)
+	draw_string(font,start,text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color(c,alpha))
+
+func flare(at,r,alpha):
+	glow(at,r*2.,Color(1.,.51,.09,.48*alpha))
+	for d in [Vector2.UP, Vector2.RIGHT]:
+		var perp=d.orthogonal()
+		draw_colored_polygon([at-d*r,at+perp*1.35,at+d*r,at-perp*1.35],Color(PALE,alpha))
+	diamond(at,2.,Color.WHITE*Color(1.,1.,1.,alpha))
+
+func atmosphere():
+	# A migrating flock with independent wing beats and depth.
+	var origin = sky.position+Vector2(300,90)*sky.scale
+	for point in [Vector2(641,215),Vector2(638,311)]:
+		var shine = .35+.15*sin(clock*1.6+point.y)
+		glow(origin+point*sky.scale,28.*sky.scale.x,Color(1.,.51,.08,shine))
+	for i in 9:
+		var t = clock+i*1.7
+		var x = 440.+fposmod(clock*10.+97.,477.)+i*10.
+		var at = origin+Vector2(x,144.-i*4.4+sin(t*.77)*8.-absf(i-4)*1.5)*sky.scale
+		var wing = sin(t*5.)*2.35
+		var c = Color(INK,.84*(1.-smoothstep(792.,905.,x)))
+		draw_polyline([at+Vector2(-4,wing),at+Vector2(-1,-1),at,at+Vector2(2,-1),at+Vector2(4,wing)],c,1.,true)
+	for m in motes:
+		var t = clock*m.z
+		var at = Vector2(fposmod(m.x+t*21.,1950.)-475.+12.*sin(t+m.w),
+			fposmod(m.y-t*30.,850.)-150.+4.*sin(2.*t+m.w))
+		if absf(at.x-480.)>size.x*.5+12.: continue
+		var a = (.58+.41*sin(2.1*t+m.w))*smoothstep(100.,390.,at.y)
+		var r = .55+m.z*1.7
+		glow(at,6.*r,Color(1.,.25,.04,a*.43))
+		draw_line(at,at+Vector2(r,-r*1.35),Color(1.,.62,.11,a),r*.78,true)
+		draw_circle(at,r*.52,Color(1.,.93,.56,a))
+	var tip = knight.position+Vector2(78,157)*knight.scale
+	flare(tip,11.,.12+.78*pow(maxf(0.,cos(clock*1.26)),14))
+
+func plate(center,half,cut,c):
+	var points = PackedVector2Array()
+	for xy in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+		var a = center+xy*(half-Vector2(cut,0))
+		var b = center+xy*(half-Vector2(0,cut))
+		points.append(a if xy.x!=xy.y else b)
+		points.append(b if xy.x!=xy.y else a)
+	draw_colored_polygon(points,c)
+
+func primary(at,text,alpha):
+	var active = focus==(2 if view==View.OPTIONS else 0)
+	var down = pressed==focus and active
+	var half = Vector2(148,26) if view!=View.OPTIONS else Vector2(139,23)
+	var light = .5+.5*sin(clock*2.)
+	if active: glow(at,118.,Color(1.,.47,.07,alpha*(.23+light*.12)))
+	plate(at+Vector2(0,3),half+Vector2(3,3),15,Color(INK,alpha))
+	plate(at,half+Vector2(2,2),15,Color(GOLD,alpha))
+	plate(at,half+Vector2(1,1),15,Color("3c2016",alpha))
+	plate(at,half-Vector2(2,2),13,Color("f7c26a" if active else "cc9753",alpha))
+	plate(at-Vector2(0,1),half-Vector2(4,4),12,Color("ffdc91" if active else "ecbb78",alpha))
+	var w = half.x-16.
+	var tint = Color("bc5c14",alpha*.49)
+	draw_polygon([at+Vector2(-w,0),at+Vector2(w,0),at+Vector2(w,half.y-4),at+Vector2(-w,half.y-4)],
+		[Color(tint,0),Color(tint,0),tint,tint])
+	draw_line(at+Vector2(-w,4.-half.y),at+Vector2(w,4.-half.y),Color(PALE,alpha),1.5)
+	if down: plate(at,half,15,Color(.18,.06,.02,.22*alpha))
+	for side in [-1,1]:
+		var gem = at+Vector2(side*(half.x-4.),0.)
+		diamond(gem,12.,Color(GOLD,alpha))
+		diamond(gem,10.,Color(INK,alpha))
+		diamond(gem,6.,Color("b84919",alpha))
+		diamond(gem,3.5,Color(PALE,alpha))
+		if active: flare(gem,8.,alpha*(.37+light*.58))
+	label(at+Vector2(0.,1. if down else 0.),text,21,Color("2a160f"),alpha)
+
+func menu(alpha):
+	var at = title+Vector2(0,(1.-alpha)*22.)
+	if view==View.OPTIONS:
+		plate(at,Vector2(179,178),25,Color(GOLD,.84))
+		plate(at,Vector2(177,176),24,Color(INK,.98))
+		label(at-Vector2(0,112),"Options",32,GOLD)
+		diamond(at-Vector2(0,72),5,GOLD)
+		for j in 2:
+			var row = at+buttons()[j].get_center()
+			plate(row,Vector2(141,23),7,Color("383043" if j==focus else "161e30"))
+			label(row-Vector2(45,0),"Sound" if j==0 else "Motion",17,PALE)
+			label(row+Vector2(81,0),("Off" if gear.muted else "On") if j==0 else ("Reduced" if gear.reduced_motion else "Full"),15,GOLD)
+		primary(at+buttons()[2].get_center(),"Back",1.)
+		return
+	var logo = at-Vector2(0,85.)
+	flare(logo-Vector2(0,73),14.,alpha*(.78+.22*sin(clock*2.)))
+	primary(at+buttons()[0].get_center(),"Resume" if returning else "Begin Journey",alpha)
+	for j in [1,2]:
+		var pos = at+buttons()[j].get_center()
+		var tint = Color(PALE if j==focus else GOLD,alpha)
+		var sign_at = pos-Vector2(65 if j==1 else 45,0)
+		if j==1:
+			diamond(sign_at,10,tint)
+			diamond(sign_at,8,Color(INK,alpha))
+			diamond(sign_at,5,tint)
+		else:
+			draw_arc(sign_at,7,0.,TAU,24,tint,2.,true)
+			for k in 8:
+				var v = Vector2.from_angle(k*PI/4.)
+				draw_line(sign_at+v*6.,sign_at+v*10.,tint,2.,true)
+			draw_circle(sign_at,2.,tint)
+		label(pos+Vector2(11,0),"Relic Vault" if j==1 else "Options",16,PALE,alpha)
+		if j==focus:
+			draw_line(pos+Vector2(-54,18),pos+Vector2(54,18),tint)
+	diamond(at+Vector2(7,138),2.5,Color(GOLD,alpha))
+
+func loading(rect):
+	var u = smoothstep(0.,.55,reveal)
+	var alpha = 1.-u
+	var height = size.y*.067*alpha
+	draw_rect(Rect2(rect.position,Vector2(size.x,height)),INK)
+	draw_rect(Rect2(rect.end-Vector2(size.x,height),Vector2(size.x,height)),INK)
+	var at = Vector2(480,rect.end.y-size.y*.14+u*24.)
+	draw_texture_rect(halo,Rect2(at-Vector2(340,103),Vector2(680,176)),false,Color(INK,alpha))
+	if view==View.FAILED:
+		label(at,"Unable to load the world. Tap to retry.",19,PALE)
+		return
+	var span = Vector2(167,0)
+	draw_line(at-span,at+span,Color(GOLD,.44*alpha),2.)
+	draw_line(at-span,at+span*(2.*progress-1.),Color(GOLD,alpha),2.)
+	for side in [-1,1]:
+		diamond(at+side*span,5.,Color(GOLD,alpha))
+		diamond(at+side*span,3.,Color(INK,alpha))
+	flare(at+span*(progress*2.-1.),11.,alpha)
+	label(at-Vector2(0,23),"Entering the Dawnwild" if progress>=1. else "Loading the Dawnwild",16,PALE,alpha)
+
+func _draw():
+	var rect = Rect2(CENTER-size*.5,size)
+	if view not in [View.PLAY,View.VAULT]:
+		atmosphere()
+		# Feather the lower edge over the lake and the embers.
+		var top = rect.end.y-size.y*(.46-.14*reveal)
+		var shade = Color(INK,.94-.49*reveal)
+		draw_polygon([Vector2(rect.position.x,top),Vector2(rect.end.x,top),rect.end,Vector2(rect.position.x,rect.end.y)],
+			[Color(INK,0),Color(INK,0),shade,shade])
+		if view in [View.LOADING,View.FAILED]: loading(rect)
+		if reveal>.35: menu(smoothstep(.35,1.,reveal))
+		if view==View.LOADING and age<.5 and not gear.reduced_motion:
+			draw_rect(rect,Color(INK,1.-smoothstep(0.,.5,age)))
+	if fade>0.: draw_rect(rect,Color(INK,smoothstep(0.,1.,fade)))

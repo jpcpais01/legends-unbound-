@@ -739,7 +739,11 @@ func menu():
 					else Gear.SUPERS[inspected]+"  ·  "+Gear.SUPER_TEXT[inspected])
 		label(Vector2(437,463),tip,13)
 		return
-	panel(Rect2(244,98,472,345))
+	var can_return = screen=="pause" and home_requested.has_connections()
+	panel(Rect2(244,98,472,390 if can_return else 345))
+	if can_return:
+		panel(Rect2(354,426,252,48),NAVY)
+		label(Vector2(480,450),"Home",18,CREAM,true)
 	label(Vector2(480,143),{"pause":"Legends Unbound","won":"Victory","lost":"Fallen"}[screen],32,GOLD,true)
 	var lines = ["Move   ·   Left stick or WASD     Map   ·   M","Hold attack   ·   J      "+Gear.SKILLS[gear.equipped[0]]+"   ·   K",Gear.SUPERS[gear.equipped[2]]+"   ·   L      Relic Vault   ·   I"]
 	if screen!="pause":

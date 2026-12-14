@@ -6,13 +6,18 @@
 
 Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed test build.
 
-![Dawnwild gameplay in Legends Unbound](docs/sunspire.png)
+![Legends Unbound home screen](docs/home.png)
 
 An offline, landscape action RPG for ARM64 Android. Explore two connected regions with 24 named locations, 27 enemy camps, eight bridges and six treasure chests. The Dawnwild opens into Nightfall Vault. Defeating the Hollow King and entering his gate lets you start a harder cycle.
 
 ![The crossing into Sunspire](docs/crossing.png)
 
 ## Play
+
+- Tap during the opening to skip the camera move once loading is complete. Select **Begin Journey** to enter the Dawnwild, **Relic Vault** to inspect and equip gear, or **Options** to change sound and title motion. On a keyboard use arrows and Enter, I for the vault and Escape to close it or leave Options.
+- Select **Home** from pause to return to the title. **Resume** continues that encounter while the app stays open. Opening the vault from home returns to home when you close it.
+
+![Dawnwild gameplay in Legends Unbound](docs/sunspire.png)
 
 - Walk up to both shrines in either order to restore health and awaken the region’s king. Kill him and enter the gate. You can bypass enemy camps or search the side trails for treasure.
 - Tap the compass beside the bag (M) to pause and see your route. Tap anywhere to close the map. A gold arrow points along the path. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
@@ -21,7 +26,7 @@ An offline, landscape action RPG for ARM64 Android. Explore two connected region
 - The blue button (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Step outside the red warning marks before the enemy strikes.
 - Flame Rush, Cyclone, Aftershock and Solar Flare can ignite dry grass. Flames spread to neighboring clumps and hurt grounded enemies. Tidal Heal extinguishes fires. Ice Cleave and Glacial Seed chill the grass and prevent immediate reignition.
 - Drops tumble to the ground, bounce and hover briefly before flying to the hero. Rarer finds fall from higher up, shine more brightly and hover longer. Epic and Legendary items show a small name banner. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Switch between Arsenal and Relic weapons to see all 12 weapons. Tap a locked item to read its ability. Duplicate drops improve its rank. Bosses drop two weapon ranks.
-- Use pause (P or Escape) for controls and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. Equipment, kills, completed cycles and sound preference are saved locally in user://relics.cfg. Closing the game starts the next session at the Dawnwild entrance.
+- Use pause (P or Escape) for controls and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. Closing the game starts the next session at the Dawnwild entrance.
 
 ![Routes across the Dawnwild](docs/routes.png)
 
@@ -39,6 +44,7 @@ The test uses a temporary Linux data directory. It checks the 16 facing sectors,
 
 With a graphical display, run the following checks from the project root.
 
+- `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests loading, menu touch targets, settings, the vault, pause and resuming a live encounter. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
 - `./tests/layout.sh` checks all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in both regions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all 17 abilities in both regions, checks damage, lighting, projected shadows and wave state, and verifies cleanup after reset.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/motion.avi --fixed-fps 60 -s tests/motion.gd` runs a scripted walk, turn, run and moving sword combo.
@@ -69,6 +75,7 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 
 ## Game code
 
+- Home.tscn and home.gd load the large Dawnwild textures in the background. The title holds one paused Arena instance and switches between the title score and the region score.
 - exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement.
 - grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground canopies fade around the hero. A separate grid tracks grass roots. Fire stops at water and blocked terrain. Up to 64 clumps can burn at once and scorched grass recovers after 26 seconds.
 - battle.gd owns the simulation, follow camera, encounters, targeting and input. Melee collision and blade trails sample the same wrist position, angle and projected length as the rendered weapon. Each strike can hit a given enemy once. Camera look-ahead eases toward the direction of travel and is capped at 18 world pixels. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
@@ -90,6 +97,7 @@ The runtime loads precomputed pixel art. The image builders use geometry, palett
 - `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has 32 idle frames, 16 walking frames, 16 jogging frames, 20 running frames and seven 25-frame actions covering cuts, rising returns, thrusts, wide sweeps, overhead strikes, spellcasting and bow draws. Each action uses eight key poses. The arms bend in three dimensions between the shoulders and hand targets before projection. The cloak follows the shoulders with a delay at the hem. Each enemy facing has 16 idle, 24 movement, 25 attack and nine recoil frames. The frame table stores both wrist positions and the depth of the carrying hand for each pose, plus crystal positions for both rods and the Oracle’s staff. The torso, held gear and their shadows share a pivot through each stride and attack. All 12 held weapons have 16 views each, separate from the inventory icons. At idle the chest, hand and equipment follow a continuous breathing motion.
 - Eleven single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The thigh plates, greaves, knee plates and boots each have 16 views per equipment style. The feet can animate independently of the torso during an attack.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
+- `tools/horizon.py` draws the castle, lake, foreground, knight, windblown fabric and embossed title. The dawn, silk and gilding shaders animate the planes. `python tools/overture.py` synthesizes the looping title score using NumPy, SciPy and ffmpeg.
 - `tools/icon.py` draws the knight portrait for the launcher and startup screen, with separate sky, armor and themed icon layers for Android.
 - `tools/metal.py` draws the interface medallions and sets the same portrait inside the health bezel. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` synthesizes the music with NumPy and ffmpeg.
@@ -107,6 +115,7 @@ python tools/draw.py
 python tools/magic.py
 python tools/metal.py
 python tools/icon.py
+python tools/horizon.py
 python tools/sanctuary.py
 python tools/wilds.py
 ./tests/rebuild-art.sh

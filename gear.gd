@@ -48,6 +48,7 @@ var ranks = []
 var cycle = 0
 var kills = 0
 var muted = false
+var reduced_motion = false
 
 func _init():
 	for items in NAMES:
@@ -70,6 +71,7 @@ func restore():
 		cycle = file.get_value("hero","cycle",0)
 		kills = file.get_value("hero","kills",0)
 		muted = file.get_value("hero","muted",false)
+		reduced_motion = file.get_value("hero","reduced_motion",false)
 
 func save():
 	var file = ConfigFile.new()
@@ -78,6 +80,7 @@ func save():
 	file.set_value("hero","cycle",cycle)
 	file.set_value("hero","kills",kills)
 	file.set_value("hero","muted",muted)
+	file.set_value("hero","reduced_motion",reduced_motion)
 	file.save(PATH)
 
 func rank_at(s):
