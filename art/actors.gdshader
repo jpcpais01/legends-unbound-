@@ -61,8 +61,15 @@ void fragment() {
 			float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
 			vec3 light = key*(.075 + rim*.39) + vec3(.12,.23,.33)*cold_edge
 				+ flare_color*flare*.94;
-			vec3 spectral = radiance(world,1.);
-			light += spectral*(.41 + .75*rim + .54*cold_edge);
+			vec2 normal = vec2(0.);
+			if (lamp_count>0 || wave.w>0.) {
+				// Derivatives follow rotated armor, boots and held items.
+				vec2 dx = normalize(dFdx(UV)/TEXTURE_PIXEL_SIZE)*TEXTURE_PIXEL_SIZE;
+				vec2 dy = normalize(dFdy(UV)/TEXTURE_PIXEL_SIZE)*TEXTURE_PIXEL_SIZE;
+				normal.x = step(.001,texture(TEXTURE,UV-dx).r)-step(.001,texture(TEXTURE,UV+dx).r);
+				normal.y = step(.001,texture(TEXTURE,UV-dy).r)-step(.001,texture(TEXTURE,UV+dy).r);
+			}
+			light += radiance(world,1.,normal)*.74;
 			COLOR = vec4(tex.rgb*tint.rgb + light*(.23+luma),tex.a*tint.a);
 		}
 	}
@@ -79,7 +86,7 @@ void fragment() {
 		float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
 		leaf.rgb = skylight(leaf.rgb,world,time_of_day,dungeon);
 		leaf.rgb *= 1.05 + .095*wind*sway;
-		leaf.rgb += (.23+leaf.g*.53)*(radiance(world,1.)+flare_color*flare);
+		leaf.rgb += (.23+leaf.g*.53)*(radiance(world,1.,vec2(0.,.26))+flare_color*flare);
 		// Foreground crowns part around the player while their outer edges
 		// remain solid. Preserve the silhouette of nearby melee targets.
 		if (tint.a<.99) {

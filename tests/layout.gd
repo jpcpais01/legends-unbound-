@@ -35,19 +35,42 @@ func run():
 	for ranks in arena.gear.ranks:
 		ranks.fill(1)
 	await snapshot()
-	tap(Vector2(860,45))
+	tap(Vector2(860,45)+arena.top_right)
 	var before = await snapshot()
 	check(arena.screen=="bag","open inventory")
-	tap(Vector2(650,222))
+	tap(Vector2(650,222)+arena.BAG_OFFSET)
 	var after = await snapshot()
-	var preview = Rect2i(105,225,164,258)
+	var preview = Rect2i(164,225,164,258)
 	check(arena.gear.equipped[0]==1,"weapon selection stored")
 	check(before.get_region(preview).get_data()!=after.get_region(preview).get_data(),"equipped weapon visibly updates without closing")
-	tap(Vector2(326,249))
+	tap(Vector2(713,132)+arena.BAG_OFFSET)
+	arena.gear.ranks[0][8] = 0
+	tap(Vector2(638,274)+arena.BAG_OFFSET)
+	var relics = await snapshot()
+	check(arena.inspected==8 and arena.gear.equipped[0]==1,"inspect a locked skill without changing equipment")
+	arena.gear.ranks[0][8] = 1
+	relics.save_png(OS.get_environment("XDG_DATA_HOME")+"/relics.png")
+	check(arena.page==1,"second weapon page opens")
+	var all_items = true
+	for s in 5:
+		tap(Vector2(326,197+52*s)+arena.BAG_OFFSET)
+		for i in arena.gear.ranks[s].size():
+			if s==0 and i==6: tap(Vector2(713,132)+arena.BAG_OFFSET)
+			tap(Vector2(638,176+49*(i%6))+arena.BAG_OFFSET)
+			await snapshot()
+			if arena.gear.equipped[s]!=i: all_items=false
+	check(all_items,"all 30 items can be equipped by touch")
+	tap(Vector2(326,197)+arena.BAG_OFFSET)
+	tap(Vector2(521,132)+arena.BAG_OFFSET)
+	tap(Vector2(650,222)+arena.BAG_OFFSET)
+	for s in range(1,5):
+		tap(Vector2(326,197+52*s)+arena.BAG_OFFSET)
+		tap(Vector2(638,176)+arena.BAG_OFFSET)
+	tap(Vector2(326,249)+arena.BAG_OFFSET)
 	var slots = await snapshot()
-	var list = Rect2i(594,209,458,380)
+	var list = Rect2i(653,209,458,380)
 	check(arena.slot==1 and after.get_region(list).get_data()!=slots.get_region(list).get_data(),"armor list visibly updates")
-	tap(Vector2(801,91))
+	tap(Vector2(801,91)+arena.BAG_OFFSET)
 	check(arena.screen=="","inventory closes")
 	for width in [960,1080,1170,1200,1260,1320]:
 		root.size = Vector2i(width,540)
@@ -55,31 +78,33 @@ func run():
 		await process_frame
 		var frame = await snapshot()
 		var center = Vector2((width-960)*.5,0)
+		var margin = (Vector2(width,540)*.03).round()
+		check(arena.top_left+center==margin and arena.bottom_right-center==-margin,"symmetric 3%% HUD margin at width %d"%width)
 		var filled = frame.get_size()==root.size and arena.position.is_equal_approx(center)
 		for x in [0,width-1]:
 			var sample = frame.get_pixel(x,90)
 			filled = filled and frame.get_pixel(x,269)!=sample and frame.get_pixel(x,460)!=sample
 		check(filled,"arena fills %dx540" % width)
 		frame.save_png(OS.get_environment("XDG_DATA_HOME")+"/view-%d.png" % width)
-		tap(Vector2(width-100,45))
+		tap(Vector2(width-100-margin.x,45+margin.y))
 		var responsive = arena.screen=="bag"
 		for s in 5:
-			tap(center+Vector2(314,196+s*52))
+			tap(center+arena.BAG_OFFSET+Vector2(314,196+s*52))
 			var idx = 1-arena.gear.equipped[s]
-			tap(center+Vector2(648,176+idx*49))
+			tap(center+arena.BAG_OFFSET+Vector2(648,176+idx*49))
 			await snapshot()
 			responsive = responsive and arena.slot==s and arena.gear.equipped[s]==idx
-		tap(center+Vector2(801,91))
+		tap(center+arena.BAG_OFFSET+Vector2(801,91))
 		check(responsive and arena.screen=="","all five equipment slots work at width %d" % width)
-		tap(Vector2(width-39,45))
+		tap(Vector2(width-39-margin.x,45+margin.y))
 		check(arena.screen=="pause","pause button at right edge")
 		tap(center+Vector2(480,335))
 		var stick = InputEventScreenTouch.new()
 		stick.index = 1
-		stick.position = Vector2(151,434)
+		stick.position = Vector2(151+margin.x,434-margin.y)
 		stick.pressed = true
 		root.push_input(stick,true)
-		tap(Vector2(width-97,446))
+		tap(Vector2(width-97,446)-margin)
 		check(arena.stick.x>.9 and arena.swing>0,"joystick and attack at opposite edges")
 		arena.reset()
 	# Check the rendered props, including their response after contact ends.
@@ -110,11 +135,12 @@ func run():
 	arena.stick = Vector2.ZERO
 	arena.velocity = Vector2.ZERO
 	arena.follow(0.)
-	tap(Vector2(1320-162,45))
+	var corner = arena.extra+arena.top_right
+	tap(corner+Vector2(798,45))
 	await snapshot()
 	check(arena.screen=="map" and arena.camera.x>500,"map follows its screen anchor after travel")
 	tap(Vector2(660,240))
-	tap(Vector2(1220,45))
+	tap(corner+Vector2(860,45))
 	await snapshot()
 	check(arena.screen=="bag","inventory remains anchored after travel")
 	arena.change_screen("")

@@ -220,7 +220,7 @@ REGIONS = [
             (8, 11, 101),
             (11, 9, 92),
         ],
-        "bridges": [(764, 1360, 325), (1230, 1820, 1680), (2000, 2580, 1050)],
+        "bridges": [(906, 1206, 325), (1340, 1640, 1680), (2124, 2448, 1050)],
         "shrines": [(1648, 295), (2100, 1635)],
         "boss": (2890, 1050),
         "exit": (2890, 803),
@@ -283,11 +283,11 @@ REGIONS = [
             (2, 10, 108),
         ],
         "bridges": [
-            (783, 1380, 302),
-            (519, 1108, 918),
-            (854, 1445, 1617),
-            (1480, 2020, 987),
-            (1806, 2691, 1611),
+            (926, 1246, 302),
+            (646, 902, 918),
+            (1018, 1308, 1617),
+            (1622, 1942, 987),
+            (1940, 2530, 1611),
         ],
         "shrines": [(555, 1417), (2700, 412)],
         "boss": (2960, 1544),
@@ -327,33 +327,32 @@ REGIONS = [
 ]
 
 
-def bridge(x, end, y, dark):
-    # Stone viaduct with recessed arches on its south elevation.
-    x += OX
-    end += OX
+def channel(dist, grain, patches, start, end, y):
+    # Fit the banks to the abutments. Blend back into the existing contours
+    # upstream and downstream, leaving the river open behind the entire span.
     y += OY
-    n = round((end - x) / 124)
-    for i in range(n):
-        a, b = [round(x + (end - x) * j / n) for j in (i, i + 1)]
-        for row in range(7):
-            for j in range(5):
-                s.box(
-                    a + j * 28,
-                    y + 59 + row * 10,
-                    28,
-                    10,
-                    s.tone(s.shade, U(0.67, 1.08)),
-                )
-        for r, c in [
-            (0, s.bronze),
-            (2, s.light),
-            (4, s.stone),
-            (9, s.shade),
-            (12, "101724"),
-        ]:
-            s.d.pieslice(
-                (a + 9 + r, y + 76 + r, b - 9 - r, y + 191 - r), 180, 360, s.rgb(c)
-            )
+    x = start + OX
+    width = end - start
+    area = np.s_[y - 230 : y + 251, x - 96 : x + width + 97]
+    v, u = np.ogrid[-230:251, -96 : width + 97]
+    bend = np.clip((abs(v) - 74) / 85, 0, 1)
+    bank = 10 - np.minimum(u, width - u) + (12 + bend * 29) * patches[area] + 6 * grain[area]
+    along = np.clip(np.minimum(v + 230, 250 - v) / 85, 0, 1)
+    across = np.clip((np.minimum(u, width - u) + 96) / 72, 0, 1)
+    blend = along * across
+    dist[area] += (bank - dist[area]) * blend * blend * (3 - 2 * blend)
+
+
+def bridge(width, dark):
+    # Draw on a transparent layer so water and depth survive inside the arches.
+    x, end, y = 16, width + 16, 80
+    n = round(width / 150)
+    s.im = Image.new("RGBA", (width + 33, 232))
+    s.d = ImageDraw.Draw(s.im)
+    for row in range(7):
+        for u in range(x, end, 28):
+            s.box(u, y + 60 + row * 10, min(28, end - u), 10,
+                  s.tone(s.shade, U(0.67, 1.08)))
     for j in [-1, 1]:
         t = y + j * 71
         s.box(x, t - 6, end - x, 13, s.shade)
@@ -366,13 +365,37 @@ def bridge(x, end, y, dark):
             s.block(
                 u, y - 64 + j * 21, min(41, end - u), 20, s.tone(s.stone, U(0.83, 1.09))
             )
-        if (u - x) % 168 == 0 and end - u > 38:
-            s.gem(u + 20, y - 1, 15, 9, s.shade)
-            s.gem(u + 20, y - 1, 12, 7, s.bronze)
-            s.gem(u + 20, y - 1, 9, 5, s.gilt)
-            s.gem(u + 20, y - 1, 7, 4, s.accent)
-
     Cathedral(dark).viaduct(x, end, y, n)
+    return s.im
+
+
+def crossing(start, end, y, dark, alpha):
+    width = end - start
+    ground, brush = s.im, s.d
+    span = bridge(width, dark)
+    s.im, s.d = ground, brush
+    x, y = start + OX - 16, y + OY
+    # A cool shadow above the waterline leaves the moving highlights visible.
+    bottom = y + 150
+    region = np.s_[y - 80 : bottom + 2, x : x + span.width]
+    shade = np.clip((bottom + 14 - np.arange(y - 80, bottom + 2)) / 85, 0, 1)
+    opacity = np.uint8(shade[:, None] * (alpha[region] < 255) * 112)
+    s.im.paste((6, 15, 29), (x, y - 80, x + span.width, bottom + 2), Image.fromarray(opacity))
+    s.im.paste(span, (x, y - 80), span)
+    alpha[region][np.asarray(span.getchannel("A")) > 0] = 255
+    # Each opening must expose the same depth field as the river below it.
+    count = round(width / 150)
+    for i in range(count):
+        mid = start + OX + round(width * (i + .5) / count)
+        assert alpha[y, mid] == 255 and np.all(alpha[y+108:y+151, mid] < 255)
+    # Reflect only the masonry, with a broken, fading edge on the current.
+    for row in range(86):
+        v = bottom + row
+        dx = round(3 * sin(row * 0.57) + 4 * sin(0.31 * row))
+        source = span.crop((0, 229 - row, span.width, 230 - row))
+        wet = alpha[v, x + dx : x + span.width + dx] < 255
+        opacity = np.asarray(source.getchannel("A")) * wet * .52 * (1 - row / 86) ** 1.4
+        s.im.paste(source, (x + dx, v), Image.fromarray(np.uint8(opacity)))
 
 
 def landscape(dark, data):
@@ -437,6 +460,8 @@ def landscape(dark, data):
     dist += (patches * 52 + grain * 15 + rough * 5 + cloud * 64) * (
         0.22 if dark else 1.0
     )
+    for span in data["bridges"]:
+        channel(dist, grain, patches, *span)
     land = dist > 0
     # Extrude ledges in projection. Low beaches at the other banks allow wading.
     height = np.int16(np.clip(68 + cloud * 74, 32, 104))
@@ -445,6 +470,11 @@ def landscape(dark, data):
     drop = np.int16(yy) - last
     cliff = (drop <= height) & ~land
     depth = np.clip(-dist / 166 + patches * 0.13 + grain * 0.04, 0, 1)
+    # Reflected sky in the current between the piers.
+    for start, end, y in data["bridges"]:
+        v = np.arange(-140, 271)[:, None]
+        depth[y+OY-140:y+OY+271, start+OX:end+OX] *= 1 - .52 * np.exp(-((v - 146) / 68)**2)
+
 
     def ramp(v, colors):
         lut = np.array([s.rgb(c) for c in colors.split()])
@@ -620,24 +650,12 @@ def landscape(dark, data):
             grid[y - 14 : y + 14, x - a : x + a] = 0
 
     for x, end, y in data["bridges"]:
-        bridge(x, end, y, dark)
+        crossing(x, end, y, dark, alpha)
         a, b = point((x, y))
         grid[b - 79 : b + 79, a : a + end - x] = 0
         grid[b - 58 : b + 59, a : a + end - x] = 1
-        alpha[b - 78 : b + 130, a : a + end - x] = 255
-        # Extend the arch reflections down into the river. They occupy the
-        # refracted water layer, so crests pass across them in the game.
-        span = end - x
-        for row in range(94):
-            v = b + 129 + row
-            dx = round(3 * sin(row * 0.57) + 4 * sin(0.31 * row))
-            source = s.im.crop((a, v - 2 * row - 1, a + span, v - 2 * row))
-            opacity = np.where(
-                alpha[v, a + dx : a + span + dx] < 255, 186 * (1 - row / 94) ** 1.4, 0
-            )
-            s.im.paste(source, (a + dx, v), Image.fromarray(np.uint8(opacity[None, :])))
-        for u in (x + 38, end - 36):
-            add(f"pillar{dark}_2", u, y - 70, 0.88)
+        for u in (x + 7, end - 7):
+            add(f"pillar{dark}_2", u, y - 70, 0.72)
             add(f"fire{dark}", u, y + 71)
     for x, y in data["shrines"]:
         add(f"altar{dark}", x, y)
@@ -753,7 +771,12 @@ def landscape(dark, data):
         z = round(U(0.64, 1.07), 2)
         # Reserve a clear apron for the arch without shifting other placements.
         gx, gy = data["exit"]
-        if abs(x - gx) < 397 and -165 < y - gy < (537 if tree else 385):
+        over_span = any(
+            a - (190 if tree else 40) < x < b + (190 if tree else 40)
+            and 0 < y - j < (535 if tree else 395 if key.startswith("pillar") else 196)
+            for a, b, j in data["bridges"]
+        )
+        if over_span or (abs(x - gx) < 397 and -165 < y - gy < (537 if tree else 385)):
             occupied.append((x, y))
             continue
         add(key, x, y, z)
@@ -778,6 +801,7 @@ def landscape(dark, data):
             if (
                 dist[v + OY, u + OX] > 1
                 and (i < 6 or path[v + OY, u + OX] > 74)
+                and not any(a - 32 < u < b + 32 and 45 < v - j < 185 for a, b, j in data["bridges"])
                 and all(
                     (u - p) ** 2 + (v - q) ** 2 > 107**2
                     for p, q in data["shrines"] + [data["boss"], (480, 293)]

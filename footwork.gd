@@ -1,7 +1,7 @@
 extends RefCounted
 
-# A planted foot stores its world position. Only the swinging foot is
-# allowed to chase a new landing point, including while turning in place.
+# Contacts are locked in world space. At a run the trailing boot pushes
+# off before the leading one lands, so both boots can be airborne.
 const FLOOR = Vector2(1.,.75)
 const BONE = 20.25
 const HIP_HEIGHT = 45.5
@@ -27,15 +27,20 @@ var facing = 0.
 var weight = Vector2.ZERO
 var stride_height = 0.
 var landed = -1
-var running = false
+var run_mix = 0.
+var start_lift = 0.
+var start_pitch = 0.
+var takeoff = 0.
+var launch_mix = 0.
+var launch_pitch = 0.
 var first_step = true
 var brace = 0.
 
 func stance(i):
 	var front = Vector2.from_angle(facing)
 	var side = 1. if i==0 else -1.
-	var spread = smoothstep(12.,130.,speed)
-	return (front.orthogonal()*(8.5-2.6*spread)+front*(5.5+brace*4.)*(1.-smoothstep(5.,65.,speed)))*FLOOR*side
+	var spread = smoothstep(5.,92.,speed)
+	return (front.orthogonal()*(8.5-3.6*spread-.7*run_mix)+front*(5.5+brace*4.)*(1.-smoothstep(5.,65.,speed)))*FLOOR*side
 
 func reset(point,angle):
 	active = -1
@@ -47,7 +52,8 @@ func reset(point,angle):
 	weight = Vector2.ZERO
 	shift = Vector2.ZERO
 	dip = 0.
-	running = false
+	run_mix = 0.
+	takeoff = 0.
 	first_step = true
 	brace = 0.
 	u = 0.
@@ -57,6 +63,9 @@ func reset(point,angle):
 		heading[i] = facing
 		pitch[i] = 0.
 	solve(point)
+
+func step_height(rate):
+	return 2.2+3.4*smoothstep(5.,95.,rate)+10.5*run_mix
 
 func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false):
 	landed = -1
@@ -77,13 +86,15 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false):
 	facing = rotate_toward(facing,lerp_angle(angle,travel,align),dt*17.)
 	brace = move_toward(brace,1. if closing else 0.,dt*9.)
 	speed = move_toward(speed,minf(210.,rate),dt*1190.)
-	running = speed>(94. if running else 112.)
+	# Keep the current stride and its phase through both gait changes.
+	var effort = smoothstep(86.,150.,speed)
+	run_mix = move_toward(run_mix,effort,dt*4.5)
 	var intensity = smoothstep(0.,172.,speed)
-	# Keep the distance between contacts consistent in ground space. The
-	# vertical component of travel is foreshortened in the camera view.
-	var cadence = lerpf(.325,.177,smoothstep(18.,183.,rate))
+	# A longer flight allows a longer step without stretching the planted leg.
 	var ground_rate = (velocity/FLOOR).length()
-	cadence = minf(cadence, 30./maxf(ground_rate,1.))
+	var cadence = lerpf(.52,.295,smoothstep(15.,143.,rate))
+	var flight = run_mix*.38
+	cadence = minf(cadence,33./((1.-flight)*maxf(ground_rate,1.)))
 	cadence = maxf(dt,roundf(cadence/dt)*dt)
 	if closing and speed<120.: cadence = .172
 	if active<0:
@@ -91,18 +102,21 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false):
 		var other = point+stance(1-next)-sole[1-next]
 		var toe_error = absf(angle_difference(heading[next],facing))
 		var other_error = absf(angle_difference(heading[1-next],facing))
-		if rate>4. or maxf(offset.length(),other.length())>2. or maxf(toe_error,other_error)>.28:
+		if rate>4. or lift[next]>0. or maxf(offset.length(),other.length())>2. or maxf(toe_error,other_error)>.28:
 			if first_step and rate>4.:
 				next = 0 if (sole[0]-sole[1]).dot(velocity)<0. else 1
-			elif rate<4. and other.length()+other_error*4.>offset.length()+toe_error*4.:
+			elif rate<4. and lift[next]==0. and other.length()+other_error*4.>offset.length()+toe_error*4.:
 				next = 1-next
 			active = next
 			origin = sole[active]
+			start_lift = lift[active]
+			start_pitch = pitch[active]
+			takeoff = 0.
 			u = 0.
 			# Start with a half step from rest.
 			pace = cadence*(.5 if first_step else 1.)
 			if rate<4.: pace = .135
-			stride_height = 2.8+8.5*smoothstep(70.,172.,rate)
+			stride_height = step_height(rate)
 		elif speed<1.:
 			first_step=true
 	if active>=0:
@@ -112,20 +126,20 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false):
 		var support = (point-sole[1-i])/FLOOR+hip_offset(1-i)
 		if not fast and u<.7:
 			pace = lerpf(pace,cadence*(.5 if first_step else 1.),1.-exp(-dt*31.))
-			stride_height = move_toward(stride_height,2.8+8.5*smoothstep(70.,172.,speed),dt*65.)
+			stride_height = move_toward(stride_height,step_height(speed),dt*65.)
 		var duration = minf(.126,pace) if fast else pace
 		var step = dt/duration
-		if support.dot(velocity/FLOOR)>0.:
+		if takeoff==0. and support.dot(velocity/FLOOR)>0.:
 			var remaining = (19.-support.length())/maxf(1.,ground_rate)
-			step = maxf(step,(1.-u)*dt/maxf(dt,remaining+dt))
+			step = maxf(step,(1.-flight-u)*dt/maxf(dt,remaining+dt))
 		var starting = u==0.
 		u = minf(1.,u+step)
 		if u>.999: u = 1.
-		# Predict the landing at half of the *next* step past contact.
+		# Center the planted interval around the hip passing over the boot.
 		# Include only whole remaining frames and keep the target fixed at
 		# constant velocity, including when a short first step leads off.
 		var until_contact = roundf((1.-u)*duration/dt)*dt
-		var ahead = (velocity/FLOOR*cadence*.5).limit_length(16.)*FLOOR
+		var ahead = (velocity/FLOOR*cadence*(1.-flight)*.46).limit_length(16.)*FLOOR
 		var prediction = point+stance(i)+velocity*until_contact+ahead
 		if starting:
 			goal = prediction
@@ -136,16 +150,32 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false):
 		var landing = root+((goal-root)/FLOOR).limit_length(reach)*FLOOR
 		# Swing around the support boot on sharp changes of direction.
 		var arc = sin(PI*u)
-		var swing = origin.lerp(landing,smoothstep(0.,1.,u))
+		# Let the heel peel up before the knee carries the boot past the
+		# planted leg. Ease into extension before the next heel strike.
+		var swing = origin.lerp(landing,smoothstep(.07*(1.-run_mix),.96,u))
 		var gap = (swing-sole[1-i])/FLOOR
 		var outside = hip_offset(i).normalized()
 		var clearance = maxf(0.,9.-gap.dot(outside))
 		swing += outside*minf(8.,clearance)*arc*FLOOR
 		# Heel rises first, toe clears the ground, then heel leads into contact.
 		var forward = clampf(velocity.dot(Vector2.from_angle(facing))/95.,-1.,1.)
-		var roll = arc*(1.-smoothstep(.2,.8,u))-.24*arc*smoothstep(.55,.93,u)
-		pitch[i] = forward*roll*lerpf(.43,.92,intensity)
-		lift[i] = stride_height*arc*(1.+.24*sin(TAU*u))
+		var roll = arc*(1.-smoothstep(.23,.66,u))-.42*arc*smoothstep(.46,.79,u)
+		# Continue the rear heel's arc through the change of support.
+		var recover = 1.-smoothstep(0.,.42,u)
+		pitch[i] = forward*roll*lerpf(.43,.97,intensity)
+		if start_lift>0.: pitch[i] = lerpf(pitch[i],start_pitch,recover)
+		lift[i] = start_lift*recover + stride_height*arc*(1.+.32*sin(TAU*u))
+		# Transfer the trailing boot from its fixed contact into recovery.
+		# Never replant it mid-flight if the stick is released.
+		if takeoff>0. or (not fast and u>1.-flight and rate>80.):
+			var rear = 1-i
+			if takeoff==0.:
+				launch_mix = run_mix
+				launch_pitch = forward*run_mix
+			takeoff = 1.-(1.-u)/(.38*launch_mix)
+			sole[rear] += delta*smoothstep(0.,.90,takeoff)
+			lift[rear] = 15.*launch_mix*takeoff
+			pitch[rear] = launch_pitch*smoothstep(0.,.82,takeoff)
 		sole[i] = swing
 		heading[i] = rotate_toward(heading[i],facing,dt*23.)
 		phase = fposmod((u+i)*.5-.25,1.)
@@ -162,17 +192,21 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false):
 	var bias = attack
 	if active>=0:
 		var support = (sole[1-active]-point)/FLOOR
-		bias += side*clampf(support.dot(side),-8.,8.)*.22*sin(PI*u)
+		bias += side*clampf(support.dot(side),-8.,8.)*lerpf(.32,.13,run_mix)*sin(PI*u)
 	shift = shift.lerp(bias,1.-exp(-dt*32.))
 	solve(point,dt)
 
 func hip_offset(i):
-	return Vector2.from_angle(facing).orthogonal()*(5.5 if i==0 else -5.5)
+	var turn = .18*sin(phase*TAU)*smoothstep(8.,70.,speed)
+	return Vector2.from_angle(facing+turn).orthogonal()*(5.5 if i==0 else -5.5)
 
 # Lower the pelvis at long strides, then rise over the supporting boot.
 # Solve both legs from that same pelvis before projecting the joints.
 func solve(point,dt=0.):
-	var compression = 0.
+	# Flex on weight acceptance, then straighten through mid-stance.
+	var walk = 1.+cos(TAU*(u-.09))
+	var run = 1.65+2.9*cos(TAU*(u-.195))
+	var compression = lerpf(walk,run,run_mix)*smoothstep(8.,65.,speed)
 	for i in 2:
 		var span = (sole[i]-point)/FLOOR-shift-hip_offset(i)
 		var vertical = sqrt(maxf(0.,4.*BONE*BONE-span.length_squared()))

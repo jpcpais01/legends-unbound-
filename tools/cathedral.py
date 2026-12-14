@@ -416,6 +416,12 @@ class Cathedral:
             def point(angle, r, center=center, radius=(b - a) * 0.5):
                 return (center + cos(angle) * (radius - r), y + 130 - sin(angle) * (57 - r))
 
+            # Cut through the spandrel before setting the arch stones.
+            # The recessed inner course shades the water along the vault.
+            opening = [point(j * pi / 34, 18) for j in range(35)]
+            s.d.polygon(opening, (0, 0, 0, 0))
+            path(c[0], *opening, w=6)
+            path(c[2], *opening, w=2)
             for j in range(17):
                 t = j * pi / 17
                 u = t + pi / 17
@@ -429,7 +435,9 @@ class Cathedral:
             gem(center, y + 82, 7, 14, METAL[4])
             gem(center, y + 82, 4, 9, c[1])
             self.jewel_cut(center, y + 81, 2)
-            for j in (a, b):
+            for j in ([a, b] if i == 0 else [b]):
+                self.course(j, y + 140, 15, 9)
+                self.course(j, y + 127, 12, 13)
                 self.course(j, y + 119, 11, 10)
                 self.course(j, y + 109, 9, 9, True)
                 self.course(j, y + 82, 7, 27)
@@ -457,7 +465,8 @@ class Cathedral:
                 path(c[2], a, b, a + dx, b + dy)
                 a += dx
                 b += dy
-        for j in range(x + 20, end - 18, 168):
+        for i in range(1, n):
+            j = round(x + (end - x) * i / n)
             for off, col in [(20, c[2]), (18, METAL[4]), (15, c[1]), (12, METAL[3])]:
                 gem(j, y, off, off * 0.57, col)
             for i in range(8):

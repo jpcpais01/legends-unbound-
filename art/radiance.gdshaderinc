@@ -3,16 +3,29 @@
 uniform vec4 lamps[4];
 uniform vec4 hues[4];
 uniform int lamp_count = 0;
+uniform vec4 wave;
+uniform vec3 wave_color;
 
-vec3 radiance(vec2 point, float elevation) {
+// Surface normals point out of a sprite's silhouette in screen space.
+// The floor receives a wider pool as a light rises above it.
+vec3 radiance(vec2 point, float elevation, vec2 normal) {
 	vec3 light = vec3(0.);
 	for (int i=0; i<lamp_count; i++) {
 		vec4 lamp = lamps[i];
 		vec2 delta = point - lamp.xy;
 		delta.y = (delta.y + lamp.w * elevation) * (1.55 - .64 * elevation);
-		delta *= lamp.z;
-		float f = max(0., 1. - dot(delta,delta));
-		light += hues[i].rgb * (hues[i].w*f*f);
+		float h = lamp.w*lamp.z*(1.-elevation);
+		float d = dot(delta,delta);
+		float f = max(0., 1. - d*lamp.z*lamp.z/(1.+h*h));
+		float edge = max(0.,dot(normal,-delta)*inversesqrt(d+36.));
+		light += hues[i].rgb * (hues[i].w*f*f*(1.+2.35*edge)/(1.+h*h));
 	}
-	return min(light, vec3(1.25));
+	if (wave.w>0. && elevation>0.) {
+		vec2 delta = point-wave.xy+vec2(0.,39.);
+		delta.y *= 1.754;
+		float gap = length(delta)-wave.z;
+		float wrap = 1.-smoothstep(4.,76.,abs(gap));
+		light += wave_color*wave.w*wrap*(.61+.82*max(0.,normal.y));
+	}
+	return min(light, vec3(2.1));
 }

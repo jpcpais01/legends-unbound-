@@ -21,6 +21,8 @@ func touch(id,pos,pressed=true):
 func check_feet(fps):
 	var dt = 1./fps
 	var planted = true
+	var flight = true
+	var transition = true
 	var cadence = true
 	var stops = true
 	var flat = true
@@ -34,6 +36,7 @@ func check_feet(fps):
 			var point = Vector2.ZERO
 			gait.reset(point,theta)
 			var steps = 0
+			var airborne = 0
 			var height = 0.
 			var last = -1
 			for i in fps*2:
@@ -43,8 +46,14 @@ func check_feet(fps):
 				point += delta
 				gait.advance(point,delta,theta,dt,false)
 				var foot = gait.active if gait.active>=0 else gait.landed
-				if foot<0 or prior[1-foot]!=gait.sole[1-foot] or gait.lift[1-foot]!=0.: planted=false
-				if gait.pitch[1-foot]!=0.: flat=false
+				if foot<0:
+					planted=false
+				elif gait.lift[1-foot]==0.:
+					if prior[1-foot]!=gait.sole[1-foot]: planted=false
+					if gait.pitch[1-foot]!=0.: flat=false
+				elif speed==65.:
+					planted=false
+				if minf(gait.lift[0],gait.lift[1])>.01: airborne+=1
 				if absf(gait.weight.y-weight.y)>80.*dt: smooth=false
 				if gait.landed>=0:
 					if gait.pitch[gait.landed]!=0.: flat=false
@@ -52,6 +61,9 @@ func check_feet(fps):
 					last=gait.landed
 					steps+=1
 				height=maxf(height,maxf(gait.lift[0],gait.lift[1]))
+			if speed==165.:
+				if airborne<fps*.2 or airborne>fps or height<16.: flight=false
+				if steps<5 or steps>9: cadence=false
 			step_counts.append(steps)
 			heights.append(height)
 			for i in fps: gait.advance(point,Vector2.ZERO,theta,dt,false)
@@ -60,6 +72,19 @@ func check_feet(fps):
 		# A sudden corner followed by a reversal must not yank the torso
 		# down or leave the feet facing backward after the hero settles.
 		var p = Vector2.ZERO
+		gait.reset(p,theta)
+		# Ease up to a run and back down without restarting the current step.
+		for i in 3*fps:
+			var speed = 65.+100.*clampf(1.5-absf(i*dt-1.5),0.,1.)
+			var motion = Vector2.from_angle(theta)*speed*dt
+			p += motion
+			var mix = gait.run_mix
+			var phase = gait.phase
+			gait.advance(p,motion,theta,dt,false)
+			if absf(mix-gait.run_mix)>4.51*dt: transition=false
+			if i and fposmod(gait.phase-phase,1.)>4.*dt: transition=false
+			if i==fps*1.5 and gait.run_mix<.99: transition=false
+		if gait.run_mix>.01: transition=false
 		gait.reset(p,theta)
 		for turn in [0.,PI*.5,-PI*.5]:
 			var angle = theta+turn
@@ -74,9 +99,23 @@ func check_feet(fps):
 			if gait.sole[i].distance_to(p+gait.stance(i))>2.1: stops=false
 	check(flat,"boot soles are level at contact and through support at %d FPS"%fps)
 	check(smooth,"pelvis stays stable through strides and sharp turns at %d FPS"%fps)
-	check(planted,"support boot remains planted in all 16 directions at %d FPS"%fps)
+	check(transition,"continuous walk-run-walk phase and effort at %d FPS"%fps)
+	check(flight,"running includes flight and heel recovery at %d FPS"%fps)
+	check(planted,"grounded support boot remains planted in all 16 directions at %d FPS"%fps)
 	check(cadence,"faster travel alternates longer, higher strides at %d FPS"%fps)
 	check(stops,"both boots settle after release at %d FPS"%fps)
+
+func check_camera():
+	a.velocity = Vector2.RIGHT*208.
+	a.follow(0.)
+	var before = a.camera
+	a.velocity = -a.velocity
+	a.follow(1./60.)
+	check(before.distance_to(a.camera)<=1.,"a stick reversal does not snap the camera")
+	for i in 60: a.follow(1./60.)
+	check(before.distance_to(a.camera)<=36. and a.camera.x<before.x,"directional lead stays within 18 pixels")
+	a.reset()
+	check(a.look_ahead==Vector2.ZERO,"camera lead resets on region entry")
 
 func check_combo(fps):
 	a.gear.equipped[0] = 0
@@ -130,6 +169,66 @@ func check_spacing():
 	for i in 80: a._process(1./60.)
 	check(a.hero.x>start.x+118.,"running can slip through a pack")
 
+func check_relics():
+	var old = ConfigFile.new()
+	var old_slots = [5,2,2,2,1]
+	var old_ranks = [[7,0,2,0,0,4],[1,0,6],[1,0,3],[2,0,9],[5,11]]
+	old.set_value("hero","slots",old_slots)
+	old.set_value("hero","ranks",old_ranks)
+	old.set_value("hero","kills",145)
+	old.set_value("hero","cycle",3)
+	old.set_value("hero","muted",true)
+	old.save(a.Gear.PATH)
+	var migrated = a.Gear.new()
+	migrated.restore()
+	var valid = migrated.equipped==old_slots and migrated.kills==145 and migrated.muted and migrated.cycle==3
+	var total = 0
+	for slot in 5:
+		var ranks = migrated.ranks[slot]
+		total += ranks.size()
+		if ranks.slice(0,old_ranks[slot].size())!=old_ranks[slot]: valid=false
+		var pending = []
+		for i in ranks.count(0):
+			var item = migrated.roll_drop(slot,pending,i%2==1)
+			if ranks[item] or pending.has({"slot":slot,"item":item}): valid=false
+			pending.append({"slot":slot,"item":item})
+	check(valid and total==30,"old saves retain equipment, ranks, settings and progress with all new drops reachable")
+	for item in range(6,12):
+		a.gear.equipped[0] = item
+		a.reset()
+		a.started = true
+		a.face = 0.
+		a.hp -= 35
+		var before = a.hp
+		var near = a.dict_mob(a.hero+Vector2(103,0),0,1000)
+		var far = a.dict_mob(a.hero+Vector2(200,0),0,1000)
+		a.mobs = [near,far]
+		for m in a.mobs: m.wait = 10.
+		a.cast(1)
+		var first = 1000
+		for i in 54:
+			a._process(1./60.)
+			if i==14: first=near.hp
+		valid = near.hp<1000 and a.fields.is_empty()
+		match item:
+			6: valid = valid and a.hp>before and a.hp<=a.gear.max_hp()
+			7: valid = valid and near.hp<first and first<1000
+			8: valid = valid and far.hp<1000 and first<1000
+			9: valid = valid and far.hp<1000 and first==1000
+			10: valid = valid and near.slow>0 and far.slow>0
+			11: valid = valid and far.hp<1000 and a.shots.any(func(s): return s.struck.size()==2)
+		check(valid,a.Gear.SKILLS[item]+" applies its special effect")
+	for cape in [3,4]:
+		a.gear.equipped[2] = cape
+		a.reset()
+		a.started = true
+		var near = a.dict_mob(a.hero+Vector2(103,0),0,1000)
+		a.mobs = [near]
+		a.projectile(a.hero+Vector2(110,0),Vector2.RIGHT,30.,1,a.RED,true)
+		a.cast(2)
+		for i in 15: a._process(1./60.)
+		check(near.slow>4. if cape==3 else (a.invul>2. and a.shots.is_empty()),a.Gear.SUPERS[cape]+" applies its special effect")
+
 func _initialize():
 	run.call_deferred()
 
@@ -142,10 +241,45 @@ func run():
 	a = load("res://Arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
-	# Shared thigh plus three sets of shin, directional knees and boots.
-	var limbs = 1+3*(1+2*16)
-	check(a.frames.views==16 and a.frames.hands.size()==16*139 and a.sources.size()==16*139*11+4*16*31+6+limbs,"every actor pose and weapon is present")
+	# Thigh plus four sets of shin, knee and boot, all directional.
+	var limbs = 16*(1+4*3)
+	check(a.frames.views==16 and a.frames.hands.size()==16*179 and a.sources.size()==16*179*18+4*16*31+12+192+limbs,"every actor pose and weapon is present")
+	check_camera()
+	var held = {}
+	for i in 192:
+		var id = int(a.frames.held)+i
+		var pivot = Vector2(0,-34)
+		if Rect2(a.offsets[id],a.sources[id].size).has_point(pivot):
+			held[[a.pages[id],a.sources[id]]] = true
+	check(held.size()==192 and a.frames.grips.size()==192,"each weapon has 16 distinct views anchored at the wrist")
 	var valid = true
+	for layer in a.LAYERS:
+		var views = {}
+		for row in 16:
+			var id = a.hero_pose(row,"idle",0.)*a.LAYERS+layer
+			views[[a.pages[id],a.sources[id],a.offsets[id]]] = true
+		if views.size()!=16: valid = false
+	for start in range(int(a.frames.limbs),a.sources.size(),16):
+		var views = {}
+		for id in range(start,start+16):
+			views[[a.pages[id],a.sources[id],a.offsets[id]]] = true
+		if views.size()!=16: valid = false
+	check(valid,"all armor, cloaks, crowns and individual leg pieces turn through 16 views")
+	valid = true
+	for state in ["cut","return","drive","draw","cast"]:
+		for tick in 19:
+			for layer in range(4,a.LAYERS):
+				var views = {}
+				for row in 16:
+					var pose = a.hero_pose(row,state,tick/18.)
+					var id = pose*a.LAYERS+layer
+					views[[a.pages[id],a.sources[id],a.offsets[id]]] = true
+					if layer==4:
+						var wrist = a.frames.hands[pose]
+						if wrist.size()!=5 or not Rect2(a.offsets[id],a.sources[id].size).has_point(Vector2(wrist[0],wrist[1])): valid=false
+				if views.size()!=16: valid=false
+	check(valid,"all 19 frames of five attack clips have directional layers and attached hands")
+	valid = true
 	for i in a.sources.size():
 		var bounds = Rect2(Vector2.ZERO,a.FIGURES[a.pages[i]].get_size())
 		if not a.sources[i].has_area() or not bounds.encloses(a.sources[i]): valid = false
@@ -158,7 +292,7 @@ func run():
 		for k in 4:
 			var first = a.mob_piece(k,i,"run",0.)
 			if first!=int(a.frames.enemies)+(k*16+i)*31: valid=false
-		if a.hero_pose(i,"cut",a.CONTACT)!=i*139+50: valid=false
+		if a.hero_pose(i,"cut",a.CONTACT)!=i*179+90: valid=false
 	check(valid,"nearest facing and clip offsets over all sixteen sectors")
 	var pos = a.hero
 	touch(0,a.STICK+a.bottom_left+Vector2(45,12))
@@ -180,6 +314,14 @@ func run():
 		for point in w.data.caches+w.data.packs+w.data.shrines+[w.data.boss,w.data.exit]:
 			reachable = reachable and w.path(a.hero,point).size()>0
 		check(reachable,"all objectives reachable in region %d"%region)
+		var bridges = true
+		for span in w.data.bridges:
+			var start = Vector2(span[0]-24,span[2])
+			var end = Vector2(span[1]+24,span[2])
+			var mid = start.lerp(end,.5)
+			if not w.clear_line(start,end) or w.wet(mid) or w.walkable(mid+Vector2.DOWN*112):
+				bridges = false
+		check(bridges,"all bridge approaches connect and the channels block travel in region %d"%region)
 		var shore = Vector2(1060,320)
 		check(not w.clear_line(shore,shore+Vector2.UP*200) and w.walkable(w.move(shore,Vector2.UP*200)),"deep water blocks attacks and dashes")
 		touch(0,Vector2(798,45)+a.top_right)
@@ -232,9 +374,10 @@ func run():
 	check(a.gear.cycle==1 and a.area==0,"cycle advance")
 	touch(0,Vector2(860,45)+a.top_right)
 	var idx = 1
-	while idx<6 and a.gear.ranks[0][idx]==0: idx+=1
-	touch(0,Vector2(600,172+idx*49))
-	check(idx<6 and a.gear.equipped[0]==idx,"equip dropped weapon")
+	while idx<12 and a.gear.ranks[0][idx]==0: idx+=1
+	if idx>=6: touch(0,a.BAG_OFFSET+Vector2(710,131))
+	touch(0,a.BAG_OFFSET+Vector2(600,172+(idx%6)*49))
+	check(idx<12 and a.gear.equipped[0]==idx,"equip dropped weapon")
 	var reader = a.Gear.new()
 	reader.restore()
 	check(reader.equipped==a.gear.equipped and reader.kills==a.gear.kills and reader.ranks==a.gear.ranks,"saved progress")
@@ -243,9 +386,9 @@ func run():
 	check(a.screen=="lost","defeat")
 	touch(0,Vector2(480,335))
 	check(a.screen=="" and a.hp==a.gear.max_hp() and a.gear.equipped[0]==idx,"retry retains equipment")
-	for k in 6:
+	for k in 12:
 		a.gear.equipped[0] = k
-		a.gear.equipped[2] = k%3
+		a.gear.equipped[2] = k%5
 		a.reset()
 		a.started = true
 		a.cast(1)
@@ -282,7 +425,7 @@ func run():
 	a.menu_click(Vector2(650,222))
 	check(not a.pending and a.swing==0 and a.cooldown[0]==0,"swapping weapons clears a pending windup")
 	a.change_screen("")
-	for k in 6:
+	for k in 12:
 		a.gear.equipped[0] = k
 		a.reset()
 		a.started = true
@@ -297,6 +440,12 @@ func run():
 		check_feet(fps)
 		check_combo(fps)
 	check_spacing()
+	var prior = a.gear.ranks[0].duplicate()
+	var drop = {"slot":0,"boss":true,"item":a.gear.roll_drop(0,[])}
+	a.drops.append(drop)
+	a.collect(drop)
+	check(a.gear.ranks[0][drop.item]==prior[drop.item]+2,"the displayed boss weapon is awarded at double rank")
+	check_relics()
 	a.sound.music.stop()
 	for voice in a.sound.voices: voice.stop()
 	await create_timer(.45).timeout

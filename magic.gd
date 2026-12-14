@@ -58,13 +58,36 @@ func paint(a,m):
 func ground_pass(a,actors):
 	count = 0
 	wave = Vector4.ZERO
+	if a.pending:
+		var power = a.progress()/a.CONTACT
+		var tint = [GOLD,SURF,PLASMA,SURF,PLASMA][a.attack_cape] if a.action==2 else [FIRE,FROST,GALE,FIRE,PLASMA,GOLD][a.attack_weapon]
+		light(a.hero+Vector2.from_angle(a.attack_dir)*26.,tint,109.,54.,.61*power*power)
 	for f in a.effects:
 		var t = 1.-f.t/f.life
 		match f.kind:
 			"rush","spear": rush(a,actors,f,t)
-			"frost": frost(a,actors,f,t)
+			"frost","bloom": frost(a,actors,f,t)
 			"cyclone": cyclone(a,actors,f,t)
 			"solar","tide","storm": ritual(a,actors,f,t)
+			"well","fuse","collapse","eruption": field(a,actors,f,t)
+			"ward","briar": aura(a,actors,f,t)
+			"drain":
+				for i in 5:
+					var u = clampf(t*1.35-i*.08,0.,1.)
+					var p = f.p.lerp(f.extra,u)
+					queue(actors,"wound",p,42.+sin(u*PI)*(42.+7*i),2,Vector2.ONE*.42,0.,sin(u*PI))
+				light(f.p.lerp(f.extra,t),f.c,120.,50.,sin(PI*t))
+			"arc":
+				var path = PackedVector2Array()
+				var delta = f.extra-f.p
+				for i in 13:
+					var bend = delta.normalized().orthogonal()*sin(i*12.44+t*29.)*sin(i*PI/12.)*14.
+					path.append(f.p+delta*i/12.+bend-Vector2(0,49))
+				actors.append({"k":-6,"p":f.p.lerp(f.extra,.5),"path":path,"fade":1.-t})
+				light(f.p.lerp(f.extra,.5),GALE,153.,49.,1.-t)
+			"solar_spark":
+				queue(actors,"flash",f.p,36.,t*6,Vector2.ONE*1.5,0.,1.-t)
+				light(f.p,GOLD,95.,36.,1.-t)
 			"thunder":
 				var intensity = (1.-t)*(.81+.19*cos(t*31.))
 				light(f.p,PLASMA,128.,48.,intensity)
@@ -73,17 +96,70 @@ func ground_pass(a,actors):
 			"rupture":
 				stamp(a,"scorch",f.p,0,Vector2.ONE*(f.extra/58.),0.,1.-t)
 				light(f.p,a.RED,f.extra*1.35,12.,1.-t)
-			"impact": light(f.p+Vector2(0,46),f.c,95.,46.,(1.-t)*.62)
+			"impact":
+				var foot = f.p+Vector2(0,f.extra[2])
+				light(foot,f.c,113.,f.extra[2],(1.-t)*.86)
+				actors.append({"k":-5,"p":foot+Vector2.DOWN*8.,"effect":f})
+			"echo","claw":
+				var depth = 42. if f.kind=="claw" else -1.
+				actors.append({"k":-5,"p":f.p+Vector2(0,depth),"effect":f})
+			"slash":
+				var side = 1. if f.extra[2]==1 else -1.
+				var rot = f.extra[0]+side*(-.44+1.67*(1.-pow(1.-t,3)))
+				var scale = f.extra[1]/101.*(.96+t*.22)
+				var key = "rend" if f.c==a.RED else ("cleave" if f.c==a.ICE else "slash")
+				var height = 51. if f.c==a.RED else 49.
+				sweep(actors,key,f.p+Vector2(0,height),height,rot,scale,side,t*6,1.-smoothstep(.46,1.,t))
+			"pierce":
+				var v = Vector2.from_angle(f.extra[0])
+				var reach = f.extra[1]*(1.11-.27*pow(1.-t,2))
+				queue(actors,"pierce",f.p+Vector2(0,49)+v*reach,49.,t*6,Vector2(reach/104.,.84),f.extra[0],minf(1.,(1.-t)*2.))
 	for s in a.shots: projectile(a,actors,s)
-	a.ground.material.set_shader_parameter("wave",wave)
-	a.ground.material.set_shader_parameter("wave_color",wave_color)
 	a.ground.material.set_shader_parameter("ground_at",a.ground.position)
 	a.ground.material.set_shader_parameter("ground_scale",a.ground.scale)
 	for mat in [a.material,a.ground.material]:
+		mat.set_shader_parameter("wave",wave)
+		mat.set_shader_parameter("wave_color",wave_color)
 		mat.set_shader_parameter("lamp_count",count)
 		if count:
 			mat.set_shader_parameter("lamps",lamps)
 			mat.set_shader_parameter("hues",hues)
+
+func field(a,actors,f,t):
+	var gravity = f.kind in ["well","collapse"]
+	var bursting = f.kind in ["collapse","eruption"]
+	var fade = 1.-smoothstep(.42,1.,t) if bursting else .4+.6*t
+	var radius = f.extra*((.13+.87*t) if bursting else (1.-.86*t if gravity else 1.))
+	light(f.p,f.c,f.extra*1.45,22.,fade)
+	stamp(a,"rift" if gravity else "crown",f.p,t*16,Vector2(1.,.57)*radius/123.,0.,fade)
+	for i in 12:
+		var v = Vector2.from_angle(i*TAU/12.+t*(2. if gravity else .28))
+		var p = f.p+v*Vector2(1.,.57)*radius
+		var z = .6+.35*sin(i*13.4)
+		if bursting:
+			queue(actors,"burst" if gravity else "flame",p,40.*sin(t*PI)*z,t*19+i,Vector2.ONE*z,0.,fade)
+		else:
+			queue(actors,"burst" if gravity else "flash",p,z*28.*t,1,Vector2.ONE*.39,0.,fade)
+
+func aura(a,actors,f,t):
+	var ward = f.kind=="ward"
+	var r = f.extra*(.2+.65*(1.-pow(1.-t,4)))
+	var fade = 1.-smoothstep(.53,1.,t)
+	wave = Vector4(f.p.x,f.p.y,r,fade)
+	wave_color = Vector3(f.c.r,f.c.g,f.c.b)
+	light(f.p,f.c,r+38.,46.,fade*.92)
+	stamp(a,"rift" if ward else "foam",f.p,t*16,Vector2(1.,.57)*r/123.,0.,fade)
+	for i in 20:
+		var v = Vector2.from_angle(i*TAU/20.+t)
+		var point = f.p+v*Vector2(1.,.57)*r
+		if ward:
+			var spot = a.hero+v*Vector2(57.,31.)
+			queue(actors,"burst",spot,48.+34.*sin(i*2.5+t*6.),1,Vector2.ONE*.41,0.,fade)
+			queue(actors,"burst",point,32.*sin(t*PI),t*11+i,Vector2.ONE*.62,0.,fade)
+		else:
+			var z = sin(t*PI)*(.6+.25*sin(i*4.))
+			queue(actors,"shock",point,z*61.,1,Vector2(.44,z),v.x*.53,fade)
+			stamp(a,"crack",point,0,Vector2.ONE*.67,0.,fade)
 
 func rush(a,actors,f,t):
 	var v = Vector2.from_angle(f.extra[0])
@@ -112,7 +188,7 @@ func frost(a,actors,f,t):
 	for i in 11:
 		var angle = f.extra+i*TAU/11.
 		var v = Vector2.from_angle(angle)
-		var p = f.p+v*Vector2(158.,112.)*(1.+.12*sin(i*7.1))
+		var p = f.p+v*Vector2(158.,112.)*(.72 if f.kind=="bloom" else 1.)*(1.+.12*sin(i*7.1))
 		var age = t-.076*(1.-cos(angle-f.extra))
 		if age<=0.: continue
 		var height = smoothstep(0.,.14,age)*(1.-smoothstep(.5,.82,age))
@@ -120,13 +196,16 @@ func frost(a,actors,f,t):
 		var z = (.76+.19*sin(i*14.)+.22*cos(angle-f.extra))*(1.-.33*maxf(0.,v.y))
 		stamp(a,"crack",p,0,Vector2.ONE*z,0.,1.-t)
 		a.shadow(p,24.*z*height)
-		stamp(a,"ice",p,i,Vector2(z,-z*height*.35),-.38,opacity*.34,Color("111728"))
+		var ice = frames.ice[i%frames.ice.size()]
+		a.draw_set_transform_matrix(a.shadow_plane(p).scaled_local(Vector2(z,z*height)))
+		a.draw_texture_rect_region(SHEET,ice[1],ice[0],Color("101328",opacity*.42))
+		a.draw_set_transform(Vector2.ZERO)
 		if i%3==0: light(p,FROST,149.,38.,height*.93)
 		queue(actors,"ice",p,0.,i,Vector2(z,z*height),0.,opacity)
 		if age>.46:
 			queue(actors,"shock",p,31.*z,(age-.46)*27,Vector2.ONE*z,0.,opacity)
-	if t<.34:
-		stamp(a,"cleave",f.p-Vector2(0,40),t*21,Vector2.ONE*1.78,f.extra-.47+t*4.,1.-smoothstep(.12,.34,t))
+	if t<.34 and f.kind=="frost":
+		sweep(actors,"cleave",f.p,40.,f.extra-.47+t*4.,1.78,1.,t*21,1.-smoothstep(.12,.34,t))
 
 func cyclone(a,actors,f,t):
 	var scale = .68+.92*sin(PI*t)
@@ -138,9 +217,7 @@ func cyclone(a,actors,f,t):
 		var z = scale*(1.12-i*.18)
 		# Flatten the orbit while the ribbons climb past each other.
 		var height = 6.+t*40.+i*18.
-		var center = f.p-Vector2(0,height)
-		var depth = Vector2(f.p.x,point.y)
-		actors.append({"k":-3,"p":depth,"center":center,"rot":angle,"z":z,"frame":int(t*17)+i,"opacity":fade})
+		sweep(actors,"spin",f.p,height,angle,z,-1.,int(t*17)+i,fade)
 		light(point,FIRE,126.,height,.84*fade)
 		stamp(a,"scorch",point,0,Vector2(.59,.43),0.,.57*fade)
 		for j in 8:
@@ -149,11 +226,28 @@ func cyclone(a,actors,f,t):
 			var size = .19+.13*cos(j*2.4+t*19.)
 			queue(actors,"flame",foot,height*.52,int(t*21)+j,Vector2(size,size),0.,fade*.87)
 
-func orbit(a,m):
-	var plane = Transform2D(0.,Vector2(1.,.57),0.,m.center.round())
-	a.draw_set_transform_matrix(plane.rotated_local(m.rot).scaled_local(Vector2(m.z,-m.z)))
-	var rects = frames.spin[m.frame%6]
-	a.draw_texture_rect_region(SHEET,rects[1],rects[0],Color(Color.WHITE,m.opacity))
+# Split a curved sweep into adjacent strips along the painted arc. Sort
+# each by the floor underneath it so a single stroke wraps around actors.
+func sweep(actors,key,center,height,angle,scale,side,frame,opacity):
+	if opacity<.015: return
+	var sheet = frames[key]
+	var rects = sheet[int(frame)%sheet.size()]
+	var flatten = .57 if key=="spin" else .78
+	var plane = Transform2D(0.,Vector2(1.,flatten),0.,center.round())
+	plane = plane.rotated_local(angle).scaled_local(Vector2(scale,scale*side))
+	var raised = plane.translated(Vector2.UP*height)
+	for y in range(0,int(rects[0].size.y),12):
+		var length = minf(12.,rects[0].size.y-y)
+		var local_y = rects[1].position.y+y+.5*length
+		var point = plane*Vector2(sqrt(maxf(0.,94.*94.-local_y*local_y)),local_y)
+		var size = Vector2(rects[0].size.x,length)
+		actors.append({"k":-3,"p":point,"pose":raised,"opacity":opacity,
+			"src":Rect2(rects[0].position+Vector2(0,y),size),
+			"dst":Rect2(rects[1].position+Vector2(0,y),size)})
+
+func ribbon(a,m):
+	a.draw_set_transform_matrix(m.pose)
+	a.draw_texture_rect_region(SHEET,m.dst,m.src,Color(Color.WHITE,m.opacity))
 	a.draw_set_transform(Vector2.ZERO)
 
 func ritual(a,actors,f,t):
@@ -208,6 +302,11 @@ func projectile(a,actors,s):
 	var arrow = not s.enemy and s.c==a.GOLD
 	var key = "arrow" if arrow else "comet"
 	var color = GOLD if arrow else PLASMA
+	if s.relic==a.Gear.Weapon.WINTERBLOOM:
+		color = FROST
+		key = "pierce"
+	elif s.relic==a.Gear.Weapon.DAWNSTRING:
+		key = "blaze"
 	if s.enemy:
 		key = "hex" if s.c==a.RED else "comet"
 		color = s.c
@@ -224,14 +323,19 @@ func projectile(a,actors,s):
 		for j in 3:
 			var u = fposmod(age*7.+j*.33+s.lane*.43,1.)
 			var trail = p-v*(18.+u*72.)+v.orthogonal()*sin(u*7.+j)*6.
-			queue(actors,"flash" if arrow else "burst",trail,lift,1,Vector2.ONE*(.24-.14*u),v.angle(),1.-u)
+			queue(actors,"flash" if arrow else ("shock" if color==FROST else "burst"),trail,lift,1,Vector2.ONE*(.24-.14*u),v.angle(),1.-u)
 	light(p,color,76.,lift,.51 if s.enemy else .56)
-	a.shadow(p,8. if arrow else 12.)
+	# Keep the moving silhouette on the floor below the raised missile.
+	var shade = frames[key][posmod(int(age*23)+s.lane,frames[key].size())]
+	var offset = Vector2(.32,.23) if a.area else Vector2(.51,.29)
+	a.draw_set_transform(p+offset*lift,v.angle(),Vector2.ONE*scale)
+	a.draw_texture_rect_region(SHEET,shade[1],shade[0],Color("081026",.33))
+	a.draw_set_transform(Vector2.ZERO)
 	queue(actors,key,p,lift,int(age*23)+s.lane,Vector2.ONE*scale,v.angle())
 
 func charge(a,hand,u):
 	var key = ["flash","shock","shock","flash","burst","flash"][a.attack_weapon]
-	if a.action==2: key = ["flash","shock","burst"][a.attack_cape]
+	if a.action==2: key = ["flash","shock","burst","shock","burst"][a.attack_cape]
 	var c = {"flash":GOLD,"shock":FROST,"burst":PLASMA}[key]
 	a.halo(hand,c,13.+17.*u,.52)
 	if a.action or a.attack_weapon==4:
@@ -239,7 +343,7 @@ func charge(a,hand,u):
 			var pos = hand+Vector2.from_angle(i*TAU/5.+u)*(36.-u*31.)
 			stamp(a,key,pos,1,Vector2.ONE*u*.26)
 
-func overlay(a,f):
+func contact(a,f):
 	var fade = f.t/f.life
 	var t = 1.-fade
 	match f.kind:
@@ -253,16 +357,6 @@ func overlay(a,f):
 			var size = 1.27 if f.extra[1] else .92
 			a.halo(f.p,f.c,46.*size,.46*fade)
 			stamp(a,key,f.p,t*8,Vector2.ONE*size,f.extra[0],minf(1.,fade*3.))
-		"slash":
-			var signum = 1. if f.extra[2]==1 else -1.
-			var rot = f.extra[0]+signum*(-.44+1.67*(1.-pow(fade,3)))
-			var scale = f.extra[1]/101.*(.96+t*.22)
-			var key = "rend" if f.c==a.RED else ("cleave" if f.c==a.ICE else "slash")
-			stamp(a,key,f.p,t*6,Vector2(scale,scale*signum),rot,1.-smoothstep(.46,1.,t))
-		"pierce":
-			var v = Vector2.from_angle(f.extra[0])
-			var reach = f.extra[1]*(1.11-.27*fade*fade)
-			stamp(a,"pierce",f.p+v*reach,t*6,Vector2(reach/104.,.84),f.extra[0],minf(1.,fade*2.))
 		"claw":
 			for i in [-1,0,1]:
 				var v = Vector2.from_angle(f.extra+.88)
@@ -271,5 +365,6 @@ func overlay(a,f):
 		"echo":
 			var pose = a.hero_pose(a.direction_index(f.extra[0]),f.extra[1],f.extra[2])
 			var e = a.gear.equipped
-			for layer in [6+e[2],e[3],3+e[1],9+e[4]]:
-				a.piece(pose*11+layer,f.p,1.,Color(.64,1.42,1.95,fade*.36))
+			var order = [3,1,2,4] if sin(f.extra[0])<0. else [2,3,1,4]
+			for slot in order:
+				a.piece(pose*a.LAYERS+a.SLOT_START[slot]+e[slot],f.p,1.,Color(.64,1.42,1.95,fade*.36))

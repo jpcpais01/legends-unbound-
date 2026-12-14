@@ -2,6 +2,7 @@ extends Node2D
 const Gear = preload("res://gear.gd")
 const DESIGN_SIZE = Vector2(960,540)
 const CENTER = Vector2(480,293)
+const BAG_OFFSET = Vector2(44,0)
 const STICK = Vector2(106,434)
 const KEYS = [KEY_J,KEY_K,KEY_L]
 const BUTTONS = [Vector2(863,446),Vector2(762,463),Vector2(855,347)]
@@ -13,6 +14,7 @@ const GOLD = Color("dbb578")
 const ICE = Color("91d5dc")
 const RED = Color("ee4432")
 const VIOLET = Color("c78cb9")
+var frames = JSON.parse_string(FileAccess.get_file_as_string("res://art/frames.json"))
 var gear = Gear.new()
 var sound = preload("res://sound.gd").new()
 var hero = CENTER
@@ -33,10 +35,12 @@ var target = null
 var step = Vector2.ZERO
 var action = 0
 var clip = "cut"
+var attack_item = 0
 var attack_weapon = 0
 var attack_cape = 0
 var power = 0
-var blast_rank = 0
+var blast = 0
+var fields = []
 var chain_left = 0.
 var buffered = -1
 var buffer_left = 0.
@@ -61,10 +65,13 @@ var world = preload("res://exploration.gd").new()
 var exploring = true
 var camera = Vector2.ZERO
 var focus_point = Vector2.ZERO
+var look_ahead = Vector2.ZERO
 var gate_view = 0.
 var guardian = null
 var screen = ""
 var slot = 0
+var page = 0
+var inspected = -1
 var started = false
 var news = ""
 var notice = 0.
@@ -88,15 +95,13 @@ func update_layout():
 	var viewport = get_viewport_rect()
 	extra = (viewport.size-DESIGN_SIZE)*.5
 	position = extra-camera
-	var safe = viewport
-	if OS.get_name() in ["Android","iOS"]:
-		var pixels = Rect2(DisplayServer.get_display_safe_area())
-		if pixels.has_area():
-			safe = viewport.intersection(get_viewport().get_screen_transform().affine_inverse()*pixels)
-	top_left = safe.position-extra
-	top_right = Vector2(safe.end.x-extra.x-DESIGN_SIZE.x,top_left.y)
-	bottom_left = Vector2(top_left.x,safe.end.y-extra.y-DESIGN_SIZE.y)
-	bottom_right = Vector2(top_right.x,bottom_left.y)
+	# Android draws edge to edge. Apply one symmetric margin to the whole
+	# viewport instead of adding a second device-specific status bar inset.
+	var inset = (viewport.size*.03).round()
+	top_left = inset-extra
+	top_right = Vector2(-top_left.x,top_left.y)
+	bottom_left = -top_right
+	bottom_right = -top_left
 	# A rotation or window resize invalidates positions of held touches.
 	touches.clear()
 	stick_id = -10
@@ -134,6 +139,7 @@ func reset():
 	follow(0.)
 	level = 1+int(gear.kills/12.)
 	shots.clear()
+	fields.clear()
 	effects.clear()
 	drops.clear()
 	mobs.clear()
@@ -151,7 +157,10 @@ func reset():
 func follow(dt):
 	var bounds = world.ORIGIN+extra
 	var limit = world.ORIGIN+Vector2(world.SIZE)*world.TILE-DESIGN_SIZE-extra
-	var aim = (hero-CENTER+velocity*.39).clamp(bounds,limit)
+	# Ease a short lead independently so reversing the stick cannot whip the view.
+	var lead = (velocity*.11).limit_length(18.)
+	look_ahead = look_ahead.lerp(lead,1.-exp(-dt*5.) if dt else 1.)
+	var aim = (hero-CENTER+look_ahead).clamp(bounds,limit)
 	# Reveal the high spire on approach. Never pull the camera away from a fight.
 	var reveal = 1.-smoothstep(115.,322.,hero.distance_to(world.data.exit))
 	if guardian!=null and guardian.hp>0: reveal = 0.
@@ -188,7 +197,8 @@ func travel():
 	for p in world.data.caches:
 		if p not in world.opened and hero.distance_to(p)<53:
 			world.opened.append(p)
-			collect({"slot":randi()%5,"boss":true})
+			var part = randi()%5
+			collect({"slot":part,"item":gear.roll_drop(part,drops,true),"boss":true})
 			gear.save()
 	for p in world.data.shrines:
 		if p not in world.lit and hero.distance_to(p)<65:
@@ -227,6 +237,8 @@ func change_screen(s):
 	stick_id = -10
 	stick = Vector2.ZERO
 	if s == "bag":
+		inspected = -1
+		page = int(gear.equipped[slot]/Gear.PAGE_SIZE)
 		unread = false
 	queue_redraw()
 
@@ -245,11 +257,20 @@ func menu_click(p):
 		if p.distance_to(Vector2(801,91)) < 28 or not Rect2(28,58,817,424).has_point(p):
 			change_screen("")
 		elif p.x > 229 and p.x < 418 and p.y >= 177 and p.y < 437:
+			inspected = -1
 			slot = int((p.y-177)/52)
+			page = int(gear.equipped[slot]/Gear.PAGE_SIZE)
 			queue_redraw()
-		elif p.x > 438 and p.x < 805 and p.y >= 155:
-			var idx = int((p.y-155)/49)
-			if idx < gear.ranks[slot].size() and gear.ranks[slot][idx] > 0:
+		elif slot==0 and Rect2(442,111,354,42).has_point(p):
+			inspected = -1
+			page = int((p.x-442)/177)
+			queue_redraw()
+		elif Rect2(442,155,354,49*Gear.PAGE_SIZE).has_point(p):
+			var idx = page*Gear.PAGE_SIZE+int((p.y-155)/49)
+			if idx>=gear.ranks[slot].size(): return
+			inspected = idx
+			queue_redraw()
+			if gear.ranks[slot][idx] > 0:
 				var lost = gear.max_hp()-hp
 				if idx!=gear.equipped[slot] and (slot==0 or slot==2) and swing>0:
 					# Cancel windup if the source item changes while paused.
@@ -261,7 +282,6 @@ func menu_click(p):
 				hp = maxi(1,gear.max_hp()-lost)
 				sound.play(4)
 				gear.save()
-				queue_redraw()
 		return
 	if Rect2(354,310,252,55).has_point(p):
 		if screen == "pause":
@@ -306,7 +326,7 @@ func _input(e):
 			stick = Vector2.ZERO
 		return
 	if screen != "":
-		menu_click(p)
+		menu_click(p-BAG_OFFSET if screen=="bag" else p)
 		return
 	var corner = p-top_right
 	if corner.y < 86 and corner.x > 765:
@@ -345,13 +365,14 @@ func hurt(amount):
 
 func hit(m,amount,push=0.,element=GOLD):
 	if m.hp <= 0: return
-	var crit = randf() < (min(gear.rank_at(4),15)*2+gear.equipped[4]*6)*.01
+	var crit = randf() < gear.bonus(4,gear.equipped[4])*.01
 	var dmg = maxi(1,roundi(amount*(1.85 if crit else 1.)))
 	m.hp -= dmg
 	m.awake = true
 	m.flash = .125
-	var point = m.p-Vector2(0,46 if m.k!=3 else 78)
-	fx("impact",point,element,.27,[hero.angle_to_point(m.p),crit])
+	var height = 46. if m.k!=3 else 78.
+	var point = m.p-Vector2(0,height)
+	fx("impact",point,element,.27,[hero.angle_to_point(m.p),crit,height])
 	m.push = hero.direction_to(m.p)*push*(.24 if m.k==3 else 1.)
 	fx("text",Vector2(m.p.x,m.p.y-(86 if m.k!=3 else 136)),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
 	sparks(m.p-Vector2(0,41),GOLD if crit else element,5)
@@ -371,10 +392,10 @@ func hit(m,amount,push=0.,element=GOLD):
 			fx("text",hero-Vector2(0,80),GOLD,1.3,"LEVEL "+str(level),Vector2(0,-30))
 		if m.k == 3 or gear.kills%3==1:
 			var part = 0 if gear.kills==1 or m.k==3 else randi()%5
-			drops.append({"p":m.p,"t":0.,"slot":part,"boss":m.k==3})
+			drops.append({"p":m.p,"t":0.,"slot":part,"item":gear.roll_drop(part,drops,m.k==3),"boss":m.k==3})
 
 func collect(d):
-	news = gear.drop(d.slot,d.boss)
+	news = gear.drop(d.slot,d.item,d.boss)
 	unread = true
 	notice = 2.
 	sound.play(4)
@@ -383,17 +404,27 @@ func collect(d):
 func collect_all():
 	for d in drops.duplicate(): collect(d)
 
-func projectile(p,dir,speed,amount,c,enemy,lane=0):
-	shots.append({"p":p,"v":dir*speed,"dmg":amount,"c":c,"enemy":enemy,"t":2.1,"lane":lane})
+func projectile(p,dir,speed,amount,c,enemy,lane=0,relic=-1):
+	shots.append({"p":p,"v":dir*speed,"dmg":amount,"c":c,"enemy":enemy,"t":2.1,"lane":lane,"relic":relic,"struck":[]})
+
+func carry_angle(weapon,facing):
+	if weapon%Gear.FAMILIES==5: return 1.04*sin(PI*.5-facing+.88)
+	# Interpolate between the projected grips as the hero turns.
+	var view = fposmod((PI*.5-facing)*16./TAU,16.)
+	var row = int(view)
+	var from = frames.grips[weapon*16+row][0]
+	var to = frames.grips[weapon*16+(row+1)%16][0]
+	return lerp_angle(from,to,view-row)
 
 func guard_angle(weapon):
-	if weapon==5: return face
-	var side = tanh(1.95*cos(face)+.87*sin(face))
-	var sway = sin(feet.phase*TAU)*.105*smoothstep(0.,148.,feet.speed)
-	return side*(.74+.39*absf(cos(face))+sway)
+	var effort = smoothstep(0.,148.,feet.speed)
+	var sway = sin(feet.phase*TAU-.35)*.095*effort
+	var breath = sin(clock*2.7-.58)*.043*(1.-effort)
+	return carry_angle(weapon,face)+sway+breath
 
-func weapon_rotation(weapon):
-	var guard = guard_angle(weapon)
+func weapon_rotation(item):
+	var weapon = item%Gear.FAMILIES
+	var guard = guard_angle(item)
 	if swing<=0.:
 		# A cut ends low. The return cut can pick up there on the next press.
 		if clip=="cut" and action==0 and weapon==attack_weapon and chain_left>0.:
@@ -414,7 +445,7 @@ func weapon_rotation(weapon):
 			return axis+side*arc*(1.-pow(1.-u,1.34))
 		var rest = axis+.77 if clip=="cut" and action==0 else guard
 		return lerp_angle(axis+side*arc,rest,smoothstep(.54,1.,t))
-	if clip=="draw": axis=attack_dir
+	if weapon==5: axis=.05*cos(attack_dir)
 	if t<CONTACT:
 		var load = guard*.32 if clip=="cast" else axis-.31*cos(attack_dir)
 		if clip=="draw": load=axis
@@ -431,7 +462,8 @@ func cast(index, press=false):
 			buffered = index
 			buffer_left = .17
 		return
-	var weapon = gear.equipped[0]
+	var item = gear.equipped[0]
+	var weapon = item%Gear.FAMILIES
 	var aim = Vector2.from_angle(face)
 	var best = INF
 	var distance = INF
@@ -450,7 +482,7 @@ func cast(index, press=false):
 	target = focus
 	if focus != null and distance>.1:
 		aim = hero.direction_to(focus.p)
-	weapon_start = weapon_rotation(weapon)
+	weapon_start = weapon_rotation(item)
 	attack_dir = aim.angle()
 	delay[0] = DELAY[weapon]
 	cooldown[index] = delay[index]
@@ -467,10 +499,11 @@ func cast(index, press=false):
 	duration = [delay[0],.35,.41][index]
 	swing = duration
 	pending = true
+	attack_item = item
 	attack_weapon = weapon
 	attack_cape = gear.equipped[2]
-	power = gear.rank_at(0)*3+12+level-1
-	blast_rank = gear.rank_at(2)
+	power = gear.bonus(0,item)+level-1
+	blast = gear.bonus(2,attack_cape)
 	# Step into reach progressively during anticipation. Never pull a retreating player back.
 	step = Vector2.ZERO
 	if index==0 and weapon<4 and distance<REACH[weapon]+36 and velocity.dot(aim)>-24:
@@ -490,20 +523,27 @@ func release_attack():
 	var origin = hero-Vector2(0,49)
 	var dist = INF if target==null else hero.distance_to(target.p)
 	if index==2:
-		var tint = [GOLD,ICE,VIOLET][cape]
+		var tint = [GOLD,ICE,VIOLET,Color("79f4aa"),Color("c89bff")][cape]
 		illuminate(hero,tint,1.)
-		fx(["solar","tide","storm"][cape],hero,tint,.52 if cape==2 else .94,320.)
+		fx(["solar","tide","storm","briar","ward"][cape],hero,tint,.52 if cape==2 else .94,320.)
 		sparks(origin,tint,36)
 		invul = .84
 		shake = 5.
+		if cape==4:
+			shots = shots.filter(func(s): return not s.enemy or s.p.distance_to(hero)>320.)
+			invul = 2.45
 		if cape==1: hp = mini(gear.max_hp(),hp+45)
 		if cape==2:
 			storm = 3.
 			storm_tick = .5
 		for m in mobs:
 			if hero.distance_to(m.p)<320 and world.clear_line(hero,m.p):
-				hit(m,power*[4.,2.,2.6][cape]+5*blast_rank,300.,tint)
+				hit(m,power*[4.,2.,2.6,3.,3.2][cape]+blast,30. if cape==3 else 300.,tint)
+				if cape==3: m.slow = 4.5
 				if cape==2: fx("thunder",m.p,VIOLET,.52)
+		return
+	if index==1 and attack_item>=Gear.FAMILIES:
+		relic_skill(dir)
 		return
 	if weapon >= 4:
 		sound.play(7 if weapon==5 else 8)
@@ -550,6 +590,73 @@ func release_attack():
 		frozen = .031 if index or combo==0 else .015
 		illuminate(origin+dir*minf(reach,dist),hue,.9 if index else .52)
 
+func relic_skill(dir):
+	var point = hero+dir*minf(168.,hero.distance_to(target.p) if target!=null else 168.)
+	invul = .38
+	shake = 2.
+	match attack_item:
+		Gear.Weapon.NIGHTGLASS:
+			# Restore a little health per target caught in the crescent.
+			fx("slash",hero-Vector2(0,49),RED,.39,[attack_dir,199.,1])
+			var heal = 0
+			for m in mobs:
+				if m.hp>0 and hero.distance_to(m.p)<205. and dir.dot(hero.direction_to(m.p))>-.2 and world.clear_line(hero,m.p):
+					hit(m,power*3.1,130.,RED)
+					heal += 7
+					fx("drain",m.p,RED,.48,hero)
+			heal = mini(gear.max_hp()-hp,mini(28,heal))
+			hp += heal
+			if heal: fx("text",hero-Vector2(0,112),ICE,.58,"+"+str(heal),Vector2.UP*33.)
+		Gear.Weapon.EMBERFANG, Gear.Weapon.STARFALL:
+			var gravity = attack_item==Gear.Weapon.STARFALL
+			var radius = 158. if gravity else 111.
+			var duration_s = .52 if gravity else .33
+			var color = VIOLET if gravity else Color("ff7636")
+			fields.append({"p":point,"radius":radius,"t":duration_s,"gravity":gravity,"damage":power*(4.2 if gravity else 3.8),"c":color})
+			fx("well" if gravity else "fuse",point,color,duration_s,radius)
+			if not gravity:
+				for m in mobs:
+					if m.hp>0 and m.p.distance_to(point)<radius and world.clear_line(point,m.p):
+						hit(m,power*1.25,28.,color)
+		Gear.Weapon.STORMSPIRE:
+			var origin = hero
+			var struck = []
+			for jump in 5:
+				var nearest = null
+				var distance = 216. if jump else 295.
+				for m in mobs:
+					var d = origin.distance_to(m.p)
+					if d<distance and m.hp>0 and not m in struck and world.clear_line(origin,m.p):
+						nearest = m
+						distance = d
+				if nearest==null: break
+				struck.append(nearest)
+				fx("arc",origin,ICE,.38+jump*.04,nearest.p)
+				fx("thunder",nearest.p,ICE,.31)
+				hit(nearest,power*(3.25-.36*jump),64.,ICE)
+				origin = nearest.p
+			if struck.is_empty(): fx("arc",hero,ICE,.29,point)
+		Gear.Weapon.WINTERBLOOM:
+			projectile(hero,dir,490.,power*2.35,ICE,false,0,attack_item)
+		Gear.Weapon.DAWNSTRING:
+			for lane in [-1,0,1]:
+				projectile(hero,dir.rotated(lane*.105),720.,power*2.1,GOLD,false,lane,attack_item)
+
+func update_fields(dt):
+	for field in fields.duplicate():
+		field.t -= dt
+		for m in mobs:
+			if m.hp<=0 or m.p.distance_to(field.p)>field.radius or not world.clear_line(field.p,m.p): continue
+			if field.gravity:
+				m.p = world.move(m.p,m.p.direction_to(field.p)*minf(m.p.distance_to(field.p),dt*(65. if m.k==3 else 228.)))
+			if field.t<=0.: hit(m,field.damage,190.,field.c)
+		if field.t<=0.:
+			fields.erase(field)
+			fx("collapse" if field.gravity else "eruption",field.p,field.c,.49,field.radius)
+			illuminate(field.p,field.c,.96)
+			shake = 4.
+			sound.play(1,.75)
+
 func illuminate(at,hue,intensity):
 	if pulse>intensity: return
 	flash_at = at
@@ -579,7 +686,7 @@ func close_quarters(start,dt):
 		hero = world.move(hero,normal*overlap)
 
 func advance_hero(input,dt):
-	var speed = 162+mini(gear.rank_at(3),10)*3+gear.equipped[3]*8
+	var speed = 162+gear.bonus(3,gear.equipped[3])
 	# Integrate the ramp, including a partial frame at the target speed.
 	var acceleration = 2350. if input.is_zero_approx() else 1940.
 	if velocity.dot(input)<0.: acceleration = 2760.
@@ -766,6 +873,7 @@ func _process(elapsed):
 				if hero.distance_to(m.p)<185 and world.clear_line(hero,m.p):
 					hit(m,15,0.,VIOLET)
 					fx("thunder",m.p,VIOLET,.29)
+	if fields: update_fields(dt)
 	for m in mobs:
 		if m.hp>0: enemy_turn(m,dt)
 		if screen!="": return
@@ -781,8 +889,18 @@ func _process(elapsed):
 				s.t = 0
 		else:
 			for m in mobs:
-				if m.hp>0 and s.p.distance_to(m.p)<(44 if m.k==3 else 24):
+				if m.hp>0 and not m in s.struck and s.p.distance_to(m.p)<(44 if m.k==3 else 24):
 					hit(m,s.dmg,63,s.c)
+					if s.relic==Gear.Weapon.DAWNSTRING:
+						s.struck.append(m)
+						fx("solar_spark",m.p,GOLD,.25)
+						continue
+					if s.relic==Gear.Weapon.WINTERBLOOM:
+						fx("bloom",m.p,ICE,.79,s.v.angle())
+						for other in mobs:
+							if m.p.distance_to(other.p)<143. and world.clear_line(m.p,other.p):
+								other.slow = 3.2
+								hit(other,s.dmg*.78,46.,ICE)
 					illuminate(m.p-Vector2(0,38),s.c,.62)
 					sound.play(1)
 					s.t = 0

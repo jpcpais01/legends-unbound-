@@ -55,6 +55,13 @@ func paint(a,m):
 		var distance = (hero_offset*Vector2(1.,1.43)).length()
 		var contact = 1.-smoothstep(8.,56.,distance)
 		var lean = clampf(hero_offset.x*.061+a.velocity.x*.002,-1.,1.)*contact
+		# The same elliptical crest that refracts the floor parts the grass.
+		var wave = a.magic.wave
+		if wave.w>0.:
+			var ray = (p-Vector2(wave.x,wave.y))*Vector2(1.,1.754)
+			var push = wave.w*(1.-smoothstep(8.,56.,absf(ray.length()-wave.z)))
+			lean = clampf(lean+ray.normalized().x*push,-1.,1.)
+			contact = maxf(contact,.8*push)
 		# Spring back slowly after the supporting foot has passed the clump.
 		m.bend = lerpf(m.bend,lean,1.-exp(-dt*(19. if contact>.1 else 5.)))
 		m.squash = lerpf(m.squash,contact,1.-exp(-dt*(17. if contact>.1 else 6.)))

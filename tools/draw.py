@@ -3,7 +3,7 @@ Each visible equipment slot is packed independently to avoid baking permutations
 """
 
 from PIL import Image, ImageDraw
-from math import sin, cos, pi, hypot
+from math import sin, cos, pi, hypot, atan2
 import json
 from pathlib import Path
 
@@ -145,8 +145,9 @@ VIEWS = 16
 # Contact is at sample 6 of 18 intervals. Both ends are neutral so recovery
 # can hand off to another action without resetting the grip.
 CLIPS = {
-    "idle": 8,
+    "idle": 32,
     "walk": 16,
+    "jog": 16,
     "run": 20,
     "cut": 19,
     "return": 19,
@@ -174,11 +175,12 @@ def pose(view, clip, f, count, mob=False):
         mode, \
         extension, \
         wind, \
-        follow
+        follow, \
+        effort
     C, S = round(cos(view * pi / 8), 8), round(sin(view * pi / 8), 8)
     mode = clip
-    run = clip in ("walk", "run")
-    attack = clip not in ("walk", "run", "idle")
+    run = clip in ("walk", "jog", "run")
+    attack = not run and clip != "idle"
     phase = f * 2 * pi / count
     stride = sin(phase) * (0.50 if clip == "walk" else 1.0) if run else 0
     lift = cos(phase) if run else 0
@@ -210,16 +212,26 @@ def pose(view, clip, f, count, mob=False):
         if run
         else (sin(phase) * 0.9 if not attack else -2 * wind - 3 * extension - follow)
     )
+    if run and not mob:
+        # The shoulder on the leading leg travels back as the pelvis turns.
+        effort = {"walk": 0., "jog": .5, "run": 1.}[mode]
+        stride = sin(phase + .23 * effort) * (.5 + .5 * effort)
+        twist = -0.24 * stride
+        lean = 3 + 4 * effort + 0.7 * sin(2 * phase)
+    if not mob and clip == "idle":
+        bob = 0  # Breath is continuous in the renderer.
     if mob and run:
         bob = 1.65 * cos(phase * 2) - 0.9
     drift = sin(phase) * 2 + 4 + follow * 3
 
 
-def torso(x, y, z):
+def torso(x, y, z, wrist=False):
+    global wrist_depth
     a = twist * max(0, min(1, (z - 43) / 24))
-    return proj(
-        x * cos(a) - y * sin(a), x * sin(a) + y * cos(a) + lean * (z - 42) / 35, z + bob
-    )
+    x, y = x * cos(a) - y * sin(a), x * sin(a) + y * cos(a) + lean * (z - 42) / 35
+    if wrist:
+        wrist_depth = round(y * C - x * S, 2)
+    return proj(x, y, z + bob)
 
 
 def boot(ankle, m):
@@ -260,24 +272,36 @@ def boot(ankle, m):
         line(m[3], at(-3, -3, 4), at(3, -3, 4))
 
 
+def thigh_plate(hip, knee):
+    rod(hip, knee, 7, 5, iron)
+    q = add(mix(hip, knee, .54), S * 3, 0)
+    line(iron[4], add(q, -2, -4), add(q, 0, 3), add(q, 2, -3))
+    line(hide[2], add(q, -4 - 2*S, C*2), add(q, 3 - 2*S, -C*2), w=2)
+    dot(add(q, S, C), gold[4])
+
+
 def greave(knee, ankle, m):
     calf = mix(knee, ankle, 0.32)
     rod(knee, calf, 5, 5, m)
     rod(calf, ankle, 5, 4, m)
-    line(m[5], add(calf, -2, 0), add(ankle, -2, -4))
+    ridge = 3.6 * S
+    line(m[5 if C > 0 else 3], add(calf, ridge, -2), add(ankle, ridge * .7, -4))
+    if m == blue:
+        horn([add(calf, 0, 2), add(calf, -S * 8, -8 + 4*C)], 3, silver)
     for t, w in [(0.29, 5), (0.85, 4)]:
         q = mix(knee, ankle, t)
         line(ink, add(q, -w, 0), add(q, 0, 1), add(q, w, 0), w=3)
         line(gold[3], add(q, 1 - w, 0), add(q, 0, 1), add(q, w - 1, 0))
-        dot(add(q, -2, 0), gold[5])
+        dot(add(q, -3*C, S*2), gold[5])
 
 
 def kneecap(p, m):
     joint(p, 5, 5, m, -1)
     if C < -0.5:
-        line(m[1], add(p, -4, 0), add(p, 4, 0), w=2)
+        line(m[1], add(p, -4, -S*2), add(p, 4, S*2), w=2)
+        dot(add(p, 4*S, C), gold[4], 1)
         return
-    q = add(p, 2 * S, -C)
+    q = add(p, 3.5 * S, -2*C)
     top = add(q, 0, -5 if m == iron else -7)
     a, b = add(q, -4, 0), add(q, 4, 0)
     tip = add(q, 0, 4)
@@ -287,10 +311,11 @@ def kneecap(p, m):
     line(m[5], a, top, q)
     line(gold[4], a, tip, b)
     dot(add(q, -1, -1), m[6])
+    dot(add(p, S*4, C*4), gold[5])
 
 
 def legs(kind, foe=False):
-    m = [iron, silver, gold][kind] if not foe else hide
+    m = [iron, silver, gold, blue][kind] if not foe else hide
     for s in [1, -1] if S > 0 else [-1, 1]:
         # Enemy stance travels linearly against the body's displacement.
         # The toe clears the ground only on the recovery half of the step.
@@ -306,7 +331,7 @@ def legs(kind, foe=False):
         ank = proj(u, v, 6 + rise)
         toe = proj(u + s * 2, v + 7, 2 + rise)
         if not foe:
-            rod(hip, knee, 7, 5, iron)
+            thigh_plate(hip, knee)
             greave(knee, ank, m)
             boot(ank, m)
             kneecap(knee, m)
@@ -323,35 +348,30 @@ def legs(kind, foe=False):
 
 
 def mantle(kind):
-    m = [blood, blue, wine][kind]
+    m = [blood, blue, wine, green, iron][kind]
+
+    stream = (5 + 8 * effort if run else 0) + 7 * follow
 
     def pt(i, j):
         wave = sin(i * 1.5 + phase - j * 3.5)
-        stream = (5 if mode == "walk" else 13 if run else 0) + 7 * follow
-        return add(
-            proj(
-                i * (10 + j * 9)
-                - j * j * (9 + drift + stride * 3 + twist * 9)
-                + wave * j * 3,
-                -6 - j * (22 + stream) + wave * 6 * j,
-                72
-                + bob
-                - j * (60 - 7 * abs(i) - stream)
-                + j * j * (wave * 6 + abs(sin(i * 14)) * 6),
-            ),
-            i * j * abs(S) * 12,
-            0,
-        )
+        # Anchor the collar to the moving shoulders, and let the hem trail
+        # along the local backward axis. Project both edges through the same
+        # basis so the cloth never turns inside out at a rear diagonal.
+        width = 10 + j * (14 if kind != 2 else 16)
+        hem = [7*abs(i), 9*i*i, 9*abs(sin(i*pi*2)), 10*abs(cos(i*pi*3)), 15*(1-abs(i))][kind]
+        x = i * width - j*j*(3 + drift + stride*3) + wave*j*3
+        y = -6 - j*(23 + stream) - j*j*(6-15*i*i) + wave*3*j
+        z = 72 - j*(61-stream) + j*j*(hem + wave*5 + 3*abs(sin(i*14)))
+        return torso(x, y, z) if z >= 42 else proj(x, y, z + bob)
 
+    # Adjacent panels share edges. Project the cloth grid only once.
+    cloth = [[pt(i/12-1, j/6) for j in range(7)] for i in range(25)]
     for idx in range(24):
-        i = idx / 12 - 1
         for k in range(6):
             t = k / 6
             a, b, c, e = (
-                pt(i, t),
-                pt(i + 1 / 12, t),
-                pt(i + 1 / 12, t + 1 / 6),
-                pt(i, t + 1 / 6),
+                cloth[idx][k], cloth[idx+1][k],
+                cloth[idx+1][k+1], cloth[idx][k+1],
             )
             col = int(2.6 + sin(idx * 1.17 + t * 1.2 + stride * 0.3) * 1.12 - 0.68 * t)
             poly(m[max(1, col)], a, b, c, e)
@@ -362,21 +382,38 @@ def mantle(kind):
                 line(m[0], e, c)
                 if idx % 3 == 0:
                     poly(m[2], e, add(e, -2, idx % 7), c)
-    if C < -0.5:
-        q = pt(0, 0.37)
-        pin(q, 7, gold)
-        line(gold[4], q, add(q, 0, 16))
-        line(gold[5], add(q, -5, 2), add(q, 5, 2))
+    if C < -.15:
+        q = pt(0, .39)
+        trim = [gold, silver, wine, gold, silver][kind]
+        for side in (-1, 1):
+            wing = pt(.39*side, .31)
+            line(trim[2], wing, q, pt(0, .74), w=3)
+            line(trim[5], wing, q, pt(0, .74))
+            if kind in (1, 3):
+                for j in range(3):
+                    line(trim[4], pt(0, .43+j*.08), pt(.24*side, .36+j*.08))
+        pin(q, 6, trim)
+        pin(q, 3, [blood, blue, silver, green, wine][kind])
 
 
 def arm(s, m, kind):
+    global free_hand
     shoulder = torso(s * 13, 0, 70)
-    elbow = torso(s * 16, 1 - s * stride * 7 + slash * 6, 56 + max(0, slash) * 8)
-    hand = torso(
-        s * (17 + abs(stride) * 2),
-        7 - s * stride * (8 if s == 1 else 12),
-        45 + abs(stride) * 5,
-    )
+    if run:
+        # The elbow leads and the forearm follows. Keep a little more flex
+        # in the carrying arm so the wrist doesn't swing through the breastplate.
+        # Bring the elbows back and fold the forearms as the stride opens.
+        # The hands peak just before landing, then drive through on push-off.
+        upper = -.16 - .24 * effort - s * (.31 + .34 * effort) * sin(phase - .1 + .34 * effort)
+        flex = .71 if s == 1 else .48
+        lower = flex + (1.13 - flex) * effort - s * (.32 + .22 * effort) * sin(phase - .36 + .42 * effort)
+        y = lean * .8 - s * 2.6 * stride + 14 * sin(upper)
+        z = 70 - 14 * cos(upper)
+        elbow = torso(s * 16, y, z)
+        hand = torso(s * 18, y + 14 * sin(lower), z - 14 * cos(lower), wrist=s == 1)
+    else:
+        elbow = torso(s * 16, 1, 56)
+        hand = torso(s * 17, 7, 45, wrist=s == 1)
     if attack:
         # Arm arcs oppose the hips. The rear arm pulls back for balance.
         if s == 1:
@@ -407,7 +444,7 @@ def arm(s, m, kind):
                     7 + 21 * extension,
                     45 + 20 * extension + 13 * wind,
                 )
-            hand = torso(x, y, z)
+            hand = torso(x, y, z, wrist=True)
         else:
             hand = torso(-17 - 4 * wind, 7 - 15 * slash, 45 + wind * 10 + follow * 4)
             if mode == "draw":
@@ -425,27 +462,32 @@ def arm(s, m, kind):
     for j in range(3):
         line(m[4], add(hand, -3, j - 2), add(hand, 0, j - 1))
     for i in [2, 1, 0]:
-        q = add(shoulder, s * i, i * 3)
-        joint(q, 8 + kind - i, 6, m)
+        q = add(shoulder, s * i * C, i * 3 - S*s*i)
+        joint(q, 8 + min(2, kind) - i, 6, m)
         line(gold[4], add(q, -6, 1), add(q, -1, 4), add(q, 6, 2))
         dot(add(q, -5, 0), gold[6])
-    if kind == 2:
+    if kind in (2, 4):
         for i in range(2):
             horn(
                 [
-                    add(shoulder, s * (3 + i * 3), -2),
-                    add(shoulder, s * (9 + i * 4), -13 + i * 3),
+                    add(shoulder, s * C * (3 + i * 3), -2),
+                    add(shoulder, s * C * (9 + i * 4) - S * 6, -13 + i * 3 - s*S*3),
                 ],
                 3,
-                gold,
+                gold if kind == 2 else silver,
             )
+    if kind == 3:
+        for i in range(3):
+            horn([shoulder, add(shoulder, -S*10 + C*s*11, -9+i*5)], 3, blood)
     pin(add(shoulder, -2, 0), 3, gold)
+    if s == -1:
+        free_hand = (hand[0] - 80, hand[1] - 134)
     return hand
 
 
 def body(kind):
-    m = [iron, silver, green][kind]
-    behind = 1 if S > 0.15 and not (attack and C > 0.1) else -1
+    m = [iron, silver, green, blood, wine][kind]
+    behind = 1 if S*cos(twist)-C*sin(twist) > .05 else -1
     wrist = arm(behind, m, kind)
     # overlapping lames, tabard, harness and belt
     for s in [-1, 1]:
@@ -466,7 +508,14 @@ def body(kind):
         line(gold[2], q, torso(s * 10, 5, 72), w=3)
         line(gold[5], q, torso(s * 10, 5, 72))
         line(gold[4], torso(0, 8, 61), torso(s * 10, 5, 66))
+    if kind in (3, 4):
+        for side in (-1, 1):
+            for j in range(3):
+                line(gold[4] if kind == 3 else silver[5], torso(side*(9-j), 7, 66-j*3),
+                     torso(0, 9, 60-j*3), w=2)
     pin(torso(0, 9, 66), 4, gold)
+    if kind in (3, 4):
+        pin(torso(0, 9, 66), 3, blue if kind == 3 else wine)
     for i in range(2):
         p = torso(0, 0, 44 + i * 4)
         line(hide[1], add(p, -11, 0), add(p, 10, 1), w=4)
@@ -482,32 +531,28 @@ def body(kind):
 
 
 def helm(kind):
-    m = [silver, iron][kind]
+    m = [silver, iron, gold, wine][kind]
     p = torso(0, 1, 84)
-    # flowing horsehair crest
-    for i in range(6):
-        a = torso(0, -2, 90)
-        line(
-            (blood if not kind else blue)[1 + i % 4],
-            a,
-            add(a, -3, -6 - i * 0.6),
-            add(a, -7 - 5 * S, -9 - i * 0.7),
-            add(a, -10 - 9 * S, -5 + drift - i + stride * 3),
-            add(a, -12 - 13 * S - stride * 3, 5 + drift - i * 2 + stride * 5 - 8 * run),
-            w=2,
-        )
+    # The crest follows the rear of the helm in all sixteen views.
+    if kind != 2:
+        for i in range(6):
+            plume = [blood, blue, gold, wine][kind]
+            line(plume[1+i%4], torso(0, -2, 90), torso(0, -6, 98+i*.6),
+                 torso(-2, -14, 100+i*.6), torso(-4, -20, 96+i-stride*3),
+                 torso(-5-drift, -25-stride*3, 86+i*2-stride*5+8*run), w=2)
     joint(p, 7, 9, m)
     for s in [-1, 1]:
         a = torso(s * 6, 0, 84)
-        horn(
-            [
-                a,
-                add(a, s * (3 + kind * 2), -4),
-                add(a, s * (5 + kind * 2), -10 - kind * 4),
-            ],
-            2 + kind,
-            gold if not kind else silver,
-        )
+        if kind == 1:
+            for j in range(3):
+                horn([a, torso(s*10, -5, 90-j*2), torso(s*(13-j), -12, 100-j*5)], 3, silver)
+        elif kind == 2:
+            for j in range(2):
+                horn([a, torso(s*(9+j*3), -1, 88), torso(s*(7+j*6), -3, 98-j*3)], 3, gold)
+            pin(torso(0, 6, 90), 3, blood)
+        else:
+            horn([a, torso(s*10, -2, 89), torso(s*(12 if not kind else 8), -5, 95+kind*3)],
+                 2 if not kind else 4, gold if not kind else wine)
     if C >= -0.1:
         u = add(p, S * 5, 1)
         l = add(p, -6 + max(S, 0) * 5, 0)
@@ -598,6 +643,146 @@ def foil(k):
             horn([(80, 55), (80 + s * 11, 36), (80 + s * 7, 17)], 5, gold)
         pin((80, 35), 10, wine)
         pin((80, 35), 5, silver)
+
+
+def held_weapon(k, view):
+    """Project the equipped item around the wrist, including its narrow edge."""
+    theta = view * pi / 8
+    forward, depth = sin(theta), cos(theta)
+    pivot = (80, 100)
+    relic = k >= 6
+    k %= 6
+    if k == 5:
+        # The limbs stay upright as the bow turns edge-on. Store both tips
+        # for the live string, which moves independently during the draw.
+        tips = []
+        for side in (-1, 1):
+            def limb(reach, h):
+                return add(pivot, -forward * reach + depth * side * h * .14,
+                           side * h - depth * reach * .5)
+            tip = limb(18, 45)
+            tips.append([tip[0] - 80, tip[1] - 100])
+            horn([pivot, limb(2, 19), limb(14, 34), tip], 5, gold)
+            horn([limb(3, 10), limb(-4, 20), limb(10, 31)], 3, silver)
+            line(gold[5], limb(-2, 9), limb(0, 18), limb(12, 34))
+            if relic:
+                for j in range(3):
+                    horn([limb(3, 9+j*5), limb(-9, 15+j*6), limb(-12, 27+j*7)], 3, silver)
+                pin(limb(0, 20), 5, gold)
+                pin(limb(0, 20), 3, blood)
+                horn([limb(14, 33), limb(6, 43), tip], 3, blood)
+            else:
+                pin(limb(3, 21), 3, blue)
+            dot(tip, gold[6], 1)
+        pin(pivot, 5, blood if relic else blue)
+        return [0, tips]
+
+    # Different carrying angles for short, long and top-heavy silhouettes.
+    # Carry the tip outside the shoulder silhouette in rear three-quarter views.
+    yaw = theta + [.97, .98, .93, 1., .99][k]
+    side, away = sin(yaw), cos(yaw)
+    side *= 1 + .85 * away**4
+    elevation = [.63, .67, .42, .78, 1.24][k]
+    angle = atan2(side, elevation - away * .32)
+    reach = 1 - (.34 if away > 0 else .18) * away**2
+    width = .6 + .4 * abs(side)
+
+    def at(x, h):
+        return add(pivot, x * cos(angle) + h * reach * sin(angle),
+                   x * sin(angle) - h * reach * cos(angle))
+
+    tail = -36 if k in (2, 4) else -13
+    base = [13, 14, 50, 51, 60][k]
+    rod(at(0, tail), at(0, base + 3), 3, 3, hide)
+    line(gold[4], at(-1, tail), at(-1, base))
+    for h in range(-9, 11, 3):
+        line(gold[3], at(-2, h), at(2, h + 1))
+    pin(at(0, tail), 4, gold)
+    if relic:
+        # Each relic has a different profile in addition to its own inlay.
+        if k == 0:  # Nightglass, a split obsidian crescent
+            for sign in (-1, 1):
+                w = sign*width
+                horn([at(0, 11), at(16*w, 12), at(13*w, 25)], 4, wine)
+                horn([at(0, 13), at(7*w, 33), at(8*w, 58), at(0, 73)], 5, iron)
+                line(wine[5], at(3*w, 17), at(9*w, 46), at(0, 72))
+            for h in (15, 29, 42, 55):
+                pin(at(0, h), 4 if h == 15 else 2, blood)
+        elif k == 1:  # Emberfang, a saw-tooth blade with a molten fuller
+            for sign in (-1, 1):
+                w = sign*width
+                poly(iron[2], at(0, 10), at(8*w, 22), at(7*w, 61), at(0, 77))
+                for h in range(19, 62, 10):
+                    horn([at(4*w, h), at(11*w, h+1), at(6*w, h+12)], 3, blood)
+                horn([at(0, 13), at(14*w, 18), at(18*w, 10)], 5, gold)
+                line(gold[5], at(2*w, 16), at(4*w, 49), at(0, 74))
+            line(blood[5], at(0, 17), at(0, 68), w=3)
+            pin(at(0, 15), 6, blood)
+        elif k == 2:  # Stormspire, forked lightning
+            line(blue[5], at(0, -31), at(0, 81), w=2)
+            for sign in (-1, 1):
+                w = sign*width
+                horn([at(0, 40), at(10*w, 51), at(13*w, 70)], 4, silver)
+                horn([at(0, 48), at(5*w, 60), at(0, 84)], 4, blue)
+                line(blue[6], at(0, 64), at(7*w, 54), at(11*w, 65))
+            for h in (37, 45, 54):
+                pin(at(0, h), 4, gold)
+        elif k == 3:  # Starfall, a long hooked crescent around a suspended star
+            for sign in (-1, 1):
+                w = sign*width
+                horn([at(0, 51), at(17*w, 53), at(21*w, 39), at(12*w, 28)], 7, wine)
+                horn([at(20*w, 48), at(15*w, 64), at(7*w, 72)], 5, silver)
+                line(wine[6], at(20*w, 39), at(14*w, 53), at(0, 51))
+            pin(at(0, 51), 10, gold)
+            pin(at(0, 51), 7, wine)
+            pin(at(0, 69), 4, wine)
+        else:  # Winterbloom, a crystal flower
+            line(blue[4], at(0, -30), at(0, 59), w=2)
+            for j in range(8):
+                x, y = sin(j*pi/4)*width, cos(j*pi/4)
+                horn([at(0, 62), at(x*11, 62+y*11), at(x*20, 62+y*20)], 5, blue)
+                line(silver[6], at(x*8, 62+y*8), at(x*17, 62+y*17))
+            pin(at(0, 62), 9, silver)
+            pin(at(0, 62), 6, blue)
+    elif k < 3:
+        tip = [71, 74, 84][k]
+        w = [4, 6, 5][k] * width
+        for sign in (-1, 1):
+            edge = sign * w
+            face = 5 if sign * side < 0 else 2
+            poly(ink, at(0, tip), at(edge + sign, tip - 14),
+                 at(edge + sign, base), at(0, base - 2))
+            poly(silver[face], at(0, tip - 2), at(edge, tip - 14),
+                 at(edge, base), at(0, base))
+            line(silver[6], at(0, tip - 2), at(edge, tip - 14), at(edge, base))
+            wing = sign * (10 if k == 2 else 16) * width
+            horn([at(0, base), at(wing * .68, base + sign * away * 3),
+                  at(wing, base + 7 + sign * away * 5)], 4, gold)
+        line(blue[5] if k else gold[4], at(0, tip - 12), at(0, base))
+        if k == 1:
+            for h in range(25, 55, 9):
+                pin(at(0, h), 3, blue)
+        pin(at(0, base), 6, gold)
+        pin(at(0, base), 3, blue)
+    elif k == 3:
+        horn([at(0, 52), at(0, 76)], 5, iron)
+        for sign in (-1, 1):
+            w = sign * width
+            points = [at(0, 59), at(w * 18, 68), at(w * 23, 51),
+                      at(w * 18, 30), at(w * 11, 42), at(0, 46)]
+            poly(iron[1], *points)
+            poly(iron[4 if sign * side < 0 else 2], *points[1:5])
+            line(silver[5], *points[1:4], w=3)
+            line(gold[4], at(0, 54), at(w * 14, 60), at(w * 14, 45), at(0, 48))
+        pin(at(0, 51), 7, gold)
+        pin(at(0, 51), 4, blood)
+    else:
+        for sign in (-1, 1):
+            horn([at(0, 45), at(sign * 12 * width, 64),
+                  at(sign * 8 * width, 80 + sign * away * 3)], 5, gold)
+        pin(at(0, 65), 10, wine)
+        pin(at(0, 65), 5, silver)
+    return [angle, []]
 
 
 def skull(p, m, s=1):
@@ -864,7 +1049,7 @@ def build():
         for clip, count in CLIPS.items():
             for f in range(count):
                 pose(v, clip, f, count)
-                for fn, n in [(legs, 3), (body, 3), (mantle, 3), (helm, 2)]:
+                for fn, n in [(legs, 4), (body, 5), (mantle, 5), (helm, 4)]:
                     for style in range(n):
                         clear()
                         if fn == legs:
@@ -875,7 +1060,7 @@ def build():
                         else:
                             q = fn(style)
                         if fn == body and style == 0:
-                            hands.append([q[0] - 80, q[1] - 134])
+                            hands.append([q[0] - 80, q[1] - 134, wrist_depth, *free_hand])
                         pack()
     enemies = len(tiles)
     for fn in [husk, wings, oracle, sovereign]:
@@ -887,10 +1072,28 @@ def build():
                     fn()
                     pack()
     weapons = len(tiles)
-    for i in range(6):
+    for i in range(12):
         clear()
-        foil(i)
+        if i < 6:
+            foil(i)
+        else:
+            angle, tips = held_weapon(i, 2 if i != 11 else 4)
+            if tips:
+                line(bone[5], *[add((80, 100), *v) for v in tips])
+            im.paste(im.rotate(angle * 180/pi, center=(80, 100)))
         pack()
+
+    held = len(tiles)
+    grips = []
+    for k in range(12):
+        for v in range(VIEWS):
+            clear()
+            grips.append(held_weapon(k, v))
+            # Fingers wrap across the grip, with the pommel visible below.
+            joint((80, 100), 4, 4, hide)
+            for i in range(-2, 3, 2):
+                line(iron[4], (77, 100 + i), (81, 101 + i))
+            pack()
 
     # Continuous leg rig. All pieces have the same local origin at (80,100).
     # Vertical long bones are 21 px from pivot to pivot. Boot toes are
@@ -898,18 +1101,20 @@ def build():
     limbs = len(tiles)
     p = (80, 100)
     q = (80, 121)
-    clear()
-    rod(p, q, 7, 5, iron)
-    pack()
-    for m in [iron, silver, gold]:
+    for v in range(VIEWS):
         clear()
-        greave(p, q, m)
+        pose(v, "idle", 0, 8)
+        thigh_plate(p, q)
         pack()
-        for part in (kneecap, boot):
+    for m in [iron, silver, gold, blue]:
+        for part in (greave, kneecap, boot):
             for v in range(VIEWS):
                 clear()
                 pose(v, "idle", 0, 8)
-                part(p, m)
+                if part == greave:
+                    part(p, q, m)
+                else:
+                    part(p, m)
                 pack()
 
     # Each texel stores a single palette index. Deduplicate identical pieces
@@ -961,6 +1166,8 @@ def build():
         hands=hands,
         enemies=enemies,
         weapons=weapons,
+        held=held,
+        grips=grips,
         limbs=limbs,
         views=VIEWS,
         hero_clips=CLIPS,

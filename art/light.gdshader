@@ -14,8 +14,6 @@ float pool(vec2 p,float r) {
 	return max(0.,1.-dot(q,q));
 }
 // Project the expanding crest onto the floor. Offsets snap to whole texels.
-uniform vec4 wave;
-uniform vec3 wave_color;
 uniform vec2 ground_at;
 uniform vec2 ground_scale;
 void fragment() {
@@ -36,6 +34,7 @@ void fragment() {
 	}
 	vec4 surface = texture(TEXTURE,uv+offset*TEXTURE_PIXEL_SIZE);
 	vec3 c = surface.rgb;
+	vec3 reflected = vec3(0.);
 	// Alpha stores the depth of the river bed. Sample refracted strata beneath
 	// the surface, then add narrow ridges of reflected sky and shoreline foam.
 	if (surface.a < .99) {
@@ -51,6 +50,16 @@ void fragment() {
 		float broken = sin(q.x*.183 + q.y*.237 - t) + .47*cos(q.x*.4+t);
 		float crestline = smoothstep(1.39,1.9,eddy+swell*.68+broken*.44);
 		float shore = smoothstep(.83,.97,surface.a+.034*swell);
+		// Mirror each source beneath its anchor. Short horizontal streaks
+		// break at the same ripples that displace the river bed.
+		for (int i=0; i<lamp_count; i++) {
+			vec2 delta = point-lamps[i].xy;
+			delta.y -= lamps[i].w;
+			delta.x += eddy*9.+swell*4.;
+			float mask = pool(delta*vec2(2.25,1.),62.+lamps[i].w*.54);
+			float glint = smoothstep(.48,1.42,eddy+broken*.4+crestline);
+			reflected += hues[i].rgb*hues[i].w*mask*mask*(.13+glint*1.35);
+		}
 		float ripple = length((point-walker.xy)*vec2(1.,1.97));
 		float wake = max(0.,1.-ripple/69.)*smoothstep(.44,.97,sin(ripple*.37-t*6.+eddy*.64))*walker.z;
 		c += vec3(.51,.89,1.)*(shore*(.26+.16*eddy)+shine*surface.a+crestline*.32+wake*.67);
@@ -66,8 +75,9 @@ void fragment() {
 	float flash = pool(p-flare_at,177.);
 	c += flare_color*flash*flash*.29*pulse;
 	// Keep the mortar dark and catch the light on raised stone pixels.
-	vec3 spill = radiance(point,0.) + wave_color*crest;
+	vec3 spill = radiance(point,0.,vec2(0.)) + wave_color*crest;
 	c += spill*(.14+.62*stone) - c*(vec3(1.)-min(spill,vec3(1.)))*.19*max(spill.r,max(spill.g,spill.b));
+	c += reflected;
 	c *= 1.06-.66*dot(SCREEN_UV-.5,SCREEN_UV-.5);
 	COLOR=vec4(c,1.);
 }

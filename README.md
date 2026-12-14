@@ -17,7 +17,7 @@ An offline, landscape action RPG for ARM64 Android. Explore two connected region
 - Steer with the left stick or WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
 - Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Slide around the target while striking, or release attack and run past a pack. Use the rod or bow for ranged attacks.
 - The blue button (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Dodge the expanding red markers before they fill.
-- Loot flies to the hero. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Duplicate drops improve its rank. Bosses drop two weapon ranks.
+- A weapon drop rises in a ring of light and shows the exact item you will receive. Loot flies to the hero. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Switch between Arsenal and Relic weapons to see all 12 weapons. Tap a locked item to read its ability. Duplicate drops improve its rank. Bosses drop two weapon ranks.
 - Use pause (P or Escape) for controls and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. Equipment, kills, completed cycles and sound preference are saved locally in user://relics.cfg. Closing the game starts the next session at the Dawnwild entrance.
 
 ![Routes across the Dawnwild](docs/routes.png)
@@ -32,25 +32,43 @@ godot --headless --import
 godot
 ```
 
-The test uses a temporary Linux data directory. It checks the 16 facing sectors, sprite bounds, planted feet, level soles, stride cadence, hip motion, stopping after reversals, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both regions on foot, objective connectivity, water collision, chest and checkpoint state, loot persistence, equipment skills, defeat and retry.
+The test uses a temporary Linux data directory. It checks the 16 facing sectors, sprite bounds, ground contact, level soles, airborne running strides, walk–run transitions, stride cadence, hip motion, stopping after reversals, strike timing and queued taps at four frame rates, movement while attacking with every weapon, both regions on foot, objective connectivity, water collision, chest and checkpoint state, loot persistence, equipment skills, defeat and retry.
 
 With a graphical display, run the following checks from the project root.
 
-- `./tests/layout.sh` checks inventory redraws and input across six landscape aspect ratios, grass contact and recovery, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in both regions.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all nine skills in both regions, checks damage, light and wave state, and verifies cleanup after reset.
+- `./tests/layout.sh` checks all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in both regions.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all 17 abilities in both regions, checks damage, lighting, projected shadows and wave state, and verifies cleanup after reset.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/motion.avi --fixed-fps 60 -s tests/motion.gd` runs a scripted walk, turn, run and moving sword combo.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/abilities.avi --fixed-fps 30 -s tests/abilities.gd` stages the six weapon skills and three cape specials with captions.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/abilities.avi --fixed-fps 30 -s tests/abilities.gd` stages the 12 weapon skills and five cape specials with captions.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1920x1080 -s tests/facings.gd` renders all 192 weapon views at rest and at sampled attack poses.
 - `XDG_DATA_HOME="$(mktemp -d)" godot -s tests/capture.gd` writes reference frames in /tmp.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd` records a scripted showcase. It follows the hero under the oaks, across the bridge, up to the open gate and into a staged Nightfall guardian fight.
+
+## Equipment and abilities
+
+The vault contains 30 items across 12 weapons, five armors, five capes, four pairs of boots and four crowns. Existing saves keep their equipped items and ranks. Newly added items start locked.
+
+Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuses. At rank one, the four weapon tiers grant 15, 17, 20 and 23 power respectively. Each additional rank adds three power. Drops prioritize missing items. Chests and guardians have better odds of granting high-tier items.
+
+| Relic | Rarity | Skill | Effect |
+| --- | --- | --- | --- |
+| Nightglass | Epic | Blood Moon | Restore 7 HP per enemy in the arc, up to 28 HP. |
+| Emberfang | Epic | Aftershock | Strike once, then erupt beneath the group. |
+| Stormspire | Legendary | Chain Lightning | Jump between up to five enemies with diminishing damage. |
+| Starfall | Legendary | Gravity Well | Pull enemies together before a delayed blast. |
+| Winterbloom | Epic | Glacial Seed | Shatter on impact and slow nearby enemies. |
+| Dawnstring | Legendary | Sun Lance | Fire three rays that pass through successive enemies. |
+| Briar Shroud | Epic | Wild Bind | Slow nearby enemies for 4.5 seconds. |
+| Eclipse Veil | Legendary | Night Ward | Clear nearby enemy shots and grant brief protection. |
 
 ## Game code
 
 - exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement.
 - grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground canopies fade around the hero.
-- battle.gd owns the simulation, follow camera, encounters, targeting and input. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
-- footwork.gd keeps each supporting foot at its planted position, predicts the other foot’s landing and solves each knee in 3D before projecting it onto the sprite. The pelvis dips as the legs extend. The heel lifts first during a stride and the boot settles flat on contact, triggering a footstep sound.
-- magic.gd draws effects grounded in the world. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. The shaders share up to four local lights and use whole-pixel refraction along an expanding wave.
-- gear.gd defines 17 items in five slots. sound.gd generates short combat sounds once and plays the looping scores.
+- battle.gd owns the simulation, follow camera, encounters, targeting and input. Camera look-ahead eases toward the direction of travel and is capped at 18 world pixels. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
+- footwork.gd keeps each supporting foot at its planted position, predicts the other foot’s landing and solves each knee in 3D before projecting it onto the sprite. The walk, jog and run share a continuous step phase. At running speed the trailing foot pushes off before the lead foot lands. The pelvis compresses on landing and the heel rises into recovery. The heel lifts first during a stride and the boot settles flat on contact, triggering a footstep sound. The shoulders turn opposite the hips.
+- magic.gd draws effects grounded in the world. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. Curved attacks sort in narrow strips around the hero. Four moving lights guide rim highlights, cast shadows and broken reflections on the water. A traveling wave refracts the floor and pushes aside grass.
+- gear.gd defines 30 items in five slots. sound.gd generates short combat sounds once and plays the looping scores.
 
 ## Code-drawn art
 
@@ -60,19 +78,19 @@ With a graphical display, run the following checks from the project root.
 
 The runtime loads precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
-- `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Its alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake. The ground and scenery share `art/skylight.gdshaderinc` so shafts of sunlight and moonlight move across the landscape and the objects above it.
+- `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Each bridge spans a channel cut between its banks. Open arches preserve the moving water below. The landscape’s alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake. The ground and scenery share `art/skylight.gdshaderinc` so shafts of sunlight and moonlight move across the landscape and the objects above it.
 - `tools/ancients.py` draws each oak with tapered, curved limbs, ridges of bark, roots, moss and clusters of leaves. `tools/cathedral.py` draws the carved pillars, winged sentinels, gates, bridges and smaller stonework.
 - `tools/wilds.py` packs the scenery into a separate sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
-- `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has eight idle frames, 16 walking frames, 20 running frames and five 19-frame actions covering cuts, return swings, thrusts, spellcasting and bow draws. The frame table stores the wrist position for each pose.
-- Three single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The knee plates and boots each have 16 views per equipment style. The feet can animate independently of the torso during an attack.
+- `tools/draw.py` projects articulated figures from local coordinates. The hero and four enemy types have 16 facings, 22.5° apart. Each hero facing has 32 idle frames, 16 walking frames, 16 jogging frames, 20 running frames and five 19-frame actions covering cuts, return swings, thrusts, spellcasting and bow draws. The frame table stores both wrist positions and the depth of the carrying hand for each pose. All 12 held weapons have 16 views each, separate from the inventory icons. At idle the chest, hand and equipment follow a continuous breathing motion.
+- Six single-channel sprite sheets share identical pieces across poses. `art/actors.gdshader` looks up the palette and applies rim light and local flashes. The thigh plates, greaves, knee plates and boots each have 16 views per equipment style. The feet can animate independently of the torso during an attack.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
 - `tools/icon.py` draws the sun lion, its starry background and the silhouette for Android themed icons.
 - `tools/metal.py` draws the interface medallions. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` synthesizes the music with NumPy and ffmpeg.
 
-![Six weapon skills and three cape specials](docs/abilities.png)
+![Weapon skills and cape specials in both regions](docs/abilities.png)
 
-![Sixteen views of the hero](docs/facings.png)
+![Sixteen views of all 12 equipped weapons](docs/facings.png)
 
 ![Equipped hero in the Relic Vault](docs/vault.png)
 
@@ -101,7 +119,7 @@ apksigner verify --verbose ../build/LegendsUnbound.apk
 adb install -r ../build/LegendsUnbound.apk
 ```
 
-Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The landscape viewport expands to reveal more of the landscape on wide phones. Controls follow the safe screen edges. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
+Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The landscape viewport expands to reveal more of the landscape on wide phones. Android uses immersive edge-to-edge rendering. HUD anchors and their touch targets share a 3% margin on each side. Menus are centered in the full viewport. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
 
 ## Publish a tested Android build
 

@@ -1,27 +1,72 @@
 extends RefCounted
 
+# Append new IDs within each slot. Old saves and the illustration table use
+# these same indices, independently of rarity or the order in the vault.
 const SLOTS = ["Weapon","Armor","Cape","Boots","Crown"]
 const NAMES = [
-	["Sunsteel","Frostbrand","Sky Pike","Rift Axe","Star Rod","Windbow"],
-	["Scout Tunic","Moon Plate","Drake Mail"],
-	["Dawn Mantle","Tide Cloak","Void Silk"],
-	["Trail Boots","Silver Greaves","Ember Striders"],
-	["Sun Circlet","Winged Helm"]
+	["Sunsteel","Frostbrand","Sky Pike","Rift Axe","Star Rod","Windbow",
+	"Nightglass","Emberfang","Stormspire","Starfall","Winterbloom","Dawnstring"],
+	["Scout Tunic","Moon Plate","Drake Mail","Ashen Guard","Dusk Carapace"],
+	["Dawn Mantle","Tide Cloak","Void Silk","Briar Shroud","Eclipse Veil"],
+	["Trail Boots","Silver Greaves","Ember Striders","Gale Spurs"],
+	["Sun Circlet","Winged Helm","Lion Crown","Dusk Diadem"]
 ]
-const SKILLS = ["Flame Rush","Ice Cleave","Piercing Rush","Cyclone","Star Volley","Arrow Fan"]
-const SUPERS = ["Solar Flare","Tidal Heal","Void Storm"]
+const SKILLS = ["Flame Rush","Ice Cleave","Piercing Rush","Cyclone","Star Volley","Arrow Fan",
+	"Blood Moon","Aftershock","Chain Lightning","Gravity Well","Glacial Seed","Sun Lance"]
+const SUPERS = ["Solar Flare","Tidal Heal","Void Storm","Wild Bind","Night Ward"]
+const SKILL_TEXT = [
+	"Dash through enemies in a trail of fire.",
+	"Raise a circle of ice and slow nearby enemies for 2.4 seconds.",
+	"Drive through a line of enemies in a flash of lightning.",
+	"Sweep a ring of flame around you.",
+	"Scatter five bolts of starlight.",
+	"Release seven arrows in a wide fan.",
+	"Recover 7 HP per enemy caught in the arc, up to 28 HP.",
+	"Strike a group, then erupt beneath them a moment later.",
+	"Jump between up to five enemies. Each jump deals less damage.",
+	"Pull nearby enemies into a well, then detonate it.",
+	"Shatter a crystal on impact and slow nearby enemies for 3.2 seconds.",
+	"Send three rays through enemies in their path."
+]
+const SUPER_TEXT = [
+	"Burn nearby enemies and knock them away.",
+	"Recover 45 HP and drive enemies back with a wave.",
+	"Call down lightning, then pulse damage around you for 3 seconds.",
+	"Slow nearby enemies for 4.5 seconds.",
+	"Dispel nearby enemy projectiles and gain 2.45 seconds of protection."
+]
+const RARITY = ["Common","Rare","Epic","Legendary"]
+const COLORS = [Color("dad6c8"),Color("67d6ff"),Color("d89bff"),Color("ffc35e")]
+const TIERS = [[0,1,1,1,1,0,2,2,3,3,2,3],[0,1,2,2,3],[0,1,2,2,3],[0,1,2,3],[0,1,2,3]]
+# The second row of six shares basic attack families with the first.
+enum Weapon { SUNSTEEL, FROSTBRAND, PIKE, AXE, ROD, BOW, NIGHTGLASS, EMBERFANG, STORMSPIRE, STARFALL, WINTERBLOOM, DAWNSTRING }
+const FAMILIES = 6
+const PAGE_SIZE = 6
 const PATH = "user://relics.cfg"
 var equipped = [0,0,0,0,0]
-var ranks = [[1,0,0,0,0,0],[1,0,0],[1,0,0],[1,0,0],[1,0]]
+var ranks = []
 var cycle = 0
 var kills = 0
 var muted = false
 
+func _init():
+	for items in NAMES:
+		var row = []
+		row.resize(items.size())
+		row.fill(0)
+		row[0] = 1
+		ranks.append(row)
+
 func restore():
 	var file = ConfigFile.new()
 	if file.load(PATH) == OK:
-		equipped = file.get_value("hero","slots",equipped)
-		ranks = file.get_value("hero","ranks",ranks)
+		var old = file.get_value("hero","ranks",[])
+		var slots = file.get_value("hero","slots",equipped)
+		for s in mini(old.size(),ranks.size()):
+			for i in mini(old[s].size(),ranks[s].size()):
+				ranks[s][i] = maxi(ranks[s][i],old[s][i])
+			if s<slots.size() and slots[s]>=0 and slots[s]<ranks[s].size() and ranks[s][slots[s]]>0:
+				equipped[s] = slots[s]
 		cycle = file.get_value("hero","cycle",0)
 		kills = file.get_value("hero","kills",0)
 		muted = file.get_value("hero","muted",false)
@@ -38,19 +83,40 @@ func save():
 func rank_at(s):
 	return ranks[s][equipped[s]]
 
+func bonus(s,i):
+	var r = maxi(1,ranks[s][i])
+	var tier = TIERS[s][i]
+	match s:
+		0: return 12+3*r+[0,2,5,8][tier]
+		1: return 8*r+[0,12,24,30,40][i]
+		2: return 5*r+3*tier
+		3: return mini(r,10)*3+8*tier
+		_: return mini(r,15)*2+6*tier
+
 func stats(s,i):
-	var r = ranks[s][i]
-	return ["%d power" % (r*3+12),"+%d HP" % (r*8+i*12),"+%d blast" % (r*5),"+%d speed" % (min(r,10)*3+i*8),"+%d%% crit" % (min(r,15)*2+i*6)][s]
+	return ["%d power","+%d HP","+%d blast","+%d speed","+%d%% crit"][s] % bonus(s,i)
 
 func max_hp():
-	return 112 + rank_at(1)*8 + equipped[1]*12
+	return 112+bonus(1,equipped[1])
 
-func drop(slot, boss):
+func roll_drop(slot,pending,boss=false):
+	# Prefer discoveries. A guardian or chest favors rarer uncollected items.
 	var choices = []
+	var weights = PackedFloat32Array()
 	for i in ranks[slot].size():
-		if ranks[slot][i] == 0:
+		if ranks[slot][i]==0 and not pending.any(func(d): return d.slot==slot and d.item==i):
 			choices.append(i)
-	var index = choices.pick_random() if choices else randi()%ranks[slot].size()
+	if choices.is_empty(): choices = range(ranks[slot].size())
+	var total = 0.
+	for i in choices:
+		total += ([1.,2.,4.,6.] if boss else [8.,5.,2.,1.])[TIERS[slot][i]]
+		weights.append(total)
+	var pick = randf()*total
+	for j in choices.size():
+		if pick<weights[j]: return choices[j]
+	return choices.back()
+
+func drop(slot,index,boss):
 	ranks[slot][index] += 2 if boss else 1
 	save()
 	return NAMES[slot][index] + "  +" + str(ranks[slot][index])

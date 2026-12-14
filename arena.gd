@@ -4,7 +4,11 @@ const MAPS = ["res://art/reach.png","res://art/vault.png"]
 var grove = preload("res://grove.gd").new()
 var ui_offset = Vector2.ZERO
 var loaded_area = -1
-const FIGURES = [preload("res://art/figures0.png"),preload("res://art/figures1.png"),preload("res://art/figures2.png")]
+const FIGURES = [preload("res://art/figures0.png"),preload("res://art/figures1.png"),preload("res://art/figures2.png"),preload("res://art/figures3.png"),
+	preload("res://art/figures4.png"),preload("res://art/figures5.png")]
+# Per-pose base indices in tools/draw.py, in equipment slot order.
+const LAYERS = 18
+const SLOT_START = [0,4,9,0,14]
 var pages = PackedByteArray()
 var hero_length = 0
 var hero_start = {}
@@ -18,7 +22,6 @@ const INK = Color("101216")
 const NAVY = Color("202329")
 const CREAM = Color("f6ead1")
 const BRASS = Color("846445")
-var frames = JSON.parse_string(FileAccess.get_file_as_string("res://art/frames.json"))
 var sources: Array[Rect2] = []
 var offsets: Array[Vector2] = []
 var ground = Sprite2D.new()
@@ -77,8 +80,9 @@ func _draw():
 		shader.set_shader_parameter("pulse",pulse)
 		shader.set_shader_parameter("flare_color",Vector3(flash_color.r,flash_color.g,flash_color.b))
 	var actors = mobs.filter(func(m): return view.grow(160.).has_point(m.p))
-	for m in actors: monster(m,true)
 	magic.ground_pass(self,actors)
+	for m in actors:
+		if m.k>=0: monster(m,true)
 	grove.gather(world,actors,view)
 	draw_hero(true)
 	for m in mobs:
@@ -108,19 +112,24 @@ func _draw():
 				var q = at+Vector2(21*sin(j*4.+a),-fmod(j*23.+(1-a)*50,87))
 				draw_rect(Rect2(q,Vector2(2,3)),Color(GOLD,a))
 	for d in drops:
-		var col = GOLD if d.boss else ICE
-		var point = d.p-Vector2(0,12+sin(clock*6)*4)
-		draw_line(point,point-Vector2(0,48),Color(col,.36),5)
-		diamond(point,13,INK)
-		diamond(point,11,col)
-		diamond(point,7,NAVY)
-		gear_icon(point,d.slot,gear.equipped[d.slot],.56)
+		var col = Gear.COLORS[Gear.TIERS[d.slot][d.item]]
+		if d.slot==0:
+			draw_at(d.p,0.,Vector2(1.,.36))
+			halo(Vector2.ZERO,col,48.,.7)
+			ring(Vector2.ZERO,28.+sin(d.t*9.)*3.,col,2.)
+			draw_at(Vector2.ZERO)
+		for width in [14.,6.,2.]:
+			draw_line(d.p,d.p-Vector2(0,84.),Color(col,1.1/width),width)
 	actors.append({"p":hero,"k":-1})
 	actors.sort_custom(func(a,b): return a.p.y<b.p.y)
 	for m in actors:
 		if m.k==-1: draw_hero(false)
 		elif m.k==-2: magic.paint(self,m)
-		elif m.k==-3: magic.orbit(self,m)
+		elif m.k==-3: magic.ribbon(self,m)
+		elif m.k==-5: magic.contact(self,m.effect)
+		elif m.k==-6:
+			draw_polyline(m.path,Color(magic.GALE,.39*m.fade),7.)
+			draw_polyline(m.path,Color(Color.WHITE,m.fade),2.)
 		elif m.k==-4: grove.paint(self,m)
 		else: monster(m,false)
 	if world.wet(hero):
@@ -134,7 +143,8 @@ func _draw():
 			draw_at(f.p,0.,Vector2(1.,.46))
 			ring(Vector2.ZERO,6.+(1.-life)*33.,Color(ICE,life*.73),2.)
 			draw_at(Vector2.ZERO)
-		elif f.kind!="text": magic.overlay(self,f)
+		elif f.kind=="spark": magic.contact(self,f)
+	for d in drops: draw_drop(d)
 	for f in effects:
 		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
 	ambience()
@@ -162,7 +172,7 @@ func direction_index(angle):
 
 func piece(id,p,scale_factor=1.,color=Color.WHITE,rot=0.,pivot=Vector2.ZERO):
 	var src = sources[id]
-	draw_at(p.round(),rot,Vector2.ONE*scale_factor)
+	draw_at(p,rot,Vector2.ONE*scale_factor)
 	draw_texture_rect_region(FIGURES[pages[id]],Rect2(offsets[id]-pivot,src.size),src,color)
 	draw_at(Vector2.ZERO)
 
@@ -174,9 +184,20 @@ func shadow(p,r):
 
 func shadow_plane(feet):
 	var light = Vector2(.51,.29) if not area else Vector2(.32,.23)
+	# Project away from each light on the floor plane. A light directly
+	# overhead shortens the silhouette without flipping its direction.
 	var from_fire = feet-flash_at
 	var weight = pulse*maxf(0.,1.-from_fire.length()/215.)
-	light = light.lerp(from_fire.normalized()*.76,weight)
+	var cast = from_fire/maxf(49.,from_fire.length())*weight*.76
+	for i in magic.count:
+		var lamp = magic.lamps[i]
+		var offset = feet-Vector2(lamp.x,lamp.y)
+		var dist = (offset*Vector2(1.,1.55)).length()
+		var falloff_sq = maxf(0.,1.-pow(dist*lamp.z,2))
+		var strength = magic.hues[i].w*falloff_sq*falloff_sq*1.6
+		cast += offset/maxf(dist,24.+lamp.w)*strength
+		weight += strength
+	light = (light+cast)/(1.+weight)
 	return Transform2D(Vector2.RIGHT,-light,feet)
 
 func cast_shadow(id,feet,point,z,opacity,angle=0.,pivot=Vector2.ZERO):
@@ -225,15 +246,65 @@ func monster(m,shadow_pass):
 		draw_rect(Rect2(p-Vector2.ONE,Vector2(42,5)),INK)
 		draw_rect(Rect2(p,Vector2(40*float(m.hp)/m.max,3)),RED)
 
-func grip(weapon):
-	return Vector2(12,-35) if weapon==5 else Vector2(0,-34)
+func draw_drop(d):
+	var col = Gear.COLORS[Gear.TIERS[d.slot][d.item]]
+	var rise = 1.-pow(1.-minf(1.,d.t/.33),3.)
+	var point = d.p-Vector2(0,12+rise*31.+sin(d.t*7.)*4.)
+	if d.slot!=0:
+		diamond(point,13,INK)
+		diamond(point,11,col)
+		diamond(point,7,NAVY)
+		gear_icon(point,d.slot,d.item,.56)
+		return
+	# Reveal the actual reward inside a column of light, then fold the
+	# ornament away as the weapon flies to the hero.
+	var flight = smoothstep(.62,.95,d.t)
+	var size = (.4+.6*rise)*(1.-.52*flight)
+	halo(point,col,56.*size,.56)
+	draw_at(point,0.,Vector2.ONE*size)
+	diamond(Vector2.ZERO,30,Color(INK,.84))
+	halo(Vector2.ZERO,col,25.,.57)
+	for j in 4:
+		var angle = j*PI*.5+clock*.88
+		draw_arc(Vector2.ZERO,24.,angle,angle+1.15,12,col,1.5,true)
+		diamond(Vector2.from_angle(angle)*24.,3,CREAM)
+	for j in 9:
+		var u = fposmod(d.t*1.35+j*.37,1.)
+		var p = Vector2(sin(j*13.+u*2.)*31.,32.-u*83.)
+		diamond(p,1.+sin(PI*u)*1.6,Color(col,sin(PI*u)))
+	draw_at(Vector2.ZERO)
+	var angle = .62+.14*sin(clock*3.)-(1.-rise)*1.3
+	weapon_icon(point,d.item,50.*size,angle,Color(1.38,1.38,1.38))
 
-func blade(pos,weapon,angle,z):
-	piece(int(frames.weapons)+weapon,pos,z,Color.WHITE,angle,grip(weapon))
+func weapon_icon(p,weapon,height,angle=.785,tint=Color.WHITE):
+	var id = int(frames.weapons)+weapon
+	var pivot = offsets[id]+sources[id].size*.5
+	piece(id,p,height/sources[id].size.y,tint,angle,pivot)
+
+func carried(hand,weapon,row,angle,z,tint,shadow_pass=false,draw=0.,string_hand=Vector2.ZERO):
+	var index = weapon*16+row
+	var id = int(frames.held)+index
+	var grip_data = frames.grips[index]
+	var turn = angle-grip_data[0]
+	var pivot = Vector2(0,-34)
+	if shadow_pass:
+		cast_shadow(id,hero,hand,z,.25,turn,pivot)
+		return
+	if weapon%Gear.FAMILIES==5:
+		var tips = grip_data[1]
+		var a = Vector2(tips[0][0],tips[0][1])
+		var b = Vector2(tips[1][0],tips[1][1])
+		var nock = (a+b)*.5
+		if draw>0.:
+			nock = nock.lerp(string_hand.rotated(-turn)/z,smoothstep(.15,.86,draw))
+		draw_at(hand,turn,Vector2.ONE*z)
+		draw_polyline(PackedVector2Array([a,nock,b]),Color(CREAM,.83),1.)
+		draw_at(Vector2.ZERO)
+	piece(id,hand,z,tint,turn,pivot)
 
 func hero_pose(row,state,u):
 	var count = int(frames.hero_clips[state])
-	var frame = int(u*count) if state in ["idle","walk","run"] else roundi(u*(count-1))
+	var frame = int(u*count) if state in ["idle","walk","jog","run"] else roundi(u*(count-1))
 	return row*hero_length+hero_start[state]+clampi(frame,0,count-1)
 
 func leg_piece(id,start,end,tint,plane):
@@ -256,70 +327,81 @@ func draw_feet(boot,tint,shadow_pass):
 	var far_tint = tint if shadow_pass else tint.lerp(tint*Color(.68,.74,.84),smoothstep(0.,12.,absf(depth)))
 	var thigh = int(frames.limbs)
 	var views = int(frames.views)
-	var shin = thigh+1+boot*(1+views*2)
+	var shin = thigh+views+boot*views*3
 	for i in [first,1-first]:
 		var a = feet.ankle[i]
 		var k = feet.knee[i]
 		var shade = far_tint if i==first else tint
 		var heading = direction_index(feet.heading[i]+(.16 if i==1 else -.16))
 		var knee_view = direction_index(feet.facing)
-		leg_piece(thigh,feet.hip[i],k,shade,plane)
-		leg_piece(shin,k,a,shade,plane)
-		leg_piece(shin+1+knee_view,k,k+Vector2.DOWN*21.,shade,plane)
+		leg_piece(thigh+knee_view,feet.hip[i],k,shade,plane)
+		leg_piece(shin+knee_view,k,a,shade,plane)
+		leg_piece(shin+views+knee_view,k,k+Vector2.DOWN*21.,shade,plane)
 		var toe = Vector2.DOWN.rotated(feet.pitch[i]*cos(feet.heading[i]))
-		leg_piece(shin+1+views+heading,a,a+toe*21.,shade,plane)
+		leg_piece(shin+2*views+heading,a,a+toe*21.,shade,plane)
 	draw_at(Vector2.ZERO)
 
 func draw_hero(shadow_pass):
 	var e = gear.equipped
 	if not started: feet.reset(hero,face)
 	var row = direction_index(face)
-	var stride = "run" if feet.running else ("walk" if feet.speed>11. else "idle")
-	var gait = feet.phase if stride!="idle" else fposmod(clock*.72,1.)
+	var stride = "walk" if feet.speed>11. else "idle"
+	if feet.run_mix>.25: stride = "run" if feet.run_mix>.75 else "jog"
+	var gait = feet.phase if stride!="idle" else fposmod(clock*.62,1.)
 	var state = clip if swing>0 else stride
 	var u = progress() if swing>0 else gait
 	var pose = hero_pose(row,state,u)
-	var base = pose*11
-	var torso = base+3+e[1]
-	var cape = base+6+e[2]
-	var head = base+9+e[4]
+	var base = pose*LAYERS
+	var torso = base+SLOT_START[1]+e[1]
+	var cape = base+SLOT_START[2]+e[2]
+	var head = base+SLOT_START[4]+e[4]
 	# Let the hem follow the stride while the shoulders aim independently.
-	if moving and swing>0: cape = hero_pose(row,stride,gait)*11+6+e[2]
+	if moving and swing>0: cape = hero_pose(row,stride,gait)*LAYERS+SLOT_START[2]+e[2]
 	var tint = Color.WHITE.lerp(Color(1.58,1.39,1.16),minf(1.,maxf(invul-.39,0.)*4))
 	var wrist = frames.hands[pose]
-	var body = hero+feet.weight
-	var hand = body+Vector2(wrist[0],wrist[1])
-	var angle = weapon_rotation(e[0])
-	var length = .91 if e[0]!=2 else 1.03
+	# Breathe continuously above the belt. The hand, shoulder, helm and
+	# their shadows share one transform, even between baked cloth frames.
+	var rest = 1.-smoothstep(0.,36.,feet.speed) if state=="idle" else 0.
+	var breath = sin(clock*2.7)*rest
+	var tilt = .018*sin(clock*1.35)*rest
+	if swing<=0.:
+		# Compensate for lean already baked into each of the three poses.
+		var baked = 1. if stride=="run" else (.5 if stride=="jog" else 0.)
+		tilt += (.105*feet.run_mix+.11*(feet.run_mix-baked))*cos(face)
+	var waist = hero+feet.weight-Vector2(0,45)
+	var body = waist+Vector2(0,45-1.42*breath).rotated(tilt)
+	var hand = body+Vector2(wrist[0],wrist[1]).rotated(tilt)
+	var angle = weapon_rotation(e[0])+tilt
+	var length = .91 if e[0]%Gear.FAMILIES!=2 else 1.03
+	var draw = progress()/CONTACT if pending and state=="draw" else 0.
+	var string_hand = body+Vector2(wrist[3],wrist[4]).rotated(tilt)-hand
+	if swing>0. and state in ["cut","return","drive"]:
+		# Shorten a foreshortened stroke toward or away from the viewer.
+		var extension = smoothstep(.14,CONTACT,u)*(1.-smoothstep(.53,.87,u))
+		length *= 1.-.33*extension*pow(sin(attack_dir),2)
 	if shadow_pass:
 		shadow(hero,21)
 		for i in 2:
-			shadow(feet.sole[i],10.-feet.lift[i]*.42)
+			shadow(feet.sole[i],maxf(2.,10.-feet.lift[i]*.42))
 		draw_feet(e[3],tint,true)
 		for id in [cape,torso,head]:
-			cast_shadow(id,hero,body,1.,.23)
-		cast_shadow(int(frames.weapons)+e[0],hero,hand,length,.25,angle,grip(e[0]))
+			cast_shadow(id,hero,body,1.,.23,tilt)
+		carried(hand,e[0],row,angle,length,tint,true)
 		return
 	var back = row>=5 and row<=11
-	var behind = back or (row in [3,4] and swing<=0)
-	if not back: piece(cape,body,1.,tint)
-	if behind: blade(hand,e[0],angle,length)
+	# The projected wrist can pass in front of the chest during a strike.
+	var behind = wrist[2] < -1.
+	if not back: piece(cape,body,1.,tint,tilt)
+	if behind: carried(hand,e[0],row,angle,length,tint,false,draw,string_hand)
 	draw_feet(e[3],tint,false)
-	piece(torso,body,1.,tint)
-	if back: piece(cape,body,1.,tint)
-	piece(head,body,1.,tint)
-	if not behind: blade(hand,e[0],angle,length)
-	if pending:
-		var charge = progress()/CONTACT
-		if state=="draw":
-			var aim = Vector2.from_angle(angle)
-			var nock = hand-aim*(17.+14.*charge)
-			draw_line(nock,hand+aim*17.,CREAM,2.)
-			for side in [-1,1]:
-				draw_line(nock,hand-aim*17.+aim.orthogonal()*side*43.,Color(CREAM,.83),1.)
-		elif e[0]==4:
-			halo(hand+Vector2.UP.rotated(angle)*59.,VIOLET,24.,.82)
-		magic.charge(self,hand,charge)
+	piece(torso,body,1.,tint,tilt)
+	if back: piece(cape,body,1.,tint,tilt)
+	piece(head,body,1.,tint,tilt)
+	if not behind: carried(hand,e[0],row,angle,length,tint,false,draw,string_hand)
+	if pending and e[0]%Gear.FAMILIES==4:
+		var spark = hand+Vector2.UP.rotated(angle)*59.
+		halo(spark,VIOLET,24.,.82)
+	if pending: magic.charge(self,hand,progress()/CONTACT)
 	if invul>.55: halo(hero-Vector2(0,51),ICE,52.,.37)
 
 
@@ -374,7 +456,7 @@ func hud():
 	diamond(Vector2(52,79),13,GOLD)
 	diamond(Vector2(52,79),12,INK)
 	label(Vector2(52,79),str(level),13)
-	draw_at(Vector2(0,top_left.y-round(61.*smoothstep(.65,.97,gate_view))))
+	draw_at(Vector2(0,top_left.y-round(80.*smoothstep(.65,.97,gate_view))))
 	var mantle = PackedVector2Array([Vector2(349,0),Vector2(611,0),Vector2(591,39),Vector2(554,43),Vector2(547,54),Vector2(413,54),Vector2(406,43),Vector2(369,39)])
 	draw_colored_polygon(mantle,Color(INK,.87))
 	draw_polyline(mantle,BRASS,2,true)
@@ -427,7 +509,7 @@ func hud():
 		var p = BUTTONS[i]+bottom_right
 		var r = RADII[i]
 		seal(p,r+5,i+2)
-		if i==0: blade(p+Vector2(-17,17),e[0],.785,.92)
+		if i==0: weapon_icon(p,e[0],76.)
 		if cooldown[i]>0:
 			draw_circle(p,r-4,Color(INK,.7))
 			draw_arc(p,r-5,-PI/2,TAU*(1-cooldown[i]/delay[i])-PI/2,48,GOLD,2)
@@ -502,9 +584,9 @@ func overview():
 
 func gear_icon(p,s,i,z):
 	if s==0:
-		blade(p+Vector2(-9,9)*z,i,.785,z*.43)
+		weapon_icon(p,i,40.*z)
 	else:
-		var id = [0,3,6,0,9][s]+i
+		var id = SLOT_START[s]+i
 		var src = sources[id]
 		piece(id,p,z*minf(1.2,35./maxf(src.size.x,src.size.y)),Color.WHITE,0.,offsets[id]+src.size*.5)
 
@@ -513,12 +595,15 @@ func equipped_preview():
 	var p = Vector2(128,371)
 	var z = 1.64
 	var pose = hero_pose(2,"idle",0.)
-	var base = pose*11
+	var base = pose*LAYERS
 	var wrist = frames.hands[pose]
 	shadow(p,39)
-	for idx in [6+e[2],e[3],3+e[1],9+e[4]]:
+	piece(base+SLOT_START[2]+e[2],p,z)
+	# Hold long items more upright to clear the equipment column.
+	var angle = minf(.48,carry_angle(e[0],PI*.25))
+	carried(p+Vector2(wrist[0],wrist[1])*z,e[0],2,angle,z*.82,Color.WHITE)
+	for idx in [e[3],SLOT_START[1]+e[1],SLOT_START[4]+e[4]]:
 		piece(base+idx,p,z)
-	blade(p+Vector2(wrist[0],wrist[1])*z,e[0],.46,z*.82)
 	label(Vector2(130,405),"Level "+str(level),18,CREAM,true)
 	label(Vector2(130,429),str(hp)+" / "+str(gear.max_hp())+" HP",14,GOLD)
 
@@ -528,33 +613,53 @@ func menu():
 		overview()
 		return
 	if screen=="bag":
+		ui_offset += BAG_OFFSET
+		draw_at(Vector2.ZERO)
 		panel(Rect2(28,58,817,424),Color("14161b"))
 		draw_line(Vector2(221,153),Vector2(221,437),BRASS)
 		equipped_preview()
 		label(Vector2(437,93),"Relic Vault",29,CREAM,true)
 		label(Vector2(801,91),"×",28)
 		label(Vector2(331,141),"Equipped",19,GOLD,true)
-		label(Vector2(620,135),"Choose "+Gear.SLOTS[slot],18,GOLD,true)
+		if slot==0:
+			for i in 2:
+				var p = Vector2(442+i*177,114)
+				panel(Rect2(p,Vector2(174,35)),Color("53402e") if page==i else NAVY)
+				label(p+Vector2(87,17),["Arsenal","Relic weapons"][i],15,GOLD if page==i else CREAM,true)
+		else:
+			label(Vector2(620,135),"Choose "+Gear.SLOTS[slot],18,GOLD,true)
 		for s in 5:
 			var p = Vector2(236,177+s*52)
 			var i = gear.equipped[s]
 			panel(Rect2(p,Vector2(182,46)),Color("53402e") if slot==s else NAVY)
 			gear_icon(p+Vector2(27,22),s,i,1.05)
-			label(p+Vector2(111,14),Gear.NAMES[s][i],15)
+			label(p+Vector2(111,14),Gear.NAMES[s][i],14,Gear.COLORS[Gear.TIERS[s][i]])
 			label(p+Vector2(111,32),gear.stats(s,i),12,ICE)
-		for i in gear.ranks[slot].size():
-			var p = Vector2(442,155+49*i)
+		var first = page*Gear.PAGE_SIZE
+		for i in range(first,mini(gear.ranks[slot].size(),first+Gear.PAGE_SIZE)):
+			var p = Vector2(442,155+49*(i-first))
 			var r = gear.ranks[slot][i]
 			var active = gear.equipped[slot]==i
+			var tier = Gear.TIERS[slot][i]
+			var tint = Gear.COLORS[tier]
 			draw_rect(Rect2(p,Vector2(354,45)),Color("493824") if active else NAVY)
-			gear_icon(p+Vector2(25,21),slot,i,1.1)
-			label(p+Vector2(146,13),Gear.NAMES[slot][i]+("  +"+str(r) if r else ""),15,CREAM if r else Color.LIGHT_SLATE_GRAY)
+			if inspected==i: draw_rect(Rect2(p,Vector2(354,45)),tint,false,1.)
+			draw_rect(Rect2(p,Vector2(3,45)),tint)
+			gear_icon(p+Vector2(25,21),slot,i,1.08)
+			label(p+Vector2(122,13),Gear.NAMES[slot][i]+("  +"+str(r) if r else ""),14,tint)
 			var skill = ""
 			if slot==0: skill = Gear.SKILLS[i]
 			if slot==2: skill = Gear.SUPERS[i]
-			label(p+Vector2(146,32),skill+("   "+gear.stats(slot,i) if r else ""),12,ICE)
-			label(p+Vector2(304,22),("Active" if active else "Equip") if r else "Locked",14,GOLD if r else Color.LIGHT_SLATE_GRAY)
-		label(Vector2(480,463),"Defeat enemies to find relics. Duplicates raise their rank.",13)
+			label(p+Vector2(148,32),skill+"   "+gear.stats(slot,i),12,CREAM if r else Color.LIGHT_SLATE_GRAY)
+			label(p+Vector2(295,13),Gear.RARITY[tier],12,tint)
+			label(p+Vector2(295,31),("Active" if active else "Equip") if r else "Locked",13,CREAM if r else Color.LIGHT_SLATE_GRAY)
+		var tip = "Chests and guardians favor rare finds. Duplicates raise rank."
+		if slot in [0,2]:
+			tip = "Tap an item to see its ability. Unlocked items equip on tap."
+			if inspected>=0:
+				tip = (Gear.SKILLS[inspected]+"  ·  "+Gear.SKILL_TEXT[inspected] if slot==0
+					else Gear.SUPERS[inspected]+"  ·  "+Gear.SUPER_TEXT[inspected])
+		label(Vector2(437,463),tip,13)
 		return
 	panel(Rect2(244,98,472,345))
 	label(Vector2(480,143),{"pause":"Legends Unbound","won":"Victory","lost":"Fallen"}[screen],32,GOLD,true)
