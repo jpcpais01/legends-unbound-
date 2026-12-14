@@ -21,8 +21,6 @@ class Gallery extends "res://arena.gd":
 				attack_dir = face
 				attack_item = item
 				attack_weapon = k
-				weapon_start = guard_angle(item)
-				arc_side = -1. if cos(face)<-.28 else 1.
 				combo = (1+int(maxi(0,sample-1)/4))%3
 				clip = BASIC_CLIPS[k][combo]
 				var phase = PHASES[(sample-1)%4+1] if sample else 0.

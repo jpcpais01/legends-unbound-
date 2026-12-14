@@ -164,8 +164,8 @@ func blade_trail(a,m):
 		return
 	var left = start.lerp(m.a.a,minf(m.first*1.65,1.))
 	var right = end.lerp(m.b.a,minf(m.last*1.65,1.))
-	var rim = Color(color,.46*u)
-	var core = Color(color,.022*u)
+	var rim = Color(color,.54*u)
+	var core = Color(color,.015*u)
 	var points = [left,right,end,start]
 	# Separate triangles stay valid during foreshortening and reversal.
 	for indices in [[0,1,2],[0,2,3]]:
@@ -410,7 +410,7 @@ func contact(a,f):
 			var key = "flash"
 			if f.c==a.VIOLET: key = "burst"
 			elif f.c.b>f.c.r: key = "shock"
-			var size = 1.27 if f.extra[1] else .92
+			var size = (1.16 if f.extra[1] else .81)*(.85 if f.life<.16 else 1.)
 			a.halo(f.p,f.c,23.*size,.41*fade*fade)
 			stamp(a,key,f.p,t*8,Vector2.ONE*size,f.extra[0],minf(1.,fade*3.))
 			if t<.4:

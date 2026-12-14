@@ -23,6 +23,28 @@ func tap(at):
 func choose(i):
 	tap(home.to_global(home.title+home.buttons()[i].get_center()))
 
+func wait_opening():
+	var animated = 0
+	var last_time = 0.
+	var last_progress = 0.
+	var uninterrupted = true
+	var reveal_frames = 0
+	var blended = false
+	for i in 900:
+		await process_frame
+		if home.view!=home.View.LOADING: break
+		if home.worker.is_started() and home.clock>last_time: animated += 1
+		if home.progress<last_progress or home.clock-last_time>.034: uninterrupted = false
+		last_time = home.clock
+		last_progress = home.progress
+		if home.reveal>0.:
+			reveal_frames += 1
+			if not home.prepared or home.worker.is_started() or home.progress!=1.: uninterrupted = false
+			if home.prologue.playing and home.music.playing and home.cross>0. and home.cross<1.: blended = true
+	check(home.view==home.View.HOME and home.reveal==1.,"opening completes")
+	check(animated>0 and uninterrupted,"animation advances during background work and reveal waits for all resources")
+	check(reveal_frames>=50 and blended,"continuous camera pullback overlaps both scores")
+
 func wait_view(target):
 	for i in 600:
 		await process_frame
@@ -34,6 +56,18 @@ func shot(file):
 	await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(OS.get_environment("XDG_DATA_HOME")+"/"+file+".png")
+
+func check_landscape(landscape):
+	var source = Image.new()
+	var valid = source.load_png_from_buffer(FileAccess.get_file_as_bytes("res://art/reach.png"))==OK
+	var y = 0
+	for i in landscape.textures.size():
+		var tile = landscape.textures[i].get_image()
+		var rect = Rect2i(landscape.regions[i])
+		var pixels = source.get_region(Rect2i(0,y-rect.position.y,tile.get_width(),tile.get_height()))
+		if pixels.get_data()!=tile.get_data() or rect.size.x!=source.get_width(): valid = false
+		y += rect.size.y
+	check(valid and y==source.get_height(),"streamed landscape retains every pixel and the water shader gutters")
 
 func check_panorama():
 	# Lock the camera so the test cannot pass on parallax alone.
@@ -79,7 +113,7 @@ func run():
 	home = load("res://Home.tscn").instantiate()
 	root.add_child(home)
 	check(home.view==home.View.LOADING and home.arena==null,"panorama starts before the arena")
-	await wait_view(home.View.HOME)
+	await wait_opening()
 	var a = home.arena
 	check(home.progress==1. and not a.visible and not a.can_process(),"world loaded behind title")
 	if OS.get_cmdline_user_args().has("--film"):
@@ -88,6 +122,7 @@ func run():
 		await wait_view(home.View.PLAY)
 		await create_timer(1.7).timeout
 	else:
+		check_landscape(a.landscape)
 		await shot("home")
 		await check_panorama()
 		for dimensions in [Vector2i(960,720),Vector2i(960,540),Vector2i(1200,540),Vector2i(1350,540)]:

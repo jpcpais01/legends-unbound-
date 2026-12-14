@@ -25,22 +25,26 @@ const GOLD = Color("dbb578")
 const ICE = Color("91d5dc")
 const RED = Color("ee4432")
 const VIOLET = Color("c78cb9")
-var frames = JSON.parse_string(FileAccess.get_file_as_string("res://art/frames.json"))
+var frames
 var gear = Gear.new()
 var sound = preload("res://sound.gd").new()
 var hero = CENTER
 var hp = 120
 var face = 1.08
 var attack_dir = 0.
-var arc_side = 1.
-var grove = preload("res://grove.gd").new()
+var close_grip = 0.
+var grove
 var cut_path = []
 var touched = []
 var previous_cut = 0.
+var impact_time = -1.
+var impact_load = 0.
 var hero_length = 0
 var hero_start = {}
 var feet = preload("res://footwork.gd").new()
-var weapon_start = 0.
+var entry_pose
+var recovery
+var release_phase = CONTACT
 var moving = false
 var clock = 0.
 const CONTACT = 1./3.
@@ -81,7 +85,7 @@ var touches = {}
 var stick_id = -10
 var stick = Vector2.ZERO
 var area = 0
-var world = preload("res://exploration.gd").new()
+var world
 var exploring = true
 var camera = Vector2.ZERO
 var focus_point = Vector2.ZERO
@@ -137,15 +141,21 @@ func _ready():
 	gear.restore()
 	sound.muted = gear.muted
 	add_child(sound)
-	reset()
+	reset(true)
 	set_process_input(true)
 
-func reset():
+func reset(prepared=false):
 	hp = gear.max_hp()
-	world.begin(area,screen=="lost")
-	grove.load_region(world)
+	if prepared:
+		world.upload_chart()
+	else:
+		world.begin(area,screen=="lost")
+		grove.load_region(world)
 	cut_path.clear()
 	touched.clear()
+	entry_pose = null
+	close_grip = 0.
+	recovery = null
 	hero = world.checkpoint
 	focus_point = hero-CENTER
 	guardian = null
@@ -319,6 +329,8 @@ func menu_click(p):
 					pending = false
 					swing = 0.
 					chain_left = 0.
+					entry_pose = null
+					recovery = null
 				gear.equipped[slot] = idx
 				hp = maxi(1,gear.max_hp()-lost)
 				sound.ui("equip"+str(slot))
@@ -426,7 +438,7 @@ func hurt(amount):
 		gear.save()
 		change_screen("lost")
 
-func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false):
+func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false,travel=Vector2.ZERO):
 	if m.hp <= 0: return
 	var crit = randf() < gear.bonus(4,gear.equipped[4])*.01
 	var dmg = maxi(1,roundi(amount*(1.85 if crit else 1.)))
@@ -437,7 +449,13 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 	var height = [43.,48.,55.,76.][m.k]
 	var point = m.p-Vector2(0,height) if contact==Vector2.INF else contact
 	m.reaction = hero.direction_to(m.p)
-	fx("impact",point,element,.19,[hero.angle_to_point(m.p),crit,m.p.y-point.y])
+	var impact_axis = m.reaction
+	if not travel.is_zero_approx():
+		# The shoulders recoil along the passing edge. The centre of mass
+		# still moves mostly away from the blow, keeping the combo in reach.
+		impact_axis = travel.normalized()
+		m.reaction = m.reaction.lerp(impact_axis,.32).normalized()
+	fx("impact",point,element,.15 if travel!=Vector2.ZERO else .19,[impact_axis.angle(),crit,m.p.y-point.y])
 	if push>0.: m.push = m.reaction*push*(.24 if m.k==3 else 1.)
 	fx("text",Vector2(m.p.x,m.p.y-(86 if m.k!=3 else 136)),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
 	sparks(point,GOLD if crit else element,5)
@@ -519,11 +537,12 @@ func upper_pose(state,t):
 	var stride = smoothstep(5.,110.,feet.speed)
 	var beat = feet.phase*TAU
 	var rest = 1.-smoothstep(0.,36.,feet.speed) if state=="idle" else 0.
-	var tilt = .018*sin(clock*1.35)*rest
-	var offset = Vector2(0,-1.42*sin(clock*2.7)*rest)
+	var tilt = .018*sin(clock*1.35)*rest+.084*feet.bank.x
+	var offset = Vector2(0,-1.42*sin(clock*2.7)*rest+1.6*feet.bank.y)
 	if swing<=0.:
 		var baked = 1. if state=="run" else (.5 if state=="jog" else 0.)
 		tilt += (.105*feet.run_mix+.11*(feet.run_mix-baked))*cos(face)
+		offset.y += 1.15*(feet.run_mix-baked)*sin(face)
 	else:
 		var front = Vector2.from_angle(attack_dir)
 		var recoil = release_kick(t)
@@ -531,7 +550,16 @@ func upper_pose(state,t):
 		var finish = smoothstep(.23,.44,t)*(1.-smoothstep(.44,.84,t))
 		var drive = .16 if state=="hew" else (.025 if state=="draw" else .084)
 		tilt += front.x*(drive*finish-.075*load)
-		tilt += .09*feet.run_mix*front.x
+		# Blend the running lean out through the load and back into the
+		# final guard. Keep a little torso sway even during the pass.
+		var gather = smoothstep(0.,.21,t)*(1.-smoothstep(.66,1.,t))
+		tilt += (.105+.135*(1.-gather))*feet.run_mix*front.x
+		offset.y += 3.*feet.run_mix*front.y*(1.-gather)
+		if impact_load>0.:
+			var age = clock-impact_time
+			var response = impact_load*sin(age*45.)*exp(-age*23.)
+			offset -= front*response*3.
+			tilt -= front.x*.059*response
 		tilt -= front.x*recoil*(.065 if attack_weapon>=4 else .033)
 		offset -= front*recoil*(3.3 if attack_weapon>=4 else 1.8)
 		var drive_weight = smoothstep(0.,.19,t)*(1.-smoothstep(.72,1.,t))
@@ -552,10 +580,9 @@ func launch_point(hand,item,angle,z):
 func weapon_socket():
 	var t = progress()
 	var pose = upper_pose(clip,t)
-	var angle = weapon_rotation(attack_item,t)
-	var wrist = Arms.sample(self,attack_item,clip,t,face,false,angle)[0][2]
-	var hand = pose*Arms.xy(wrist)
-	return launch_point(hand,attack_item,angle+pose.get_rotation(),carry_scale(attack_item,clip,t))
+	var held = Arms.pose(self,attack_item,clip,t,face)
+	var hand = pose*Arms.xy(held.grip)
+	return launch_point(hand,attack_item,held.rotation+pose.get_rotation(),held.view.z)
 
 # Launch every lane from a common point. Sweep the short distance from
 # the caster to the socket too, so close targets and walls cannot be skipped.
@@ -583,80 +610,10 @@ func oracle_socket(m):
 	var gem = frames.oracle_gems[key]
 	return m.p+Vector2.from_angle(m.dir)*12.-Vector2(0,8+sin((clock+m.seed)*3)*4)+Vector2(gem[0],gem[1])*.94
 
-func guard_angle(weapon):
-	var k = weapon%Gear.FAMILIES
-	var effort = smoothstep(0.,148.,feet.speed)
-	var phase = feet.phase*TAU
-	# Heavy heads trail the change in wrist direction. The pulse of each
-	# footfall is smaller than the pendulum through the full gait cycle.
-	var lag = [.76,1.08,.94,1.24,.88,.67][k]
-	var swing_size = [.22,.115,.095,.15,.13,.18][k]
-	var sway = swing_size*(.68+.46*feet.run_mix)*sin(phase-lag)*effort
-	sway += .037*sin(phase*2.-lag*1.6)*effort
-	var breath = sin(clock*2.7-lag)*.042*(1.-effort)
-	return Arms.carry_angle(k,face,feet.run_mix)+(sway+breath)*sin(PI*.5-face+Arms.YAW[k])
-
-# The entry, pass through contact and recovery use the same signed arc.
-# Match the angular speed on either side of contact, letting the heavier
-# heads keep moving past the hands. A second strike starts low.
-func weapon_rotation(item,sample=-1.):
-	var weapon = item%Gear.FAMILIES
-	var guard = guard_angle(item)
-	var axis = attack_dir+PI*.5
-	var side = arc_side
-	var low = axis+side*.79
-	var link = clip in ["cut","sweep"] and action==0 and weapon==attack_weapon
-	if swing<=0.:
-		if link and chain_left>0.:
-			return lerp_angle(low,guard,smoothstep(0.,.16,-swing))
-		return guard
-	var t = progress() if sample<0. else sample
-	if clip in ["cut","return","sweep","hew"]:
-		if clip=="return": side = -side
-		var arc = 1.16
-		var peak = .15
-		var end = .535
-		if clip=="sweep":
-			arc = 1.46
-			end = .57
-		elif clip=="hew":
-			arc = 1.68
-			peak = .18
-			end = .495
-		elif clip=="return":
-			arc = 1.09
-			peak = .13
-		var wind = axis-side*arc
-		var exit_arc = .99 if clip=="hew" else arc
-		var finish = axis+side*exit_arc
-		if t<peak:
-			return lerp_angle(weapon_start,wind,smoothstep(0.,peak,t))
-		if t<CONTACT:
-			var u = (t-peak)/(CONTACT-peak)
-			return wind+side*arc*u*u*(1.55-.55*u)
-		if t<end:
-			var u = (t-CONTACT)/(end-CONTACT)
-			var slope = minf(2.6,1.45*arc*(end-CONTACT)/(exit_arc*(CONTACT-peak)))
-			return axis+side*exit_arc*(slope*u+(3.-2.*slope)*u*u+(slope-2.)*u*u*u)
-		var settle = (t-end)/(1.-end)
-		var lag = sin(settle*TAU)*(1.-settle)*(.31 if weapon==3 else .18)
-		return lerp_angle(finish,low if link else guard,smoothstep(0.,1.,settle))+lag*side
-	var lateral = cos(attack_dir)
-	var load = axis-.41*side
-	if clip=="draw":
-		axis = .055*lateral
-		load = axis-.27*side
-	elif clip=="cast":
-		axis -= .26*lateral
-		load = -.42*side
-	if t<.16:
-		return lerp_angle(weapon_start,load,smoothstep(0.,.16,t))
-	if t<CONTACT:
-		return lerp_angle(load,axis,smoothstep(.16,CONTACT,t))
-	var response = [.17,.18,.13,.21,.39,.2][weapon]
-	var kick = -release_kick(t)*response*side
-	var fold = .55 if clip=="drive" else .45
-	return lerp_angle(axis,guard,smoothstep(fold,.98,t))+kick
+func current_pose(item):
+	var state = clip if swing>0. else stride_name()
+	var t = progress() if swing>0. else (feet.phase if state!="idle" else fposmod(clock*.62,1.))
+	return Arms.pose(self,item,state,t,face)
 
 # A press just before recovery ends is retained, even if the finger lifts.
 # Held actions use the same path without enqueuing repeats.
@@ -673,10 +630,11 @@ func cast(index, press=false):
 	var best = INF
 	var distance = INF
 	var focus = null
+	var limit = REACH[weapon]+36. if index==0 and weapon<4 else 510.
 	for m in mobs:
 		if m.hp<=0: continue
 		var d = hero.distance_to(m.p)
-		if d>510. or not world.clear_line(hero,m.p): continue
+		if d>limit or not world.clear_line(hero,m.p): continue
 		var score = d + 13.*(1.-aim.dot(hero.direction_to(m.p)))
 		if index==0 and weapon<4 and d>REACH[weapon]+20.: score += 43.
 		if m == target: score -= 13.
@@ -687,12 +645,13 @@ func cast(index, press=false):
 	target = focus
 	if focus != null and distance>.1:
 		aim = hero.direction_to(focus.p)
-	weapon_start = weapon_rotation(item)
+	# Capture the outgoing local motion before changing target or clip.
+	entry_pose = current_pose(item).local
+	recovery = null
 	touched.clear()
 	previous_cut = .18
+	impact_load = 0.
 	attack_dir = aim.angle()
-	# Commit to the winding direction even if the target crosses a sector.
-	arc_side = -1. if aim.x<-.28 else 1.
 	delay[0] = DELAY[weapon]
 	cooldown[index] = delay[index]
 	action = index
@@ -704,7 +663,10 @@ func cast(index, press=false):
 	if index==2: clip = "cast"
 	duration = [delay[0],.35,.41][index]
 	swing = duration
-	contact_frame = CONTACT
+	# Give the opening pose room to read, without slowing the combo or
+	# changing the skill timers. CONTACT remains frame eight of the artwork.
+	release_phase = [.43,.43,.39,.45,.39,.44][weapon] if index==0 else CONTACT
+	contact_frame = release_phase
 	pending = true
 	attack_item = item
 	attack_weapon = weapon
@@ -713,10 +675,14 @@ func cast(index, press=false):
 	blast = gear.bonus(2,attack_cape)
 	# Step into reach progressively during anticipation. Never pull a retreating player back.
 	step = Vector2.ZERO
-	if index==0 and weapon<4 and distance<REACH[weapon]+36 and velocity.dot(aim)>-24:
-		step = aim*clampf(distance-REACH[weapon]*.58,0.,20.)
+	close_grip = 0.
+	if index==0 and weapon<4 and focus!=null:
+		if velocity.dot(aim)>-24:
+			step = aim*clampf(distance-REACH[weapon]*.72,0.,20.)
+		# Fold the elbow to put the blade past the wrist in close quarters.
+		close_grip = 1.-smoothstep(33.,65.,distance-step.length())
 	if index!=0: invul = maxf(invul,.21)
-	sound.windup(item,index,attack_cape,duration*CONTACT)
+	sound.windup(item,index,attack_cape,duration*release_phase)
 
 func release_attack():
 	pending = false
@@ -825,43 +791,6 @@ func advance_rush(f,t):
 # Roll exposes different surfaces around the long axis. Pitch inclines
 # the point toward or away from the viewer. Keep the projected length
 # continuous between baked views for the hands, hit trace and sockets.
-func weapon_pose(item,state,t,angle):
-	var k = item%Gear.FAMILIES
-	var view = PI*.5-face
-	var effort = smoothstep(0.,148.,feet.speed)
-	var step = sin(feet.phase*TAU-.64)
-	var roll = view + [0.,.04,-.10,.08,.23,-PI*.5][k]
-	var twist = .078*sin(clock*2.7-.85)*(1.-effort)+step*effort*(.18+.14*feet.run_mix)
-	roll += twist
-	var depth = sin(face-Arms.YAW[k])*[.70,.69,.74,.66,.36,.38][k]
-	depth += .062*effort*cos(feet.phase*TAU)
-	var size = 1.03 if k==2 else .91
-	if state not in ["idle","walk","jog","run"]:
-		var load = smoothstep(0.,.16,t)*(1.-smoothstep(.16,CONTACT,t))
-		var drive = smoothstep(.12,CONTACT,t)*(1.-smoothstep(.52,.9,t))
-		var follow = smoothstep(CONTACT,.52,t)*(1.-smoothstep(.52,.96,t))
-		var side = arc_side*(-1. if state=="return" else 1.)
-		# A turning wrist leads the swing and rolls through recovery.
-		# A bow aligns with the shot instead of flipping through the cut.
-		if state=="draw":
-			roll = lerp_angle(roll,-attack_dir,drive)+side*(.21*load-.15*follow)
-		elif state=="cast":
-			roll += side*(-.56*load+.92*drive+.38*follow)
-			depth = lerpf(depth,.69*sin(attack_dir),drive)
-		else:
-			var travel = {"cut":1.12,"return":1.15,"drive":.56,"sweep":1.36,"hew":.88}[state]
-			roll += side*travel*(-.95*load+.68*drive+.84*follow)
-			depth = lerpf(depth,-cos(angle)*(.58 if k==2 else .728),drive)
-			if k!=2: size = lerpf(size,1.,drive)
-			if state in ["cut","sweep","hew"]:
-				var low = smoothstep(.36,.51,t)*(1.-smoothstep(.59,.83,t))
-				size *= 1.-low*.23*maxf(0.,-cos(angle))
-	var pitch = asin(clampf(depth,-.83,.83))
-	return Vector3(roll,pitch,size*cos(pitch))
-
-func carry_scale(item,state,t):
-	return weapon_pose(item,state,t,weapon_rotation(item,t)).z
-
 func item_view(roll,pitch):
 	var bank = frames.armory
 	var columns = int(bank.rolls)
@@ -883,15 +812,11 @@ func hero_pose(row,state,u):
 # Use the very same pose, projection and grip angle as draw_hero(). Sample
 # intermediate angles too, so a dropped frame cannot skip a narrow target.
 func blade_at(t):
-	var angle = weapon_rotation(attack_item,t)
-	var wrist = Arms.sample(self,attack_item,clip,t,face,false,angle)[0][2]
-	var pose = upper_pose(clip,t)
-	var hand = pose*Arms.xy(wrist)
-	var length = Arms.SPAN[attack_item]*weapon_pose(attack_item,clip,t,angle).z
-	var tip = hand+Vector2.UP.rotated(angle+pose.get_rotation())*length
-	return [hand,tip]
+	var held = Arms.pose(self,attack_item,clip,t,face)
+	var body = upper_pose(clip,t)
+	return [body*Arms.xy(held.grip),body*Arms.xy(held.tip),held.tip.z*.5]
 
-func sweep_melee():
+func sweep_melee(previous_root,dt):
 	var end = minf(.55,progress())
 	if end<=previous_cut: return
 	var start = previous_cut
@@ -908,10 +833,15 @@ func sweep_melee():
 		if j+1<windup: t = lerpf(start,split,float(j+1)/windup)
 		if j>=windup: t = lerpf(split,end,float(j+1-windup)/follow_through)
 		var blade = blade_at(t)
-		var hand = blade[0]
-		var tip = blade[1]
-		var height = clampf(hero.y-hand.y+sin(attack_dir)*17.,32.,62.)
-		var depth = tip+Vector2.DOWN*height
+		# Interpolate displacement between simulation samples. Without it
+		# every point of a low-frame-rate lunge inherits the last root.
+		var fraction = (t-start)/(end-start)
+		var root = previous_root.lerp(hero+feet.weight,fraction)
+		var delta = root-(hero+feet.weight)
+		var hand = blade[0]+delta
+		var tip = blade[1]+delta
+		var depth = Vector2(tip.x,root.y+blade[2])
+		var height = depth.y-tip.y
 		if not world.clear_line(hero,depth):
 			var distance = hero.distance_to(depth)
 			while distance>0. and not world.clear_line(hero,depth):
@@ -919,7 +849,8 @@ func sweep_melee():
 				depth = hero+hero.direction_to(depth)*distance
 			tip = depth-Vector2.DOWN*height
 		var strength = smoothstep(.18,.29,t)*(1.-smoothstep(.36,.43 if stroke else .55,t))
-		cut_path.append({"p":depth,"a":hand.lerp(tip,.52),"b":tip,"t":clock-(end-t)*duration,
+		var travel = tip-cut_path.back().b if cut_path and (j>0 or start>.18) else tip-hand
+		cut_path.append({"p":depth,"a":hand.lerp(tip,.42),"b":tip,"t":clock-(1.-fraction)*dt,
 			"c":tint,"strength":strength,"thrust":stroke,"start":previous_cut==.18 and j==0})
 		if pending or t<CONTACT: continue
 		for m in mobs:
@@ -933,11 +864,13 @@ func sweep_melee():
 			if nearest.distance_squared_to(pair[1])>radius*radius: continue
 			if not world.clear_line(hero,m.p): continue
 			if touched.is_empty():
+				impact_time = clock
+				impact_load = 1.24 if heavy else .84
 				shake = 1.95 if heavy else 1.05
 				frozen = .031 if heavy else .014
 				illuminate(nearest,tint,.35)
 			touched.append(m)
-			hit(m,power*POWER[attack_weapon]*(1.55 if combo==0 else 1.),132. if heavy else 88.,tint,nearest,attack_item,heavy)
+			hit(m,power*POWER[attack_weapon]*(1.55 if combo==0 else 1.),132. if heavy else 88.,tint,nearest,attack_item,heavy,travel)
 	previous_cut = end
 
 func relic_skill(dir):
@@ -1045,11 +978,11 @@ func advance_hero(input,dt):
 	var displacement = velocity*dt + (before-velocity)*(.5*ramp)
 	var dashing = dash_time>0.
 	var start = hero
+	var previous_root = hero+feet.weight
 	if dash_time>0:
 		if echo_timer<=0.:
-			var angle = weapon_rotation(gear.equipped[0])
-			var rig = Arms.sample(self,gear.equipped[0],clip,progress(),face,false,angle)
-			fx("echo",hero,ICE,.155,[face,clip,progress(),rig,angle])
+			var held = current_pose(gear.equipped[0])
+			fx("echo",hero,ICE,.155,[face,clip,progress(),held.rig,held.rotation])
 			echo_timer=.022
 		hero = world.move(hero,dash*minf(dt,dash_time))
 		dash_time -= dt
@@ -1057,7 +990,7 @@ func advance_hero(input,dt):
 		hero = world.move(hero,displacement)
 		if pending:
 			var phase = 1.-swing/duration
-			var move = smoothstep(0.,CONTACT,phase)-smoothstep(0.,CONTACT,phase-dt/duration)
+			var move = smoothstep(0.,release_phase,phase)-smoothstep(0.,release_phase,phase-dt/duration)
 			hero = world.move(hero,step*move)
 		close_quarters(start,dt)
 	var repeating = (touches.values().has(0) or Input.is_key_pressed(KEY_J) or buffered==0) and cooldown[0]<.16
@@ -1072,7 +1005,10 @@ func advance_hero(input,dt):
 		if pending and target!=null and target.hp>0 and hero.distance_squared_to(target.p)>64.:
 			attack_dir = rotate_toward(attack_dir,hero.angle_to_point(target.p),dt*8.)
 		var returning = moving and progress()>.73 and not repeating
-		face = rotate_toward(face,travel_face if returning else attack_dir,dt*40.)
+		# Ease back into the travel bearing. A full reversal still has enough
+		# time to line up before contact, including at the lowest frame rate.
+		var turn_rate = 13. if returning else maxf(19.,PI/(duration*release_phase))
+		face = rotate_toward(face,travel_face if returning else attack_dir,dt*turn_rate)
 	# The hips load before the hands move. Keep vertical knee flexion
 	# separate from the shift across the floor, including when strafing.
 	var melee = swing>0 and action==0 and attack_weapon<4
@@ -1091,7 +1027,10 @@ func advance_hero(input,dt):
 		var reach = 8.6 if clip=="drive" else 6.1
 		weight = front*(reach*drive-4.*load)*force
 		weight += front.orthogonal()*(2.3*load-2.8*settle)*side*force
-		twist = side*force*(.34*drive-.27*load+.22*settle)
+		# The pelvis leads the chest, then brakes while the arms continue.
+		var uncoil = smoothstep(.08,.30,t)*(1.-smoothstep(.42,.91,t))
+		twist = side*force*(.43*uncoil-.29*load+.13*settle)
+		if clip=="return": twist += .23*drive
 		bend = force*(2.8*load+1.5*drive+3.1*settle)
 		if clip=="hew": bend = 2.*drive+5.4*settle
 		if clip=="draw":
@@ -1109,7 +1048,7 @@ func advance_hero(input,dt):
 					fx("spark",feet.sole[support],Color("c9ac85"),.16,2.,
 						-Vector2.from_angle(attack_dir+side*.56)*61.+Vector2.UP*29.)
 	while cut_path and clock-cut_path[0].t>TRAIL_TIME: cut_path.pop_front()
-	if melee: sweep_melee()
+	if melee: sweep_melee(previous_root,dt)
 	if feet.landed>=0 and feet.speed>30.:
 		var foot = feet.sole[feet.landed]
 		var splash = world.wet(hero)
@@ -1126,8 +1065,22 @@ func advance_hero(input,dt):
 # the attack, its cooldown or the buffered input window.
 func progress():
 	var phase = clampf(1.-swing/duration,0.,1.)
-	if phase<CONTACT or phase>=1.: return phase
-	return lerpf(CONTACT,1.,maxf(0.,phase-contact_frame)/(1.-contact_frame))
+	if phase>=1.: return 1.
+	var slash = clip in ["cut","return","sweep"]
+	if phase<release_phase:
+		var u = phase/release_phase
+		# The middle key already has the elbow extended. Give the last
+		# quarter of the motion more samples than the change of guard.
+		var bias = .29 if slash else (.16 if clip=="draw" else .42)
+		u += bias*u*(1.-u)
+		return u*CONTACT
+	var recovery_time = maxf(0.,phase-contact_frame)/(1.-contact_frame)
+	if slash:
+		# Spend more frames carrying momentum through the target, then
+		# gather for the next guard without extending the cooldown.
+		var drag = .55 if clip=="return" else .34
+		recovery_time *= 1.-drag*(1.-recovery_time)
+	return lerpf(CONTACT,1.,recovery_time)
 
 func enemy_turn(m,dt):
 	var distance = hero.distance_to(m.p)
@@ -1237,11 +1190,15 @@ func _process(elapsed):
 	shake = maxf(0,shake-21*dt)
 	var previous_swing = swing
 	swing -= dt
-	# Match the end of anticipation in weapon_pose, including a frame
-	# that crosses both this threshold and the release pose.
-	if pending and action!=2 and previous_swing>duration*.84 and swing<=duration*.84:
+	if previous_swing>0. and swing<=0.:
+		recovery = Arms.pose(self,attack_item,clip,1.,face).local
+		entry_pose = null
+	elif swing<=-.14:
+		recovery = null
+	var whoosh = duration*(1.-release_phase*.48)
+	if pending and action!=2 and previous_swing>whoosh and swing<=whoosh:
 		sound.swing(attack_item,combo,attack_dir)
-	if pending and swing>0. and 1.-swing/duration>=CONTACT:
+	if pending and swing>0. and 1.-swing/duration>=release_phase:
 		contact_frame = 1.-swing/duration
 	invul -= dt
 	notice -= dt

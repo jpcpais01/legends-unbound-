@@ -50,10 +50,6 @@ func spatial():
 
 func _ready():
 	variation.seed = 8704
-	# Warm the small compressed bank once under the loading panorama. The
-	# resource list also works with Godot's remapped paths inside a PCK.
-	for path in ResourceLoader.list_directory("res://audio"):
-		if path.ends_with(".ogg"): sample(path.get_basename())
 	for player in [music,outgoing]:
 		add_child(player)
 		player.bus = &"Score"

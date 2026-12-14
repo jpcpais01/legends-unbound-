@@ -129,7 +129,7 @@ func check_views():
 		var views = {}
 		for row in 16:
 			a.face = PI*.5-row*PI/8.
-			var pose = a.weapon_pose(item,"idle",0.,a.guard_angle(item))
+			var pose = a.Arms.pose(a,item,"idle",0.,a.face).view
 			var id = a.held_id(item,a.item_view(pose.x,pose.y))
 			views[[a.pages[id],a.sources[id]]] = true
 		if views.size()!=16: faces=false
@@ -140,7 +140,7 @@ func check_views():
 		if item%6 in [0,1,3] and ratio>.55: edges=false
 		if item==4 and ratio<.8: edges=false
 		if a.sources[front]==a.sources[back] and a.pages[front]==a.pages[back]: faces=false
-		for view in 64*7:
+		for view in 64*11:
 			var id = a.held_id(item,view)
 			var box = Rect2(a.offsets[id],a.sources[id].size)
 			if not box.has_point(Vector2(0,-34)): anchored=false
@@ -149,18 +149,16 @@ func check_views():
 					if not box.has_point(Vector2(tip[0],tip[1]-34)): strings=false
 		a.face = 0.
 		a.attack_dir = 0.
-		a.arc_side = 1.
-		a.weapon_start = a.guard_angle(item)
 		a.attack_weapon = item%6
 		a.clip = a.BASIC_CLIPS[item%6][1]
 		var during = {}
 		for i in 25:
 			var t = i/24.
 			a.swing = a.duration*(1.-t)
-			var pose = a.weapon_pose(item,a.clip,t,a.weapon_rotation(item,t))
+			var pose = a.Arms.pose(a,item,a.clip,t,a.face).view
 			during[a.item_view(pose.x,pose.y)] = true
 		if during.size()<4: motion=false
-	check(anchored,"all 5376 projections retain the wrist pivot")
+	check(anchored,"all 8448 projections retain the wrist pivot")
 	check(faces,"each solid presents distinct front and reverse surfaces and all 16 bearings")
 	check(edges,"blade profiles narrow edge-on while the round rod retains its diameter")
 	check(strings,"bowstrings meet both projected limb tips throughout the atlas")
@@ -170,6 +168,7 @@ func check_views():
 func check_grips():
 	var locked = true
 	var smooth = true
+	var rigid = true
 	var distinct = {}
 	for item in 12:
 		var k = item%6
@@ -178,11 +177,8 @@ func check_grips():
 		for row in 16:
 			a.face = PI*.5-row*PI/8.
 			a.attack_dir = a.face
-			a.arc_side = -1. if cos(a.face)<-.28 else 1.
 			a.feet.reset(a.hero,a.face)
-			a.weapon_start = a.guard_angle(item)
-			var action = "drive" if k==2 else "hew"
-			var states = ["idle","run",action] if k in [1,2,3] else ["idle","run"]
+			var states = ["idle","walk","jog","run","drive","cut","sweep","return","hew","draw","cast"]
 			for state in states:
 				a.clip = state
 				a.feet.speed = 160. if state=="run" else 0.
@@ -191,19 +187,33 @@ func check_grips():
 				for i in 32:
 					var t = i/32.
 					a.feet.phase = t
-					a.swing = a.duration*(1.-t) if state==action else 0.
-					var angle = a.weapon_rotation(item,t)
-					var rig = a.Arms.sample(a,item,state,t,a.face,false,angle)
+					a.swing = a.duration*(1.-t) if state not in ["idle","walk","jog","run"] else 0.
+					var held = a.Arms.pose(a,item,state,t,a.face)
+					var angle = held.rotation
+					var rig = held.rig
 					var hand = a.Arms.xy(rig[0][2])
 					if row==0 and state=="idle": distinct[hand]=true
 					if state=="run" and i>0 and hand.distance_to(last)>4.: smooth=false
 					last = hand
+					# Undo the floor projection to measure the rigid object in 3D.
+					var physical = held.shaft
+					physical.y -= .5*physical.z
+					if absf(physical.length()-a.Arms.SIZE[k])>.001: rigid=false
+					var projected = Vector2.UP.rotated(angle)*held.view.z
+					if projected.distance_to(a.Arms.xy(held.shaft))>.001: rigid=false
 					if k in [1,2,3]:
-						var offset = a.Arms.xy(rig[1][2])-hand
-						var axis = Vector2.DOWN.rotated(angle)
-						if absf(offset.cross(axis))>.2 or offset.dot(axis)<3.: locked=false
+						# Looking straight down a handle can overlap the palms in
+						# the image. Verify depth and the screen contact independently.
+						var span = rig[0][2]-rig[1][2]
+						if span.distance_to(held.shaft*held.spacing)>.001: locked=false
+						var offset = a.Arms.xy(span)
+						if absf(offset.cross(projected.normalized()))>.02: locked=false
+						if a.swing==0. and offset.length()<3.: locked=false
+						span.y -= .5*span.z
+						if span.length()<8. or span.length()>28.: locked=false
 	check(distinct.size()==6,"six distinct resting grips shared by the arsenal and relics")
-	check(locked,"supporting palm stays on the handle at rest, running, driving and hewing in 16 directions")
+	check(locked,"supporting palm locks to the same 3D shaft through all eleven clips in 16 directions")
+	check(rigid,"all 12 weapons retain physical length as the projected tip travels in depth")
 	check(smooth,"all 12 grips move continuously through a running stride")
 	a.gear.equipped[0] = 0
 	a.reset()
@@ -221,12 +231,12 @@ func check_combo(fps):
 	var clips = []
 	var facing = true
 	var arc = true
-	var last = a.weapon_rotation(0)
+	var last = a.current_pose(0).rotation
 	for i in fps:
 		a._process(1./fps)
 		if a.clip not in clips: clips.append(a.clip)
 		if absf(angle_difference(0.,a.face))>.04: facing=false
-		var angle = a.weapon_rotation(0)
+		var angle = a.current_pose(0).rotation
 		if absf(angle_difference(last,angle))>32./fps: arc=false
 		last=angle
 	touch(1,a.BUTTONS[0]+a.bottom_right,false)
@@ -496,11 +506,12 @@ func check_launches():
 					var origin = pose*Vector2(w.x*cos(view)+w.y*sin(view),.5*(w.y*cos(view)-w.x*sin(view))-w.z)
 					if item%6==4:
 						var radius = 65. if item==4 else 62.
-						origin += Vector2.UP.rotated(a.weapon_rotation(item)+pose.get_rotation())*radius*a.carry_scale(item,a.clip,t)
+						var held = a.current_pose(item)
+						origin += Vector2.UP.rotated(held.rotation+pose.get_rotation())*radius*held.view.z
 					for shot in a.shots:
 						if (shot.p-Vector2.DOWN*shot.lift).distance_to(origin)>1.: valid = false
-					var released = a.weapon_rotation(item,a.CONTACT)
-					if absf(angle_difference(released,a.weapon_rotation(item,.4)))<.02: reaction = false
+					var released = a.Arms.pose(a,item,a.clip,a.CONTACT,a.face).rotation
+					if absf(angle_difference(released,a.Arms.pose(a,item,a.clip,.4,a.face).rotation))<.02: reaction = false
 		check(valid,a.Gear.NAMES[0][item]+" launches every lane from the moving weapon across 16 directions at 20, 60 and 120 FPS")
 		check(reaction,a.Gear.NAMES[0][item]+" follows through after release")
 	a.reset()
@@ -575,7 +586,7 @@ func run():
 	a.set_process(false)
 	# Thigh plus four sets of shin, knee and boot, all directional.
 	var limbs = 16*(1+4*3)
-	check(a.frames.views==16 and a.frames.skeleton.size()==259 and a.sources.size()==16*259*18+4*16*74+12+12*64*7+5*4+limbs,"every actor pose and weapon is present")
+	check(a.frames.views==16 and a.frames.skeleton.size()==259 and a.sources.size()==16*259*18+4*16*74+12+12*64*11+5*4+limbs,"every actor pose and weapon is present")
 	check_camera()
 	check_grips()
 	check_views()
@@ -603,7 +614,7 @@ func run():
 					views[[a.pages[id],a.sources[id],a.offsets[id]]] = true
 					if layer==4:
 						var face = PI*.5-row*PI/8.
-						for arm in a.Arms.sample(a,0,state,tick/24.,face).slice(0,2):
+						for arm in a.Arms.pose(a,0,state,tick/24.,face).rig.slice(0,2):
 							if not Rect2(a.offsets[id],a.sources[id].size).has_point(a.Arms.xy(arm[0])): valid=false
 							for j in 2:
 								var bone = arm[j+1]-arm[j]
@@ -613,9 +624,10 @@ func run():
 	check(valid,"all 25 frames of seven attack clips have directional layers and attached hands")
 	valid = true
 	for i in a.sources.size():
-		var bounds = Rect2(Vector2.ZERO,a.FIGURES[a.pages[i]].get_size())
+		var bounds = Rect2(Vector2.ZERO,a.figures[a.pages[i]].get_size())
 		if not a.sources[i].has_area() or not bounds.encloses(a.sources[i]): valid = false
 	check(valid,"all sprite regions lie within their packed textures")
+	check(a.figures.all(func(sheet): return sheet.get_height()<=1024),"individual sprite uploads are bounded to 4 MiB")
 	valid = true
 	for i in 16:
 		var theta = PI/2-i*PI/8

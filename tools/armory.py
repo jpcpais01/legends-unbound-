@@ -9,7 +9,7 @@ from PIL import Image, ImageFilter
 
 ROLLS = 64
 PITCH = 16
-TILTS = range(-3, 4)
+TILTS = range(-5, 6)
 IRON, STEEL, GOLD, ICE, RED, AMETHYST, LEATHER, BONE = range(8)
 
 
@@ -203,7 +203,10 @@ def render(mesh, roll, pitch, ramps):
     shade = np.clip(np.rint(2.1 + 1.88*diffuse + 1.35*shine + .78*bias), 1, 6).astype(int)
     shade = np.where((material==LEATHER) | (material==IRON), np.minimum(4, shade), shade)
     colors = 1+material*7+shade
-    v[:, :, 1] /= cos(p)
+    # For nearly end-on views preserve cross-section thickness. Only undo
+    # the foreshortening down to 60 degrees, then store a shortened sprite.
+    stretch = max(.5, cos(p))
+    v[:, :, 1] /= stretch
     v[:, :, :2] = 2*(v[:, :, :2]+[40, 100])+.5
     a, b, c = v.transpose(1, 0, 2)
     u, w = b-a, c-a
@@ -233,7 +236,7 @@ def render(mesh, roll, pitch, ramps):
     mask = Image.fromarray((pixels>0).astype(np.uint8))
     outline = np.asarray(mask.filter(ImageFilter.MaxFilter(3)))
     rgba = ramps[np.where(pixels, pixels, outline)]
-    return Image.fromarray(rgba), [[round(-18*cos(r), 4), round(h+18*sin(r)*sin(p)/cos(p), 4)]
+    return Image.fromarray(rgba), [[round(-18*cos(r), 4), round((h*cos(p)+18*sin(r)*sin(p))/stretch, 4)]
                                   for h in (-45, 45)]
 
 

@@ -1,6 +1,5 @@
 extends RefCounted
 
-const SHEET = preload("res://art/grove.png")
 const CHUNK = 384.
 var buckets = {}
 var fuel = {}
@@ -168,9 +167,9 @@ func paint(a,m):
 		a.halo(p-Vector2(0,283),a.RED if a.area else a.ICE,100.,.27+.05*gust)
 		a.draw_set_transform(p)
 		if a.world.unlocked:
-			a.draw_texture_rect_region(SHEET,Rect2(-61,-246,122,246),m.source,Color(1.,1.,0.))
+			a.draw_texture_rect_region(a.GROVE,Rect2(-61,-246,122,246),m.source,Color(1.,1.,0.))
 		else:
-			a.draw_texture_rect_region(SHEET,bar_rect,bar_source,Color(1.,1.,1.,opacity))
+			a.draw_texture_rect_region(a.GROVE,bar_rect,bar_source,Color(1.,1.,1.,opacity))
 		a.draw_set_transform(Vector2.ZERO)
 		if a.world.unlocked:
 			a.halo(p-Vector2(0,66),a.ICE,147.,.26+.06*gust)
@@ -179,7 +178,7 @@ func paint(a,m):
 				var q = p+Vector2(sin(i*12.+t)*66.,-u*205.)
 				a.draw_rect(Rect2(q,Vector2(2,4)),Color(a.ICE,1.-u))
 	a.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(-slant,height),p))
-	a.draw_texture_rect_region(SHEET,m.rect,m.source,Color(tint,opacity))
+	a.draw_texture_rect_region(a.GROVE,m.rect,m.source,Color(tint,opacity))
 	a.draw_set_transform(Vector2.ZERO)
 	match m.name:
 		"grass":

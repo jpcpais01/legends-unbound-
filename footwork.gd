@@ -37,6 +37,9 @@ var first_step = true
 var brace = 0.
 var hip_turn = 0.
 var flex = 0.
+var momentum = Vector2.ZERO
+var bank = Vector2.ZERO
+var direction = 1.
 
 func stance(i):
 	var front = Vector2.from_angle(facing)
@@ -60,6 +63,9 @@ func reset(point,angle):
 	brace = 0.
 	hip_turn = 0.
 	flex = 0.
+	momentum = Vector2.ZERO
+	bank = Vector2.ZERO
+	direction = 1.
 	u = 0.
 	for i in 2:
 		sole[i] = point+stance(i)
@@ -95,6 +101,14 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 	# Keep the current stride and its phase through both gait changes.
 	var effort = smoothstep(86.,150.,speed)
 	run_mix = move_toward(run_mix,effort,dt*4.5)
+	# Feet respond immediately, while mass above the hips takes time to
+	# change direction. Keep this in floor coordinates through a pivot.
+	var heading_axis = Vector2.from_angle(facing)
+	var target = velocity.limit_length(172.)/172.
+	var impulse = target-momentum
+	momentum = momentum.lerp(target,1.-exp(-dt*11.))
+	bank = bank.lerp(impulse.limit_length(1.),1.-exp(-dt*15.))
+	direction = lerpf(direction,clampf(heading_axis.dot(velocity)/58.,-1.,1.) if rate>5. else 1.,1.-exp(-dt*15.))
 	var intensity = smoothstep(0.,172.,speed)
 	# A longer flight allows a longer step without stretching the planted leg.
 	var ground_rate = (velocity/FLOOR).length()
@@ -158,7 +172,10 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 		var arc = sin(PI*u)
 		# Let the heel peel up before the knee carries the boot past the
 		# planted leg. Ease into extension before the next heel strike.
-		var swing = origin.lerp(landing,smoothstep(.07*(1.-run_mix),.96,u))
+		# Fold the trailing leg under the hip before the shin reaches out.
+		# This delays the passing boot at speed while keeping both endpoints.
+		var passage = u-.078*run_mix*sin(PI*u)
+		var swing = origin.lerp(landing,smoothstep(.07*(1.-run_mix),.96,passage))
 		var gap = (swing-sole[1-i])/FLOOR
 		var outside = hip_offset(i).normalized()
 		var clearance = maxf(0.,9.-gap.dot(outside))
@@ -168,7 +185,7 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 		var roll = arc*(1.-smoothstep(.23,.66,u))-.42*arc*smoothstep(.46,.79,u)
 		# Continue the rear heel's arc through the change of support.
 		var recover = 1.-smoothstep(0.,.42,u)
-		pitch[i] = forward*roll*lerpf(.43,.97,intensity)
+		pitch[i] = forward*roll*lerpf(.43,1.14,intensity)
 		if start_lift>0.: pitch[i] = lerpf(pitch[i],start_pitch,recover)
 		lift[i] = start_lift*recover + stride_height*arc*(1.+.32*sin(TAU*u))
 		# Transfer the trailing boot from its fixed contact into recovery.
@@ -180,7 +197,7 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 				launch_pitch = forward*run_mix
 			takeoff = 1.-(1.-u)/(.38*launch_mix)
 			sole[rear] += delta*smoothstep(0.,.90,takeoff)
-			lift[rear] = 15.*launch_mix*takeoff
+			lift[rear] = 15.*launch_mix*smoothstep(0.,1.,takeoff)
 			pitch[rear] = launch_pitch*smoothstep(0.,.82,takeoff)
 		sole[i] = swing
 		heading[i] = rotate_toward(heading[i],facing,dt*23.)
@@ -195,10 +212,10 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 	# Lateral weight transfer is independent of vertical compression.
 	# Treating a dip as a move across the floor used to twist both knees.
 	var side = Vector2.from_angle(facing).orthogonal()
-	var bias = attack
+	var bias = attack+bank*1.35
 	if active>=0:
 		var support = (sole[1-active]-point)/FLOOR
-		bias += side*clampf(support.dot(side),-8.,8.)*lerpf(.32,.13,run_mix)*sin(PI*u)
+		bias += side*clampf(support.dot(side),-8.,8.)*lerpf(.40,.16,run_mix)*sin(PI*u)
 	shift = shift.lerp(bias,1.-exp(-dt*32.))
 	solve(point,dt)
 

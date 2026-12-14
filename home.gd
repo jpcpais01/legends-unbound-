@@ -3,7 +3,6 @@ extends Node2D
 # trip home never respawns a camp or changes the player's position.
 enum View { LOADING, HOME, OPTIONS, VAULT, PLAY, FAILED }
 const SCENE = "res://Arena.tscn"
-const DAWNLAND = "res://art/reach.png"
 const LOGO = preload("res://art/logotype.png")
 const FACE = preload("res://Cinzel.ttf")
 const GOLD = Color("e9b568")
@@ -27,6 +26,12 @@ var gust = 0.
 var breath = Vector2.ZERO
 var pending = []
 var warmed = []
+var stage = preload("res://startup.gd").new()
+var worker = Thread.new()
+var loading_path = ""
+var packed_world
+var resources_total = 0
+var prepared = false
 var knight: Sprite2D
 var silk: Sprite2D
 var view = View.LOADING
@@ -110,12 +115,20 @@ func _ready():
 	prologue.stream_paused = gear.muted
 	get_viewport().size_changed.connect(layout)
 	layout()
-	# Render the panorama independently of the large sprite sheets and map.
-	pending = [DAWNLAND,"res://art/grove.png","res://art/magic.png"]
-	for i in 11: pending.append("res://art/figures%d.png"%i)
-	for path in pending:
-		if ResourceLoader.load_threaded_request(path)!=OK:
-			view = View.FAILED
+	# Give the opening its first frame before the loader starts. Jobs are
+	# bounded to avoid a whole pile of texture uploads in a single frame.
+	pending = ["res://art/grove.png","res://art/magic.png",
+		"res://art/reach_light.png","res://art/vault_light.png","res://art/seals.png"]
+	for file in ResourceLoader.list_directory("res://art"):
+		if file.begins_with("figures") and file.ends_with(".png"):
+			pending.append("res://art/"+file)
+	pending.append("res://art/palette.png")
+	resources_total = pending.size()
+	animate_scene()
+
+func _exit_tree():
+	if worker.is_started(): worker.wait_to_finish()
+	if is_instance_valid(arena) and arena.get_parent()==null: arena.free()
 
 func layout():
 	var window = get_viewport_rect().size
@@ -126,28 +139,55 @@ func layout():
 	pressed = -1
 	queue_redraw()
 
+func poll_stage():
+	if not prepared:
+		if not worker.is_started():
+			if worker.start(stage.prepare,Thread.PRIORITY_LOW)!=OK:
+				view = View.FAILED
+				return
+		elif not worker.is_alive():
+			prepared = worker.wait_to_finish()==true
+			if not prepared:
+				view = View.FAILED
+				return
+	if loading_path!="":
+		match ResourceLoader.load_threaded_get_status(loading_path):
+			ResourceLoader.THREAD_LOAD_FAILED,ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+				view = View.FAILED
+				return
+			ResourceLoader.THREAD_LOAD_LOADED:
+				var resource = ResourceLoader.load_threaded_get(loading_path)
+				warmed.append(resource)
+				loading_path = ""
+	if loading_path=="" and pending:
+		loading_path = pending.pop_front()
+		if ResourceLoader.load_threaded_request(loading_path)!=OK:
+			view = View.FAILED
+
 func load_world(dt):
 	if arena==null:
-		# Keep textures referenced until Arena has acquired them. Compile scripts
-		# on the main thread, after the large texture reads have completed.
-		for i in range(pending.size()-1,-1,-1):
-			var path = pending[i]
-			match ResourceLoader.load_threaded_get_status(path):
-				ResourceLoader.THREAD_LOAD_FAILED,ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-					view = View.FAILED
-					return
-				ResourceLoader.THREAD_LOAD_LOADED:
-					warmed.append(ResourceLoader.load_threaded_get(path))
-					pending.remove_at(i)
-		var done = float(warmed.size())/(pending.size()+warmed.size())
-		progress = move_toward(progress,done*.9,dt*.63)
-		if pending: return
-		var packed = load(SCENE)
-		if not packed:
-			view = View.FAILED
+		if age<.10: return
+		poll_stage()
+		if prepared and stage.landscape.images:
+			stage.landscape.upload()
+		var done = .76*warmed.size()/resources_total
+		if prepared:
+			done += .12+.06*stage.landscape.textures.size()/stage.landscape.regions.size()
+		progress = lerpf(progress,done+.035,1.-exp(-dt*3.2))
+		if not prepared or pending or loading_path!="" or stage.landscape.images or view==View.FAILED: return
+		# Reuse the joined worker for parsing the scene after its texture
+		# dependencies are cached. Only instantiate nodes on the main thread.
+		if not packed_world:
+			if not worker.is_started():
+				if worker.start(ResourceLoader.load.bind(SCENE),Thread.PRIORITY_LOW)!=OK: view = View.FAILED
+			elif not worker.is_alive():
+				packed_world = worker.wait_to_finish()
+				if not packed_world: view = View.FAILED
 			return
-		arena = packed.instantiate()
-		# Arena already lays itself out in viewport coordinates, including ultrawide margins.
+		arena = packed_world.instantiate()
+		arena.install(stage)
+		stage = null
+		packed_world = null
 		arena.top_level = true
 		arena.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		arena.on_title = true
@@ -155,6 +195,8 @@ func load_world(dt):
 		arena.z_index = -10
 		arena.process_mode = Node.PROCESS_MODE_DISABLED
 		arena.home_requested.connect(back_home)
+		return
+	if not arena.is_inside_tree():
 		add_child(arena)
 		warmed.clear()
 		gear = arena.gear
@@ -163,13 +205,21 @@ func load_world(dt):
 		progress = 1.
 		reveal = 1.
 	elif progress>=1.:
-		reveal = minf(1.,reveal+dt*.71)
+		reveal = minf(1.,reveal+dt/1.82)
 	if reveal>=1.:
 		view = View.HOME
+		age = 0.
+
+func update_score(dt):
+	if cross>=1. or (view==View.LOADING and reveal<.27): return
+	if cross==0.:
 		music.volume_db = -70.
 		music.play()
 		music.stream_paused = gear.muted
-		age = 0.
+	cross = minf(1.,cross+dt*.72)
+	prologue.volume_db = -3.+linear_to_db(maxf(.0001,cos(cross*PI*.5)))
+	music.volume_db = -3.+linear_to_db(maxf(.0001,sin(cross*PI*.5)))
+	if cross==1.: prologue.stop()
 
 func back_home():
 	if view in [View.PLAY,View.VAULT]: transition(View.HOME)
@@ -205,19 +255,22 @@ func swap_view():
 	queue_redraw()
 
 func animate_scene():
-	var u = smoothstep(0.,1.,reveal)
-	var zoom = lerpf(1.31+maxf(0.,2.-age)*.045,1.,u)
+	# Settle the camera on the castle while the worker runs, then pull
+	# through the foreground trees with zero velocity at both endpoints.
+	var u = reveal*reveal*reveal*(10.+reveal*(-15.+6.*reveal))
+	var zoom = lerpf(1.30+.1*exp(-age*1.12),1.,u)
 	var drift = Vector2(3.*sin(clock*.21),2.*sin(clock*.34))
 	var pan = Vector2(625,218).lerp(CENTER,u)+drift
 	sky.scale = Vector2.ONE*zoom
 	sky.position = CENTER-(pan+Vector2(300,90))*zoom
 	sky.material.set_shader_parameter("reveal",u)
 	sky.material.set_shader_parameter("time",clock)
-	var front_zoom = 1.+(1.-u)*.34
+	var front_u = smoothstep(.08,.98,reveal)
+	var front_zoom = 1.+(1.-front_u)*.34
 	var parallax = CENTER*(1.-front_zoom)-drift*1.9
 	woods.scale = Vector2.ONE*front_zoom
-	woods.position = parallax-Vector2(300,90)*front_zoom-Vector2((1.-u)*126.,0.)
-	var offset = lerpf(size.x*.5-195.,(size.x-960.)*.16,u)
+	woods.position = parallax-Vector2(300,90)*front_zoom-Vector2((1.-front_u)*126.,0.)
+	var offset = lerpf(size.x*.5-195.,(size.x-960.)*.16,front_u)
 	var front = parallax+Vector2(offset,0.)
 	ridge.scale = Vector2.ONE*front_zoom
 	ridge.position = front+Vector2(540,-90)*front_zoom
@@ -240,7 +293,7 @@ func animate_scene():
 	pennants.position = sky.position+Vector2(300,90)*sky.scale
 	pennants.queue_redraw()
 	leaves.queue_redraw()
-	var alpha = smoothstep(.35,1.,reveal)
+	var alpha = smoothstep(.47,.94,reveal)
 	lettering.visible = view!=View.OPTIONS and alpha>0.
 	lettering.modulate.a = alpha
 	lettering.position = title-Vector2(230,195)+Vector2(0,(1.-alpha)*22.)
@@ -248,15 +301,11 @@ func animate_scene():
 
 func _process(elapsed):
 	if view==View.PLAY and not fading_out and fade==0.: return
-	var dt = minf(elapsed,.08)
+	# Keep late frames from jerking the panorama forward during texture uploads.
+	var dt = minf(elapsed,1./30. if view==View.LOADING else .08)
 	age += dt
 	if view==View.LOADING: load_world(dt)
-	if view!=View.LOADING and cross<1.:
-		cross = minf(1.,cross+dt*.88)
-		prologue.volume_db = -3.+linear_to_db(maxf(.0001,cos(cross*PI*.5)))
-		if cross==1.: prologue.stop()
-	if view!=View.PLAY:
-		music.volume_db = -3.+linear_to_db(maxf(.0001,sin(cross*PI*.5)))
+	if view!=View.FAILED: update_score(dt)
 	if fading_out or fade>0.:
 		fade = move_toward(fade,1. if fading_out else 0.,dt*(8. if gear.reduced_motion else 3.2))
 		if fade>=1. and fading_out:
@@ -547,13 +596,19 @@ func _draw():
 	var rect = Rect2(CENTER-size*.5,size)
 	if view not in [View.PLAY,View.VAULT]:
 		atmosphere()
+		# A brief sun bloom bridges the skyline and the gilded title.
+		if reveal>0. and reveal<1.:
+			var sun = sky.position+Vector2(905,247)*sky.scale
+			var bloom = smoothstep(.10,.43,reveal)*(1.-smoothstep(.43,.79,reveal))
+			glow(sun,420.,Color(1.,.72,.28,.35*bloom))
+			draw_texture_rect(halo,Rect2(sun-Vector2(546,14),Vector2(1092,28)),false,Color(1.,.92,.59,.56*bloom))
 		# Feather the lower edge over the lake and the embers.
 		var top = rect.end.y-size.y*(.46-.14*reveal)
 		var shade = Color(INK,.94-.49*reveal)
 		draw_polygon([Vector2(rect.position.x,top),Vector2(rect.end.x,top),rect.end,Vector2(rect.position.x,rect.end.y)],
 			[Color(INK,0),Color(INK,0),shade,shade])
 		if view in [View.LOADING,View.FAILED]: loading(rect)
-		if reveal>.35: menu(smoothstep(.35,1.,reveal))
+		if reveal>.55: menu(smoothstep(.55,1.,reveal))
 		if view==View.LOADING and age<.5 and not gear.reduced_motion:
 			draw_rect(rect,Color(INK,1.-smoothstep(0.,.5,age)))
 	if fade>0.: draw_rect(rect,Color(INK,smoothstep(0.,1.,fade)))

@@ -15,14 +15,18 @@ func _initialize():
 	a.exploring = false
 
 func _process(_delta):
-	if not a: return true
+	if not is_instance_valid(a):
+		frame += 1
+		return frame>ITEMS.size()*BEATS+15
 	if frame==0: a.set_process(false)
 	var index = int(frame/BEATS)
 	var tick = frame%BEATS
 	if index==ITEMS.size():
-		a.sound.music.stop()
-		a.sound.boots.stop()
-		for voice in a.sound.voices: voice.stop()
+		if tick==0:
+			a.sound.suspend(true)
+			a.sound.music.stop()
+			a.sound.outgoing.stop()
+			a.queue_free()
 		frame+=1
 		return tick>5
 	if tick==0:

@@ -1,8 +1,7 @@
 extends RefCounted
 
-# Local right, forward and up, in the same coordinates as tools/draw.py.
-# Short blades ride low, the heavy blade stays gathered close, and long
-# hafts balance across both hands. The bow clears the thigh at a slight cant.
+# Local right, forward, up. The axes channel is yaw, elevation, then
+# bank around the shaft. Never interpolate projected angles through a thrust.
 const REST = [
 	Vector3(20,14,47), Vector3(7,19,58), Vector3(12,22,57),
 	Vector3(10,18,56), Vector3(23,13,57), Vector3(17,26,54)
@@ -11,25 +10,37 @@ const TRAVEL = [
 	Vector3(19,15,54), Vector3(9,20,61), Vector3(13,23,59),
 	Vector3(11,19,59), Vector3(23,16,60), Vector3(16,28,58)
 ]
+const GUARD = [
+	Vector3(.57,.96,-.54), Vector3(.43,1.14,-.85), Vector3(.45,.28,-.45),
+	Vector3(.53,1.05,-.90), Vector3(1.03,1.26,.16), Vector3(.55,1.27,1.22)
+]
 const SWING = [10.,4.,3.,5.,6.,5.]
-const TILT = [.85,1.21,.63,1.02,2.33,0.]
-const YAW = [.66,.47,.59,.56,1.02,0.]
+const SIZE = [.94,.98,1.06,.96,.93,.91]
 const REACH = 31.
-const FLOOR_SCALE = Vector2(1.,.89442719) # 1/sqrt(1 + .5²)
 const SPAN = [71.,74.,84.,76.,80.,0.,73.,77.,84.,72.,82.,0.]
 
-static func carry_angle(family,facing,run=0.):
-	var view = PI*.5-facing
-	if family==5: return (.48+.19*run)*sin(view+.23)+.24*cos(view)
-	# Keep the point past the shoulder on the oblique views where
-	# foreshortening would otherwise line it up with the face.
-	var yaw = view+.589
-	if family==4: yaw = view+1.0-.17*sin(2.*view)
-	var side = sin(yaw)
-	var spread = [1.65,2.4,1.36,2.5,1.12][family]
-	side *= 1.+spread*pow(cos(yaw),6)
-	var elevation = TILT[family]-run*[.29,.34,.15,.25,.68,0.][family]
-	return atan2(side,elevation-.32*cos(yaw))
+class Local:
+	var lead: Vector3
+	var free: Vector3
+	var angles: Vector3
+
+	func blend(from,amount):
+		lead = lead.lerp(from.lead,amount)
+		free = free.lerp(from.free,amount)
+		angles = angles.lerp(from.angles,amount)
+
+class Pose:
+	var local: Local
+	var rig: Array
+	var rotation: float
+	var view: Vector3 # atlas roll, pitch, projected pixels per model unit
+	var shaft: Vector3 # projected x, y and floor depth per model unit
+	var grip: Vector3 # projected position relative to pelvis transform
+	var tip: Vector3
+	var spacing = 0.
+
+static func xy(joint):
+	return Vector2(joint.x,joint.y)
 
 static func project(p,angle):
 	var side = sin(angle)
@@ -37,49 +48,108 @@ static func project(p,angle):
 	var depth = p.y*side-p.x*forward
 	return Vector3(p.x*side+p.y*forward,.5*depth-p.z,depth)
 
-# A projected joint holds screen x/y and depth together. Solve in 3D so
-# bending into the camera shortens the drawing without changing bone length.
-static func solve(root,target,side,facing):
-	var axis = (target-root).normalized()
-	var reach = minf(REACH,root.distance_to(target))
-	var hand = root+axis*reach
-	var pole = Vector3(side*.82,-.68,-1.)
+static func solve(root,hand,side,facing):
+	var axis = (hand-root).normalized()
+	var pole = Vector3(side*.85,-1.,-.64-clampf(axis.y,0.,1.))
 	var bend = pole.slide(axis).normalized()
-	var elbow = (hand+root)*.5+bend*sqrt(15.6*15.6-reach*reach*.25)
+	var elbow = (hand+root)*.5+bend*sqrt(maxf(0.,15.6*15.6-root.distance_squared_to(hand)*.25))
 	return [project(root,facing),project(elbow,facing),project(hand,facing)]
 
-# Recover a local target for the supporting palm from the actual projected
-# shaft. Choose the closest depth along the view ray inside the reach sphere.
-static func target_at(shoulder,delta,facing,preferred):
-	var room = sqrt(maxf(0.,(REACH*REACH-delta.x*delta.x-.8*delta.y*delta.y)*.8))
-	var z = clampf(preferred,.4*delta.y-room,.4*delta.y+room)
-	return shoulder+Vector3(delta.x*sin(facing)-z*cos(facing),
-		delta.x*cos(facing)+z*sin(facing),.5*z-delta.y)
+# A two-handed grip is a rigid constraint. Translate the support shoulder
+# by the palm spacing and intersect the two reaches in character space.
+static func reachable(root,other,goal):
+	var first = root+(goal-root).limit_length(REACH)
+	if first.distance_to(other)<=REACH: return first
+	var second = other+(goal-other).limit_length(REACH)
+	if second.distance_to(root)<=REACH: return second
+	var mid = (root+other)*.5
+	var radius = sqrt(maxf(0.,REACH*REACH-root.distance_squared_to(mid)))
+	return mid+(goal-mid).slide(root.direction_to(other)).limit_length(radius)
 
-# The projected reach of each arm is an ellipse. Move the grip only
-# when the support palm would miss, projecting into their shared reach.
-static func balance(lead,other,grip,offset):
-	var center = (xy(other)-xy(lead)-offset)*FLOOR_SCALE
-	var point = (xy(grip)-xy(lead))*FLOOR_SCALE
-	for i in 4:
-		if point.distance_squared_to(center)<=REACH*REACH: break
-		point = (center+(point-center).limit_length(REACH)).limit_length(REACH)
-	return point/FLOOR_SCALE
-
-static func sample(a,item,state,t,facing,preview=false,angle=0.):
-	var k = item%6
+static func carry(a,k,preview):
 	var stride = 0. if preview else smoothstep(4.,126.,a.feet.speed)
 	var run = 0. if preview else a.feet.run_mix
 	var beat = 0. if preview else a.feet.phase*TAU
 	var breath = 0. if preview else sin(a.clock*2.7-.41)*(1.-stride)
-	var step = -sin(beat-.18)
+	var local = Local.new()
+	# Counter-swing on the opposite leg. The point lags the gauntlet and
+	# rebounds a little on the second harmonic of the supporting foot.
+	var arc = SWING[k]*stride
+	var lag = [.76,1.08,.94,1.24,.88,.67][k]
+	var swing = -sin(beat-.18)*a.feet.direction
 	var hand = REST[k].lerp(TRAVEL[k],run)
-	hand.y += stride*SWING[k]*step+breath*1.1
-	hand.z += stride*(SWING[k]*.46*-sin(beat-.55)+1.55*sin(2.*beat-.7))+breath*1.65
+	hand.y += arc*swing+breath*1.1
+	hand.z += -arc*.46*sin(beat-.55)+stride*1.55*sin(2.*beat-.7)+breath*1.65
 	hand.x += stride*1.65*cos(beat+.35)+breath*.6
-	var free = Vector3(-17,6,45).lerp(Vector3(-17,12,55),run)
-	free.y += stride*(4.+12.*run)*sin(beat-.38)
-	free.z += stride*(2.+7.*run)*sin(beat-.76)-breath*.8
+	# Inertia on stops and direction changes, in the moving shoulder frame.
+	var front = Vector2.from_angle(a.feet.facing)
+	if not preview:
+		hand.y -= a.feet.bank.dot(front)*3.1
+		hand.x -= a.feet.bank.dot(front.orthogonal())*2.7
+	local.lead = hand
+	local.free = Vector3(-17,6,45).lerp(Vector3(-17,12,55),run)
+	local.free.y += stride*(5.+13.*run)*sin(beat-.38)*a.feet.direction
+	local.free.z += stride*(3.+7.*run)*sin(beat-.76)-breath*.8
+	local.angles = GUARD[k]
+	local.angles.x += .018*arc*cos(beat-lag)+.036*breath
+	local.angles.y -= [.17,.18,.09,.16,.22,.11][k]*run
+	local.angles.y += arc*.018*sin(beat-lag)+.04*breath+.031*stride*sin(beat*2.-lag)
+	local.angles.z += .14*stride*sin(beat-.61)+.055*breath
+	return local
+
+static func channel(frame,offset):
+	return Vector3(frame[offset],frame[offset+1],frame[offset+2])
+
+static func motion(a,item,state,t,facing,active,preview,first,next,mix):
+	var k = item%6
+	var rest = carry(a,k,preview)
+	if not active:
+		if not preview and a.recovery and a.attack_item==item and a.swing<=0.:
+			rest.blend(a.recovery,1.-smoothstep(0.,.14,-a.swing))
+		return rest
+	var local = Local.new()
+	local.lead = channel(first,2).lerp(channel(next,2),mix)
+	local.free = channel(first,5).lerp(channel(next,5),mix)
+	local.angles = channel(first,8).lerp(channel(next,8),mix)
+	# A long haft cannot be wound as far behind the back as a sword.
+	if k==2:
+		local.angles.x *= .68
+		local.angles.y *= .55
+	if k==3 and state in ["sweep","return"]:
+		local.angles.y *= .82
+	if k==5 and state!="draw": local.angles = rest.angles
+	if state in ["cast","draw"]:
+		var kick = a.release_kick(t)
+		local.angles.x -= kick*(.20 if state=="cast" else .52)
+		local.angles.y += kick*(.32 if state=="cast" else .38)
+	else:
+		# Lower the point on the downstage pass and lift it upstage. The
+		# shaft itself turns, so the off hand follows in all camera views.
+		var extended = smoothstep(.19,a.CONTACT,t)*(1.-smoothstep(.38,.56,t))
+		local.lead.y -= 17.*a.close_grip*extended
+		var approach = sin(facing)
+		local.angles.y -= (.245*approach+.17*maxf(0.,approach)*float(k==2))*extended
+	if t<.18:
+		var entry = a.entry_pose if a.entry_pose and item==a.attack_item else rest
+		local.blend(entry,1.-smoothstep(0.,.18,t))
+	elif t>.61:
+		# Finish a cut in the guard that starts the reverse stroke. If the
+		# player stops there, unwind into the current gait over 140 ms.
+		if a.action==0 and state in ["cut","sweep","return"]:
+			if state=="return":
+				rest.lead = Vector3(21,8,56)
+				rest.angles = Vector3(.44,.32,-.36)
+			else:
+				rest.lead = Vector3(-6,21,45)
+				rest.angles = Vector3(-.72,-.16,-.4)
+			local.lead = local.lead.lerp(rest.lead,smoothstep(.61,.90,t))
+		local.blend(rest,smoothstep(.70,1.,t))
+	return local
+
+# Evaluate the local skeleton once. Roll is measured from the projected
+# crossguard, so turning a blade edge-on cannot change the path of its tip.
+static func pose(a,item,state,t,facing,preview=false):
+	var k = item%6
 	var active = state not in ["idle","walk","jog","run"]
 	var count = int(a.frames.hero_clips[state])
 	var cursor = clampf(t,0.,1.)*(count-1 if active else count)
@@ -92,39 +162,37 @@ static func sample(a,item,state,t,facing,preview=false,angle=0.):
 	var lean = lerpf(first[1],next[1],weight)*.8
 	var shoulder = Vector3(13.*cos(twist),13.*sin(twist)+lean,70.)
 	var other = Vector3(-shoulder.x,2.*lean-shoulder.y,70.)
-	var engaged = 0.
-	if active:
-		# Blend directly from the current stride into the authored motion
-		# and back. The two targets keep moving between torso cels.
-		engaged = smoothstep(0.,.125,t)*(1.-smoothstep(.72,1.,t))
-		var lead = Vector3(first[2],first[3],first[4]).lerp(Vector3(next[2],next[3],next[4]),weight)
-		var rear = Vector3(first[5],first[6],first[7]).lerp(Vector3(next[5],next[6],next[7]),weight)
-		hand = hand.lerp(lead,engaged)
-		free = free.lerp(rear,engaged)
-	var lead_arm = solve(shoulder,hand,1.,facing)
-	var brace = 0.
-	if k in [1,2,3]:
-		# Slide the second palm along the pole on extension. Release it
-		# for a one-handed cut, then catch the haft on the way back.
-		brace = 1.-engaged
-		if state=="drive" and k==2: brace = 1.
-		if state=="hew" and k in [1,3]: brace = 1.
-		if brace==0.: return [lead_arm,solve(other,free,-1.,facing),brace]
-		var spacing = (19.+6.*engaged) if k==2 else 9.
-		if not preview:
-			var tail = 36. if k==2 else 13.
-			spacing = minf(spacing,tail*a.weapon_pose(item,state,t,angle).z)
-		var offset = Vector2.DOWN.rotated(angle)*spacing
-		var root = lead_arm[0]
-		var rear = project(other,facing)
-		var delta = balance(root,rear,lead_arm[2],offset)
-		if delta.distance_squared_to(xy(lead_arm[2]-root))>.0001:
-			var adjusted = target_at(shoulder,delta,facing,lead_arm[2].z-root.z)
-			lead_arm = solve(shoulder,hand.lerp(adjusted,brace),1.,facing)
-		var depth = spacing*lerpf(sin(facing-YAW[k])*.62,sin(facing),engaged)
-		var anchor = target_at(other,xy(lead_arm[2]-rear)+offset,facing,lead_arm[2].z-rear.z-depth)
-		free = free.lerp(anchor,brace)
-	return [lead_arm,solve(other,free,-1.,facing),brace]
-
-static func xy(joint):
-	return Vector2(joint.x,joint.y)
+	var result = Pose.new()
+	var local = motion(a,item,state,t,facing,active,preview,first,next,weight)
+	result.local = local
+	var yaw = local.angles.x
+	var elevation = local.angles.y
+	var bank = local.angles.z-PI if k==5 else local.angles.z
+	var forward = Vector3(sin(yaw),cos(yaw),0.)
+	var side = Vector3(forward.y,-forward.x,0.)
+	var axis = forward*cos(elevation)+Vector3.BACK*sin(elevation)
+	var edge = side*cos(bank)+side.cross(axis)*sin(bank)
+	var along = project(axis,facing)
+	var across = project(edge,facing)
+	var length = xy(along).length()
+	var angle = atan2(along.x,-along.y)
+	var pitch = atan2(.89442719*along.z+.4472136*axis.z,length)
+	var depth = .89442719*across.z+.4472136*edge.z
+	var crosswise = xy(across).rotated(-angle)
+	var roll = atan2(-crosswise.y*sin(pitch)-depth*cos(pitch),crosswise.x)
+	result.rotation = angle
+	result.shaft = along*SIZE[k]
+	result.view = Vector3(roll,pitch,length*SIZE[k])
+	var hand = shoulder+(local.lead-shoulder).limit_length(REACH)
+	var free = other+(local.free-other).limit_length(REACH)
+	var brace = k in [1,2,3]
+	if brace:
+		var push = smoothstep(.12,.34,t)*(1.-smoothstep(.52,.9,t)) if active else 0.
+		result.spacing = (19.+6.*push) if k==2 else (10. if k==3 else 9.)
+		var offset = axis*(result.spacing*SIZE[k])
+		hand = reachable(shoulder,other+offset,local.lead)
+		free = hand-offset
+	result.rig = [solve(shoulder,hand,1.,facing),solve(other,free,-1.,facing),float(brace)]
+	result.grip = result.rig[0][2]
+	result.tip = result.grip+result.shaft*SPAN[item]
+	return result

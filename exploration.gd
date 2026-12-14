@@ -10,6 +10,7 @@ var data = {}
 var area = -1
 var nav = AStarGrid2D.new()
 var chart
+var chart_image
 var lit = []
 var opened = []
 var visited = {}
@@ -37,7 +38,7 @@ func _init():
 	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	nav.update()
 
-func begin(region,retry):
+func begin(region,retry,defer_upload=false):
 	if not retry or region!=area:
 		lit.clear()
 		opened.clear()
@@ -68,8 +69,13 @@ func begin(region,retry):
 				elif y>1 and data.grid[y-1][x]!="0":
 					ink = Color("091320")
 				paper.set_pixel(x,y,ink*(1.+.055*noise))
-		chart = ImageTexture.create_from_image(paper)
+		chart_image = paper
+		if not defer_upload: upload_chart()
 	guide(checkpoint)
+
+func upload_chart():
+	chart = ImageTexture.create_from_image(chart_image)
+	chart_image = null
 
 func cell(p):
 	return Vector2i(((p-ORIGIN)/TILE).floor())

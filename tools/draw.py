@@ -150,40 +150,40 @@ REST = (0, 0, 17, 7, 45, -17, 7, 45)
 BEATS = (0, 3, 6, 8, 11, 15, 20, 24)
 ACTIONS = {
     "cut": [REST,
-        (-.56,-4, 25,-10,71, -9,21,59),
-        (-.12, 4, 28, 12,75,-18,14,62),
-        ( .47,10,  7, 39,59,-23,-7,54),
-        ( .90,12,-16, 29,45,-19,-22,53),
-        ( .57, 6,-10, 18,41,-21,-13,46),
-        ( .21, 1, 10, 14,40,-18, 3,43), REST],
+        (-.44,-3, 26,  1,70, -9,21,59),
+        ( .02, 4, 29, 21,71,-16,16,61),
+        ( .54, 8,  7, 37,58,-23, 1,54),
+        ( .91,10,-16, 29,45,-22,-9,50),
+        ( .77, 6,-12, 21,42,-21,-6,51),
+        ( .36, 2,  0, 18,44,-18, 3,48), REST],
     "return": [REST,
-        ( .72,-3, -9, 18,43,-17,-15,56),
-        ( .56, 4, -5, 33,47,-21,-13,51),
-        ( .28, 9,  9, 39,60,-23,-10,48),
-        (-.52, 5, 34, 15,79,-10, 21,59),
-        (-.61, 0, 31, -8,77, -8, 22,58),
-        (-.13,-2, 24,  0,54,-15, 15,50), REST],
+        ( .64,-1,-10, 20,44,-20,-7,54),
+        ( .58, 4, -7, 32,48,-23,-9,55),
+        ( .29, 8,  6, 37,59,-23,-5,50),
+        (-.42, 4, 31, 19,76,-12,18,59),
+        (-.55, 1, 29,  3,77, -9,21,62),
+        (-.21,-1, 22,  5,57,-14,16,53), REST],
     "drive": [REST,
-        (-.68,-7, 17,-17,56, -5,25,66),
-        (-.06, 3, 13,  6,61,-13,18,62),
-        ( .68,13,  5, 47,57,-25,-14,49),
-        ( .72,15,  4, 48,55,-22,-22,53),
-        ( .34, 8, 10, 25,53,-22, -9,48),
-        (-.16,-1, 21,  1,55,-11, 15,57), REST],
+        (-.53,-5, 17, -4,56, -6,21,61),
+        ( .03, 3, 13, 14,59,-14,16,58),
+        ( .68,12,  4, 46,56,-23,-7,49),
+        ( .72,13,  3, 47,55,-22,-15,52),
+        ( .39, 7,  6, 30,54,-17, 0,53),
+        (-.09, 0, 17, 10,52,-12, 9,51), REST],
     "sweep": [REST,
-        (-.85,-5, 20,-20,61, -4,22,58),
-        (-.21, 1, 37,  7,65,-13,17,56),
-        ( .58, 9, 10, 41,56,-23, -8,48),
-        (1.03,11,-18, 28,52,-19,-23,56),
-        ( .84, 6,-16, 15,58,-16,-22,54),
-        ( .31, 1,  5, 19,48,-19, -2,47), REST],
+        (-.77,-4, 22,  4,64, -8,20,60),
+        (-.13, 2, 29, 23,66,-16,17,60),
+        ( .62, 9,  6, 40,57,-21, 0,49),
+        (1.01,10,-19, 29,49,-18,-9,53),
+        ( .84, 6,-15, 19,51,-19,-10,54),
+        ( .31, 1,  2, 19,50,-19,  0,47), REST],
     "hew": [REST,
-        (-.50,-6, 17, -8,87, -7,11,76),
-        ( .04, 2, 15, 17,89, -4,17,79),
-        ( .49,11,  7, 40,57, -1,27,56),
-        ( .72,15,  0, 33,39, -8,20,45),
-        ( .45,11,  1, 25,38,-15,12,44),
-        (-.09, 1, 20, 12,46,-18, 5,45), REST],
+        (-.44,-5, 11,  6,85, -3,12,79),
+        ( .08, 2, 10, 22,85, -4,17,79),
+        ( .51,10,  4, 39,58, -1,27,56),
+        ( .66,13,  1, 34,42, -8,20,45),
+        ( .46, 9,  3, 25,41,-15,12,44),
+        (-.04, 2, 13, 14,52,-18, 5,45), REST],
     "cast": [REST,
         (-.73,-5, 25,-11,76, -6,21,58),
         (-.14, 1, 24, 10,83,-12,21,65),
@@ -201,8 +201,30 @@ ACTIONS = {
 }
 
 
-def action_pose(clip, frame):
-    keys = ACTIONS[clip]
+# Weapon in the very same local coordinates as the wrists. Yaw to the
+# figure's right, elevation from level, bank about the long axis in radians.
+# The hands start the pass first. The steel catches up at frame 8, then
+# finishes across the body. Entry and exit are blended with the live gait.
+AXES = {
+    "cut": [(.56,.90,-.5), (1.17,1.05,-.65), (.84,.58,-.65), (0,-.10,-.62),
+            (-1.13,-.39,-.43), (-1.41,-.37,-.31), (-.95,-.14,-.38), (-.72,-.16,-.4)],
+    "return": [(-.72,-.16,-.4), (-1.13,-.33,-.60), (-.85,-.27,-.67), (0,-.09,-.76),
+               (1.12,.64,-.83), (1.33,.96,-.73), (.82,.74,-.45), (.44,.32,-.36)],
+    "drive": [(.44,.32,-.36), (.22,.18,-.64), (.09,.04,-.81), (0,-.08,-1.05),
+              (-.06,-.13,-1.12), (-.14,-.17,-.87), (.29,.23,-.65), (.56,.90,-.5)],
+    "sweep": [(.47,.95,-.49), (1.46,.65,-.42), (1.01,.31,-.34), (0,-.1,-.28),
+              (-1.32,-.21,-.19), (-1.53,-.2,-.18), (-1.,-.12,-.33), (-.72,-.16,-.4)],
+    "hew": [(.49,1.02,-1.), (.61,1.8,-1.32), (.18,1.06,-1.51), (0,-.12,-1.54),
+            (-.13,-.55,-1.48), (-.19,-.45,-1.29), (.21,.37,-1.19), (.49,1.02,-1.)],
+    "cast": [(1.,1.18,0), (1.47,1.67,-.38), (.72,.91,-.14), (0,.12,.43),
+             (-.21,.34,.69), (-.17,.54,.56), (.69,1.05,.14), (1.,1.18,0)],
+    "draw": [(.55,1.27,1.22), (.41,1.34,1.24), (.13,1.49,1.44), (0,1.56,1.57),
+             (-.5,1.44,2.14), (-.34,1.40,1.94), (.28,1.31,1.41), (.55,1.27,1.22)],
+}
+
+
+def action_pose(clip, frame, tracks=ACTIONS):
+    keys = tracks[clip]
     i = next(i for i in range(len(BEATS)-1) if frame <= BEATS[i+1])
     u = (frame-BEATS[i]) / (BEATS[i+1]-BEATS[i])
     a, b = keys[i], keys[i+1]
@@ -281,9 +303,9 @@ def pose(view, clip, f, count, mob=False):
     if run and not mob:
         # The shoulder on the leading leg travels back as the pelvis turns.
         effort = {"walk": 0., "jog": .5, "run": 1.}[mode]
-        stride = sin(phase + .23 * effort) * (.5 + .5 * effort)
-        twist = -0.24 * stride
-        lean = 3 + 4 * effort + 0.7 * sin(2 * phase)
+        stride = sin(phase + .18 * effort) * (.48 + .52 * effort)
+        twist = -0.31 * stride
+        lean = 2.4 + 4.2 * effort + 1.05 * sin(2 * phase - .4)
     if not mob and clip == "idle":
         bob = 0  # Breath is continuous in the renderer.
     if mob:
@@ -437,7 +459,9 @@ def legs(kind, foe=False):
 def mantle(kind):
     m = [blood, blue, wine, green, iron][kind]
 
-    stream = (5 + 8 * effort if run else 0) + 11 * follow + 3*abs(billow)
+    stream = (5 + 12 * effort if run else 0) + 9 * follow + 4*abs(billow)
+    if run:
+        stream += 3.2*sin(2*phase-1.3)*effort
 
     def pt(i, j):
         wave = sin(i * 1.5 + phase - j * 3.5)
@@ -447,10 +471,12 @@ def mantle(kind):
         width = 10 + j * (14 if kind != 2 else 16)
         hem = [7*abs(i), 9*i*i, 9*abs(sin(i*pi*2)), 10*abs(cos(i*pi*3)), 15*(1-abs(i))][kind]
         x = i * width - j*j*(3 + drift + stride*3) + wave*j*3
-        x += 10*j*j*billow
+        x += 14*j*j*billow + (5*effort*j*j*sin(phase-1.1) if run else 0)
         y = -6 - j*(23 + stream) - j*j*(6-15*i*i) + wave*3*j
         z = 72 - j*(61-stream) + j*j*(hem + wave*5 + 3*abs(sin(i*14)))
-        return torso(x, y, z) if z >= 42 else proj(x, y, z + bob)
+        # Continuous falloff keeps the skirt from snapping at the belt.
+        a = twist*(1-j)**2
+        return proj(x*cos(a)-y*sin(a), x*sin(a)+y*cos(a)+lean*.86*(1-j)**2, z+bob)
 
     # Adjacent panels share edges. Project the cloth grid only once.
     cloth = [[pt(i/12-1, j/6) for j in range(7)] for i in range(25)]
@@ -563,19 +589,26 @@ def body(kind):
         line(ink, add(q, -9, -1), add(q, 0, 2), add(q, 9, -1), w=2)
         line(m[4], add(q, -9, -1), add(q, 0, 2), add(q, 7, 0))
     joint(torso(0, 0, 66), 13, 10, m)
-    for s in [-1, 1]:
-        q = torso(0, 8, 66)
-        line(gold[2], q, torso(s * 10, 5, 72), w=3)
-        line(gold[5], q, torso(s * 10, 5, 72))
-        line(gold[4], torso(0, 8, 61), torso(s * 10, 5, 66))
-    if kind in (3, 4):
+    # Show the harness and back plate, rather than a chest jewel on the spine.
+    if C*cos(twist) + S*sin(twist) > -.08:
+        for s in [-1, 1]:
+            q = torso(0, 8, 66)
+            line(gold[2], q, torso(s * 10, 5, 72), w=3)
+            line(gold[5], q, torso(s * 10, 5, 72))
+            line(gold[4], torso(0, 8, 61), torso(s * 10, 5, 66))
+        if kind in (3, 4):
+            for side in (-1, 1):
+                for j in range(3):
+                    line(gold[4] if kind == 3 else silver[5], torso(side*(9-j), 7, 66-j*3),
+                         torso(0, 9, 60-j*3), w=2)
+        pin(torso(0, 9, 66), 4, gold)
+        if kind in (3, 4):
+            pin(torso(0, 9, 66), 3, blue if kind == 3 else wine)
+    else:
         for side in (-1, 1):
-            for j in range(3):
-                line(gold[4] if kind == 3 else silver[5], torso(side*(9-j), 7, 66-j*3),
-                     torso(0, 9, 60-j*3), w=2)
-    pin(torso(0, 9, 66), 4, gold)
-    if kind in (3, 4):
-        pin(torso(0, 9, 66), 3, blue if kind == 3 else wine)
+            line(hide[1], torso(10*side,-4,69),torso(0,-9,56),torso(-7*side,-6,48),w=4)
+            line(hide[4], torso(10*side,-4,69),torso(0,-9,56),torso(-7*side,-6,48))
+        pin(torso(0,-8,57),3,gold)
     for i in range(2):
         p = torso(0, 0, 44 + i * 4)
         line(hide[1], add(p, -11, 0), add(p, 10, 1), w=4)
@@ -590,27 +623,31 @@ def body(kind):
 
 
 def helm(kind):
+    # Keep the gaze on the target while the rib cage rotates beneath it.
+    def head(x,y,z):
+        a = .16*twist
+        return proj(x*cos(a)-y*sin(a),x*sin(a)+y*cos(a)+lean*1.12,z+bob)
     m = [silver, iron, gold, wine][kind]
-    p = torso(0, 1, 84)
+    p = head(0, 1, 84)
     # The crest follows the rear of the helm in all sixteen views.
     if kind != 2:
         for i in range(6):
             plume = [blood, blue, gold, wine][kind]
-            line(plume[1+i%4], torso(0, -2, 90), torso(0, -6, 98+i*.6),
-                 torso(-2, -14, 100+i*.6), torso(-4, -20, 96+i-stride*3),
-                 torso(-5-drift, -25-stride*3, 86+i*2-stride*5+8*run), w=2)
+            line(plume[1+i%4], head(0, -2, 90), head(0, -6, 98+i*.6),
+                 head(-2, -14, 100+i*.6), head(-4, -20, 96+i-stride*3),
+                 head(-5-drift, -25-stride*3, 86+i*2-stride*5+8*run), w=2)
     joint(p, 7, 9, m)
     for s in [-1, 1]:
-        a = torso(s * 6, 0, 84)
+        a = head(s * 6, 0, 84)
         if kind == 1:
             for j in range(3):
-                horn([a, torso(s*10, -5, 90-j*2), torso(s*(13-j), -12, 100-j*5)], 3, silver)
+                horn([a, head(s*10, -5, 90-j*2), head(s*(13-j), -12, 100-j*5)], 3, silver)
         elif kind == 2:
             for j in range(2):
-                horn([a, torso(s*(9+j*3), -1, 88), torso(s*(7+j*6), -3, 98-j*3)], 3, gold)
-            pin(torso(0, 6, 90), 3, blood)
+                horn([a, head(s*(9+j*3), -1, 88), head(s*(7+j*6), -3, 98-j*3)], 3, gold)
+            pin(head(0, 6, 90), 3, blood)
         else:
-            horn([a, torso(s*10, -2, 89), torso(s*(12 if not kind else 8), -5, 95+kind*3)],
+            horn([a, head(s*10, -2, 89), head(s*(12 if not kind else 8), -5, 95+kind*3)],
                  2 if not kind else 4, gold if not kind else wine)
     if C >= -0.1:
         u = add(p, S * 5, 1)
@@ -904,7 +941,8 @@ def build():
                 pose(v, clip, f, count)
                 if v == 0:
                     # View-independent shoulder twist, lean and local hand targets.
-                    skeleton.append([round(x, 4) for x in (action if attack else (twist, lean))])
+                    channels = action + action_pose(clip, f, AXES) if attack else (twist, lean)
+                    skeleton.append([round(x, 4) for x in channels])
                 for fn, n in [(legs, 4), (body, 5), (mantle, 5), (helm, 4)]:
                     for style in range(n):
                         clear()
@@ -1005,7 +1043,7 @@ def build():
         Image.fromarray(pixels).save(art / f"figures{page}.png")
         print("Page", page, pixels.shape)
 
-    atlas = Image.new("RGBA", (4096, 4096))
+    atlas = Image.new("RGBA", (4096, 1024))
     boxes = [None] * len(tiles)
     seen = {}
     x = y = h = 1
@@ -1017,13 +1055,13 @@ def build():
                 y += h + 2
                 x = 1
                 h = 0
-            # The actor shader reserves 4096-square textures for RGBA glyphs.
-            if y + piece.height + 1 >= 4096:
+            # Keep each single-channel upload below 4 MiB. The shader identifies pages by width.
+            if y + piece.height + 1 >= 1024:
                 y -= previous_h + 2
                 h = previous_h
                 save_page()
                 page += 1
-                atlas = Image.new("RGBA", (4096, 4096))
+                atlas = Image.new("RGBA", (4096, 1024))
                 x = y = h = 1
             atlas.paste(piece, (x, y))
             seen[key] = (x, y, page)

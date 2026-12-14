@@ -40,12 +40,10 @@ class Gallery extends "res://arena.gd":
 				hero = center+Vector2(-aim*(28. if k==2 else 11.),51.+room)
 				feet.reset(hero,face)
 				attack_dir = face
-				arc_side = 1.
 				attack_item = item
 				attack_weapon = k
 				clip = BASIC_CLIPS[k][1]
 				duration = DELAY[k]
-				weapon_start = guard_angle(item)
 				var t = clampf((tick-293.)/58.,0.,1.)
 				pending = t>0. and t<CONTACT
 				swing = duration*(1.-t) if t>0. else 0.

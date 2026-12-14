@@ -16,9 +16,15 @@ float pool(vec2 p,float r) {
 // Project the expanding crest onto the floor. Offsets snap to whole texels.
 uniform vec2 ground_at;
 uniform vec2 ground_scale;
+// Ground geometry is centered on the entire landscape. Region UVs
+// address each strip independently, including its refraction gutter.
+varying vec2 ground_pixel;
+void vertex() {
+	ground_pixel = VERTEX;
+}
 void fragment() {
 	vec2 uv = UV;
-	vec2 p = (uv - .5) / TEXTURE_PIXEL_SIZE;
+	vec2 p = ground_pixel;
 	vec2 point = ground_at + p*ground_scale;
 	vec2 offset = vec2(0.);
 	float crest = 0.;

@@ -26,7 +26,6 @@ class Gallery extends "res://arena.gd":
 			feet = walkers[k]
 			if tick==0: feet.reset(hero,face)
 			attack_dir = face
-			arc_side = -mirror
 			attack_item = item
 			attack_weapon = k
 			swing = 0.
@@ -47,7 +46,6 @@ class Gallery extends "res://arena.gd":
 			clip = BASIC_CLIPS[k][combo]
 			duration = DELAY[k]
 			var t = clampf((tick-110.)/64.,0.,1.)
-			weapon_start = guard_angle(item)
 			pending = t>0. and t<CONTACT
 			swing = duration*(1.-t) if t>0. else 0.
 			shadow(hero,26.)
