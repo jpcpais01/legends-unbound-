@@ -1,0 +1,111 @@
+extends SceneTree
+# Run with a fresh XDG_DATA_HOME. Exercise the actual mixer, not a mock.
+var failures = 0
+
+func check(ok,what):
+	if ok: print("PASS: ",what)
+	else:
+		printerr("FAIL: ",what)
+		failures += 1
+
+func _initialize():
+	run.call_deferred()
+
+func run():
+	if not OS.has_environment("XDG_DATA_HOME") or FileAccess.file_exists("user://relics.cfg"):
+		quit(2)
+		return
+	var a = load("res://Arena.tscn").instantiate()
+	root.add_child(a)
+	a.set_process(false)
+	a.exploring = false
+	var s = a.sound
+	var loops = s.TRACKS+s.BEDS+["choir","home"]
+	var files = ResourceLoader.list_directory("res://audio")
+	var valid = true
+	var hashes = {}
+	for file in files:
+		if file.get_extension()!="ogg": continue
+		var clip = s.sample(file.get_basename())
+		if not clip or clip.get_length()<.05 or clip.loop!=(file.get_basename() in loops): valid = false
+		hashes[FileAccess.get_sha256("res://audio/"+file)] = true
+	check(valid and hashes.size()==152,"152 distinct playable cues with only scores and ambience looping")
+	check(AudioServer.get_bus_effect(0,0) is AudioEffectHardLimiter and AudioServer.get_bus_effect(1,0) is AudioEffectReverb,"limiter and room enabled")
+	var initial_room = AudioServer.get_bus_effect(1,0).wet
+	for fps in [20,30,60,120]:
+		var aligned = true
+		for i in 12:
+			a.gear.equipped[0] = i
+			a.reset()
+			a.started = true
+			a.cast(0)
+			var before = s.next.get("release"+str(i),-1.)
+			if not a.pending or not s.next.has("charge"+str(i)): aligned = false
+			for tick in fps:
+				a._process(1./fps)
+				var fired = s.next.get("release"+str(i),-1.)>before
+				if fired==a.pending: aligned = false
+				if not a.pending: break
+			if a.pending or not s.next.has("swing"+str(i)): aligned = false
+			s.age += 1.
+			for v in s.voices: v.stop()
+		check(aligned,"12 windups and releases follow animation contact at %d FPS"%fps)
+	for i in 17:
+		a.gear.equipped[0] = i%12
+		a.gear.equipped[2] = maxi(0,i-12)
+		a.reset()
+		a.started = true
+		a.cast(1 if i<12 else 2)
+		for tick in 9: a._process(1./30.)
+		check(s.next.has("skill"+str(i)),a.Gear.SKILLS[i] if i<12 else a.Gear.SUPERS[i-12])
+		s.age += 1.
+		for v in s.voices: v.stop()
+	for k in 4:
+		var mob = a.dict_mob(a.hero+Vector2.RIGHT*84,k,80)
+		a.hit(mob,7,0.,a.GOLD,Vector2.INF,k)
+		a.hit(mob,100,0.,a.GOLD,Vector2.INF,k,true)
+		check(s.next.has("body"+str(k)) and s.next.has("hurt"+str(k)) and s.next.has("death"+str(k)) and s.next.has("weight"),"contacts and death %d"%k)
+		s.age += 1.
+		for v in s.voices: v.stop()
+	a.area = 1
+	a.reset()
+	var boss = a.dict_mob(a.hero+Vector2.RIGHT*85,3,200)
+	a.mobs = [boss]
+	s.environment(a)
+	check(s.track==1 and AudioServer.get_bus_effect(1,0).wet>initial_room,"vault score and longer reflections before aggro")
+	boss.awake = true
+	s.environment(a)
+	s._process(.4)
+	check(s.track==3 and s.outgoing.playing and s.music.playing and s.fade>0. and s.fade<1.,"Hollow King overlap during crossfade")
+	boss.hp = 0
+	s.environment(a)
+	check(s.track==1,"region resumes on boss death")
+	s._process(.1)
+	s.muted = true
+	check(AudioServer.is_bus_mute(0) and s.music.stream_paused and s.beds.all(func(v):return not v.playing),"mute includes ambience, tails and score")
+	s.muted = false
+	check(not AudioServer.is_bus_mute(0) and not s.music.stream_paused,"resume all buses")
+	s.emit_at("attack3",a.hero+Vector2.RIGHT*1000)
+	check(not s.next.has("attack3"),"distant events culled")
+	# Capture the dry signal and compare actual stereo energy on either side.
+	s.set_process(false)
+	s.suspend(true)
+	var tap = AudioEffectCapture.new()
+	tap.buffer_length = .6
+	AudioServer.add_bus_effect(1,tap,0)
+	await create_timer(.14).timeout
+	for side in [-1,1]:
+		tap.clear_buffer()
+		s.age += 1.
+		s.emit_at("body0",a.hero+Vector2.RIGHT*side*240.)
+		await create_timer(.35).timeout
+		var energy = Vector2.ZERO
+		for stereo in tap.get_buffer(tap.get_frames_available()): energy += stereo*stereo
+		check((energy.y-energy.x)*side>.001,"stereo energy follows world position "+str(side))
+	AudioServer.remove_bus_effect(1,0)
+	var before = s.voices.size()
+	for i in 80: s.emit_at("body0",a.hero,-10.,1.,0.)
+	check(before==24 and before==s.voices.size(),"bounded voice allocation under burst load")
+	a.queue_free()
+	await create_timer(.35).timeout
+	quit(failures)

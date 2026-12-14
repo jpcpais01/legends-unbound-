@@ -135,7 +135,7 @@ func _ready():
 		hero_start[state] = hero_length
 		hero_length += int(frames.hero_clips[state])
 	gear.restore()
-	sound.muted = gear.muted or on_title
+	sound.muted = gear.muted
 	add_child(sound)
 	reset()
 	set_process_input(true)
@@ -227,6 +227,7 @@ func travel():
 	for p in world.data.caches:
 		if p not in world.opened and hero.distance_to(p)<53:
 			world.opened.append(p)
+			sound.emit_at("chest",p)
 			var part = randi()%5
 			collect({"slot":part,"item":gear.roll_drop(part,drops,true),"boss":true})
 			gear.save()
@@ -236,7 +237,7 @@ func travel():
 			world.last_cell = Vector2i(-1,-1)
 			world.checkpoint = p+Vector2(0,39)
 			hp = gear.max_hp()
-			sound.play(6)
+			sound.emit_at("shrine",p,0.,1. if world.lit.size()==1 else 1.12)
 			illuminate(p,ICE,1.)
 			sparks(p-Vector2(0,74),GOLD,38)
 			news = "Shrine lit · Health restored" if world.lit.size()==1 else "The King awakens"
@@ -244,7 +245,7 @@ func travel():
 			gear.save()
 	if world.unlocked and hero.distance_to(world.data.exit)<56:
 		collect_all()
-		sound.play(6)
+		sound.ui("portal")
 		if area==1:
 			gear.cycle += 1
 			gear.save()
@@ -264,6 +265,10 @@ func change_screen(s):
 	if on_title and screen=="bag" and s=="":
 		home_requested.emit()
 		return
+	if screen!=s and not on_title:
+		if s=="lost" or s=="won": sound.ui(s,1.,0.)
+		elif s!="": sound.ui("open",.83 if s=="map" else 1.)
+		elif screen!="": sound.ui("close")
 	screen = s
 	buffered = -1
 	touches.clear()
@@ -293,11 +298,13 @@ func menu_click(p):
 		elif p.x > 229 and p.x < 418 and p.y >= 177 and p.y < 437:
 			inspected = -1
 			slot = int((p.y-177)/52)
+			sound.ui("select",.9+slot*.05)
 			page = int(gear.equipped[slot]/Gear.PAGE_SIZE)
 			queue_redraw()
 		elif slot==0 and Rect2(442,111,354,42).has_point(p):
 			inspected = -1
 			page = int((p.x-442)/177)
+			sound.ui("select",1.+page*.12)
 			queue_redraw()
 		elif Rect2(442,155,354,49*Gear.PAGE_SIZE).has_point(p):
 			var idx = page*Gear.PAGE_SIZE+int((p.y-155)/49)
@@ -314,8 +321,9 @@ func menu_click(p):
 					chain_left = 0.
 				gear.equipped[slot] = idx
 				hp = maxi(1,gear.max_hp()-lost)
-				sound.play(4)
+				sound.ui("equip"+str(slot))
 				gear.save()
+			else: sound.ui("locked")
 		return
 	if screen=="pause" and Rect2(354,426,252,48).has_point(p) and home_requested.has_connections():
 		home_requested.emit()
@@ -329,7 +337,7 @@ func menu_click(p):
 		if screen == "pause":
 			gear.muted = not gear.muted
 			sound.muted = gear.muted
-			sound.score(area)
+			sound.ui("select")
 			gear.save()
 		elif screen == "won" or screen == "lost":
 			if screen == "won": area = 1-area
@@ -383,17 +391,20 @@ func fx(kind,p,c,life,extra=0.,vel=Vector2.ZERO):
 	match kind:
 		"frost","bloom":
 			grove.affect(self,p,185. if kind=="frost" else 143.,"ice")
-			sound.play(14)
+			if kind=="bloom": sound.emit_at("shatter",p)
 		"tide":
 			grove.affect(self,p,320.,"water")
-			sound.play(12,.62)
 		"solar","eruption","cyclone":
 			grove.affect(self,p,277. if kind=="solar" else (160. if kind=="cyclone" else extra),"fire")
-			sound.play(13,.79)
-		"rush","spear":
-			sound.play(13 if kind=="rush" else 15,1.27)
-		"storm","collapse","ward":
-			sound.play(15,.83)
+			if kind=="eruption": sound.emit_at("eruption",p)
+		"collapse","steam","drain":
+			sound.emit_at(kind,p,-3.,1.,.16)
+		"storm":
+			if life<.5: sound.emit_at("pulse",p,-5.)
+		"thunder":
+			sound.emit_at("zap",p,-7.,1.,.09)
+		"solar_spark":
+			sound.emit_at("shine",p,-6.)
 	var effect = {"kind":kind,"p":p,"c":c,"t":life,"life":life,"extra":extra,"v":vel}
 	effects.append(effect)
 	return effect
@@ -406,7 +417,7 @@ func hurt(amount):
 	if invul > 0: return
 	invul = .57
 	hp = maxi(0,hp-amount)
-	sound.play(5)
+	sound.emit_at("pain",hero,0.,.86 if amount>=20 else 1.,.1,3)
 	shake = 4.
 	illuminate(hero,RED,.85)
 	fx("text",hero-Vector2(0,108),RED,.66,"-"+str(amount),Vector2(0,-39))
@@ -415,11 +426,12 @@ func hurt(amount):
 		gear.save()
 		change_screen("lost")
 
-func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF):
+func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false):
 	if m.hp <= 0: return
 	var crit = randf() < gear.bonus(4,gear.equipped[4])*.01
 	var dmg = maxi(1,roundi(amount*(1.85 if crit else 1.)))
 	m.hp -= dmg
+	sound.impact(m,dmg,crit,source,heavy)
 	m.awake = true
 	m.flash = .125
 	var height = [43.,48.,55.,76.][m.k]
@@ -435,12 +447,13 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF):
 		if m==guardian:
 			world.unlocked = true
 			world.last_cell = Vector2i(-1,-1)
-			sound.play(6)
+			sound.emit_at("gate",m.p)
 			news = "The gate is open"
 			notice = 2.
 		gear.kills += 1
 		if gear.kills%12==0:
 			level += 1
+			sound.ui("level")
 			hp = gear.max_hp()
 			fx("text",hero-Vector2(0,80),GOLD,1.3,"LEVEL "+str(level),Vector2(0,-30))
 		if m.k == 3 or gear.kills%3==1:
@@ -479,7 +492,8 @@ func advance_drop(d,dt):
 	if previous<d.fall:
 		d.p = d.origin.lerp(d.landing,minf(1.,d.t/d.fall))
 		if d.t>=d.fall:
-			sound.play(9,1.54-.12*d.tier,-14.+d.tier*2.)
+			sound.emit_at("drop"+str(d.tier),d.p,-3.)
+	if previous<d.pickup and d.t>=d.pickup: sound.emit_at("magnet",d.p,-9.)
 	if d.t>d.pickup:
 		var speed = 620.*smoothstep(0.,.2,d.t-d.pickup)
 		d.p = d.p.move_toward(hero,dt*speed)
@@ -489,7 +503,7 @@ func collect(d):
 	news = gear.drop(d.slot,d.item,d.boss)
 	unread = true
 	notice = 2.
-	sound.play(4)
+	sound.ui("take"+str(Gear.TIERS[d.slot][d.item]))
 	drops.erase(d)
 
 func collect_all():
@@ -559,7 +573,7 @@ func projectile(p,dir,speed,amount,c,enemy,lane=0,relic=-1,base=Vector2.INF,sock
 	if not attached: base = p
 	var lift = base.y-socket.y if attached else 55.
 	shots.append({"p":base,"v":dir*speed,"dmg":amount,"c":c,"enemy":enemy,"t":2.1,
-		"lane":lane,"relic":relic,"struck":[],"source":p,"launching":attached,"lift":lift})
+		"lane":lane,"item":-1 if enemy else attack_item,"relic":relic,"struck":[],"source":p,"launching":attached,"lift":lift})
 	if attached and lane==0:
 		fx("release",socket,c,.145,[dir.angle(),lift])
 
@@ -702,16 +716,14 @@ func cast(index, press=false):
 	if index==0 and weapon<4 and distance<REACH[weapon]+36 and velocity.dot(aim)>-24:
 		step = aim*clampf(distance-REACH[weapon]*.58,0.,20.)
 	if index!=0: invul = maxf(invul,.21)
-	if index:
-		sound.play([0,2,3][index])
-	else:
-		sound.play(0,[1.,.79,1.14,.68,.96,1.26][weapon])
+	sound.windup(item,index,attack_cape,duration*CONTACT)
 
 func release_attack():
 	pending = false
 	var index = action
 	var weapon = attack_weapon
 	var cape = attack_cape
+	sound.release(attack_item,index,cape,combo)
 	var dir = Vector2.from_angle(attack_dir)
 	var origin = hero-Vector2(0,49)
 	var dist = INF if target==null else hero.distance_to(target.p)
@@ -739,7 +751,6 @@ func release_attack():
 		relic_skill(dir)
 		return
 	if weapon >= 4:
-		sound.play(7 if weapon==5 else 8)
 		var n = (7 if weapon == 5 else 5) if index==1 else 1
 		var hue = VIOLET if weapon==4 else GOLD
 		illuminate(origin+dir*27,hue,.64)
@@ -778,7 +789,6 @@ func release_attack():
 			if weapon == 1: m.slow = 2.4
 			connected = true
 	if connected:
-		sound.play(1,.79)
 		shake = 2.8
 		frozen = .031
 		illuminate(origin+dir*minf(reach,dist),hue,.9)
@@ -803,7 +813,6 @@ func advance_rush(f,t):
 		if m.p.distance_to(point)>(64. if m.k==3 else 44.): continue
 		if not world.clear_line(f.p,m.p): continue
 		if f.struck.is_empty():
-			sound.contact(m.k,true,true)
 			shake = 2.8
 			frozen = .031
 		f.struck.append(m)
@@ -924,12 +933,11 @@ func sweep_melee():
 			if nearest.distance_squared_to(pair[1])>radius*radius: continue
 			if not world.clear_line(hero,m.p): continue
 			if touched.is_empty():
-				sound.contact(m.k,heavy,stroke)
 				shake = 1.95 if heavy else 1.05
 				frozen = .031 if heavy else .014
 				illuminate(nearest,tint,.35)
 			touched.append(m)
-			hit(m,power*POWER[attack_weapon]*(1.55 if combo==0 else 1.),132. if heavy else 88.,tint,nearest)
+			hit(m,power*POWER[attack_weapon]*(1.55 if combo==0 else 1.),132. if heavy else 88.,tint,nearest,attack_item,heavy)
 	previous_cut = end
 
 func relic_skill(dir):
@@ -997,7 +1005,6 @@ func update_fields(dt):
 			fx("collapse" if field.gravity else "eruption",field.p,field.c,.49,field.radius)
 			illuminate(field.p,field.c,.96)
 			shake = 4.
-			sound.play(1,.75)
 
 func illuminate(at,hue,intensity):
 	if pulse>intensity: return
@@ -1160,7 +1167,7 @@ func enemy_turn(m,dt):
 		m.wind -= dt
 		if m.wind<=0:
 			m.recover = .29 if m.k==3 else .22
-			sound.enemy_swing(m.k)
+			sound.emit_at("attack"+str(m.k),m.p,0.,1.,.07,2)
 			var damage = [10,8,13,22][m.k]+area*3+gear.cycle*2
 			if m.k==2:
 				var socket = oracle_socket(m)
@@ -1186,6 +1193,7 @@ func enemy_turn(m,dt):
 	if m.recover>0: return
 	if m.k==3 and area and m.phase<=clock:
 		m.phase = clock+3.4
+		sound.emit_at("pulse",m.p,0.,.72)
 		for i in 8:
 			projectile(m.p,Vector2.from_angle(i*PI/4+clock),98,10,VIOLET,true)
 	var delta = hero-m.p
@@ -1197,6 +1205,7 @@ func enemy_turn(m,dt):
 			m.aim = hero
 			m.dir = m.p.angle_to_point(m.aim)
 			m.wind = .74 if m.k==3 else .51
+			sound.emit_at("warn"+str(m.k),m.p,-5.,1.,.12)
 	else:
 		var speed = [45,79,38,56][m.k]*(.28 if m.slow>0 else 1.)
 		var v = m.p.direction_to(m.via)*speed
@@ -1226,7 +1235,12 @@ func _process(elapsed):
 	if v.length()>.1: started = true
 	if not started: return
 	shake = maxf(0,shake-21*dt)
+	var previous_swing = swing
 	swing -= dt
+	# Match the end of anticipation in weapon_pose, including a frame
+	# that crosses both this threshold and the release pose.
+	if pending and action!=2 and previous_swing>duration*.84 and swing<=duration*.84:
+		sound.swing(attack_item,combo,attack_dir)
 	if pending and swing>0. and 1.-swing/duration>=CONTACT:
 		contact_frame = 1.-swing/duration
 	invul -= dt
@@ -1257,14 +1271,17 @@ func _process(elapsed):
 	if fields: update_fields(dt)
 	grove.tick(self)
 	for m in mobs:
-		if m.hp>0: enemy_turn(m,dt)
+		if m.hp>0:
+			var stride = m.stride
+			enemy_turn(m,dt)
+			sound.motion(m,stride,dt)
 		if screen!="": return
 	for s in shots.duplicate():
 		var previous = s.source if s.launching else s.p
 		var next = s.p if s.launching else s.p+s.v*dt
 		if not world.clear_line(previous,next):
 			fx("impact",previous-Vector2(0,37),s.c,.15,[s.v.angle(),false,37.])
-			if hero.distance_to(s.p)<480.: sound.play(10,1.3,-9.)
+			sound.emit_at("ricochet",previous,-4.)
 			shots.erase(s)
 			continue
 		s.p = next
@@ -1280,9 +1297,8 @@ func _process(elapsed):
 		else:
 			for m in mobs:
 				if m.hp>0 and not m in s.struck and Geometry2D.get_closest_point_to_segment(m.p,previous,s.p).distance_to(m.p)<(44 if m.k==3 else 24):
-					hit(m,s.dmg,63,s.c)
+					hit(m,s.dmg,63,s.c,Vector2.INF,s.item)
 					if s.relic==Gear.Weapon.DAWNSTRING:
-						sound.contact(m.k,false,true)
 						s.struck.append(m)
 						fx("solar_spark",m.p,GOLD,.25)
 						continue
@@ -1293,7 +1309,6 @@ func _process(elapsed):
 								other.slow = 3.2
 								hit(other,s.dmg*.78,46.,ICE)
 					illuminate(m.p-Vector2(0,38),s.c,.62)
-					sound.contact(m.k,false,true)
 					s.t = 0
 					break
 		if s.t<=0: shots.erase(s)

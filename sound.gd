@@ -1,149 +1,265 @@
-extends Node
-# Short precomputed mono voices. No per-frame sample generation.
+extends Node2D
+# World voices inherit the arena's camera transform. UI and the stereo score
+# bypass distance attenuation and the regional room.
+const TRACKS = ["dawn","vault","king","hollow"]
+const BEDS = ["leaves","wind","river","embers"]
+const BOOTS = ["dirt","stone","splash","bridge"]
+const POOL = 24
 var voices = []
-var sounds = []
-var cursor = 0
+var interface = []
+var bank = {}
+var next = {}
+var last = {}
 var variation = RandomNumberGenerator.new()
-var muted = false
-var boots = AudioStreamPlayer.new()
-var foot = AudioStreamWAV.new()
-var splash = AudioStreamWAV.new()
+var music = AudioStreamPlayer.new()
+var outgoing = AudioStreamPlayer.new()
+var beds = []
+var boots
+var track = -1
+var fade = 1.
+var duck = 0.
+var menu_duck = 0.
+var pressure = 0.
+var engaged = false
+var age = 0.
+var scan = 0.
+var river = Vector2.INF
+var flame = Vector2.INF
+var muted = false:
+	set(value):
+		muted = value
+		if is_inside_tree():
+			AudioServer.set_bus_mute(0,value)
+			if value:
+				for v in voices+interface: v.stop()
+			suspend(value or get_parent().on_title)
+
+func sample(id):
+	if not bank.has(id):
+		bank[id] = load("res://audio/"+id+".ogg")
+	return bank[id]
+
+func spatial():
+	var v = AudioStreamPlayer2D.new()
+	v.bus = &"World"
+	v.max_distance = 660.
+	v.attenuation = 1.45
+	v.panning_strength = 1.4
+	add_child(v)
+	return v
 
 func _ready():
 	variation.seed = 8704
-	# A quiet heel transient followed by the shorter scrape of a sole.
-	add_child(boots)
-	var bytes = PackedByteArray()
-	bytes.resize(5600)
-	var rng = RandomNumberGenerator.new()
-	rng.seed = 561
-	var grit = 0.
-	for i in 2800:
-		var t = i/22050.
-		grit = lerpf(grit,rng.randf_range(-1.,1.),.38)
-		var heel = sin(TAU*(131.-t*430.)*t)*exp(-53.*t)
-		var scuff = grit*(exp(-31.*t)+.67*exp(-absf(t-.047)*58.))
-		bytes.encode_s16(i*2,int(5300.*(heel+scuff)))
-	foot.format = AudioStreamWAV.FORMAT_16_BITS
-	foot.mix_rate = 22050
-	foot.data = bytes
-	splash.format = AudioStreamWAV.FORMAT_16_BITS
-	splash.mix_rate = 22050
-	var foam = PackedByteArray()
-	foam.resize(9800)
-	for i in 4900:
-		var t = i/22050.
-		grit = lerpf(grit,rng.randf_range(-1.,1.),.78)
-		var spray = grit*.73*exp(-absf(t-.033)*27.)
-		var plop = sin(TAU*t*(276.+t*1297.))*exp(-34.*t)
-		foam.encode_s16(i*2,int(7900.*(plop+spray)))
-	splash.data = foam
-	for k in 8:
-		var v = AudioStreamPlayer.new()
-		add_child(v)
-		voices.append(v)
-	for a in [[380,95,.19,.4],[162,54,.24,.16],[250,850,.33,.15],[450,48,.67,.24],[940,1880,.32,0],[180,60,.27,.25],[550,1100,.6,.01],[370,240,.21,.03],[740,1200,.29,.02]]:
-		var clip = AudioStreamWAV.new()
-		var data = PackedByteArray()
-		var n = int(a[2]*22050)
-		data.resize(n*2)
-		var phase = 0.
-		var air = 0.
-		for i in n:
-			var u = float(i)/n
-			phase += TAU*lerpf(a[0],a[1],sqrt(u))/22050.
-			var noise = rng.randf_range(-1,1)
-			var value = (sin(phase)+sin(phase*1.5)*.33+noise*a[3])*pow(1-u,2)*minf(u*90,1)
-			match sounds.size():
-				0:
-					# Filtered rush peaks just before the blade connects.
-					air = lerpf(air,noise,.36-.28*u)
-					value = (air*1.7+.17*sin(phase))*pow(sin(PI*u),2)
-				1:
-					var crack = noise*exp(-28*u)
-					var steel = sin(1911.*u)+.53*sin(3053.*u)+.3*sin(4127.*u)
-					value = crack+sin(phase)*1.25*exp(-7*u)+.36*steel*exp(-4*u)
-				7:
-					value = (sin(phase)+sin(phase*2.03)*.61+noise*.42)*exp(-6*u)
-				8:
-					value = (sin(phase)+sin(phase*1.51)*.41)*sin(PI*u)*(1.-u)
-			data.encode_s16(i*2,int(value*7700))
-		clip.format = AudioStreamWAV.FORMAT_16_BITS
-		clip.mix_rate = 22050
-		clip.data = data
-		sounds.append(clip)
+	# Warm the small compressed bank once under the loading panorama. The
+	# resource list also works with Godot's remapped paths inside a PCK.
+	for path in ResourceLoader.list_directory("res://audio"):
+		if path.ends_with(".ogg"): sample(path.get_basename())
+	for player in [music,outgoing]:
+		add_child(player)
+		player.bus = &"Score"
+	for i in POOL: voices.append(spatial())
+	boots = voices[0]
+	for i in 5:
+		var player = AudioStreamPlayer.new()
+		player.bus = &"Interface"
+		player.process_mode = Node.PROCESS_MODE_ALWAYS
+		interface.append(player)
+		add_child(player)
+	for id in BEDS:
+		var v = spatial()
+		v.stream = sample(id)
+		v.volume_db = -80.
+		beds.append(v)
+	AudioServer.set_bus_mute(0,muted)
 
-	# A fast attack transient, material resonance and a slower low thump.
-	# Keep the sound random stream independent of gameplay and loot rolls.
-	for k in range(9,16):
-		var clip = AudioStreamWAV.new()
-		var data = PackedByteArray()
-		var count = int(22050*[.28,.19,.24,.31,.52,.39,.47][k-9])
-		data.resize(count*2)
-		var low = 0.
-		var crackle = 0.
-		for i in count:
-			var t = i/22050.
-			var noise = rng.randf_range(-1.,1.)
-			low = lerpf(low,noise,.22)
-			var body = sin(TAU*(79.+68.*exp(-t*40.))*t)*exp(-23.*t)
-			var snap = (noise-low)*exp(-116.*t)
-			var wave = 0.
-			match k:
-				9: # ringing plate
-					wave = .69*body+snap+.29*exp(-14.*t)*(sin(7311*t)+.64*sin(14527*t)+.36*sin(21491*t))
-				10: # brittle bone and chips
-					wave = .64*body+snap+noise*.62*exp(-60.*absf(t-.032))+sin(2357*t)*.4*exp(-43.*t)
-				11: # cloth and leather
-					wave = body+1.35*low*exp(-22.*t)+.48*snap
-				12: # wing rush
-					wave = low*1.6*pow(sin(PI*i/count),2)+.18*body
-				13: # fire
-					if rng.randf()<.002: crackle = 1.
-					crackle *= .96
-					wave = (low*1.19+noise*crackle+.25*body)*sin(PI*i/count)
-				14: # shattering ice
-					wave = .65*snap+.54*body+.28*exp(-10*t)*(sin(t*10434)+sin(t*13871)+sin(t*17580))
-				15: # thunder
-					wave = snap+body+low*1.7*exp(-6*t)+.43*sin(t*303)*exp(-7*t)
-			data.encode_s16(i*2,clampi(roundi(wave*12100),-32767,32767))
-		clip.format = AudioStreamWAV.FORMAT_16_BITS
-		clip.mix_rate = 22050
-		clip.data = data
-		sounds.append(clip)
-
-func contact(kind,heavy,thrust):
-	var pitch = .77 if heavy else (1.16 if thrust else 1.)
-	play([10,11,11,9][kind],pitch)
-	if heavy: play(1,.75,-5.)
-
-func enemy_swing(kind):
-	play([0,12,8,15][kind],[.78,1.21,.66,.82][kind],-4.)
-
-func step(side,speed,wet=false):
-	if muted: return
-	boots.stream = splash if wet else foot
-	boots.pitch_scale = .92+.06*side+minf(speed,200.)*.0006
-	boots.volume_db = -16.+minf(speed,200.)*.041
-	boots.play()
-
-func play(k,pitch=1.,volume=0.):
-	if muted: return
-	cursor = (cursor+1)%voices.size()
-	var v = voices[cursor]
-	v.stream = sounds[k]
-	v.volume_db = volume-3.
-	v.pitch_scale = pitch*variation.randf_range(.94,1.06)
-	v.play()
-
-const MUSIC = [preload("res://art/sunspire.ogg"),preload("res://art/nightfall.ogg")]
-var music = AudioStreamPlayer.new()
+func suspend(value):
+	for player in [music,outgoing]:
+		player.stream_paused = value
+	if value:
+		for v in voices: v.stop()
+		for v in beds:
+			v.stop()
+			v.volume_db = -80.
 
 func score(area):
-	if not music.is_inside_tree():
-		add_child(music)
-		music.volume_db = -10
-	if music.stream != MUSIC[area]:
-		music.stream = MUSIC[area]
-		music.play()
-	music.stream_paused = muted
+	var room = AudioServer.get_bus_effect(AudioServer.get_bus_index(&"World"),0)
+	room.room_size = .8 if area else .42
+	room.wet = .22 if area else .09
+	room.damping = .53 if area else .73
+	scan = 0.
+	next.clear()
+	for v in voices: v.stop()
+	change_track(area)
+	suspend(muted or get_parent().on_title)
+
+func change_track(index):
+	if track==index: return
+	if track>=0:
+		var old = music
+		music = outgoing
+		outgoing = old
+		# A quick kill can reverse a crossfade before it has settled.
+		if music.playing and music.stream==sample(TRACKS[index]):
+			fade = 1.-fade
+			track = index
+			return
+		fade = 0.
+	track = index
+	music.stream = sample(TRACKS[index])
+	music.volume_db = -80. if fade==0. else -5.
+	music.play()
+
+func environment(a):
+	var boss = false
+	engaged = false
+	for m in a.mobs:
+		if not m.awake or m.hp<=0: continue
+		if m.k==3:
+			boss = true
+			break
+		if m.p.distance_squared_to(a.hero)<295.*295.: engaged = true
+	change_track(a.area+(2 if boss else 0))
+	flame = Vector2.INF
+	var best = 375.*375.
+	for p in a.grove.braziers:
+		var d = p.distance_squared_to(a.hero)
+		if d<best:
+			flame = p
+			best = d
+	for patch in a.grove.burning:
+		var d = patch.p.distance_squared_to(a.hero)
+		if d<best and patch.lit_at<=a.clock:
+			flame = patch.p
+			best = d
+	# Probe the same shallow banks as collision, including under bridges.
+	river = Vector2.INF
+	best = 260.*260.
+	for x in range(-8,9):
+		for y in range(-8,9):
+			var p = a.hero+Vector2(x,y)*32.
+			var d = p.distance_squared_to(a.hero)
+			if d<best and a.world.wet(p):
+				best = d
+				river = p
+
+func _process(dt):
+	age += dt
+	var a = get_parent()
+	if muted or a.on_title: return
+	scan -= dt
+	if scan<=0.:
+		scan = .12
+		environment(a)
+	duck = move_toward(duck,0.,dt*6.)
+	fade = minf(1.,fade+dt*(.85 if track>=2 else .54))
+	var menu = a.screen!=""
+	menu_duck = move_toward(menu_duck,7. if menu else 0.,dt*26.)
+	pressure = move_toward(pressure,1. if engaged and track<2 else 0.,dt*.9)
+	var db = -5.-duck-menu_duck+pressure*1.5
+	music.volume_db = db+linear_to_db(maxf(.0001,sin(fade*PI*.5)))
+	if fade<1.:
+		outgoing.volume_db = db+linear_to_db(maxf(.0001,cos(fade*PI*.5)))
+	elif outgoing.playing: outgoing.stop()
+	for i in beds.size():
+		var v = beds[i]
+		var point = a.hero if i<2 else (river if i==2 else flame)
+		var audible = point!=Vector2.INF and (i>=2 or i==a.area)
+		if audible:
+			v.position = v.position.lerp(point,1.-exp(-dt*12.)) if v.volume_db>-55. else point
+			if not v.playing: v.play(variation.randf()*v.stream.get_length())
+		elif v.volume_db<=-65.:
+			if v.playing: v.stop()
+			continue
+		var goal = [-9.,-10.,-5.,-6.][i]-(9. if menu else 0.) if audible else -75.
+		v.volume_db = move_toward(v.volume_db,goal,dt*(90. if v.volume_db<-40. else 27.))
+
+# Admission is based on simulation time, never wall time. Reserve the first
+# channel for the player's planted boot and protect foreground transients.
+func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1):
+	if muted or get_parent().on_title: return
+	if p.distance_squared_to(get_parent().hero)>660.*660.: return
+	if age<next.get(id,-1.): return
+	var chosen = null
+	var oldest = INF
+	for i in range(1,voices.size()):
+		var v = voices[i]
+		if not v.playing:
+			chosen = v
+			break
+		if v.get_meta("priority",0)<=priority and v.get_meta("start",0.)<oldest:
+			chosen = v
+			oldest = v.get_meta("start",0.)
+	if not chosen: return
+	next[id] = age+gap
+	chosen.set_meta("priority",priority)
+	chosen.set_meta("start",age)
+	chosen.position = p
+	chosen.stream = sample(id)
+	chosen.volume_db = db+variation.randf_range(-1.,.6)
+	chosen.pitch_scale = pitch*variation.randf_range(.94,1.055)
+	chosen.play()
+
+func ui(id,pitch=1.,db=-5.):
+	if muted: return
+	var v = interface.pop_front()
+	interface.append(v)
+	v.stream = sample(id)
+	v.volume_db = db
+	v.pitch_scale = pitch
+	v.play()
+
+func step(side,speed,wet):
+	if muted or get_parent().on_title: return
+	var a = get_parent()
+	var surface = a.area
+	for bridge in a.world.data.bridges:
+		if a.hero.x>=bridge[0] and a.hero.x<=bridge[1] and absf(a.hero.y-bridge[2])<36.: surface = 3
+	if wet: surface = 2
+	var id = BOOTS[surface]
+	var pick = (last.get(id,0)+variation.randi_range(1,2))%3
+	last[id] = pick
+	boots.position = a.feet.sole[side]
+	boots.stream = sample(id+str(pick))
+	boots.pitch_scale = variation.randf_range(.9,1.)+.04*side+minf(speed,200.)*.00055
+	boots.volume_db = -13.+minf(speed,200.)*.033
+	boots.play()
+	emit_at("mail",boots.position,-17.+a.gear.equipped[1],1.1-.08*a.gear.equipped[1],.12,0)
+
+func windup(item,action,cape,span):
+	var p = get_parent().hero
+	var id = "charge"+str(item) if action!=2 else "invoke"
+	emit_at(id,p,-6. if action==0 else -2.,.12/span,.02,2)
+	if action==2: emit_at("resonate",p,-9.,.8+.1*cape)
+
+func swing(item,combo,dir):
+	var p = get_parent().hero+Vector2.from_angle(dir)*39.
+	emit_at("swing"+str(item),p,-6.,[.85,1.,1.12][combo],.025,2)
+
+func release(item,action,cape,combo):
+	var p = get_parent().hero
+	if action==0:
+		emit_at("release"+str(item),p,-2.,[.87,1.,1.09][combo],.025,2)
+	else:
+		duck = 3.
+		emit_at("skill"+str(item if action==1 else 12+cape),p,1.,1.,.03,3)
+
+func impact(m,damage,critical,item,heavy):
+	var big = critical or heavy or damage>=36
+	var pitch = .82 if big else 1.03
+	emit_at("body"+str(m.k),m.p,-2. if big else -5.,pitch,.075,2)
+	if item>=0: emit_at("hit"+str(item),m.p,0. if big else -2.,pitch,.063,2)
+	if big: emit_at("weight",m.p,-2.,.87 if critical else 1.,.095,2)
+	if critical: emit_at("crit",m.p,-4.,1.,.1,2)
+	if m.hp<=0:
+		emit_at("death"+str(m.k),m.p,1.,1.,.095,3)
+		if m.k==3: duck = 5.
+	else:
+		emit_at("hurt"+str(m.k),m.p,-6.,pitch,.17)
+
+func motion(m,old,dt):
+	if m.wind>0 or m.recover>0 or m.flash>0: return
+	if m.k==1:
+		var t = get_parent().clock+m.seed
+		if floor(t*2.35)==floor((t-dt)*2.35): return
+	elif not m.running or floor(old*2.)==floor(m.stride*2.): return
+	emit_at("move"+str(m.k),m.p,-11. if m.k!=3 else -5.,1.,.13,0)

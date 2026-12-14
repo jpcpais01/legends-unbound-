@@ -59,7 +59,6 @@ func run():
 			if a.magic.count!=0 or a.magic.wave.w!=0 or not a.shadow_plane(probe).y.is_equal_approx(ambient):
 				printerr("Effect persisted across reset")
 				failures+=1
-	a.sound.music.stop()
-	for voice in a.sound.voices: voice.stop()
+	a.queue_free()
 	await create_timer(.4).timeout
 	quit(failures)

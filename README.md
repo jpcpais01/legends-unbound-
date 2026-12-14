@@ -30,6 +30,26 @@ An offline, landscape action RPG for ARM64 Android. Explore two connected region
 
 ![Routes across the Dawnwild](docs/routes.png)
 
+## Offline audio
+
+The game plays 152 local Ogg Vorbis files. Six stereo cues cover the loading panorama, home, both regions and each king. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
+
+Each weapon has a windup, swing, release and contact layer. A miss plays the motion without a hit. Thrown magic and arrows remember the firing item even if you change equipment mid-flight. Damage adds the enemy's material, weight, critical accent and reaction. Footfalls follow the planted foot with separate gravel, stone, bridge and water variations. Each of the 17 abilities has a release cue and delayed effects play when the simulation resolves them.
+
+The original ElevenLabs music and effects recordings live in `tools/masters/`. Godot ignores that directory. The offline builder edits, layers and mixes those recordings with procedural foley and instrumental passages. Rebuilding uses NumPy, SciPy and ffmpeg with libvorbis. No API connection or credential is needed.
+
+```sh
+python3 tools/soundtrack.py
+godot --headless --import
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/audio.gd
+```
+
+The audio test checks the bank, timing from 20 to 120 FPS, creature responses, boss transitions, muting and voice limits. To record a staged run with the actual game mix, use a graphical display and a temporary save directory.
+
+```sh
+XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/journey.avi --fixed-fps 30 --resolution 1280x720 -s tests/soundstage.gd
+```
+
 ## Develop
 
 Use Godot 4.7.2 Standard, GDScript and the Compatibility renderer. Open project.godot and press F5, or run these from the project root on Linux with Godot on PATH.
@@ -84,7 +104,7 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 - battle.gd owns the simulation, follow camera, encounters, targeting and input. Melee collision and blade trails sample the same wrist position, angle and projected length as the rendered weapon. Each strike can hit a given enemy once. Camera look-ahead eases toward the direction of travel and is capped at 18 world pixels. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
 - footwork.gd keeps each supporting foot at its planted position, predicts the other foot’s landing and solves each knee in 3D before projecting it onto the sprite. The walk, jog and run share a continuous step phase. At running speed the trailing foot pushes off before the lead foot lands. The pelvis compresses on landing and the heel rises into recovery. The heel lifts first during a stride and the boot settles flat on contact, triggering a footstep sound. The shoulders turn opposite the hips.
 - magic.gd draws effects grounded in the world. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. Curved attacks sort in narrow strips around the hero. Four moving lights guide rim highlights, cast shadows and broken reflections on the water. A traveling wave refracts the floor and pushes aside grass.
-- gear.gd defines 30 items in five slots. sound.gd generates short combat sounds once and plays the looping scores.
+- gear.gd defines 30 items in five slots. sound.gd manages positional voices, nearby ambience, menu feedback and music transitions. default_bus_layout.tres defines the room, compression and master limiter.
 
 ## Code-drawn art
 
@@ -102,10 +122,10 @@ The runtime loads precomputed pixel art. The image builders use geometry, palett
 - `tools/armory.py` builds the 12 held items from solid geometry. The atlas contains 64 rotations around the long axis at each of seven inclinations, spanning −48° to +48°. A depth buffer resolves overlapping facets. The hero still has 16 facings, while wrist roll can reveal a different face during a single strike. The projected length varies continuously between drawings. Weapon drops tumble through the same views, and inventory icons use a broadside rendering of each model.
 - Eleven single-channel sprite sheets share identical pieces across poses. The second row of the palette records surface polish and facet brightness. `art/actors.gdshader` uses these to light steel, cloth and leather differently. The outline catches directional light as a limb or held item turns. Boot contact shadows remain in shade while the projected silhouette darkens in direct light. Inventory items keep a fixed light. The thigh plates, greaves, knee plates and boots each have 16 views per equipment style. The feet can animate independently of the torso during an attack.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
-- `tools/horizon.py` draws the castle, lake, foreground, knight, windblown fabric and embossed title. The dawn, silk and gilding shaders animate the planes. `python tools/overture.py` synthesizes the looping title score using NumPy, SciPy and ffmpeg.
+- `tools/horizon.py` draws the castle, lake, foreground, knight, windblown fabric and embossed title. The dawn, silk and gilding shaders animate the planes.
 - `tools/icon.py` draws the knight portrait for the launcher and startup screen, with separate sky, armor and themed icon layers for Android.
 - `tools/metal.py` draws the interface medallions and sets the same portrait inside the health bezel. The Relic Vault displays equipped gear on a larger character model.
-- `tools/music.py` synthesizes the music with NumPy and ffmpeg.
+- `tools/music.py` and `tools/overture.py` reproduce the earlier synthesized scores in `art/`. Android exports exclude those tracks.
 
 ![Weapon skills and cape specials in both regions](docs/abilities.png)
 

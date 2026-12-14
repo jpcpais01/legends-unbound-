@@ -12,6 +12,8 @@ const INK = Color("0a1021")
 const CENTER = Vector2(480,270)
 var gear = preload("res://gear.gd").new()
 var music = AudioStreamPlayer.new()
+var prologue = AudioStreamPlayer.new()
+var cross = 0.
 var arena
 var lettering: Sprite2D
 var sky: Sprite2D
@@ -78,10 +80,15 @@ func _ready():
 	for i in 117:
 		motes.append(Vector4(rng.randf()*1950.,rng.randf()*850.,rng.randf_range(.28,1.),rng.randf()*TAU))
 	add_child(music)
-	music.stream = preload("res://art/overture.ogg")
-	music.volume_db = -12
-	music.play()
-	music.stream_paused = gear.muted
+	add_child(prologue)
+	AudioServer.set_bus_mute(0,gear.muted)
+	prologue.stream = preload("res://audio/choir.ogg")
+	music.stream = preload("res://audio/home.ogg")
+	prologue.bus = &"Score"
+	music.bus = &"Score"
+	prologue.volume_db = -3.
+	prologue.play()
+	prologue.stream_paused = gear.muted
 	get_viewport().size_changed.connect(layout)
 	layout()
 	# Render the panorama independently of the large sprite sheets and map.
@@ -140,6 +147,9 @@ func load_world(dt):
 		reveal = minf(1.,reveal+dt*.71)
 	if reveal>=1.:
 		view = View.HOME
+		music.volume_db = -70.
+		music.play()
+		music.stream_paused = gear.muted
 		age = 0.
 
 func back_home():
@@ -153,10 +163,7 @@ func transition(target):
 	if arena:
 		arena.set_process_input(false)
 		arena.set_process(false)
-		if not gear.muted:
-			arena.sound.muted = false
-			arena.sound.play(9,.83,-9.)
-			arena.sound.muted = gear.muted or arena.on_title
+		arena.sound.ui("journey" if target==View.PLAY else ("open" if target==View.VAULT else "close"))
 
 func swap_view():
 	view = next_view
@@ -167,8 +174,7 @@ func swap_view():
 	arena.visible = in_game
 	arena.on_title = view!=View.PLAY
 	arena.process_mode = Node.PROCESS_MODE_INHERIT if in_game else Node.PROCESS_MODE_DISABLED
-	arena.sound.muted = gear.muted or not in_game
-	arena.sound.music.stream_paused = gear.muted or view!=View.PLAY
+	arena.sound.suspend(gear.muted or view!=View.PLAY)
 	music.stream_paused = gear.muted or view==View.PLAY
 	if view==View.PLAY:
 		returning = true
@@ -212,6 +218,12 @@ func _process(elapsed):
 	var dt = minf(elapsed,.08)
 	age += dt
 	if view==View.LOADING: load_world(dt)
+	if view!=View.LOADING and cross<1.:
+		cross = minf(1.,cross+dt*.88)
+		prologue.volume_db = -3.+linear_to_db(maxf(.0001,cos(cross*PI*.5)))
+		if cross==1.: prologue.stop()
+	if view!=View.PLAY:
+		music.volume_db = -3.+linear_to_db(maxf(.0001,sin(cross*PI*.5)))
 	if fading_out or fade>0.:
 		fade = move_toward(fade,1. if fading_out else 0.,dt*(8. if gear.reduced_motion else 3.2))
 		if fade>=1. and fading_out:
@@ -220,8 +232,7 @@ func _process(elapsed):
 		if fade==0. and not fading_out and view in [View.PLAY,View.VAULT]:
 			arena.set_process_input(true)
 			arena.set_process(view==View.PLAY)
-		music.volume_db = -12.-fade*34.
-		arena.sound.music.volume_db = -10.-fade*34.
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(&"Score"),-fade*23.)
 	if view not in [View.PLAY,View.VAULT]:
 		if not gear.reduced_motion: clock += dt
 		animate_scene()
@@ -244,12 +255,16 @@ func activate(index):
 		if index==0:
 			gear.muted = not gear.muted
 			music.stream_paused = gear.muted
+			prologue.stream_paused = gear.muted
+			arena.sound.muted = gear.muted
 		elif index==1:
 			gear.reduced_motion = not gear.reduced_motion
 		else:
 			view = View.HOME
 			focus = 0
+			arena.sound.ui("close")
 			return
+		arena.sound.ui("select")
 		gear.save()
 	elif index==0:
 		transition(View.PLAY)
@@ -257,6 +272,7 @@ func activate(index):
 		transition(View.VAULT)
 	else:
 		view = View.OPTIONS
+		arena.sound.ui("open")
 		focus = 0
 
 func _notification(what):
@@ -277,6 +293,7 @@ func _input(e):
 	if view==View.FAILED:
 		if key or (click and e.pressed): get_tree().reload_current_scene()
 		return
+	var was = focus
 	if key:
 		match e.keycode:
 			KEY_LEFT,KEY_UP: focus = (focus+2)%3
@@ -299,6 +316,7 @@ func _input(e):
 			var index = pressed
 			pressed = -1
 			if index>=0 and hit(e.position)==index: activate(index)
+	if focus!=was and not click and not fading_out: arena.sound.ui("select",1.,-11.)
 
 func glow(at,r,c):
 	draw_texture_rect(halo,Rect2(at-Vector2.ONE*r,Vector2.ONE*r*2.),false,c)

@@ -7,7 +7,6 @@ var fuel = {}
 var braziers = PackedVector2Array()
 var burning = []
 var next_heat = 0.
-var next_crackle = 0.
 const PATCH = 56.
 const FIRE_LIMIT = 64
 var area = -1
@@ -27,7 +26,6 @@ func load_region(world):
 	braziers.clear()
 	burning.clear()
 	next_heat = 0.
-	next_crackle = 0.
 	for entry in world.data.props:
 		var key = entry[0]
 		var b = world.atlas[key]
@@ -92,7 +90,6 @@ func tick(a):
 	if burning.is_empty(): return
 	var hot = a.clock>=next_heat
 	if hot: next_heat = a.clock+.49
-	var audible = false
 	var victims = []
 	for m in burning.duplicate():
 		var age = a.clock-m.lit_at
@@ -107,15 +104,11 @@ func tick(a):
 			burning.erase(m)
 			continue
 		if age<.19 or age>2.: continue
-		if a.hero.distance_squared_to(m.p)<330.*330.: audible = true
 		if hot:
 			for mob in a.mobs:
 				if mob.hp>0 and mob.k!=1 and m.p.distance_squared_to(mob.p)<31.*31. and not mob in victims and a.world.clear_line(m.p,mob.p):
 					victims.append(mob)
 	for mob in victims: a.hit(mob,4,0.,Color("ff9c36"))
-	if audible and a.clock>next_crackle:
-		a.sound.play(13,1.,-9.)
-		next_crackle = a.clock+.41
 
 func gather(world,actors,view):
 	if world.area!=area: load_region(world)
