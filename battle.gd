@@ -6,6 +6,9 @@ var on_title = false
 const Bestiary = preload("res://bestiary.gd")
 const Patrol = preload("res://patrol.gd")
 const Arms = preload("res://arms.gd")
+const SwordForms = preload("res://sword_forms.gd")
+var sword_forms = SwordForms.build()
+var stroke: SwordForms.Stroke
 const Gear = preload("res://gear.gd")
 const DESIGN_SIZE = Vector2(960,540)
 const CENTER = Vector2(480,293)
@@ -216,6 +219,7 @@ func reset(prepared=false):
 	hp = gear.max_hp()
 	wading = preload("res://wading.gd").new()
 	strand.reset()
+	stroke = null
 	tracks = preload("res://tracks.gd").new()
 	litter.reset()
 	fauna.reset()
@@ -774,6 +778,13 @@ func upper_pose(state,t):
 		var load = smoothstep(0.,.145,t)*(1.-smoothstep(.145,.28,t))
 		var finish = smoothstep(.23,.44,t)*(1.-smoothstep(.44,.84,t))
 		var drive = .16 if state=="hew" else (.025 if state=="draw" else .084)
+		if stroke:
+			# Carry the shoulder line over the supporting boot. The arc
+			# projects onto both axes even when the knight faces the camera.
+			var drift = (load*.8-finish)*stroke.side*stroke.weight
+			tilt += front.y*drift*.056
+			offset += front.orthogonal()*drift*2.15
+			drive *= stroke.weight
 		tilt += front.x*(drive*finish-.075*load)
 		# Blend the running lean out through the load and back into the
 		# final guard. Keep a little torso sway even during the pass.
@@ -876,13 +887,14 @@ func cast(index, press=false, queued_age=INF):
 	previous_cut = .18
 	impact_load = 0.
 	attack_dir = aim.angle()
-	delay[0] = DELAY[weapon]
-	cooldown[index] = delay[index]
 	action = index
 	if index==0:
 		combo = (combo+1)%3 if chain_left>0 else 1
 		chain_left = .81
-	clip = BASIC_CLIPS[weapon][combo]
+	stroke = sword_forms[item][(combo+2)%3] if action==0 and item in sword_forms else null
+	if index==0: delay[0] = stroke.seconds if stroke else DELAY[weapon]
+	cooldown[index] = delay[index]
+	clip = stroke.clip if stroke else BASIC_CLIPS[weapon][combo]
 	if index==1 and weapon<4: clip = ["drive","hew","drive","sweep"][weapon]
 	if index==1 and item==Gear.Weapon.POMMEL: clip = "cut"
 	if index==2: clip = "cast"
@@ -891,6 +903,7 @@ func cast(index, press=false, queued_age=INF):
 	# Give the opening pose room to read, without slowing the combo or
 	# changing the skill timers. CONTACT remains frame eight of the artwork.
 	release_phase = [.43,.43,.39,.45,.39,.44][weapon] if index==0 else CONTACT
+	if stroke: release_phase = stroke.contact
 	contact_frame = release_phase
 	pending = true
 	attack_item = item
@@ -1042,7 +1055,7 @@ func sweep_melee(previous_root,dt):
 	var split = clampf(CONTACT,start,end)
 	var windup = ceili((split-start)*48.)
 	var follow_through = ceili((end-split)*48.)
-	var stroke = clip=="drive"
+	var thrust = clip=="drive"
 	var heavy = attack_weapon==3 or combo==0
 	var tint = [Color("ffdaa2"),ICE,Color("fff3dc"),Color("ffb778"),VIOLET,GOLD,
 		Color("ff90aa"),Color("ff9c5e"),Color("85ebff"),Color("d4a1ff"),ICE,GOLD,
@@ -1067,10 +1080,10 @@ func sweep_melee(previous_root,dt):
 				distance = maxf(0.,distance-6.)
 				depth = hero+hero.direction_to(depth)*distance
 			tip = depth-Vector2.DOWN*height
-		var strength = smoothstep(.18,.29,t)*(1.-smoothstep(.36,.43 if stroke else .55,t))
+		var strength = smoothstep(.18,.29,t)*(1.-smoothstep(.36,.43 if thrust else .55,t))
 		var travel = tip-cut_path.back().b if cut_path and (j>0 or start>.18) else tip-hand
 		cut_path.append({"p":depth,"a":hand.lerp(tip,.42),"b":tip,"t":clock-(1.-fraction)*dt,
-			"c":tint,"strength":strength,"thrust":stroke,"start":previous_cut==.18 and j==0})
+			"c":tint,"strength":strength,"thrust":thrust,"start":previous_cut==.18 and j==0})
 		if pending or t<CONTACT: continue
 		for m in mobs:
 			if m.hp<=0 or m in touched or hero.distance_squared_to(m.p)>190.*190.: continue
@@ -1290,6 +1303,9 @@ func advance_hero(input,dt):
 		var heavy = clip in ["hew","sweep"]
 		var force = 1.18 if heavy else (1. if attack_weapon<4 else .62)
 		var side = -1. if clip=="return" else 1.
+		if stroke:
+			force = stroke.weight
+			side = stroke.side
 		var reach = 8.6 if clip=="drive" else 6.1
 		weight = front*(reach*drive-4.*load)*force
 		weight += front.orthogonal()*(2.3*load-2.8*settle)*side*force
@@ -1299,6 +1315,14 @@ func advance_hero(input,dt):
 		if clip=="return": twist += .23*drive
 		bend = force*(2.8*load+1.5*drive+3.1*settle)
 		if clip=="hew": bend = 2.*drive+5.4*settle
+		if stroke:
+			# The hips pull first. The chest travels on after the hips
+			# arrest, then both return toward the following guard.
+			var wind = stroke.chest[0].x
+			var pass_turn = stroke.chest[3].x
+			twist = .62*wind*load+.57*pass_turn*uncoil
+			if clip=="return": twist += .19*drive
+			if stroke.angles[0].y<0.: bend += 2.2*(load-settle*.42)
 		if clip=="draw":
 			twist = .38*drive
 			weight = front*(load-2.*drive)

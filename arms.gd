@@ -111,6 +111,23 @@ static func carry(a,k,preview):
 static func channel(frame,offset):
 	return Vector3(frame[offset],frame[offset+1],frame[offset+2])
 
+static func sword_motion(a,form,t,facing,twist,rest):
+	var local = Local.new()
+	local.lead = form.sample(form.palm,t)
+	local.angles = form.sample(form.angles,t)
+	# Counterbalance the sword arm with the free shoulder. The
+	# two-handed forms replace this with the solved support grip.
+	var tension = 1.-smoothstep(.59,1.,t)
+	var counter = Vector3(-17.-6.*twist,7.-19.*twist,56.-5.*twist)
+	local.free = rest.free.lerp(counter,tension)
+	if t<.15:
+		var start = a.entry_pose if a.entry_pose else rest
+		local.blend(start,1.-smoothstep(0.,.15,t))
+	var extension = smoothstep(.19,a.CONTACT,t)*(1.-smoothstep(.38,.56,t))
+	local.lead.y -= 17.*a.close_grip*extension
+	local.angles.y -= .245*sin(facing)*extension
+	return local
+
 static func motion(a,item,state,t,facing,active,preview,first,next,mix):
 	var k = item%6
 	var rest = carry(a,k,preview)
@@ -171,6 +188,15 @@ static func pose(a,item,state,t,facing,preview=false):
 	var weight = cursor-i
 	var twist = lerpf(first[0],next[0],weight)
 	var lean = lerpf(first[1],next[1],weight)*.8
+	var sword = a.stroke if active and item==a.attack_item and state==a.clip else null
+	var result = Pose.new()
+	if sword:
+		var chest = sword.sample(sword.chest,t)
+		twist = chest.x
+		lean = chest.y
+		result.local = sword_motion(a,sword,t,facing,twist,carry(a,k,preview))
+	else:
+		result.local = motion(a,item,state,t,facing,active,preview,first,next,weight)
 	# Gait effort and phase are continuous. Blend in and out of the
 	# authored torso track without switching shoulders at speed thresholds.
 	if not preview:
@@ -181,14 +207,12 @@ static func pose(a,item,state,t,facing,preview=false):
 		var gait_twist = lerpf(.028*sin(a.clock*2.7),turn,stride)-.009*a.feet.turn_lag
 		var gait_lean = stride*(2.4+4.2*effort+1.05*sin(beat*2.-.4))*.8
 		gait_lean *= lerpf(.25,1.,maxf(a.feet.direction,0.))
-		var blend = smoothstep(0.,.155,t)*(1.-smoothstep(.72,1.,t)) if active else 0.
+		var blend = smoothstep(0.,.15 if sword else .155,t)*(1.-smoothstep(.72,1.,t)) if active else 0.
 		lean = lerpf(gait_lean,lean,blend)
 		twist = lerpf(gait_twist,twist,blend)
 	var shoulder = Vector3(13.*cos(twist),13.*sin(twist)+lean,70.)
 	var other = Vector3(-shoulder.x,2.*lean-shoulder.y,70.)
-	var result = Pose.new()
-	var local = motion(a,item,state,t,facing,active,preview,first,next,weight)
-	result.local = local
+	var local = result.local
 	result.twist = twist
 	result.lean = lean
 	var yaw = local.angles.x

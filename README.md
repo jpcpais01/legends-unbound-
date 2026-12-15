@@ -10,6 +10,12 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Five sword combos · v0.21.1
+
+Hold the basic attack button to chain three strikes. Sunsteel finishes two crossing cuts with a thrust. Nightglass opens with the point and finishes on a rising arc. Frostbrand starts high and ends with a wide sweep. Emberfang hangs overhead before its final blow. The Orchard Saber pairs two quick flicks with a long curling cut.
+
+Each sword has its own timing within the combo. The full sequence still takes 0.96 seconds for Sunsteel, Nightglass and the Orchard Saber, or 1.35 seconds for Frostbrand and Emberfang, before frame rounding and hit pauses. Damage values are unchanged.
+
 ## Rillhaven · The Cider Road · v0.21.0
 
 Choose **Begin Journey → Rillhaven**. Fresh heroes start at Cider Green with Sunsteel, a Scout Tunic, a Dawn Mantle, Trail Boots and a Sun Circlet. Follow the bearing below the knight. The road crosses three arms of the river, from orchard lanes and the bellfoundry to the tiled courtyards of Water Abbey. The chart tracks 14 objectives. Tap one of the five amber chests to take a detour, then tap it again to return to the road.
@@ -396,6 +402,8 @@ Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests
 Run `godot --headless -s tests/lamplight.gd` to check regional light coverage, fixture selection, range and activation. Use `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/lighting.gd` to measure the rendered light and shadows on the knight.
 
 Run `godot --headless -s tests/depth.gd` to check both sides of the walls, overlap order, bridge rails, shared gate steps and camera culling on all six maps.
+
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/swords.gd` to check all 15 strikes, hand placement, contact and recovery. With a graphical display, run `XDG_DATA_HOME="$(mktemp -d)" godot --fixed-fps 30 --write-movie /tmp/swords.avi -s tests/sword_reel.gd` to compare each combo at two angles at 66% speed.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/prologue.gd` to play the opening, revive, reload, equip Frostbrand and enter the Dawnwild. Run the same command with `tests/strand_reel.gd` and `--write-movie /tmp/strand.avi --fixed-fps 30` in place of the headless and dummy drivers to record the route.
 
