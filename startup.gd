@@ -7,6 +7,7 @@ var frames
 var world
 var grove
 var bank = {}
+var songs = {}
 var models = {}
 var masonry = {}
 var landscape = Landscape.new()
@@ -61,6 +62,7 @@ func prepare():
 	grove = preload("res://grove.gd").new()
 	grove.load_region(world)
 	if not landscape.decode(): return false
+	songs = preload("res://song.gd").new().prepare()
 	for file in ResourceLoader.list_directory("res://audio"):
 		if not file.ends_with(".ogg") or file.begins_with("peal"): continue
 		var stream = ResourceLoader.load("res://audio/"+file)

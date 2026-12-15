@@ -1,10 +1,13 @@
 extends "res://battle.gd"
 
+const Breezes = preload("res://breezes.gd")
 const HEADLAND = preload("res://art/headland.png")
 const COAST_CHART = preload("res://art/strand_chart.png")
 const CIVIC = preload("res://art/civic.png")
 const RELIEF = preload("res://art/relief.png")
 var scenery = {}
+var plumage = preload("res://plumage.gd").new()
+var courtyard = preload("res://courtyard.gd").new()
 var facets = {}
 const HARVEST = preload("res://art/harvest.png")
 const GROVE = preload("res://art/grove.png")
@@ -38,6 +41,7 @@ func install(data):
 	facets = preload("res://facets.gd").build(world.atlas,[HARVEST.get_size(),HEADLAND.get_size(),CIVIC.get_size()])
 	grove = data.grove
 	sound.bank = data.bank
+	sound.songs = data.songs
 	landscape = data.landscape
 	landscape.finish()
 
@@ -196,6 +200,7 @@ func _draw():
 		shader.set_shader_parameter("flare_color",Vector3(flash_color.r,flash_color.g,flash_color.b))
 	tracks.draw(self,view,gear.reduced_motion)
 	if gear.detail: shoal.draw(self,view)
+	Breezes.clearing(self,view)
 	grove.crossings(self,view)
 	if area==world.PROLOGUE: strand.marker(self)
 	var actors = mobs.filter(func(m): return view.grow(160.).has_point(m.p))
@@ -203,7 +208,8 @@ func _draw():
 	for m in actors:
 		if m.k>=0: monster(m,true)
 	if gear.detail: fauna.gather(self,actors,view)
-	grove.gather(world,actors,view)
+	courtyard.gather(self,actors,view)
+	roosts.gather(self,actors,view)
 	if gear.detail: litter.gather(self,actors,view)
 	if not started: feet.reset(hero,face)
 	var held = current_pose(gear.equipped[0])
@@ -246,12 +252,15 @@ func _draw():
 		draw_at(Vector2.ZERO)
 	actors.append({"p":hero,"k":-1})
 	for d in drops: actors.append({"k":-9,"p":d.p,"drop":d})
-	grove.depth.sort_visible(actors)
+	actors = grove.ordered(world,actors,view,gear.detail)
 	var foreground = false
 	for m in actors:
 		if m.k==-1:
 			draw_hero(false,held,actors)
 			foreground = true
+		elif m.k==-12: roosts.paint(self,m,plumage)
+		elif m.k==-13: courtyard.paint(self,m)
+		elif m.k==-14: roosts.branch(self,m.b)
 		elif m.k==-10: fauna.paint(self,m)
 		elif m.k==-11: litter.paint(self,m)
 		elif m.k==-9: draw_drop(m.drop)

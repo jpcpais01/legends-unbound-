@@ -1,6 +1,7 @@
 extends Node2D
 # World voices inherit the arena's camera transform. UI and the stereo score
 # bypass distance attenuation and the regional room.
+const Song = preload("res://song.gd")
 const TRACKS = ["dawn","vault","king","hollow","sunmeads","aurelis","regent","strand"]
 const EXPLORATION = [0,1,4,5,7]
 const CONFRONTATION = [2,3,4,6,7]
@@ -38,7 +39,8 @@ var sail_phase = 0
 var cue_hold = 0.
 var age = 0.
 var scan = 0.
-var lark_at = 0.
+var chorus_at = 0.
+var songs = {}
 var river = Vector2.INF
 var flame = Vector2.INF
 var prism = Vector2.INF
@@ -52,6 +54,7 @@ var muted = false:
 			suspend(value or get_parent().on_title)
 
 func sample(id):
+	if songs.has(id): return songs[id][variation.randi_range(0,1)]
 	if not bank.has(id):
 		bank[id] = load("res://audio/"+id+".ogg")
 	return bank[id]
@@ -118,7 +121,7 @@ func score(area):
 			if prop[0]=="mill": mills.append(w.PLANE*Vector2(prop[1],prop[2]))
 	next.clear()
 	for v in voices: v.stop()
-	lark_at = age+1.6
+	chorus_at = age+1.6
 	change_track(EXPLORATION[area])
 	suspend(muted or get_parent().on_title)
 
@@ -189,10 +192,6 @@ func scan_fire(a):
 
 func country(a):
 	if a.screen!="": return
-	if age>=lark_at and a.world.threshold(a.hero)<.22:
-		var offset = Vector2(variation.randf_range(145.,290.)*(1 if variation.randi_range(0,1) else -1),-155.)
-		emit_at("lark"+str(variation.randi_range(0,2)),a.hero+offset,-11.,1.,.045,1,"",&"Ambience")
-		lark_at = age+variation.randf_range(5.5,10.)
 	# Follow the four canvas sails through the low point of their arc.
 	# Switching mills or resuming after a pause never queues missed beats.
 	var nearest = Vector2.INF
@@ -239,11 +238,54 @@ func environment(a):
 				prism = p
 	scan_fire(a)
 	scan_water(a)
-	if a.area==a.world.PROLOGUE and a.screen=="" and age>=lark_at and threat==0.:
-		var offshore = (river-a.hero).normalized() if river!=Vector2.INF else Vector2.DOWN
-		var offset = offshore.rotated(variation.randf_range(-.95,.95))*variation.randf_range(145.,280.)
-		emit_at("gull"+str(variation.randi_range(0,1)),a.hero+offset,-9.,1.,.4,0,"",&"Ambience")
-		lark_at = age+variation.randf_range(9.,17.)
+	if age>=chorus_at and quiet(a): chorus(a)
+
+func quiet(a):
+	if muted or a.on_title or a.screen!="" or AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Ambience")): return false
+	return threat==0. and pressure<.12 and cue_hold==0. and track==EXPLORATION[a.area]
+
+# Local calls come from individual birds. Share a cooldown across the flock
+# but let a single rush of wings follow a song when the player approaches.
+func bird_call(p:Vector2,flutter:bool):
+	var a = get_parent()
+	if not quiet(a): return
+	if flutter:
+		emit_at("wild/wings",p,-10.,.79 if a.area in [1,a.world.CITY] else 1.,.52,0,"wings",&"Ambience")
+	else:
+		var db = [-18.,-13.,-18.,-14.,-18.][a.area]
+		emit_at("wild/"+Song.CALLS[a.area],p,db,1.,1.4,0,"bird",&"Ambience")
+
+func chorus(a):
+	match a.area:
+		0:
+			# Choose a real trunk in earshot. Leave clearings quiet.
+			chorus_at = age+variation.randf_range(12.,26.)
+			var nearby = []
+			for tree in a.grove.trees:
+				var d = tree.p.distance_squared_to(a.hero)
+				if d>120.*120. and d<385.*385.: nearby.append(tree.p)
+			if not nearby.is_empty():
+				var p = nearby[variation.randi_range(0,nearby.size()-1)]
+				emit_at("wild/drum",p,-12.,1.,.4,0,"",&"Ambience")
+		1:
+			# Two choruses overlap at slightly different pitches and tempos.
+			var angle = variation.randf_range(-.8,.8)
+			for side in [-1,1]:
+				var offset = Vector2(side*variation.randf_range(112.,264.),42.).rotated(angle)
+				emit_at("wild/crickets",a.hero+offset,-23.,1.+.081*side,0.,0,"",&"Ambience")
+			chorus_at = age+variation.randf_range(3.2,8.4)
+		a.world.MEADOW:
+			if a.world.threshold(a.hero)>=.22: return
+			var offset = Vector2(variation.randf_range(145.,290.)*(1 if variation.randi_range(0,1) else -1),-155.)
+			emit_at("lark"+str(variation.randi_range(0,2)),a.hero+offset,-11.,1.,.045,0,"",&"Ambience")
+			chorus_at = age+variation.randf_range(5.5,10.)
+		a.world.PROLOGUE:
+			var offshore = (river-a.hero).normalized() if river!=Vector2.INF else Vector2.DOWN
+			var offset = offshore.rotated(variation.randf_range(-.95,.95))*variation.randf_range(145.,280.)
+			emit_at("gull"+str(variation.randi_range(0,1)),a.hero+offset,-9.,1.,.4,0,"",&"Ambience")
+			chorus_at = age+variation.randf_range(9.,17.)
+		a.world.CITY:
+			chorus_at = INF # Bells are already part of the cloister bed.
 
 func accent(amount,hold):
 	duck = maxf(duck,amount)

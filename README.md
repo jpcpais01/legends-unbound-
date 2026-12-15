@@ -10,6 +10,14 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore five regions with 74 named locations, 14 bridges, four meadow fords and 14 treasure chests.
 
+## Wildlife and grass in v0.19.5
+
+At First Light in Aurelis, watch the doves feeding beside the mirror. Walk towards them and follow them up into the branches. Give them a little space after a fight and they’ll come back down. Each mirror you awaken lights the candles among the offerings at its foot.
+
+Listen for robins in the Dawnwild, ravens in Nightfall, goldfinches in the Sunmeads and gulls on Starfall Strand. In **Pause → Graphics**, choose **Full** for both world detail and motion to see the flocks. **Audio → Ambience** controls their calls and wingbeats.
+
+Dense fields now reuse the drawing order of stationary scenery as you move. Distant grass sways in the shader. For lighter rendering, **Light** world detail also skips overlapping clumps while keeping fire spread intact.
+
 ## Pause and settings in v0.19.4
 
 Tap **Pause** to see your objective, health, treasure count and remaining skill cooldowns. Open **Map** to set a route or **Gear** to change equipment. Closing either returns to pause. **Resume** continues the fight. **Home** keeps the encounter available while the app stays open.
@@ -339,6 +347,14 @@ Run `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --audio-driver Dum
 ```bash
 for suite in tracks insects litter fauna shoal; do
     XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s "tests/$suite.gd" || exit 1
+done
+```
+
+Run the wildlife, courtyard and grass checks with
+
+```bash
+for test in roosts plumage song courtyard grass; do
+  XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s "tests/$test.gd" || exit 1
 done
 ```
 

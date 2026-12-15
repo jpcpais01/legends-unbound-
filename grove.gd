@@ -5,8 +5,9 @@ const World = preload("res://exploration.gd")
 const Helio = preload("res://heliostat.gd")
 const HEADLAND = ["beacon","priory","skiff"]
 const CIVIC = ["mirror","lamp","basin","minster","chapel","lantern"]
-const CHUNK = 384.
-var buckets = {}
+var rows = {}
+var cached = []
+var window = Rect2()
 var fuel = {}
 var insects = preload("res://insects.gd").new()
 var chests = preload("res://chests.gd").new()
@@ -23,9 +24,6 @@ var ripples = PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
 var fittings = {}
 var bar_source
 var bar_rect
-
-func bucket(p):
-	return Vector2i((p/CHUNK).floor())
 
 func load_region(world):
 	area = world.area
@@ -46,13 +44,16 @@ func load_region(world):
 	var gate_bars = world.atlas["bars%d"%(1 if area==1 else 0)]
 	bar_source = Rect2(gate_bars[0],gate_bars[1],gate_bars[2],gate_bars[3])
 	bar_rect = Rect2(Vector2(gate_bars[4],gate_bars[5]),bar_source.size)
-	buckets.clear()
+	cached.clear()
+	rows.clear()
+	window = Rect2()
 	fuel.clear()
 	braziers.clear()
 	burning.clear()
 	next_heat = 0.
 	insects.reset()
 	var items = []
+	var covered = {}
 	for index in spans.size():
 		var span = spans[index]
 		var b = world.data.bridges[index]
@@ -67,15 +68,10 @@ func load_region(world):
 			rail.deck = half
 			depth.outline(rail,Vector3(half-inset,-4,4))
 			items.append(rail)
-			var id = bucket(p)
-			if not id in buckets: buckets[id] = []
-			buckets[id].append(rail)
 	for entry in world.data.props:
 		var key = entry[0]
 		var b = world.atlas[key]
 		var point = world.PLANE*Vector2(entry[1],entry[2])
-		var id = bucket(point)
-		if not id in buckets: buckets[id] = []
 		var size = Vector2(b[2],b[3])
 		var dest = Rect2(Vector2(b[4],b[5])*entry[3],size*entry[3])
 		var item = {"key":key,"scale":entry[3],"p":point,"k":-4,"name":key.rstrip("0123456789_"),
@@ -92,17 +88,38 @@ func load_region(world):
 			item.vigor = sin(point.x*.26+point.y*.13)
 			item.rect.position.y *= 1.+.18*item.vigor
 			item.rect.size.y *= 1.+.18*item.vigor
+			# The bend is a shear, so only the tips need lateral headroom.
+			# Include the worst contact impulse, plus any airborne host.
+			var pad = ceilf(item.rect.size.y*.91)+3.
+			item.bounds = Rect2(point+item.rect.position,item.rect.size).grow_individual(pad,3.,pad,3.)
+			# Light detail only thins overlapping sprays. A fixed world grid
+			# prevents density changes as the camera moves. Keep every fuel
+			# root, even where an identical tuft already fills the cell.
+			var cell = Vector2i((point/Vector2(36,24)).floor())
+			item.overlap = cell in covered
+			covered[cell] = true
 			item.lit_at = -INF
 			item.blackened = -INF
 			item.damp = -INF
 			item.ice = -INF
 			item.spread = false
 			insects.inhabit(item,area)
+			# Fire sprites and insect reactions can rise above the shortest blades.
+			item.bounds = item.bounds.expand(point-Vector2(0,81.))
+			if "flight" in item: item.bounds = item.bounds.grow(82.)
 			var patch = Vector2i((point/PATCH).floor())
 			if not patch in fuel: fuel[patch] = []
 			fuel[patch].append(item)
-		buckets[id].append(item)
 	depth.build(items)
+	# Keep scenery in permanent projection order. Each row owns an ordered
+	# slice of that list. Even a tall facade can be culled by its row bounds.
+	items.sort_custom(depth.nearer_last)
+	for item in items:
+		var y = floori(item.paint_y/144.)
+		if not rows.has(y): rows[y] = {"bounds":item.bounds,"items":[]}
+		var row = rows[y]
+		row.bounds = row.bounds.merge(item.bounds)
+		row.items.append(item)
 
 # Fire lives in simulation time, independent of visibility or frame rate.
 # Only real grass roots can propagate it. The same collision grid used by
@@ -166,12 +183,31 @@ func tick(a):
 
 func gather(world,actors,view):
 	if world.area!=area: load_region(world)
-	var start = bucket(view.position-Vector2(500,420))
-	var stop = bucket(view.end+(Vector2(704,1280) if area in [World.CITY,World.PROLOGUE] else Vector2(414,720)))
-	for x in range(start.x,stop.x+1):
-		for y in range(start.y,stop.y+1):
-			for item in buckets.get(Vector2i(x,y),[]):
+	for row in rows.values():
+		if row.bounds.intersects(view):
+			for item in row.items:
 				if item.bounds.intersects(view): actors.append(item)
+
+func ordered(world,actors,view,detail=true):
+	if world.area!=area: load_region(world)
+	if not window.encloses(view):
+		window = view.grow(56.)
+		cached.clear()
+		gather(world,cached,window)
+	depth.sort_visible(actors)
+	var ordered_items = []
+	var index = 0
+	for m in cached:
+		if not m.bounds.intersects(view): continue
+		if not detail and m.name=="grass" and m.overlap and m.lit_at==-INF: continue
+		while index<actors.size() and depth.nearer_last(actors[index],m):
+			ordered_items.append(actors[index])
+			index+=1
+		ordered_items.append(m)
+	while index<actors.size():
+		ordered_items.append(actors[index])
+		index+=1
+	return ordered_items
 
 # Draw contact on the soil before feet, wildlife and grass are sorted.
 # The large projected shadows already live in the region lighting maps.
@@ -204,7 +240,7 @@ func crossings(a,view):
 			a.draw_set_transform(span.p)
 			a.draw_mesh(a.scenery[span.key],a.RELIEF)
 	a.draw_set_transform(Vector2.ZERO)
-	preload("res://birds.gd").shadows(a,view)
+	if a.gear.detail: preload("res://birds.gd").shadows(a,view)
 
 # Carvings span the east axis. Depth advances south and height stays vertical.
 func facade(m):
@@ -236,6 +272,16 @@ func roots(a,m,gust,opacity):
 func paint(a,m,foreground=false):
 	var p = m.p
 	var hero_offset = p-a.hero
+	# Untouched distant grass sways entirely in the vertex pass. Active
+	# blades keep their individual spring, elemental state and insect cues.
+	if (m.name=="grass" and hero_offset.length_squared()>12321. and a.magic.wave.w<=0.
+			and m.lit_at==-INF and m.blackened<a.clock and m.ice<a.clock
+			and m.squash<.001 and absf(m.bend)<.001 and not "flight" in m and not "startled" in m):
+		m.last = a.clock
+		a.draw_set_transform(p)
+		a.draw_texture_rect_region(a.HARVEST if area==World.MEADOW else a.GROVE,m.rect,m.source,Color(.375,1.,1.))
+		a.draw_set_transform(Vector2.ZERO)
+		return
 	if m.name=="rail":
 		a.draw_set_transform(m.anchor)
 		a.draw_mesh(a.scenery[m.key],a.RELIEF)

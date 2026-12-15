@@ -28,6 +28,8 @@ uniform sampler2D light_field : filter_linear, repeat_disable;
 uniform vec2 map_origin;
 uniform vec2 map_span;
 varying float pivot_y;
+varying vec3 blade_gain;
+varying vec3 blade_fill;
 
 vec2 environment_at(vec2 point, float height) {
 	// Intersect the ray through the raised pixel with the floor. A short
@@ -176,7 +178,33 @@ void vertex() {
 	pivot_y = MODEL_MATRIX[3].y - origin.y;
 	tint = COLOR;
 	local = VERTEX;
+	blade_gain = vec3(1.);
+	blade_fill = vec3(0.);
+	bool stalk = abs(TEXTURE_PIXEL_SIZE.x-1./1920.)<.000001 && tint.r>.25 && tint.r<.75;
+	if (stalk && tint.r<.43) {
+		vec2 foot = MODEL_MATRIX[3].xy-origin;
+		float shear;
+		if (meadow) {
+			float gust = sin(time_of_day*2.35-foot.x*.014+foot.y*.026)+.34*sin(time_of_day*4.3+foot.x*.018+foot.y*.04);
+			shear = -.11+.138*gust;
+		} else {
+			float gust = sin(time_of_day*2.7-foot.x*.014+foot.y*.021)+.4*sin(time_of_day*5.2-foot.x*.032);
+			shear = .105*gust+.045*sin(foot.x*.26+foot.y*.13);
+		}
+		VERTEX.x -= shear*VERTEX.y;
+	}
 	world = (MODEL_MATRIX * vec4(VERTEX,0.,1.)).xy - origin;
+	// Hundreds of overlapping sprays share broad sunlight. Interpolate
+	// at the corners, keeping blade texture and local spell light per pixel.
+	if (stalk) {
+		vec2 field = sky_field(world,time_of_day);
+		vec3 key = sky_key(dungeon);
+		vec3 ambient = mix(vec3(.48,.62,.78),vec3(.57,.59,.79),dungeon);
+		if (city) ambient = vec3(.588,.658,.788);
+		if (meadow) ambient = vec3(.56,.64,.78);
+		blade_gain = ambient + field.x*key*.83;
+		blade_fill = key*field.y + vec3(.009,.014,.026);
+	}
 }
 
 // Match the sculpted inner voussoirs in tools/relief.py. Narrow
@@ -387,7 +415,11 @@ void fragment() {
 			leaf.rgb += vec3(.064,.061,.032)*tips*tips*(1.+front);
 		}
 		float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
-		leaf.rgb = skylight(leaf.rgb,world,time_of_day,dungeon);
+		if (grass) {
+			vec3 lit = leaf.rgb*blade_gain+blade_fill;
+			vec3 excess = max(lit-.81,vec3(0.));
+			leaf.rgb = min(lit,vec3(.81))+excess/(1.+excess*3.1);
+		} else leaf.rgb = skylight(leaf.rgb,world,time_of_day,dungeon);
 		leaf.rgb *= meadow ? .94 : 1.05;
 		// Meadow red identifies gate bars (0), grain (.5) and buildings (1). Green marks burned grass, blue frost.
 		leaf.rgb = mix(leaf.rgb,leaf.rgb*vec3(.31,.17,.12),1.-tint.g);

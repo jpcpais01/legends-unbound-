@@ -46,6 +46,7 @@ var hero_length = 0
 var hero_start = {}
 var feet = preload("res://footwork.gd").new()
 var litter = preload("res://litter.gd").new()
+var roosts = preload("res://roosts.gd").new()
 var fauna = preload("res://fauna.gd").new()
 var tracks = preload("res://tracks.gd").new()
 var shoal = preload("res://shoal.gd").new()
@@ -214,6 +215,7 @@ func reset(prepared=false):
 	tracks = preload("res://tracks.gd").new()
 	litter.reset()
 	fauna.reset()
+	roosts.reset()
 	shoal.reset()
 	if not prepared:
 		world.begin(area,screen=="lost")
@@ -1518,6 +1520,7 @@ func _process(elapsed):
 		if dt<=0: return
 	clock += dt
 	if gear.detail:
+		roosts.advance(self,dt)
 		fauna.advance(self,dt)
 		shoal.advance(self,dt)
 	arrival = maxf(0.,arrival-dt)
