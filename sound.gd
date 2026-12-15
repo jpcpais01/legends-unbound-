@@ -34,7 +34,7 @@ var respite = 0.
 var flow = 0.
 var heat = 0.
 var mills = PackedVector2Array()
-var towers = PackedVector2Array()
+var bells = preload("res://bells.gd").new()
 var mill = Vector2.INF
 var sail_phase = 0
 var cue_hold = 0.
@@ -120,10 +120,7 @@ func score(area):
 	if area==w.MEADOW and mills.is_empty():
 		for prop in w.data.props:
 			if prop[0]=="mill": mills.append(w.PLANE*Vector2(prop[1],prop[2]))
-	if area==w.RILL and towers.is_empty():
-		for prop in w.data.props:
-			if prop[0] in ["lantern","priory"]:
-				towers.append(w.PLANE*Vector2(prop[1],prop[2]))
+	bells.reset(w)
 	next.clear()
 	for v in voices: v.stop()
 	chorus_at = age+1.6
@@ -293,19 +290,7 @@ func chorus(a):
 			emit_at("gull"+str(variation.randi_range(0,1)),a.hero+offset,-9.,1.,.4,0,"",&"Ambience")
 			chorus_at = age+variation.randf_range(9.,17.)
 		a.world.RILL:
-			# The foundry and abbey bells carry across the water. Stay
-			# silent out of earshot, and never interrupt a combat warning.
-			chorus_at = age+1.
-			var nearest = Vector2.INF
-			var distance = 520.
-			for tower in towers:
-				var d = tower.distance_to(a.hero)
-				if d<distance:
-					nearest = tower
-					distance = d
-			if nearest.is_finite():
-				emit_at("wild/bell",nearest,-11.,1.,.5,0,"",&"Ambience")
-				chorus_at = age+variation.randf_range(14.,21.)
+			chorus_at = INF # Moving bells schedule their own clapper contact.
 		a.world.CITY:
 			chorus_at = INF # Bells are already part of the cloister bed.
 
@@ -316,6 +301,7 @@ func accent(amount,hold):
 func _process(dt):
 	age += dt
 	var a = get_parent()
+	bells.advance(a,self,dt)
 	if muted or a.on_title: return
 	scan -= dt
 	if scan<=0.:
@@ -388,7 +374,7 @@ func _process(dt):
 		v.volume_db = linear_to_db(maxf(.0001,lerpf(current,target,1.-exp(-dt*rate))))
 
 # Reserve one voice per foot so the next plant never cuts a splash short.
-func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group="",bus=&"Effects"):
+func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group="",bus=&"Effects",variant=-1):
 	if muted or get_parent().on_title: return
 	if p.distance_squared_to(get_parent().hero)>660.*660.: return
 	# Reused samples have independent cooldowns. A guard must still
@@ -421,7 +407,7 @@ func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group="",bus=&"Effects"):
 	chosen.set_meta("start",age)
 	chosen.bus = bus
 	chosen.position = p
-	chosen.stream = sample(id)
+	chosen.stream = sample(id) if variant<0 else songs[id][variant]
 	chosen.volume_db = db+variation.randf_range(-1.,.6)
 	# Preserve the chord progression and the timed buildup before the
 	# Regent's solar fan. Random detuning remains on ordinary foley.
@@ -520,7 +506,7 @@ func release(item,action,cape,combo):
 			emit_at("skill15",p,-3.,1.37,.03,3,"petals")
 		elif action==1 and item==Weapon.BELL:
 			emit_at("hit3",p,-3.,.78,.03,3,"maul")
-			emit_at("mirror1",p,1.,.69,.03,3,"vespers")
+			emit_at("wild/bell",p,-2.,1.,.03,3,"vespers",&"Effects",1)
 		else:
 			emit_at("skill"+str(item if action==1 else 12+cape),p,1.,1.,.03,3)
 

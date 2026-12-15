@@ -208,6 +208,19 @@ void vertex() {
 		VERTEX += angle*depth + vec2(angle.x*bias,0.);
 		relief = vec3(kind,profile,COLOR.g*255./160.);
 	}
+	// The bearing is bolted into the front plane of the tower. Its
+	// projection must follow the masonry even at the edge of the screen.
+	if (abs(TEXTURE_PIXEL_SIZE.x-1./2048.)<.000001 && abs(TEXTURE_PIXEL_SIZE.y-1./964.)<.000001) {
+		if (abs(COLOR.r-194./255.)<.003) {
+			float turn = clamp((MODEL_MATRIX[3].x-origin.x-eye.x)/1050.,-.76,.76);
+			float lift = max(0.,-VERTEX.y-.625*VERTEX.x);
+			receiver_height = lift*MODEL_MATRIX[1].y;
+			VERTEX.x += turn*lift*.021;
+			relief = vec3(9.,COLOR.g,0.);
+		} else {
+			relief = vec3(10.,0.,0.);
+		}
+	}
 	// Project each textured return around its own wall seam. Lock the
 	// footings to baked steps and contact shadows as the camera travels.
 	if (abs(COLOR.r-210./255.)<.003 && (abs(TEXTURE_PIXEL_SIZE.x-1./1024.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./2048.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./1920.)<.000001)) {
@@ -444,6 +457,12 @@ void fragment() {
 		}
 		COLOR = foreground(vec4(c,stone.a));
 	}
+	else if (relief.x==10.) {
+		// The summoned Vespers bell retains its relief under the spell light.
+		vec4 icon = texture(TEXTURE,UV);
+		float value = dot(icon.rgb,vec3(.32,.54,.14));
+		COLOR = vec4(icon.rgb*.48+tint.rgb*(.18+value*.92),icon.a*tint.a);
+	}
 	else if (textureSize(TEXTURE,0).x == 2048 || relief.x>7.5) {
 		// Aurelis. The baked facets remain crisp as the sun moves over
 		// the tile roofs. Only bright gilding and amber panes catch a glint.
@@ -451,6 +470,9 @@ void fragment() {
 		if (stone.a<.02) discard;
 		vec3 base = stone.rgb;
 		vec3 c = masonry_light(base,world,receiver_height,24.);
+		if (relief.x==9.) {
+			c += base*vec3(.22,.15,.09)+relief.y*vec3(.52,.39,.2)*base;
+		}
 		float amber = smoothstep(.18,.46,base.r-base.b)*smoothstep(.59,.91,base.r);
 		float enamel = smoothstep(.27,.58,base.b-base.r)*smoothstep(.54,.91,base.b);
 		float gleam = sin(world.x*.027-world.y*.019+time_of_day*.68);

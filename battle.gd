@@ -307,6 +307,13 @@ func follow(dt):
 			# Frame that whole circle as we close the last stretch of road.
 			var rise = clampf(offset*.79,0.,80.) if area==world.CITY else clampf((offset-65.)*.55,0.,54.)
 			aim.y -= rise*(1.-smoothstep(196.,380.,distance))
+	if area in [world.PROLOGUE,world.RILL] and not gear.reduced_motion and guardian==null:
+		var lift = sound.bells.framing(hero)
+		if lift>0.:
+			for m in mobs:
+				if m.awake and m.hp>0: lift *= smoothstep(271.,416.,hero.distance_to(m.p))
+			aim.y = minf(aim.y,hero.y-CENTER.y+look_ahead.y-lift)
+			if lift>0.: aim.y = maxf(aim.y,hero.y-430.)
 	# Reveal the high spire on approach. Never pull the camera away from a fight.
 	var reveal = 1.-smoothstep(115.,322.,hero.distance_to(world.data.exit))
 	if area==world.MEADOW or (guardian!=null and guardian.hp>0): reveal = 0.

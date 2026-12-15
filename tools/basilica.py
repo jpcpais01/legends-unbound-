@@ -507,7 +507,55 @@ def flying(a,y):
     a.foliage(a.face(-231,y+7),0,25,22,10)
 
 
-def tower(a,x,w,h,top,freestanding=False):
+def headstock(a, f, height, span):
+    # Iron-bound oak spans the two piers. The round brass bearing is
+    # also the origin of the independently projected moving bronze.
+    a.band(f,-span,span,height+5,[INK,BRONZE,GILT,"80432e","603032",
+                                  "462536","60302b","361e29",INK])
+    for sign in (-1,1):
+        for d in (span-5,span-11,9):
+            u=d*sign
+            a.band(f,u-1,u+1,height+6,[INK,GILT]+["272037"]*8+[GILT,INK])
+            a.line([f(u,height+2),f(u,height)],SUN)
+        a.line([f(sign*span,height-21),f(sign*14,height-3)],INK,4)
+        a.line([f(sign*span,height-21),f(sign*14,height-3)],BRONZE,2)
+        a.line([f(sign*span,height-20),f(sign*14,height-2)],GILT)
+    x,y=f(0,height)
+    for r,c in [(8,INK),(7,BRONZE),(6,SUN),(5,"53303a"),(3,GILT),(1,SUN)]:
+        a.pen.ellipse((x-r,y-r,x+r,y+r),rgb(c))
+
+
+def sound_chamber(a,f):
+    # The reveal has actual thickness. Ribs on the far wall emerge
+    # from shadow around the axle; the lower sill catches reflected sky.
+    def arch(r):
+        return [f(r*cos(i*pi/48),244+r*sin(i*pi/48)+10*(1-abs(cos(i*pi/48)))) for i in range(49)]
+    for r in range(38,26,-1):
+        edge=[f(r,145)]+arch(r)+[f(-r,145)]
+        a.poly(edge,["151324","282139","63566a","42384c",INK,BRONZE,SUN,
+                     LIGHT[3],LIGHT[5],LIGHT[7],LIGHT[8],INK][r-27])
+    # Stone jambs return into the opening. The diagonal grooves narrow
+    # into the shadow beside the back set of timber braces.
+    for i,c in enumerate(["181424","33293a","594253","6a5868","3d344e","302939","211d32"]):
+        a.line([f(27-i,146+i*2),f(27-i,244+i)],c,2)
+    for i in range(-24,21,6):
+        a.line([f(i,147),f(i,246)],"27263c",2)
+    for r,c in [(26,"272339"),(25,"343048"),(23,"35304b"),(22,"232235")]:
+        a.line(arch(r),c,2)
+    for k in (-1,1):
+        a.line([f(-22*k,243),f(14*k,256)],"413146",3)
+        a.line([f(-22*k,244),f(14*k,257)],"71545a")
+    for h in range(152,165):
+        a.line([f(-28,h),f(26,h)],SHADE[2+(h%3)] if h<156 else SHADE[1])
+    a.band(f,-36,36,151,[INK,"485068","68637a","9d9292",INK])
+    for u in (-35,35):
+        for h in (156,237,245):
+            a.band(f,u-4,u+4,h,[SUN,GILT,BRONZE,INK])
+    a.gem(f(0,287),6,10,"67c6d6",GILT)
+    headstock(a,f,229,30)
+
+
+def tower(a,x,w,h,top,freestanding=False,bells=False):
     # Two elevations of a square belfry. The belfry rises from a deeper
     # lower stage, above a dark, pierced gallery.
     f=a.face(x,0)
@@ -518,6 +566,14 @@ def tower(a,x,w,h,top,freestanding=False):
         a.lancet(f,0,4,69,21,LIGHT,True)
         a.lancet(side,0,28,58,14,SHADE)
         for wall,c in [(f,LIGHT),(side,SHADE)]:
+            if bells and wall==f:
+                sound_chamber(a,wall)
+                continue
+            if bells:
+                for t in [-17,17]:
+                    a.lancet(wall,t,156,88,10,c)
+                a.rose(wall,0,264,13,8)
+                continue
             a.lancet(wall,0,149,43,16,c)
             a.rose(wall,0,185,20,8)
     else:
@@ -717,11 +773,11 @@ def chapel():
     return a.finish()
 
 
-def lantern():
+def lantern(bells=False):
     a=Painter()
-    tower(a,0,99,235,84,True)
+    tower(a,0,99,304 if bells else 235,84,True,bells)
     return a.finish()
 
 
 def buildings():
-    return dict(minster=minster(),chapel=chapel(),lantern=lantern())
+    return dict(minster=minster(),chapel=chapel(),lantern=lantern(),lantern1=lantern(True))

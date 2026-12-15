@@ -2,6 +2,7 @@ extends RefCounted
 
 # Every sprite is registered at its contact point in world coordinates.
 # Ground markings draw first. Raised sprites enter the same depth sort as creatures.
+const Bells = preload("res://bells.gd")
 const SHEET = preload("res://art/magic.png")
 const FIRE = Color("ff6414")
 const FROST = Color("40cfff")
@@ -75,6 +76,12 @@ func queue(actors,key,feet,raise,index,size,rot=0.,alpha=1.):
 func paint(a,m):
 	var pos = m.p-Vector2(0,m.raise)
 	match m.key:
+		"vespers":
+			var pose = Bells.REST if a.gear.reduced_motion else Bells.swing(m.frame)
+			a.draw_set_transform(pos,0.,m.size)
+			a.draw_texture_rect_region(Bells.SHEET,Rect2(-Bells.OFFSET,Bells.SIZE),
+				Bells.cell(pose,false),Color(m.tint,m.opacity))
+			a.draw_set_transform(Vector2.ZERO)
 		"guard","ward": lancet(a,m,pos)
 		"ice":
 			# Scatter the blue into the base and keep only the highest
@@ -880,14 +887,8 @@ func vespers(a,actors,f,t):
 				thread(actors,p,p,0.,8.+sin(PI*u)*(28.+17.*cos(PI*i)),f.c,2.4,fade)
 	var base = f.p+Vector2.DOWN*4.
 	var y = 110.+18.*t
-	var outline = [Vector2(-27,0),Vector2(-19,12),Vector2(-16,31),Vector2(-10,39),
-			Vector2(0,43),Vector2(10,39),Vector2(16,31),Vector2(19,12),Vector2(27,0),Vector2(-27,0)]
-	var prev = null
-	for vertex in outline:
-		var point = vertex.rotated(.23*sin(t*16.)*fade)
-		if prev!=null:
-			thread(actors,base+Vector2.RIGHT*prev.x,base+Vector2.RIGHT*point.x,y+prev.y,y+point.y,f.c,4.,fade)
-		prev = point
+	actors.append({"k":-2,"key":"vespers","p":base,"raise":y+66.,"frame":t*1.52,
+		"size":Vector2.ONE*1.1,"tint":f.c,"opacity":fade*.94})
 	queue(actors,"flash",base,y-4.,t*6,Vector2.ONE*.56,0.,fade)
 
 func contact(a,f):

@@ -45,7 +45,7 @@ static func defeat(a,m):
 		if other.hp>0: return
 	if i==ABBESS:
 		a.sound.emit_at("gate",w.data.exit)
-		a.sound.emit_at("wild/bell",m.p,-5.,1.)
+		a.sound.bells.celebrate(a.sound,m.p)
 		a.news = "The abbey bell rings again"
 		a.notice = 1.6
 	if i in [KEEPER,ABBESS]:

@@ -10,6 +10,14 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Bells of the Rill · v0.22.3
+
+Starfall Priory and Water Abbey have a deep D bell and a smaller A bell that answers from the opposite tower. Three more hang in the open galleries along the cider road. Each casting swings from an iron-bound beam. Its striker recoils independently and the bronze continues to resonate as it settles. The camera lifts near the steps during quiet exploration. Reduced motion keeps the bells and framing still. The Sunmeads remain quiet.
+
+The Abbey Maul’s Vespers summons the same cast bell above the knight. Its note and the victory peal use the effects channel. Ambient tolling pauses during combat.
+
+The bell profiles and animation are built by `tools/bells.py`. Run `tests/bells.gd` for timing, placement and visibility checks, and `tests/song.gd` for spectral and decay checks.
+
 ## The high nave · v0.22.2
 
 Trees keep their full shape as you walk past. Once trees and buildings hide more than 40% of the knight, a gold contour traces only the covered parts of the current pose. Dropped gear, its name ribbon and potions sit at their normal depth. Loot pickup works as before.

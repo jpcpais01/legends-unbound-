@@ -3,6 +3,9 @@ extends RefCounted
 # The loading worker bakes these short mono phrases alongside the Ogg bank.
 # The world mixer supplies the stereo image, distance and room reflections.
 const RATE = 16000
+# The highest bell mode is just under 3 kHz. A lower rate keeps the long
+# tails inexpensive to bake and cache.
+const BELL_RATE = 8000
 const CALLS = ["thrush","raven","finch","dove","plover","swallow"]
 var noise = RandomNumberGenerator.new()
 var pcm = PackedByteArray()
@@ -45,19 +48,7 @@ func phrase(kind:String,variant:int) -> AudioStreamWAV:
 				note(.045,2120-110*i,2490-130*i,-340,.67-.08*i,.016)
 			note(.118,2120,1370,412,.52,.057 if variant else .015)
 		"bell":
-			# D and A, shared by the pastoral score and the cloister.
-			# The clapper and partials die away before the bronze hum.
-			var hz := 293.66 if variant else 440.
-			var count := roundi(RATE*1.17)
-			pcm.resize(count*2)
-			for i in count:
-				var t := float(i)/RATE
-				var phase := TAU*hz*t
-				var ring := sin(phase)+.35*sin(.5*phase)+.19*sin(phase*1.006)
-				var strike := .48*sin(phase*2.39)+.32*sin(phase*3.13)
-				var decay := (ring+strike*exp(-9.*t))*exp(-3.7*t)
-				var weight := smoothstep(0.,.004,t)*(1.-smoothstep(1.,1.17,t))
-				pcm.encode_s16(i*2,roundi(12400.*decay*weight))
+			bell(variant)
 		"wings":
 			for i in 4+variant: wing(.083+i*.004,.97-i*.18)
 		"drum":
@@ -68,10 +59,59 @@ func phrase(kind:String,variant:int) -> AudioStreamWAV:
 				for j in 4:
 					note(.018,3820,3650,76,.58-.04*j,.16 if j==0 and i>0 else .008)
 	var clip = AudioStreamWAV.new()
-	clip.mix_rate = RATE
+	clip.mix_rate = BELL_RATE if kind=="bell" else RATE
 	clip.format = AudioStreamWAV.FORMAT_16_BITS
 	clip.data = pcm
 	return clip
+
+# The bells share a fifth with the pastoral score. The smaller A
+# has a brighter rim and a shorter hum than the deep D.
+func bell(low:int):
+	var hz := 293.66 if low else 440.
+	var count := roundi(BELL_RATE*(3.92 if low else 3.36))
+	var wave := PackedFloat32Array()
+	wave.resize(count)
+	# Hum, prime, minor third, fifth and nominal. The nearly matched
+	# modes of the prime and nominal beat slowly against one another.
+	resonate(wave,hz*Vector4(.499,1.,1.0028,1.193 if low else 1.198),
+		Vector4(.49 if low else .34,.57,.18,.42),Vector4(1.12,1.34,1.61,2.1))
+	resonate(wave,hz*Vector4(1.497,2.,1.992,3.012),
+		Vector4(.18,.57 if low else .68,.17,.27),Vector4(2.9,2.45,3.8,5.6))
+	# Inharmonic upper rim modes flash briefly on clapper contact.
+	resonate(wave,hz*Vector4(2.628,4.084,5.423,6.79),
+		Vector4(.12,.18,.13,.084),Vector4(6.,9.,15.,23.))
+	# A brief, soft impact underneath the ring. Fade out the last
+	# half second of hum so there is no discontinuity at the cut.
+	var impact := 0.
+	for i in roundi(.046*BELL_RATE):
+		var t := float(i)/BELL_RATE
+		impact += .5*(noise.randf_range(-1.,1.)-impact)
+		wave[i] = (wave[i]+.23*impact*exp(-99.*t))*smoothstep(0.,.0035,t)
+	var fade := roundi(.56*BELL_RATE)
+	for i in fade:
+		wave[count-1-i] *= smoothstep(0.,fade,i)
+	pcm.resize(count*2)
+	for i in count:
+		pcm.encode_s16(i*2,roundi(10400.*wave[i]))
+
+# Recurrence for four damped sines. Bake only the audible part of each mode.
+func resonate(wave:PackedFloat32Array,hz:Vector4,gain:Vector4,decay:Vector4):
+	var phase := TAU*hz/BELL_RATE
+	var a := Vector4()
+	var b := Vector4()
+	var previous := Vector4()
+	var current := Vector4()
+	for i in 4:
+		var loss := exp(-decay[i]/BELL_RATE)
+		a[i] = 2.*loss*cos(phase[i])
+		b[i] = loss*loss
+		current[i] = gain[i]*sin(phase[i])
+	var slowest := decay[decay.min_axis_index()]
+	for i in range(1,mini(wave.size(),ceili(7.*BELL_RATE/slowest))):
+		wave[i] += current.dot(Vector4.ONE)
+		var next := a*current-b*previous
+		previous = current
+		current = next
 
 # Glide between pitches, bending above or below the line. The air column
 # wavers a little even on sustained coos. Ravens have a second rough pulse.

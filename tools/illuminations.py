@@ -263,6 +263,7 @@ def atlas():
                 if key=='basin':
                     d.ellipse((i-6,j-4,i+6,j+4),'#305356','#fce39d')
                 if key.startswith('cider'): key='cottage'
+                if key=='lantern1': key='lantern'
                 if key not in ('cottage','minster','chapel','lantern','beacon','priory'): continue
                 count=3 if key in ('minster','priory') else 1
                 for n in range(count):

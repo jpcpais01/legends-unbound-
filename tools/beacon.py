@@ -2,7 +2,7 @@
 from math import sin, cos, pi, tau
 from random import Random
 
-from basilica import Painter, INK, SUN, GILT, BRONZE, rgb, aisle
+from basilica import Painter, INK, SUN, GILT, BRONZE, rgb, aisle, headstock
 
 PRIORY_DEPTH = 408
 PEARL = "241f35 453345 72515a 956e67 b3947c d8b993 ebd4ac ffebbe fffad9".split()
@@ -239,26 +239,6 @@ class Priory(Coast):
             t=pi*k/10
             self.gem(f(37*cos(t),285+37*sin(t)+10*(1-abs(cos(t)))),4,7,"41c6df")
 
-    def bell(self,x):
-        p,q=self.xy(x,0,266)
-        self.rod([(p,q-56),(p,q-20)])
-        self.gem((p,q-26),6,9,BRONZE)
-        self.rod([(p-16,q-22),(p+16,q-22)])
-        for j in range(-20,21):
-            t=(j+20)/40
-            r=round(8+6*t+8*t**6)
-            for i in range(-r,r+1):
-                u=i/r
-                level=2 if u<-.84 else 3 if u<-.45 else 4 if u<-.08 else 5 if u<.25 else 6 if u<.52 else 4 if u<.84 else 2
-                if abs(i)==r: level=0
-                elif j in (-18,-12,9,13,17): level=max(1,level-2)
-                elif j in (-17,-11,10,14,18): level=min(7,level+2)
-                self.pen.point((p+i,q+j),rgb(GOLD[level]))
-        self.pen.ellipse((p-22,q+16,p+22,q+24),fill=rgb(INK),outline=rgb(GOLD[5]))
-        self.disc(p,q+22,5,GOLD[1])
-        self.disc(p+1,q+22,3,GOLD[5])
-        self.gem((p,q-1),6,9,BLUE[6],GOLD[1])
-
     def sail(self,f):
         for r,j,c in [(17,0,INK),(16,2,GOLD[5]),(14,6,ROSE[0]),(11,10,ROSE[1])]:
             self.poly([f(-r,133),f(r,133),f(r,32+j),f(0,20+j),f(-r,32+j)],c)
@@ -288,7 +268,19 @@ class Priory(Coast):
         for sign in (-1,1):
             self.rod([self.xy(x+sign*36,-36,286),self.xy(x+sign*36,0,286)])
         self.rod([self.xy(x,-36,332),self.xy(x,0,332)])
-        self.bell(x)
+        # Pierced timber gallery over a shaded slate floor.
+        ledge=[self.xy(x+u,v,217) for u,v in [(-30,0),(30,0),(30,-36),(-30,-36)]]
+        self.shadow(ledge,166)
+        for u in range(-26,30,7):
+            self.line([self.xy(x+u,0,217),self.xy(x+u,-35,217)],DUSK[2])
+        for y in range(-32,0,9):
+            self.line([self.xy(x-30,y,217),self.xy(x+30,y,217)],DUSK[2])
+        for z,c in [(226,INK),(225,GILT),(224,BRONZE)]:
+            self.line([f(-30,z),f(30,z)],c)
+        for u in range(-28,31,7):
+            self.line([f(u,217),f(u,225)],INK,2)
+            self.line([f(u+1,218),f(u+1,224)],GILT)
+        headstock(self,f,300,30)
         self.arcade(x,0)
         for j in [-1,1]:
             self.rod([f(j*38,287),f(j*42,313),f(0,343)])

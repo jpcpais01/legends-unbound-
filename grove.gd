@@ -301,7 +301,7 @@ func crossings(a,view):
 	for m in foundations:
 		if view.intersects(m.bounds):
 			a.draw_set_transform_matrix(masonry(m))
-			a.draw_mesh(a.scenery[m.key+"_sill"],a.RELIEF)
+			a.draw_mesh(a.scenery[m.name+"_sill"],a.RELIEF)
 	for span in spans:
 		if view.intersects(span.bounds):
 			a.draw_set_transform(span.p)
@@ -426,6 +426,8 @@ func paint(a,m,foreground=false):
 		a.draw_set_transform_matrix(frame)
 		if measure: a.cover.mesh(frame,a.facets[m.key],sheet)
 		a.draw_mesh(a.facets[m.key],sheet,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
+		if m.key in ["priory","lantern1"]:
+			a.sound.bells.paint(a,m,frame,measure,opacity)
 	elif m.key in a.scenery:
 		var frame = masonry(m) if facade(m) else Transform2D(0.,p).scaled_local(m.crown if "crown" in m else Vector2.ONE*m.scale)
 		a.draw_set_transform_matrix(frame)
@@ -485,6 +487,7 @@ func paint(a,m,foreground=false):
 			var overlap = 1.-smoothstep(24.,67.,focus.distance_to(a.hero-Vector2(0,55)))
 			Helio.light(a,m,lerpf(1.,.31,overlap) if foreground else 1.)
 		"minster","chapel","lantern":
+			if m.key=="lantern1": return
 			var big = m.name=="minster"
 			var h = 294. if big else (170. if m.name=="chapel" else 185.)
 			var glass = p-Vector2(0,h)*m.scale

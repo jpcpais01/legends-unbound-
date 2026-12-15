@@ -52,6 +52,8 @@ func build(a):
 				var large = prop[0]=="minster"
 				for x in [-1,1]:
 					add(p+w.EAST*x*(82. if large else 47.)*s,116.*s,(103. if large else 79.)*s,HONEY,.31)
+			"lantern1":
+				add(p+w.SOUTH*(-49.*s)+w.EAST*(-50.*s),104.*s,264.*s,SKY,.24)
 			"lantern":
 				add(p,142.*s,185.*s,SKY,.32)
 			"priory":

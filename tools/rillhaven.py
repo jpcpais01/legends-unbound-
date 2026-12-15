@@ -229,10 +229,10 @@ BUILDINGS = [
     ('cider0', 330, 74, 1.24), ('cider1', 560, 50, 1.20),
     ('cider2', 235, 335, 1.24), ('cider1', 615, 920, 1.18),
     ('cider2', 1265, 1440, 1.28), ('cider0', 1285, 1200, 1.18),
-    ('lantern', 1386, 704, 1.36), ('lantern', 1224, 107, 1.38),
+    ('lantern1', 1386, 704, 1.36), ('lantern1', 1224, 107, 1.38),
     ('cider0', 2200, 710, 1.24), ('cider1', 2312, 1378, 1.20),
     ('chapel', 3415, 820, 1.12), ('priory', 3320, 1540, 1.51),
-    ('lantern', 2815, 485, 1.36)]
+    ('lantern1', 2815, 485, 1.36)]
 FOOT = {'chapel': (118, -CHAPEL_DEPTH, 0), 'lantern': (55, -110, 0),
         'priory': (160, -PRIORY_DEPTH, 0), 'cider': (76, -76, 76)}
 
@@ -417,7 +417,7 @@ if __name__ == '__main__':
     from basilica import chapel, lantern
     atlas, sprites = cottages()
     sprites.update(buildings())
-    sprites.update(chapel=chapel(), lantern=lantern())
+    sprites.update(chapel=chapel(), lantern1=lantern(True))
     edge = geography()
     road = lanes()
     im, alpha, cloud, court, surface = terrain(edge, road)

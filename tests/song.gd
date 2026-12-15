@@ -8,6 +8,24 @@ func check(ok,what):
 		printerr("FAIL: ",what)
 		failures += 1
 
+# Measure a single partial over a quarter of a second of mono PCM.
+func amplitude(data:PackedByteArray,rate:int,hz:float,start:float) -> float:
+	var sum := Vector2.ZERO
+	var first := roundi(rate*start)
+	var count := roundi(rate*.25)
+	for i in count:
+		sum += Vector2.from_angle(TAU*hz*i/rate)*data.decode_s16(2*(first+i))
+	return 2.*sum.length()/(count*32768.)
+
+func check_bell(data:PackedByteArray,rate:int,hz:float):
+	var hum := amplitude(data,rate,.5*hz,0.)
+	var prime := amplitude(data,rate,hz,0.)
+	var nominal := amplitude(data,rate,2.*hz,0.)
+	var tail := amplitude(data,rate,.5*hz,2.)
+	check(hum>.06 and prime>.1 and nominal>.08,"bell has a hum, prime and nominal at "+str(hz)+" Hz")
+	check(tail>.003 and tail<hum*.2 and amplitude(data,rate,2.*hz,2.)<.3*tail,"bronze hum outlasts the bright octave")
+	check(data.decode_s16(0)==0 and data.decode_s16(data.size()-2)==0,"bell starts and finishes at silence")
+
 func _initialize():
 	run.call_deferred()
 
@@ -34,7 +52,12 @@ func run():
 			var rms = linear_to_db(sqrt(power*2./data.size()))
 			print("%s %d: %.1f dBFS RMS, %.1f dBFS peak"%[kind,variant,rms,linear_to_db(peak)])
 			distinct[hash(data)] = true
-			check(clip.get_length()<1.2 and peak<.95 and rms>-35. and rms<-8.,"cached, bounded "+kind)
+			check(peak<.95 and rms>-35. and rms<-8.,"bounded level "+kind)
+			if kind=="wild/bell":
+				check(clip.get_length()>=3. and clip.get_length()<=4.,"full bell decay")
+				if clip.get_length()>=3.: check_bell(data,clip.mix_rate,293.66 if variant else 440.)
+			else:
+				check(clip.get_length()<1.2,"short phrase "+kind)
 	check(distinct.size()==20,"20 distinct phrases")
 	var calls = []
 	for area in a.world.regions.size():
@@ -63,6 +86,7 @@ func run():
 			check(s.flow>.15 and s.river.is_finite(),"current audible on the first bank away from bridges")
 			a.hero = a.world.data.nodes[a.world.data.names.find("The Cloister")]
 			s._process(2.)
+			s._process(s.bells.PULL+.01)
 			check(s.next.has("wild/bell") and s.beds[5].playing,"directional bell and cloister at Water Abbey")
 			var boss = a.dict_mob(a.hero,3,200)
 			boss.awake = true

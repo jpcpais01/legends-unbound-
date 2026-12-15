@@ -37,9 +37,10 @@ func _initialize():
 				if w.walkable(gate+w.EAST*dx+w.SOUTH*dy): solid=false
 		check(solid and w.walkable(gate) and not w.path(w.checkpoint,gate).is_empty(),"walk to the threshold without entering the recess in region %d"%area)
 		for p in w.data.props:
-			if p[0] in ["priory","beacon","chapel","lantern","minster"]:
+			var kind = p[0].rstrip("0123456789_")
+			if kind in ["priory","beacon","chapel","lantern","minster"]:
 				var minimum = {"priory":1.5,"beacon":1.7,"minster":1.15,"chapel":1.1,"lantern":1.35}
-				check(p[3]>=minimum[p[0]],p[0]+" at architectural scale")
+				check(p[3]>=minimum[kind],p[0]+" at architectural scale")
 			if p[0] in ["minster","chapel","priory"]:
 				var profile = catalog.WALLS[p[0]]
 				var foot = preload("res://depth.gd").FOOT[p[0]]
