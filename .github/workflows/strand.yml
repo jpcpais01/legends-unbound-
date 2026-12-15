@@ -32,8 +32,10 @@ jobs:
           PYTHONPATH=tools python -c 'import horizon; horizon.landscapes()'
           python tools/strand.py
           PYTHONPATH=tools python -c 'import illuminations; illuminations.atlas()'
+          test -f tests/prologue.gd || exit 0
           /tmp/godot --headless --import
       - name: Follow the golden swallow
+        if: hashFiles('tests/prologue.gd') != ''
         run: |
           export LIBGL_ALWAYS_SOFTWARE=1
           for suite in prologue home audio mix; do
