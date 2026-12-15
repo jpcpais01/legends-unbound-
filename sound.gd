@@ -1,13 +1,13 @@
 extends Node2D
 # World voices inherit the arena's camera transform. UI and the stereo score
 # bypass distance attenuation and the regional room.
-const TRACKS = ["dawn","vault","king","hollow","sunmeads","aurelis","regent"]
-const EXPLORATION = [0,1,4,5]
-const CONFRONTATION = [2,3,4,6]
-const BEDS = ["leaves","wind","river","embers","rye","cloister","prism"]
+const TRACKS = ["dawn","vault","king","hollow","sunmeads","aurelis","regent","strand"]
+const EXPLORATION = [0,1,4,5,7]
+const CONFRONTATION = [2,3,4,6,7]
+const BEDS = ["leaves","wind","river","embers","rye","cloister","prism","surf"]
 const BOOTS = ["dirt","stone","splash","bridge"]
 const POOL = 24
-const BED_DB = [-9.,-10.,-5.,-6.,-9.,-7.,-4.]
+const BED_DB = [-9.,-10.,-5.,-6.,-9.,-7.,-4.,-7.]
 const FLOW_RANGE = 310.
 const FLAME_RANGE = 375.
 var voices = []
@@ -94,9 +94,9 @@ func suspend(value):
 func score(area):
 	var room = AudioServer.get_bus_effect(AudioServer.get_bus_index(&"World"),0)
 	# The open stone galleries in Aurelis return a bright, diffuse echo.
-	room.room_size = [.42,.8,.42,.71][area]
-	room.wet = [.09,.22,.09,.16][area]
-	room.damping = [.73,.53,.73,.38][area]
+	room.room_size = [.42,.8,.42,.71,.37][area]
+	room.wet = [.09,.22,.09,.16,.065][area]
+	room.damping = [.73,.53,.73,.38,.78][area]
 	room.predelay_msec = 36. if area==3 else 24.
 	scan = 0.
 	threat = 0.
@@ -234,6 +234,11 @@ func environment(a):
 				prism = p
 	scan_fire(a)
 	scan_water(a)
+	if a.area==a.world.PROLOGUE and a.screen=="" and age>=lark_at and threat==0.:
+		var offshore = (river-a.hero).normalized() if river!=Vector2.INF else Vector2.DOWN
+		var offset = offshore.rotated(variation.randf_range(-.95,.95))*variation.randf_range(145.,280.)
+		emit_at("gull"+str(variation.randi_range(0,1)),a.hero+offset,-9.,1.,.4,0)
+		lark_at = age+variation.randf_range(9.,17.)
 
 func accent(amount,hold):
 	duck = maxf(duck,amount)
@@ -269,7 +274,7 @@ func _process(dt):
 			1: gain = 1. if a.area==1 else 0.
 			2:
 				point = river
-				gain = flow
+				gain = 0. if a.area==a.world.PROLOGUE else flow
 			3:
 				point = flame
 				gain = heat
@@ -285,6 +290,13 @@ func _process(dt):
 				point = prism
 				if point!=Vector2.INF:
 					gain = 1.-smoothstep(80.,325.,a.hero.distance_to(point))
+			7:
+				if a.area==a.world.PROLOGUE:
+					# Keep the distant wash underneath the journey. Close to
+					# the sea, let breakers follow the nearest stretch of shore.
+					gain = .46+.67*flow
+					if river!=Vector2.INF:
+						point = a.hero.lerp(river,.62*flow)
 		var audible = gain>.01 and point!=Vector2.INF
 		if audible:
 			v.position = v.position.lerp(point,1.-exp(-dt*12.)) if v.volume_db>-55. else point
@@ -435,3 +447,13 @@ func perfect_guard(at):
 func mirror(at,index):
 	emit_at("mirror"+str(index),at,1.,1.,.1,4)
 	accent(4.5,.57)
+
+func lesson(index):
+	if muted or get_parent().on_title: return
+	# Resolve the discovery chimes in D major over the ten lessons.
+	if index==9:
+		ui("lesson_end",1.,-5.)
+		accent(2.,.26)
+	elif index>=0 and index<9:
+		var semitones = [-5,-3,0,2,4,2,0,4,7][index]
+		ui("lesson",pow(2.,semitones/12.),-7.)
