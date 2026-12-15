@@ -3,6 +3,9 @@ extends RefCounted
 # One baked field drives collision, navigation, wading and the parchment map.
 const MEADOW = 2
 const CITY = 3
+const PROLOGUE = 4
+const STEPS = ["First steps","First strike","The shrine","Weapon art","The cache","Cape power","The beacon","The trial","Dawn Gate"]
+var lesson = 0
 # Author terrain and save points in plan coordinates. Simulation and the
 # camera live on the projected plane so stick direction stays screen-relative.
 const START = Vector2(480,293)
@@ -35,7 +38,7 @@ func _init():
 	var source = JSON.parse_string(FileAccess.get_file_as_string("res://art/wilds.json"))
 	atlas = source.atlas
 	regions = source.regions
-	for path in ["res://art/sunmeads.json","res://art/aurelis.json"]:
+	for path in ["res://art/sunmeads.json","res://art/aurelis.json","res://art/strand.json"]:
 		var field = JSON.parse_string(FileAccess.get_file_as_string(path))
 		atlas.merge(field.atlas)
 		regions.append(field.region)
@@ -55,6 +58,7 @@ func _init():
 func begin(region,retry):
 	pinned = Vector2.INF
 	if not retry or region!=area:
+		lesson = 0
 		lit.clear()
 		opened.clear()
 		unlocked = false
@@ -70,6 +74,21 @@ func begin(region,retry):
 				nav.set_point_solid(Vector2i(x,y),row[x]==48)
 	if area==MEADOW: pass_gate(lit.size()==data.shrines.size())
 	guide(checkpoint)
+
+func milestones():
+	return [data.nodes[1],data.packs[0],data.shrines[0],data.packs[1],data.caches[0],
+		data.packs[2],data.shrines[1],data.packs[3],data.exit]
+
+func seek_lesson(index,here):
+	lesson = clampi(index,0,STEPS.size()-1)
+	unlocked = lesson==STEPS.size()-1
+	# Use authored, reachable points. Never write the player's mid-fight
+	# position, or place a returning player on the far side of the gate.
+	checkpoint = START if lesson==0 else milestones()[lesson-1]
+	if checkpoint in data.shrines: checkpoint = move(checkpoint,Vector2(0,39))
+	last_cell = Vector2i(-1,-1)
+	pinned = Vector2.INF
+	guide(here)
 
 func threshold(p):
 	if area!=MEADOW: return 0.
@@ -97,7 +116,15 @@ func choose_route(p,here):
 	# A second tap on the same landmark restores automatic guidance.
 	var nearest = 23.
 	var target = Vector2.INF
-	for landmark in data.caches+data.shrines:
+	var choices = data.caches+data.shrines
+	if area==PROLOGUE:
+		choices = data.caches.slice(1)
+		if p.distance_to(chart_point(milestones()[lesson]))<16.:
+			pinned = Vector2.INF
+			last_cell = Vector2i(-1,-1)
+			guide(here)
+			return true
+	for landmark in choices:
 		if landmark in opened or landmark in lit: continue
 		var distance = p.distance_to(chart_point(landmark))
 		if distance<nearest:
@@ -169,7 +196,10 @@ func guide(p):
 			destination = pinned
 			return
 		pinned = Vector2.INF
-	if lit.size()==data.shrines.size():
+	if area==PROLOGUE:
+		destination = milestones()[lesson]
+		route = path(p,destination)
+	elif lit.size()==data.shrines.size():
 		destination = data.exit if unlocked else data.boss
 		route = path(p,destination)
 	else:
@@ -183,6 +213,7 @@ func guide(p):
 				route = points
 
 func task():
+	if area==PROLOGUE: return STEPS[lesson].to_upper()
 	if area==MEADOW:
 		if not unlocked: return "BELLS  %d / 3"%lit.size()
 		return "TO AURELIS" if location in ["Goldgate","Aurelis"] else "TO GOLDGATE"
