@@ -3,6 +3,7 @@ extends RefCounted
 const World = preload("res://exploration.gd")
 
 const Helio = preload("res://heliostat.gd")
+const HEADLAND = ["beacon","priory","cypress","skiff"]
 const CIVIC = ["mirror","lamp","basin","minster","chapel","lantern"]
 const CHUNK = 384.
 var buckets = {}
@@ -14,6 +15,7 @@ const PATCH = 56.
 const FIRE_LIMIT = 64
 var area = -1
 var spans = []
+var depth = preload("res://depth.gd").new()
 var ripples = PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
 var fittings = {}
 var bar_source
@@ -44,6 +46,24 @@ func load_region(world):
 	braziers.clear()
 	burning.clear()
 	next_heat = 0.
+	var items = []
+	for index in spans.size():
+		var span = spans[index]
+		var b = world.data.bridges[index]
+		var half = (b[1]-b[0])*.5
+		for side in [-1,1]:
+			var p = span.p+World.EAST*half+World.SOUTH*(68.*side)
+			var rail = {"p":p,"anchor":span.p,"name":"rail","k":-4,"height":92.,
+				"key":("near" if side==1 else "far")+span.key,"bounds":span.bounds}
+			# The first two regions embed their rear railing inside
+			# the end pillars. Only the exposed run can occlude them.
+			var inset = 32. if side<0 and area in [0,1] else 0.
+			rail.deck = half
+			depth.outline(rail,Vector3(half-inset,-4,4))
+			items.append(rail)
+			var id = bucket(p)
+			if not id in buckets: buckets[id] = []
+			buckets[id].append(rail)
 	for entry in world.data.props:
 		var key = entry[0]
 		var b = world.atlas[key]
@@ -56,6 +76,8 @@ func load_region(world):
 			"source":Rect2(Vector2(b[0],b[1]),size),"rect":dest,
 			"bounds":Rect2(point+dest.position,dest.size).grow(55 if key.begins_with("oak") else 96),
 			"bend":0.,"squash":0.,"last":-1.}
+		item.height = -dest.position.y
+		items.append(item)
 		if item.name=="mill": item.bounds = item.bounds.grow(64)
 		if item.name=="fire": braziers.append(point)
 		if item.name=="grass":
@@ -72,6 +94,7 @@ func load_region(world):
 			if not patch in fuel: fuel[patch] = []
 			fuel[patch].append(item)
 		buckets[id].append(item)
+	depth.build(items)
 
 # Fire lives in simulation time, independent of visibility or frame rate.
 # Only real grass roots can propagate it. The same collision grid used by
@@ -135,8 +158,8 @@ func tick(a):
 
 func gather(world,actors,view):
 	if world.area!=area: load_region(world)
-	var start = bucket(view.position-Vector2(414,175))
-	var stop = bucket(view.end+(Vector2(640,1040) if area==World.CITY else Vector2(414,720)))
+	var start = bucket(view.position-Vector2(500,420))
+	var stop = bucket(view.end+(Vector2(640,1040) if area in [World.CITY,World.PROLOGUE] else Vector2(414,720)))
 	for x in range(start.x,stop.x+1):
 		for y in range(start.y,stop.y+1):
 			for item in buckets.get(Vector2i(x,y),[]):
@@ -210,7 +233,12 @@ func socket(a,m,lift,depth):
 func paint(a,m):
 	var p = m.p
 	var hero_offset = p-a.hero
-	if m.name=="gate": hero_offset.y -= hero_offset.x*a.world.EAST.y
+	if m.name=="rail":
+		a.draw_set_transform(m.anchor)
+		a.draw_mesh(a.scenery[m.key],a.RELIEF)
+		a.draw_set_transform(Vector2.ZERO)
+		return
+	if m.has("foot"): hero_offset.y = depth.section(m,a.hero.x)-a.hero.y
 	var t = a.clock
 	var slant = 0.
 	var height = 1.
@@ -248,12 +276,14 @@ func paint(a,m):
 		else:
 			slant = (.035*gust+.48*m.bend)*(1.-charred)
 		height = (1.-.43*m.squash)*(1.-.78*charred)
-	elif m.name in CIVIC:
+	elif m.name in CIVIC or m.name in HEADLAND:
 		opacity = lerpf(1.,.12,smoothstep(-19.,22.,hero_offset.y))
-	elif m.name in ["oak","pillar","watchman","mill","fir","belfry"]:
+	elif m.name in ["gate","pillar","watchman","altar"]:
+		# Several carved surfaces can overlap the same pixel. Lower
+		# their combined density only in the hero's silhouette.
+		opacity = lerpf(1.,.045,smoothstep(-9.,24.,hero_offset.y))
+	elif m.name in ["oak","mill","fir","belfry"]:
 		opacity = lerpf(1.,.14,smoothstep(0.,32.,hero_offset.y))
-	elif m.name=="altar" or m.name=="gate":
-		opacity = lerpf(1.,.25,smoothstep(0.,32.,hero_offset.y))
 	elif m.name=="chest" and p in a.world.opened:
 		return
 	if m.name=="watchman":
@@ -273,7 +303,12 @@ func paint(a,m):
 				var u = fposmod(t*.32+i*.097,1.)
 				var q = p+Vector2(sin(i*12.+t)*66.,-u*205.)
 				a.draw_rect(Rect2(q,Vector2(2,4)),Color(a.ICE,1.-u))
-	if m.name in CIVIC:
+	if m.name in HEADLAND:
+		var bob = m.name=="skiff" and not a.gear.reduced_motion
+		var swell = sin(t*1.83+p.x*.03) if bob else 0.
+		a.draw_set_transform(p+Vector2(0,swell*2.7),swell*.013)
+		a.draw_texture_rect_region(a.HEADLAND,m.rect,m.source,Color(1.,1.,1.,opacity))
+	elif m.name in CIVIC:
 		a.draw_set_transform(p)
 		a.draw_texture_rect_region(a.CIVIC,m.rect,m.source,Color(1.,1.,1.,opacity))
 	elif m.key in a.scenery:
@@ -285,6 +320,29 @@ func paint(a,m):
 		a.draw_texture_rect_region(a.HARVEST if area==a.world.MEADOW else a.GROVE,m.rect,m.source,Color(tint,opacity))
 	a.draw_set_transform(Vector2.ZERO)
 	match m.name:
+		"beacon":
+			var lamp = p+Vector2(-81,-497)*m.scale
+			var glow = 1.-smoothstep(100.,310.,hero_offset.length())
+			var strength = lerpf(1.,opacity,glow)
+			a.halo(lamp-Vector2(0,57)*m.scale,a.GOLD,40.,.29*strength)
+			if a.world.lit.size()>=2:
+				var beat = 0. if a.gear.reduced_motion else gust
+				a.halo(lamp,Color("ff872e"),(155.+12.*beat)*m.scale,.63*strength)
+				a.halo(lamp,Color("ffe188"),69.*m.scale,.66*strength)
+				for j in 7:
+					var f = 0. if a.gear.reduced_motion else sin(t*(4.+j*.3)+j*2.)
+					var foot = lamp+Vector2(6.*(j-3),19)*m.scale
+					var tip = foot+Vector2(6.*f+4.*beat,-58.+8.*abs(j-3)+9.*f)*m.scale
+					var side = Vector2(8,0)*m.scale
+					a.draw_colored_polygon(PackedVector2Array([foot-side,tip,foot+side]),Color(Color("ff962f") if j%2 else Color("fff7a1"),strength))
+				a.halo(lamp,a.CREAM,40.,.72*strength)
+		"priory":
+			var lit = a.world.lit.size()>0
+			var glass = p-Vector2(0,178)*m.scale
+			var color = Color("ffe292") if lit else Color("7cd8ff")
+			a.halo(glass,color,102.*m.scale,.37 if lit else .2)
+			for socket_at in [Vector2(-50,-54),Vector2(50,-116)]:
+				a.halo(p+socket_at*m.scale,a.GOLD,47.*m.scale,.35+.06*gust)
 		"mirror","basin","lamp":
 			Helio.light(a,m,lerpf(1.,opacity,1.-smoothstep(70.,180.,hero_offset.length())))
 		"minster","chapel","lantern":
@@ -370,10 +428,15 @@ func paint(a,m):
 			var active = p in a.world.lit
 			var c = a.ICE if active else a.GOLD
 			var q = socket(a,m,108.,13.)-Vector2(5,4)-Vector2(0,sin(3*t)*4)
-			a.halo(q,c,83.,.51)
-			a.diamond(q,11,a.INK)
+			# Keep the marker and lettering out of the head and shoulders
+			# when the shrine is between the player and the camera.
+			var clearance = smoothstep(32.,88.,(q-a.hero+Vector2(0,51)).length())
+			if clearance<.02: return
+			c = Color(c,clearance)
+			a.halo(q,c,83.,.51*clearance)
+			a.diamond(q,11,Color(a.INK,clearance))
 			a.diamond(q,9,c)
-			a.diamond(q,7,Color.WHITE if active else a.INK)
+			a.diamond(q,7,Color(Color.WHITE if active else a.INK,clearance))
 			a.diamond(q,4,c)
 			if active:
 				# Rays emerge from the spokes of the lit solar wheel.
@@ -381,9 +444,12 @@ func paint(a,m):
 					var v = Vector2.from_angle(PI*.25*i)
 					v.y -= v.x*.3
 					var pulse = .5+.5*sin(t*2.5+i*PI*.25)
-					a.draw_line(q+v*18.,q+v*(25.+pulse*9.),Color(c,.45*pulse),1.5)
-					a.diamond(q+v*26.,1.4,Color(a.CREAM,.77*pulse))
-			else: a.label(q-Vector2(0,37),"Light shrine",15,a.CREAM)
+					a.draw_line(q+v*18.,q+v*(25.+pulse*9.),Color(c,.45*pulse*clearance),1.5)
+					a.diamond(q+v*26.,1.4,Color(a.CREAM,.77*pulse*clearance))
+			elif area!=World.PROLOGUE:
+				var caption = q-Vector2(0,37)
+				var room = smoothstep(49.,85.,((caption-a.hero+Vector2(0,55))*Vector2(.81,1.)).length())
+				a.label(caption,"Light shrine",15,Color(a.CREAM,room*clearance))
 		"fire":
 			var q = socket(a,m,36.,0.)
 			a.halo(q,Color("ff801f"),96.,.41+.065*gust)

@@ -104,8 +104,8 @@ func check_postcards():
 		frames.append(root.get_texture().get_image())
 	var rows = home.buttons()
 	for region in home.MAP_NAMES.size():
-		var p = home.title+rows[region].position+Vector2(186,3)
-		var crop = Rect2i(Vector2i(p),Vector2i(134,62))
+		var p = home.title+rows[home.map_choices().find(region)].position+Vector2(193,3)
+		var crop = Rect2i(Vector2i(p),Vector2i(130,53))
 		var changed = 0
 		for x in range(crop.position.x,crop.end.x):
 			for y in range(crop.position.y,crop.end.y):
@@ -189,7 +189,7 @@ func run():
 		choose(0)
 		await shot("maps")
 		press_key(KEY_UP)
-		check(home.focus==4,"keyboard wraps to Back")
+		check(home.focus==5,"keyboard wraps to Back")
 		press_key(KEY_ESCAPE)
 		check(home.view==home.View.HOME,"Escape returns to the title")
 		await check_panorama()
@@ -198,7 +198,7 @@ func run():
 			await process_frame
 			await process_frame
 			choose(0)
-			check(home.view==home.View.MAPS and home.map_choices()==[0,1,2,3,home.BACK],"all maps available at "+str(dimensions))
+			check(home.view==home.View.MAPS and home.map_choices()==[4,0,1,2,3,home.BACK],"all maps available at "+str(dimensions))
 			check_picker_geometry()
 			if dimensions==Vector2i(960,540): await check_postcards()
 			home._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
@@ -245,8 +245,9 @@ func run():
 		check(a.gear.equipped[0]==1 and not home.returning and a.clock==0.,"vault equips and returns to title")
 		choose(0)
 		check(home.view==home.View.MAPS,"Begin Journey opens map picker")
-		choose(0)
+		choose(home.map_choices().find(0))
 		await wait_view(home.View.PLAY)
+		check(a.area==0 and a.gear.campaign==null and a.gear.journey.area==0,"skipping the tutorial starts a saved campaign")
 		check(a.screen=="" and a.visible and a.is_processing() and home.music.stream_paused,"journey begins")
 		a.started=true
 		a.hp=68
@@ -290,7 +291,7 @@ func run():
 		check(a.hero==saved_at and a.world.lit.size()==1 and a.area==2 and a.loaded_area==2,"cold launch resumes at the saved bell in the Sunmeads")
 		check(a.mobs.is_empty() and a.sound.track==4 and not a.world.unlocked,"quiet meadow and locked road after resume")
 		var saved = FileAccess.get_file_as_bytes("user://relics.cfg")
-		for region in [1,2,3,0]:
+		for region in [1,2,3,0,4]:
 			home.back_home()
 			await wait_view(home.View.HOME)
 			choose(0)
@@ -299,7 +300,7 @@ func run():
 				await shot("testing")
 				check_picker_geometry()
 				press_key(KEY_UP)
-				check(home.focus==6,"keyboard includes both resume options and Back")
+				check(home.focus==7,"keyboard includes both resume options and Back")
 				press_key(KEY_DOWN)
 				press_key(KEY_ENTER)
 				await wait_view(home.View.PLAY)
@@ -309,12 +310,15 @@ func run():
 				choose(0)
 			choose(home.map_choices().find(region))
 			await wait_view(home.View.PLAY)
-			check(a.area==region and a.loaded_area==region and a.hero==a.CENTER and a.world.lit.is_empty() and not a.world.unlocked,"fresh entrance to "+home.MAP_NAMES[region])
-			check(a.gear.campaign!=null and a.gear.equipped[0]==1 and a.sound.track==[0,1,4,5][region] and a.mobs.is_empty()==(region==2),"loadout, music and encounters match selected region")
+			check(a.area==region and a.loaded_area==region and a.hero==a.world.checkpoint and a.world.lit.is_empty() and not a.world.unlocked,"fresh entrance to "+home.MAP_NAMES[region])
+			check(a.gear.campaign!=null and a.gear.equipped[0]==1 and a.sound.track==[0,1,4,5,7][region] and (region==4 or a.mobs.is_empty()==(region==2)),"loadout, music and encounters match selected region")
 			if region==a.world.CITY:
 				check(a.arrival>0. and a.world.data.shrines.size()==3,"Aurelis starts with its arrival banner and three mirrors")
-			a.hero = a.world.data.shrines[0]
-			a.travel()
+			if region==a.world.PROLOGUE:
+				check(a.arrival>0.,"Starfall Strand begins with its introduction")
+			else:
+				a.hero = a.world.data.shrines[0]
+				a.travel()
 			a.gear.drop(0,0,false)
 			check(FileAccess.get_file_as_bytes("user://relics.cfg")==saved,"test loot and landmarks leave campaign intact")
 		home.back_home()
@@ -323,6 +327,31 @@ func run():
 		choose(home.map_choices().find(home.RETURN_TO_SAVE))
 		await wait_view(home.View.PLAY)
 		check(a.gear.campaign==null and a.area==2 and a.hero==saved_at and a.world.lit.size()==1,"load the original checkpoint after map testing")
+		# Start the tutorial in a new disposable profile and reload it
+		# from disk to exercise the prologue save and resume paths.
+		home.back_home()
+		await wait_view(home.View.HOME)
+		home.returning = false
+		home.gear.journey = {}
+		home.gear.save()
+		choose(0)
+		check(home.map_choices().front()==a.world.PROLOGUE and home.focus==0,"the tutorial is the first campaign choice")
+		press_key(KEY_ENTER)
+		await wait_view(home.View.PLAY)
+		check(a.area==4 and a.gear.campaign==null and a.gear.journey.area==4 and a.arrival>0.,"the first chapter starts a saved campaign with an arrival banner")
+		a.sound.suspend(true)
+		home.queue_free()
+		await create_timer(.3).timeout
+		home = load("res://Home.tscn").instantiate()
+		root.add_child(home)
+		home.skip = true
+		await wait_view(home.View.HOME)
+		choose(0)
+		check(home.map_choices().front()==home.RESUME,"the title offers to resume the tutorial after a restart")
+		choose(0)
+		await wait_view(home.View.PLAY)
+		a = home.arena
+		check(a.area==4 and a.loaded_area==4 and a.sound.track==7 and a.gear.campaign==null,"cold launch resumes Starfall Strand with its music")
 	home.music.stop()
 	a.sound.music.stop()
 	a.sound.outgoing.stop()

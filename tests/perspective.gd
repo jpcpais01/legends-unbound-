@@ -56,7 +56,7 @@ func run():
 	gallery.ground.hide()
 	gallery.sound.music.stop()
 	gallery.sound.suspend(true)
-	check(gallery.scenery.size()==44,"all scenery meshes loaded")
+	check(gallery.scenery.size()==44+2*(gallery.world.regions[0].bridges.size()+gallery.world.regions[1].bridges.size()),"all scenery meshes loaded")
 	var world = gallery.world
 	check(world.atlas.mill[3]>600 and world.atlas.sail[2]>210,"mill, gallery and sails at actor scale")
 	var frame = gallery.grove.masonry({"p":Vector2.ZERO,"scale":1.})
@@ -77,7 +77,7 @@ func run():
 		for index in region.bridges.size():
 			var bridge = region.bridges[index]
 			var key = "span%d_%d"%[area,index]
-			var box = gallery.scenery[key].get_aabb()
+			var box = gallery.scenery[key].get_aabb().merge(gallery.scenery["far"+key].get_aabb()).merge(gallery.scenery["near"+key].get_aabb())
 			var end = world.EAST*(bridge[1]-bridge[0])
 			var edge = world.SOUTH*72
 			check(box.position.x<=-edge.x and box.end.x>=end.x+edge.x and box.position.y<=end.y-edge.y and box.end.y>edge.y+95,"diagonal deck and piers span the channel "+key)

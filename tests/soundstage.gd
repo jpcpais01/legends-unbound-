@@ -36,7 +36,7 @@ func _process(_delta):
 		menu += 1
 		if menu==95:
 			home.activate(0)
-			if home.view==home.View.MAPS: home.activate(0)
+			if home.view==home.View.MAPS: home.activate(home.map_choices().find(0))
 		return false
 	if home.view!=home.View.PLAY or home.fade>0.: return false
 	if frame<0:

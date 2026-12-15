@@ -540,16 +540,20 @@ def viaducts(k):
                 quad('lid%d'%k,[point(u,y-12,5),point(v,y-3,5),point(v,y+9,5),point(u,y,5)])
         horizontal(deck,0,width,-72,72)
         vertical(face,-16,width+17,72,1,-122,.93,SPANDREL)
-        for j in range(n):
-            a,b=round(j*width/n),round((j+1)*width/n)
-            vertical(balustrade,a,b,-68,34,0)
-            horizontal('molding%d'%k,a,b,-74,-65,34,1.08)
-            vertical('molding%d'%k,a,b,72,9,-3)
-            horizontal('molding%d'%k,a,b,64,72,9,1.14)
-        # Three-sided caps at the heads of the piers.
-        for j in range(n+1):
-            u=round(j*width/n)
-            for y,h in [(-69,44),(68,17)]:
+        # The deck receives shadows before the actors. Both rails need
+        # their own depth in the same pass as characters and vegetation.
+        for y,h,layer in [(-69,44,'far'),(68,17,'near')]:
+            model(layer+key)
+            for j in range(n):
+                a,b=round(j*width/n),round((j+1)*width/n)
+                if y<0:
+                    vertical(balustrade,a,b,-68,34,0)
+                    horizontal('molding%d'%k,a,b,-74,-65,34,1.08)
+                else:
+                    vertical('molding%d'%k,a,b,72,9,-3)
+                    horizontal('molding%d'%k,a,b,64,72,9,1.14)
+            for j in range(n+1):
+                u=round(j*width/n)
                 vertical('molding%d'%k,u-9,u+9,y+7,h,-1)
                 quad('molding%d'%k,[point(u-9,y-7,h),point(u-9,y+7,h),
                                      point(u-9,y+7,0),point(u-9,y-7,0)],.74)

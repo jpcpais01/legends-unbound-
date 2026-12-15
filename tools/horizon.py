@@ -637,14 +637,115 @@ def aurelis(scene, rng):
             e(rng.choice(['642235','c43922','e77521']),a,b,6,3)
 
 
+def strand(scene,rng):
+    """Morning tide below the beacon of Starfall Strand."""
+    p,l,e,r=paint(scene,(0,0))
+    gold,light,ink='ffa538','fff7bb','202641'
+    # Rose cloud banks behind a low morning sun and its path on the sea.
+    for j in range(136):
+        c=mix('348acc','ffdf92',j/68) if j<78 else mix('1eb9bb','0d4376',(j-78)/57)
+        l(c,(0,j),(679,j))
+    sun=463
+    y,x=np.ogrid[:136,:680]
+    glow=np.exp(-((x-sun)**2+(y-55)**2)/4300)*.95*(y<78)
+    scene.paste(Image.fromarray(np.uint8(np.array(scene)*(1-glow[:,:,None])+np.array(rgb('ffec90'))*glow[:,:,None])))
+    for u,v in [(381,23),(419,35),(502,24),(607,15)]:
+        for i in range(36):
+            a=u+rng.randint(-38,38)
+            b=v-rng.randrange(9)+abs(a-u)//8
+            e(rng.choice(['ffecba','fffce1','ffcf92']),a,b,rng.randrange(4,26),rng.randrange(1,4))
+    e('ffe78a',sun,55,23,23)
+    e('fff8cf',sun,55,20,20)
+    for x in range(320,680):
+        top=78-min(33,abs(x-sun)*.35)*(1+sin(x*.066)*.27)+rng.uniform(-1.5,1.5)
+        l('ba8e86',(x,top),(x,78))
+        l('82718a',(x,top*.6+34),(x,78))
+    for j in range(78,136):
+        for i in range(13):
+            a=rng.randrange(290,680)
+            l(rng.choice(['47e3d4','087c9c','3672a3']),(a,j),(a+rng.randrange(3,14),j))
+        for i in range(3):
+            a=sun+rng.randint(-9,9)+rng.uniform(-1,1)*(j-77)*.6
+            l(mix('fff9b3','45d5c7',(j-79)/55),(a,j),(a+rng.randrange(1,10),j))
+    # Headland broken into sunlit chalk faces and deep blue crevices.
+    for x,y,w in [(399,71,38),(591,76,89),(634,97,77),(364,103,64)]:
+        for j in range(-w,w+1):
+            t=x+j
+            a=y+8*abs(j/w)**4+1.6*sin(t*.4)+rng.uniform(-1,1)
+            b=y+28+4*cos(t*.12)+rng.uniform(-2,2)
+            band=cos(t*.41)+.55*sin(t*1.04)+.35*cos(t*.23)
+            l(mix('26325c','926878',.5+.52*band),(t,a),(t,b))
+            l(mix('704d54','ffe3a2',.4+.55*band),(t,a),(t,a+13+8*band))
+            l('577547',(t,a-2),(t,a+3))
+            l('f3c458',(t,a-3),(t,a-2))
+            l('dcfff5',(t,b),(t+rng.randrange(1,6),b))
+    def cypress(x,y,h):
+        for j in range(h):
+            s=(.4+.6*sin(2.5*j/h))*h*.11*rng.uniform(.72,1.1)
+            l('103444',(x-s,y-h+j),(x+s,y-h+j))
+            l('348052',(x-s-1,y-h+j),(x-s*.65,y-h+j))
+            if rng.random()<.58: l('91b341',(x-s-1,y-h+j),(x-s,y-h+j))
+    for x,y,h in [(386,73,34),(397,72,48),(408,72,22),(516,78,25),(602,77,43),(612,75,63),(620,77,42)]:
+        cypress(x,y,h)
+    def roof(x,y,w,h):
+        p(ink,(x-w,y),(x,y-h),(x+w,y))
+        p('2158a6',(x-w+2,y-2),(x,y-h+1),(x+1,y-2))
+        for i in range(4,h-1,4):
+            l('57bddd',(x-w*(1-i/h),y-i),(x-1,y-i))
+        l(gold,(x-w,y),(x,y-h),(x,y))
+        l(light,(x-w,y-1),(x,y-h-1))
+        l(gold,(x,y-h-4),(x,y-h))
+        e(light,x,y-h-3,1,1)
+    # Cloister climbing the hill to the east of the beacon.
+    for x,y,w,h in [(585,49,10,20),(572,60,14,18),(596,63,8,16),(559,56,8,16)]:
+        r('9f5b48',x-w+2,y,x+w-2,76)
+        r('ffda90',x-w+2,y,x,76)
+        for u in (-4,3):
+            l(ink,(x+u,y+4),(x+u,y+11),w=3)
+            l(light,(x+u-2,y+5),(x+u-2,y+12))
+        roof(x,y,w,h)
+    # The lantern room is lit independently in the title scene.
+    x=540
+    for a,b,col in [(-18,18,ink),(-16,15,'ae644f'),(-16,6,'ffbe61'),(-15,-4,'fff0b0')]:
+        p(col,(x+a,77),(x+a*.6,34),(x+b*.6,34),(x+b,77))
+    for j in (46,59,72):
+        l('703f4b',(528,j),(552,j),w=3)
+        l(light,(527,j-1),(544,j-1))
+    for j in (39,51,64):
+        l(ink,(538,j),(538,j+5),w=4)
+        l(gold,(538,j+1),(538,j+4))
+    r(ink,527,22,553,36)
+    r(gold,529,23,551,34)
+    for u in [530,535,545,550]:
+        l('943e33',(u,22),(u,35),w=2)
+    e(light,540,29,4,5)
+    roof(540,22,16,17)
+    for j in (22,35,38):
+        l(ink,(523,j),(557,j),w=2)
+        l(light,(524,j-1),(556,j-1))
+    for x,y,h in [(628,125,94),(646,124,111),(663,121,76),(371,131,82)]:
+        cypress(x,y,h)
+    # Poppies framing the surf.
+    for i in range(410):
+        x=rng.choice([rng.randrange(293,433),rng.randrange(570,680)])
+        y=rng.randint(104,143)+max(0,104-abs(x-500))*.59
+        l(rng.choice(['315947','17374a','739533']),(x,y),(x-4,y+12),w=3)
+        if i%4==0:
+            e('9d1c2a',x,y,4,3)
+            e('fb4724',x,y-2,4,2)
+            l('ffbc43',(x-3,y-3),(x,y-4))
+
+
 def landscapes():
-    """Miniature paintings for the four map choices. Text sits on the left."""
+    """Miniature paintings for the five map choices. Text sits on the left."""
     rng = Random(538)
-    canvas = Image.new("RGB",(680,4*136))
-    for k in range(4):
+    canvas = Image.new("RGB",(680,5*136))
+    for k in range(5):
         scene=Image.new("RGB",(680,136))
         p,l,e,r=paint(scene,(0,0))
-        if k==3:
+        if k==4:
+            strand(scene,rng)
+        elif k==3:
             aurelis(scene,rng)
         else:
             a,b=[('539fbd','ffd38c'),('130e29','7654a4'),('499abd','ffe6a3')][k]

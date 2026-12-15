@@ -487,12 +487,12 @@ def landscape():
     grid[(x>=2592)&(y<=rim)&((abs(y-rim)<45)|(x<2660))]=0
     grid[(abs(x-3000)<42)&(abs(y-650)<105)]=1
     for u in range(2592,3440,49):
-        if abs(u-3000)<92: continue
+        if abs(u-3000)<210: continue
         v=round(np.interp(u,*zip(*ridge)))
         place('rock0_'+str(ri(0,4)),u,v,1.35,0)
-        if ri(0,3): place('oak1' if u in (2690,3180) else 'fir0',u,v-18,ru(.69,1.1))
+        if ri(0,3): place('oak1' if u in (2690,3180) else 'fir0',u,v-66,ru(.69,1.1))
         reserved.append((u,v,62))
-    for v in range(20,643,57):
+    for v in range(20,544,67):
         place('oak6' if v%4==0 else 'fir2',2620,v,ru(.6,1.16))
     place('gate0',3000,650,1,103)
     for i in (-1,1):

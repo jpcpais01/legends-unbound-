@@ -748,8 +748,8 @@ def landscape(dark, data):
     ]:
         add("oak" + str(k + 3 if dark and k < 2 else 8 if dark else k), x, y, 0.87)
     add(f"pillar{dark}_2", 293, 206)
-    add(f"pillar{dark}_0", 264, 258)
-    add(f"fire{dark}", 326, 222)
+    add(f"pillar{dark}_0", 252, 294)
+    add(f"fire{dark}", 364, 234)
     goals = (
         data["packs"] + data["shrines"] + data["caches"] + [data["boss"], data["exit"]]
     )
@@ -798,7 +798,7 @@ def landscape(dark, data):
         x += sign * 283
         y += 66
         add(f"watchman{dark}", x, y)
-        add(f"fire{dark}", x + sign * 58, y + 10)
+        add(f"fire{dark}", x + sign * 88, y + 20)
         a, b = point((x, y))
         grid[b - 18 : b + 8, a - 61 : a + 62] = 0
     for i in range(1280 if not dark else 580):

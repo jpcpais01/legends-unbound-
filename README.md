@@ -8,7 +8,17 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 ![Infinite Kingdom home screen](docs/home.png)
 
-An offline, landscape action RPG for ARM64 Android. Explore four connected regions with 57 named locations, 41 enemy camps, 14 bridges and 14 treasure chests.
+An offline, landscape action RPG for ARM64 Android. Explore five regions with 74 named locations, 16 bridges and 17 treasure chests.
+
+## Starfall Strand · opening chapter
+
+Choose **Begin Journey → Starfall Strand**. Follow a golden swallow from Pilgrim’s Beach to Dawn Gate. Walk up to the light, hold Attack near the first enemy, then touch the shrine to heal. Cross Gull Bridge, try your weapon art and claim Frostbrand at Smuggler’s Rest. Equip it in the bag to change your skill. Your cape carries a separate power. Relight the beacon and clear the High Court to open the road into the Dawnwild.
+
+The map numbers all nine milestones. The amber diamonds mark optional treasure. Tap one to redirect the swallow, then tap it again to return to the main route. Every completed step is saved during a campaign. If you fall during a fight, the group resets and you return to your last milestone.
+
+![The first steps on Starfall Strand](docs/strand.png)
+
+![A chart of the nine milestones and two hidden chests](docs/strand-chart.png)
 
 ## In-game updates from v0.18.1
 
@@ -62,7 +72,7 @@ All four regions share the same angled ground plane. The bridges now have separa
 
 ## Choose a map in v0.15.1
 
-**Begin Journey** opens a temporary map picker. Start a new campaign in **The Dawnwild** or jump directly to **Nightfall Vault**, **The Sunmeads** or **Aurelis** to test them.
+**Begin Journey** opens a temporary map picker. Start a new campaign on **Starfall Strand**, skip the opening with **The Dawnwild** or jump directly to **Nightfall Vault**, **The Sunmeads** or **Aurelis** to test them.
 
 If you already have a saved journey, choose **Resume** to continue it. Selecting any map starts a temporary run with a copy of your equipment. Test loot, kills and checkpoints stay in that run. Use **Pause → Home → Begin Journey** to switch maps, **Resume Test** to continue the active test or **Load Save** to return to the last campaign checkpoint. Closing the game ends a test. Sound and motion preferences persist.
 
@@ -138,7 +148,7 @@ done
 
 ## Offline audio
 
-The game plays 168 local Ogg Vorbis files. Nine stereo cues cover the loading panorama, home, four regions and three bosses. In the Sunmeads, a 24-bar pastoral theme plays under larks and rustling rye. At Goldgate, distant bells lead into Canticle of Glass. The Sun Regent’s score reprises its melody over brass and drums. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
+The game plays 174 local Ogg Vorbis files. Ten stereo cues cover the loading panorama, home, five regions and three bosses. Starfall Strand has a coastal theme, breaking surf, gulls and a set of discovery chimes. In the Sunmeads, a 24-bar pastoral theme plays under larks and rustling rye. At Goldgate, distant bells lead into Canticle of Glass. The Sun Regent’s score reprises its melody over brass and drums. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
 
 Each weapon has a windup, swing, release and contact layer. A miss plays the motion without a hit. Thrown magic and arrows remember the firing item even if you change equipment mid-flight. Damage adds the enemy's material, weight, critical accent and reaction. Footfalls follow the planted foot with separate gravel, stone, bridge and water variations. Each of the 17 abilities has a release cue and delayed effects play when the simulation resolves them.
 
@@ -148,6 +158,7 @@ The original ElevenLabs music and effects recordings live in `tools/masters/`. G
 python3 tools/soundtrack.py
 python3 tools/meadow_score.py
 python3 tools/aurelis_score.py
+python3 tools/strand_score.py
 godot --headless --import
 XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/audio.gd
 ```
@@ -215,6 +226,8 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 
 - `home.gd` runs the panorama while a low-priority worker in `startup.gd` prepares pose data, navigation, scenery, the first landscape and the sound bank. The worker reads the 3D parts and joint tracks. The renderer receives the 192-row landscape strips over successive frames. Each strip includes 12 extra rows at interior edges so water refraction crosses seams. The camera pulls back into the title over 1.82 seconds as the scores crossfade. One paused Arena instance survives trips back to the title.
 - exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement. The campaign stores landmarks in the original map coordinates. The `PLANE` transform projects them at load time, and its inverse maps movement and light samples back to the grid.
+- `depth.gd` projects the footprint of each building. It orders overlapping structures once per region and indexes them by screen column. Each moving foot, item and effect sorts against the local cross-section of the walls in that column. The camera can cull objects without changing the order of the remaining scenery.
+- `strand.gd` advances the nine opening milestones, handles the four encounters and the two optional treasures, and points the swallow along the navigation route. `herald.gd` draws its wings, tail, wake and shadow.
 - grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground canopies fade around the hero. A separate grid tracks grass roots. Fire stops at water and blocked terrain. Up to 64 clumps can burn at once and scorched grass recovers after 26 seconds.
 - patrol.gd gives each creature a local random stream, a home radius, a route and a rest schedule. Only walkable routes qualify. The same stride phase drives the 3D walk and its footstep cues.
 - battle.gd owns the simulation, follow camera, encounters, targeting and input. Melee collision and blade trails sample the same wrist position, angle and projected length as the rendered weapon. Each strike can hit a given enemy once. Camera look-ahead eases toward the direction of travel and is capped at 18 world pixels. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
@@ -231,12 +244,13 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 Characters and solid scenery use real-time geometry. The landscapes, grass, surface textures and most interface elements use precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
 - `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Each bridge spans a channel cut between its banks. Open arches preserve the moving water below. The landscape’s alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake. Terrain, scenery, actors and their projected shadows sample the same moving shafts in `art/skylight.gdshaderinc`. The quarter-resolution light maps store shadow coverage, the height of the object casting the shadow and light from fires and shrines. This lets a character's boots enter shadow while the helmet still catches the sun.
+- `tools/strand.py` builds the three coastal headlands and checks access to the named locations. `tools/beacon.py` paints the priory, lighthouse, cypresses and skiffs. `tools/illuminations.py` keeps the coastal chart on its own page to stay inside the texture size limit.
 - `tools/aurelis.py` constructs the city streets, canals, mosaics and light field. It calls `tools/basilica.py` for the minster, chapels and lantern towers and `tools/heliostat.py` for the mirror, fountain and lamp. The street plan drives navigation, the illustrated map and the opening camera.
 - `tools/hamlet.py` paints the timber mills and bell towers from two visible walls and pitched roof planes. `tools/weathering.py` adds rubble, lichen and broken courses to the structures and their approaches. These run as part of the landscape and scenery builds.
 - `tools/ancients.py` draws each oak with tapered, curved limbs, ridges of bark, roots, moss and clusters of leaves. `tools/cathedral.py` draws the carved pillars, winged sentinels, gates, bridges and smaller stonework.
 - `tools/sunmeads.py` generates the third 4096 × 2688 landscape, light field, navigation grid and harvest atlas. The river depth field, roads, ford shallows and pass are shared by rendering and traversal. Rebuild all art with `./tests/rebuild-art.sh` to verify byte-for-byte reproduction.
 - `tools/wilds.py` packs grass and gate bars into a sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
-- `tools/relief.py` builds the scenery meshes and paints their textures. Run it after `tools/wilds.py`. The fixed camera pitch is built into the mesh coordinates. `relief.gd` loads each mesh once, encoding its depth in the red vertex channel. `art/actors.gdshader` projects the surfaces relative to the center of the view. Each prop still sorts with the actors at its original ground anchor.
+- `tools/relief.py` builds the scenery meshes and paints their textures. Run it after `tools/wilds.py`. The fixed camera pitch is built into the mesh coordinates. `relief.gd` loads each mesh once, encoding its depth in the red vertex channel. `art/actors.gdshader` projects the surfaces relative to the center of the view. The deck, far railing and near parapet have separate meshes on all 16 bridges.
 - `tools/figures.py` builds 65 joint-local parts in `art/cast.meshbin`, a nine-ramp palette and 259 pose samples in `art/rig.json`. The hero has five armor assemblies, five mantles, four sets of greaves and boots and four helmets. The character builder reuses the color ramps and action curves in `tools/draw.py` and the solid geometry in `tools/armory.py`. The 45 earlier character sheets and the old frame table remain available for comparison and are excluded from Android exports.
 - `arms.gd` solves elbows in 3D, blends stride effort into the torso pose and holds both palms at a fixed spacing for two-handed items. Hands, collars and the projected blade turn in the same coordinate system. The model axis drives the attack sweep and projectile socket. Arrows draw from the animated bowstring and both Oracle and player spell effects use their respective crystal positions.
 - `cast.gd` uses one orthographic 3D viewport. It reuses geometry instances and gives each visible character a separate region. Depth testing resolves the limbs, cape and held item. The canvas compositor uses the stored depth to sort sections of the knight around props, enemies and trails in the 2D world. Inventory portraits, slot icons, dash echoes and tumbling drops use the same meshes.
@@ -268,6 +282,7 @@ python tools/wilds.py
 python tools/sunmeads.py
 python tools/relief.py
 python tools/aurelis.py
+python tools/strand.py
 python tools/illuminations.py
 ./tests/rebuild-art.sh
 ```
@@ -286,6 +301,10 @@ adb install -r ../build/LegendsUnbound.apk
 ```
 
 Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The landscape viewport expands to reveal more of the landscape on wide phones. Android uses immersive edge-to-edge rendering. HUD anchors and their touch targets share a 3% margin on each side. Menus are centered in the full viewport. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
+
+Run `godot --headless -s tests/depth.gd` to check both sides of the walls, overlap order, bridge rails, shared gate steps and camera culling on all five maps.
+
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/prologue.gd` to play the opening, revive, reload, equip Frostbrand and enter the Dawnwild. Run the same command with `tests/strand_reel.gd` and `--write-movie /tmp/strand.avi --fixed-fps 30` in place of the headless and dummy drivers to record the route.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/updates.gd` for offline checks of version selection, release validation, failed transfers, checksum verification and cleanup. The home tests exercise the update menu with simulated responses.
 

@@ -7,7 +7,8 @@ var updates = Updates.new()
 # Turn this off to restore direct Begin Journey / Resume after playtesting.
 const MAP_PICKER = true
 const REGIONS = preload("res://art/regions.png")
-const MAP_NAMES = ["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis"]
+const MAP_NAMES = ["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starfall Strand"]
+const MAP_ORDER = [4,0,1,2,3]
 const RESUME = -1
 const RETURN_TO_SAVE = -2
 const BACK = -3
@@ -252,7 +253,7 @@ func enter_region():
 		if not returning and gear.journey: arena.resume_journey()
 	else:
 		var profile = gear.campaign if gear.campaign else gear
-		var test_run = start_choice>=0 and (start_choice!=0 or not profile.journey.is_empty())
+		var test_run = start_choice>=0 and (start_choice not in [0,arena.world.PROLOGUE] or not profile.journey.is_empty())
 		gear = profile.practice_copy() if test_run else profile
 		arena.gear = gear
 		if start_choice==RETURN_TO_SAVE:
@@ -260,7 +261,7 @@ func enter_region():
 		else:
 			arena.area = start_choice
 			arena.reset()
-			if arena.area in [arena.world.MEADOW,arena.world.CITY]: arena.arrival = 3.8
+			if arena.area in [arena.world.MEADOW,arena.world.CITY,arena.world.PROLOGUE]: arena.arrival = 3.8
 			arena.remember_journey()
 		arena.unread = false
 	start_choice = RESUME
@@ -358,7 +359,7 @@ func map_choices():
 	var choices = []
 	if returning or gear.journey: choices.append(RESUME)
 	if gear.campaign and gear.campaign.journey: choices.append(RETURN_TO_SAVE)
-	choices.append_array(range(MAP_NAMES.size()))
+	choices.append_array(MAP_ORDER)
 	choices.append(BACK)
 	return choices
 
@@ -370,7 +371,8 @@ func map_scale():
 func map_rows():
 	var choices = map_choices()
 	var rows = []
-	var y = -144 if choices.front()==RESUME else -166
+	var has_resume = choices.front()==RESUME
+	var y = -146 if has_resume else -192
 	for action in choices:
 		if action==BACK:
 			rows.append(Rect2(-85,y+1,170,44))
@@ -380,8 +382,9 @@ func map_rows():
 			else:
 				rows.append(Rect2(-170,y-51,340,43))
 		else:
-			rows.append(Rect2(-170,y,340,68))
-			y += 75
+			var height = (59 if action==4 else 54) if has_resume else (68 if action==4 else 62)
+			rows.append(Rect2(-170,y,340,height))
+			y += height+6
 	return rows
 
 func buttons():
@@ -759,17 +762,39 @@ func postcard(at,region):
 				var p = at+Vector2((192. if i%2 else 302.)+drift,16.+48.*t)
 				draw_line(p,p+Vector2(2.2*sin(17.*t),1.6),Color("ff993f",sin(t*PI)),1.6)
 
-func map_menu(at):
+		4:
+			# The beacon turns over a flock of gulls above the surf.
+			var lamp = at+Vector2(270,14.5)
+			var pulse = pow(.5+.5*cos(clock*2.35),5)
+			glow(lamp,13.+10.*pulse,Color("ffb940",.36+.56*pulse))
+			flare(lamp,6.+7.*pulse,.48+.5*pulse)
+			for i in 4:
+				var t = fposmod(clock*.086+i*.087,1.)
+				var p = at+Vector2(182.+78.*t,14.+6.*sin(i+5.*t))
+				var wing = 2.2*sin(7.*clock+3.1*i)-.7
+				draw_polyline([p+Vector2(-3,wing),p+Vector2(0,1),p+Vector2(3,wing)],Color("142b48",sin(t*PI)),1.)
+			for i in 29:
+				var t = i*1.72+clock*2.4
+				var p = at+Vector2(232.+sin(i*4.1)*(6.+i*.51)+2.*cos(t),40.+i*.87)
+				var shimmer = .5+.5*sin(t)
+				draw_line(p,p+Vector2(1.+6.*shimmer,0),Color("fff9b7",shimmer*.91))
+			for i in 10:
+				var t = fposmod(i*.17+clock*.52,1.)
+				var p = at+Vector2(253.+i*5.2,51.+t*4.+sin(i*.67)*2.)
+				draw_line(p,p+Vector2(5.,-.8),Color("e7fffb",sin(t*PI)),1.2)
+
+func map_menu(anchor,zoom):
+	var at = Vector2.ZERO
 	var choices = map_choices()
 	var rows = map_rows()
 	var has_resume = choices.front()==RESUME
-	var half = Vector2(191,248 if has_resume else 225)
+	var half = Vector2(191,248 if has_resume else 245)
 	tracery(at,half)
 	var profile = gear.campaign if gear.campaign else gear
-	var hint = "Map tests keep your campaign save intact." if profile.journey else "Start in the Dawnwild to save your journey."
+	var hint = "Map tests keep your campaign save intact." if profile.journey else "Only campaign progress is saved."
 	label(at+Vector2(0,half.y-25),hint,14,Color("eadbc4"),1.,ThemeDB.fallback_font)
 	var header = at-Vector2(0,half.y-31)
-	label(header,"Choose a Map",25,PALE)
+	label(header,"Choose a Map" if profile.journey else "Begin Journey",25,PALE)
 	for s in [-1,1]:
 		var ornament = header+Vector2(139*s,0)
 		draw_line(ornament-Vector2(27,0),ornament+Vector2(27,0),GOLD)
@@ -782,25 +807,32 @@ func map_menu(at):
 		var trim = GOLD if active else Color("83633f")
 		if action>=0:
 			draw_rect(rect.grow(1.),trim)
-			draw_texture_rect_region(REGIONS,rect,Rect2(0,136*action,680,136))
-			postcard(rect.position,action)
-			# Shade the left half independently for bright glass and skies.
-			var extent = Vector2(220,0)
+			# Anchor each painting at the right edge. Scale its animation and
+			# background together, leaving the lettering at full resolution.
+			draw_rect(rect,Color("10182b"))
+			var scale_art = rect.size.y/68.
+			var origin = rect.end-Vector2(340.,68.)*scale_art
+			draw_set_transform(anchor+origin*zoom,0.,Vector2.ONE*scale_art*zoom)
+			draw_texture_rect_region(REGIONS,Rect2(0,0,340,68),Rect2(0,136*action,680,136))
+			postcard(Vector2.ZERO,action)
+			draw_set_transform(anchor,0.,Vector2.ONE*zoom)
 			var shade = Color("070e1f",.66)
-			var left = rect.position+Vector2(135,0)
-			draw_rect(Rect2(rect.position,Vector2(135,68)),shade)
-			draw_polygon([left,rect.position+extent,rect.end-Vector2(120,0),left+Vector2(0,68)],
+			var left = rect.position+Vector2(142,0)
+			draw_rect(Rect2(rect.position,Vector2(142,rect.size.y)),shade)
+			draw_polygon([left,rect.position+Vector2(220,0),rect.end-Vector2(120,0),left+Vector2(0,rect.size.y)],
 				[shade,Color(shade,0),Color(shade,0),shade])
 			if active:
 				draw_rect(rect.grow(-2),Color(GOLD,.6),false,1.)
-				var p = rect.position+Vector2(0,34)
+				var p = rect.position+Vector2(0,rect.size.y*.5)
 				cabochon(p,10,GOLD)
 				flare(p,8,.64+.32*sin(clock*2.5))
-			var line_at = rect.position+Vector2(17,28)
+			var line_at = rect.position+Vector2(15,rect.size.y*.5-5.)
 			draw_string(FACE,line_at+Vector2(0,1),MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
 			draw_string(FACE,line_at,MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,18,PALE)
-			var detail = ["Test  ·  Ancient shrines","Test  ·  The Hollow King","Test  ·  Peaceful fields","Test  ·  The Sun Regent"][action]
-			if action==0 and not profile.journey: detail = "Start campaign"
+			var detail = ["Test  ·  Ancient shrines","Test  ·  The Hollow King","Test  ·  Peaceful fields","Test  ·  The Sun Regent","Test  ·  Tutorial"][action]
+			if not profile.journey:
+				if action==4: detail = "Campaign  ·  Tutorial"
+				if action==0: detail = "Campaign  ·  Skip tutorial"
 			draw_string(ThemeDB.fallback_font,line_at+Vector2(0,22),detail,HORIZONTAL_ALIGNMENT_LEFT,-1,14,GOLD)
 		else:
 			plate(center,rect.size*.5,10,trim)
@@ -903,7 +935,7 @@ func menu(alpha):
 	if view==View.MAPS:
 		var zoom = map_scale()
 		draw_set_transform(at,0.,Vector2.ONE*zoom)
-		map_menu(Vector2.ZERO)
+		map_menu(at,zoom)
 		draw_set_transform(Vector2.ZERO)
 		return
 	if view==View.UPDATES:

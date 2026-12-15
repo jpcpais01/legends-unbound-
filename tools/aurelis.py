@@ -115,7 +115,7 @@ def layout(data):
         prop('fire0',2960+sign*122,385,1.,17)
         prop('watchman0',1690+sign*260,443,.84,48)
         prop('fire0',1690+sign*135,490,.9,16)
-        for v in [914,1216]:
+        for v in [914,1050]:
             prop('pillar0_2',2960+sign*181,v,.93,34)
             prop('lamp',2960+sign*136,v+41,.93,12)
         for v in [811,1179,1375]:

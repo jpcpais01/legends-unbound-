@@ -1,12 +1,14 @@
 extends "res://battle.gd"
 
+const HEADLAND = preload("res://art/headland.png")
+const COAST_CHART = preload("res://art/strand_chart.png")
 const CIVIC = preload("res://art/civic.png")
 const RELIEF = preload("res://art/relief.png")
 var scenery = {}
 const HARVEST = preload("res://art/harvest.png")
 const GROVE = preload("res://art/grove.png")
 const Startup = preload("res://startup.gd")
-const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/vault_light.png"),preload("res://art/sunmeads_light.png"),preload("res://art/aurelis_light.png")]
+const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/vault_light.png"),preload("res://art/sunmeads_light.png"),preload("res://art/aurelis_light.png"),preload("res://art/strand_light.png")]
 var ui_offset = Vector2.ZERO
 var drawing_ui = false
 var loaded_area = -1
@@ -95,7 +97,7 @@ func update_map():
 			landscape.finish()
 	else:
 		landscape = null
-		vault = load(["","res://art/vault.png","res://art/sunmeads.png","res://art/aurelis.png"][area])
+		vault = load(["","res://art/vault.png","res://art/sunmeads.png","res://art/aurelis.png","res://art/strand.png"][area])
 	var span = vault.get_size() if vault else landscape.span
 	ground.queue_redraw()
 	var spans = PackedVector4Array()
@@ -135,6 +137,9 @@ func _input(event):
 
 func _process(elapsed):
 	super(elapsed)
+	if area==world.PROLOGUE and screen=="":
+		if started: arrival = 0.
+		strand.fly(self,minf(elapsed,.05))
 	if area==world.CITY and started: arrival = 0.
 	var show = area==world.CITY and arrival>1.08 and screen=="" and not gear.reduced_motion
 	if show:
@@ -183,6 +188,7 @@ func _draw():
 		shader.set_shader_parameter("pulse",pulse)
 		shader.set_shader_parameter("flare_color",Vector3(flash_color.r,flash_color.g,flash_color.b))
 	grove.crossings(self,view)
+	if area==world.PROLOGUE: strand.marker(self)
 	var actors = mobs.filter(func(m): return view.grow(160.).has_point(m.p))
 	magic.ground_pass(self,actors)
 	for m in actors:
@@ -228,23 +234,11 @@ func _draw():
 		halo(Vector2.ZERO,Gear.COLORS[d.tier],28.+5.*d.tier,(.13+.095*d.tier)*(1.-smoothstep(26.,95.,height)))
 		draw_at(Vector2.ZERO)
 	actors.append({"p":hero,"k":-1})
-	# Equal-depth foliage must retain the same order as neighbors enter
-	# or leave the viewport. Godot's sort alone is unstable for ties.
-	# Sort across the threshold in the same direction as the stairs.
-	# Otherwise the upper brazier and anyone approaching from the right
-	# disappear behind a gate they are actually standing in front of.
-	var threshold = view.grow(840.).has_point(gate)
-	for i in actors.size():
-		var entry = actors[i]
-		entry.order = i
-		entry.paint_y = entry.p.y
-		if threshold:
-			var delta = entry.p-gate
-			var weight = (1.-smoothstep(205.,405.,absf(delta.x)))*(1.-smoothstep(172.,420.,absf(delta.y)))
-			entry.paint_y -= delta.x*world.EAST.y*weight
-	actors.sort_custom(func(a,b): return a.paint_y<b.paint_y if a.paint_y!=b.paint_y else a.order<b.order)
+	for d in drops: actors.append({"k":-9,"p":d.p,"drop":d})
+	grove.depth.sort_visible(actors)
 	for m in actors:
 		if m.k==-1: draw_hero(false,held,actors)
+		elif m.k==-9: draw_drop(m.drop)
 		elif m.k==-8: cast_piece(knight_tile,hero,m.tint)
 		elif m.k==-2: magic.paint(self,m)
 		elif m.k==-3: magic.ribbon(self,m)
@@ -280,7 +274,8 @@ func _draw():
 				draw_arc(Vector2.ZERO,6.+age*67.,start,start+.86*life+.18,9,Color("d8ffff",life*.64),1.6)
 			draw_at(Vector2.ZERO)
 		elif f.kind=="spark": magic.contact(self,f)
-	for d in drops: draw_drop(d)
+	if area==world.PROLOGUE and strand.bird.is_finite():
+		strand.herald.paint(self,strand.bird,strand.heading,strand.flourish)
 	var occupied = []
 	for d in drops: drop_banner(d,occupied)
 	for f in effects:
@@ -291,6 +286,17 @@ func _draw():
 	draw_at(Vector2.ZERO)
 	if not overlooking or screen: hud()
 	if screen: menu()
+	elif area==world.PROLOGUE:
+		if arrival>0.:
+			var alpha = smoothstep(0.,.61,arrival)*(1.-smoothstep(3.35,3.8,arrival))
+			draw_at(Vector2(480,top_left.y+130))
+			var shape = PackedVector2Array([Vector2(-218,0),Vector2(-176,-45),Vector2(176,-45),Vector2(218,0),Vector2(176,45),Vector2(-176,45),Vector2(-218,0)])
+			draw_colored_polygon(shape,Color(INK,alpha*.8))
+			draw_polyline(shape,Color(GOLD,alpha),1.5,true)
+			label(Vector2(0,-29),"P R O L O G U E",11,Color(GOLD,alpha))
+			label(Vector2(0,-3),"Starfall Strand",28,Color(CREAM,alpha),true)
+			label(Vector2(0,25),"Follow the swallow. Rekindle the beacon.",15,Color(GOLD,alpha))
+		else: strand.ribbon(self)
 	elif arrival>0. and area==world.CITY and not gear.reduced_motion: arrival_view()
 	elif arrival>0.:
 		var fade = smoothstep(0.,.9,arrival)*(1.-smoothstep(3.,3.8,arrival))
@@ -754,7 +760,7 @@ func hud():
 		var half = maxf(119,ceilf(font.get_string_size(news,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x*.5)+19)
 		panel(Rect2(480-half,478,half*2.,34),Color(INK,.89))
 		label(Vector2(480,495),news,16,GOLD)
-	if hero.distance_to(world.destination)>265. and screen=="":
+	if area!=world.PROLOGUE and hero.distance_to(world.destination)>265. and screen=="":
 		var dir = hero.direction_to(world.waypoint(hero,world.route,13))
 		var p = hero-camera+dir*Vector2(273,171)
 		var side = dir.orthogonal()*7.
@@ -767,8 +773,9 @@ func hud():
 
 func overview():
 	panel(Rect2(156,21,648,498))
-	draw_texture_rect_region(CHARTS,Rect2(160,59,640,420),Rect2(0,area*840,1280,840))
-	label(Vector2(480,45),["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis"][area],23,CREAM,true)
+	if area==world.PROLOGUE: draw_texture_rect(COAST_CHART,Rect2(160,59,640,420),false)
+	else: draw_texture_rect_region(CHARTS,Rect2(160,59,640,420),Rect2(0,area*840,1280,840))
+	label(Vector2(480,45),["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starfall Strand"][area],23,CREAM,true)
 	label(Vector2(775,45),"×",26)
 	for bridge in world.data.bridges:
 		var start = world.chart_point(world.PLANE*Vector2(bridge[0],bridge[2]))
@@ -793,6 +800,9 @@ func overview():
 		var spot = world.chart_point(world.route[i])
 		draw_circle(spot,3.,Color(INK,.79))
 		draw_circle(spot,1.65,CREAM)
+	if area==world.PROLOGUE:
+		strand.chart(self)
+		return
 	var marked = world.pinned!=Vector2.INF
 	for p in world.data.caches:
 		var q = world.chart_point(p)

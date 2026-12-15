@@ -246,7 +246,7 @@ void fragment() {
 			c += base*vec3(.13,.41,.58)*tide*(.71+.36*glimmer);
 			c += vec3(1.,.48,.13)*torch*(.38+.08*glimmer)*(.12+base);
 		}
-		if (tint.a<.99) stone.a *= mix(tint.a,1.,smoothstep(100.,196.,distance(world,hero_at+vec2(0.,-48.))));
+		if (tint.a<.99) stone.a *= mix(tint.a,1.,smoothstep(54.,128.,length((world-hero_at+vec2(0.,48.))*vec2(1.16,.83))));
 		COLOR = vec4(c,stone.a);
 	}
 	else if (textureSize(TEXTURE,0).x == 2048) {
@@ -264,8 +264,8 @@ void fragment() {
 		float flash = pulse*max(0.,1.-length(world-flare_at)*.006);
 		c += (.17+.59*base)*(radiance(world,1.,vec2(0.,.26))+flare_color*flash);
 		if (tint.a<.99) {
-			float dist = length((world-hero_at+vec2(0.,48.))*vec2(.86,1.));
-			stone.a *= mix(tint.a,1.,smoothstep(90.,205.,dist));
+			float dist = length((world-hero_at+vec2(0.,48.))*vec2(1.16,.83));
+			stone.a *= mix(tint.a,1.,smoothstep(54.,128.,dist));
 		}
 		COLOR = vec4(c,stone.a);
 	}
@@ -289,7 +289,7 @@ void fragment() {
 		// Foreground crowns part around the player while their outer edges
 		// remain solid. Preserve the silhouette of nearby melee targets.
 		if (tint.a<.99) {
-			float dist = length((world-hero_at+vec2(0.,48.))*vec2(.86,1.));
+			float dist = length((world-hero_at+vec2(0.,48.))*vec2(1.16,.83));
 			leaf.a *= mix(tint.a,1.,smoothstep(60.,126.,dist));
 		}
 		COLOR = leaf;
