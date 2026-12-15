@@ -1,4 +1,4 @@
-"""Render Nightfall once for the Android launcher, boot and health bezel."""
+"""Render Daybreak once for the Android launcher, boot and health bezel."""
 from base64 import b64decode
 from functools import lru_cache
 from io import BytesIO
@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 
 @lru_cache(None)
 def layers():
-    builder = Path(__file__).with_name("nightfall.cjs")
+    builder = Path(__file__).with_name("daybreak.cjs")
     data = subprocess.check_output(["node", str(builder)])
     return tuple(Image.open(BytesIO(b64decode(png))).convert("RGBA") for png in json.loads(data))
 

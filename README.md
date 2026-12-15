@@ -1,4 +1,4 @@
-<img src="art/icon_splash.png" width="92" align="right" alt="Infinite Kingdom knight">
+<img src="art/icon_splash.png" width="92" align="right" alt="Infinite Kingdom Daybreak knight">
 
 # Infinite Kingdom
 
@@ -98,7 +98,7 @@ The map shows the way to Aurelis. Reaching Saffron Pass saves a checkpoint on th
 
 Watch a camp before moving. Husks pace, Nightwings bank through short arcs, Oracles drift and the Hollow King takes measured steps. Their heads turn toward the next destination before they move. Enemies can patrol while you take in the opening view. They wait for your first input to engage.
 
-The new Nightfall portrait appears on the launcher, startup splash and health bezel. Its gold brow and ember visor carry through to the knight overlooking the castle.
+Version 0.14.1 introduced the Nightfall portrait on the launcher, startup splash and health bezel. Its gold brow and ember visor carry through to the knight overlooking the castle.
 
 ## World perspective in v0.14.0
 
@@ -266,7 +266,7 @@ Characters and solid scenery use real-time geometry. The landscapes, grass, surf
 - The Husk, Nightwing, Oracle and Hollow King each have a separate set of parts. The shared runtime poses their limbs through pursuit, anticipation, attack, recoil and recovery. Wings fold on the dive and the Oracle's staff passes through the same release pose used by the projectile code.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
 - `tools/horizon.py` draws the castle, lake, foreground, knight, windblown fabric, embossed title and map illustrations. The cloud field moves behind the sunlit towers. A shared gust drives 20 pennants, swaying pines, branches, meadow flowers, the helmet plume and the cape. The knight's shoulder movement carries the cloth and blade while the boots stay planted. Options → Motion → Reduced freezes the panorama.
-- `tools/nightfall.cjs` draws the vector layers and `tools/icon.py` renders the knight portrait for the launcher and startup screen, with separate sky, armor and themed icon layers for Android.
+- `tools/daybreak.cjs` draws the winged Daybreak knight. `tools/icon.py` renders the launcher icon, startup portrait and separate sky, armor and themed icon layers for Android.
 - `tools/metal.py` draws the interface medallions and sets the same portrait inside the health bezel. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` and `tools/overture.py` reproduce the earlier synthesized scores in `art/`. Android exports exclude those tracks.
 
