@@ -222,7 +222,11 @@ static func pose(a,item,state,t,facing,preview=false):
 	var side = Vector3(forward.y,-forward.x,0.)
 	var axis = forward*cos(elevation)+Vector3.BACK*sin(elevation)
 	var edge = side*cos(bank)+side.cross(axis)*sin(bank)
-	result.model = Basis(edge,axis,edge.cross(axis))*SIZE[k]
+	# Keep melee reach in world units. The cross-section and palm
+	# separation follow the smaller rig, including on two-handed grips.
+	var reach_scale = a.feet.stature if k<4 and not preview else 1.
+	var length_scale = SIZE[k]/reach_scale
+	result.model = Basis(edge*SIZE[k],axis*length_scale,edge.cross(axis)*SIZE[k])
 	var along = project(axis,facing)
 	var across = project(edge,facing)
 	var length = xy(along).length()
@@ -232,15 +236,16 @@ static func pose(a,item,state,t,facing,preview=false):
 	var crosswise = xy(across).rotated(-angle)
 	var roll = atan2(-crosswise.y*sin(pitch)-depth*cos(pitch),crosswise.x)
 	result.rotation = angle
-	result.shaft = along*SIZE[k]
-	result.view = Vector3(roll,pitch,length*SIZE[k])
+	result.shaft = along*length_scale
+	result.view = Vector3(roll,pitch,length*length_scale)
 	var hand = shoulder+(local.lead-shoulder).limit_length(REACH)
 	var free = other+(local.free-other).limit_length(REACH)
 	var brace = k in [1,2,3]
 	if brace:
 		var push = smoothstep(.12,.34,t)*(1.-smoothstep(.52,.9,t)) if active else 0.
 		result.spacing = (19.+6.*push) if k==2 else (10. if k==3 else 9.)
-		var offset = axis*(result.spacing*SIZE[k])
+		result.spacing = maxf(8.,result.spacing*reach_scale)
+		var offset = axis*(result.spacing*length_scale)
 		hand = reachable(shoulder,other+offset,local.lead)
 		free = hand-offset
 	result.rig = [solve(shoulder,hand,1.,facing),solve(other,free,-1.,facing),float(brace)]

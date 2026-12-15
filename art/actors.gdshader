@@ -14,6 +14,8 @@ uniform vec2 hero_at;
 uniform sampler2D coverage : filter_nearest, repeat_disable;
 uniform bool measuring = false;
 uniform bool has_blockers = false;
+uniform float combat_view;
+uniform vec4 fighters[8];
 uniform sampler2D hero_pose : filter_nearest, repeat_disable;
 uniform vec2 hero_pivot;
 uniform float waterline;
@@ -278,8 +280,29 @@ vec4 foreground(vec4 surface) {
 		if (surface.a<.5) discard;
 		return vec4(tint.a*2.,0.,0.,1.);
 	}
-	if (tint.a>=.99 || !has_blockers) return surface;
+	if (tint.a>=.99) return surface;
+	// Alpha stores the number of attacking creatures already drawn.
+	// An upper-half tag means this surface is still behind the knight.
+	bool front = tint.a<.5;
+	int count = clamp(int(round(fract(tint.a*2.)*16.))-1,0,8);
 	vec2 relative = world-hero_at-vec2(0.,waterline);
+	float reveal = 0.;
+	if (front && combat_view>0.) {
+		vec2 d = (relative+vec2(0.,42.))*vec2(1.1,1.04);
+		reveal = combat_view*(1.-smoothstep(55.,111.,length(d)));
+	}
+	for (int i=0;i<count;i++) {
+		vec4 actor = fighters[i];
+		float r = length((world-actor.xy)*vec2(1.05,1.))*actor.z;
+		reveal = max(reveal,actor.w*(1.-smoothstep(51.,109.,r)));
+	}
+	if (reveal>0.) {
+		// Leaves have several overlapping return faces. Give the
+		// stonework a little more body than an individual branch.
+		float fade = round(relief.x)==3. ? .94 : (round(relief.x)==5. ? .85 : .80);
+		surface.a *= 1.-reveal*fade;
+	}
+	if (!front || !has_blockers) return surface;
 	if (any(greaterThan(abs(relative-vec2(0.,-48.)),vec2(147.)))) return surface;
 	if (texelFetch(coverage,ivec2(0),0).r<.5) return surface;
 	ivec2 uv = ivec2(floor(hero_pivot+relative));
@@ -288,8 +311,9 @@ vec4 foreground(vec4 surface) {
 	float side = texelFetch(hero_pose,uv+ivec2(1,0),0).a+texelFetch(hero_pose,uv-ivec2(1,0),0).a;
 	float vert = texelFetch(hero_pose,uv+ivec2(0,1),0).a+texelFetch(hero_pose,uv-ivec2(0,1),0).a;
 	vec3 ink = mix(vec3(.037,.062,.105),vec3(.98,.65,.25),figure.g*.72);
-	surface.rgb = mix(surface.rgb,ink,.94);
-	if (side+vert<3.5) surface.rgb = vec3(1.,.91,.56);
+	bool edge = side+vert<3.5;
+	vec3 contour = edge ? vec3(1.,.91,.56) : mix(surface.rgb,ink,.94);
+	surface.rgb = mix(contour,surface.rgb,reveal);
 	return surface;
 }
 

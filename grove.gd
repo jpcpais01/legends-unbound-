@@ -397,18 +397,14 @@ func paint(a,m,foreground=false):
 		else:
 			slant = (.105*gust+.045*m.vigor+.54*m.bend)*(1.-charred)
 		height = (1.-.53*m.squash)*(1.-.78*charred)
-	elif m.name=="cider" or m.name in CIVIC or m.name in HEADLAND:
-		opacity = .11 if foreground else 1.
-	elif m.name in ["gate","pillar","watchman","altar"] or "crown" in m:
-		# The mesh shader reads alpha as a foreground tag. Only the
-		# covered parts of the hero's live pose receive a contour.
-		opacity = .035 if foreground else 1.
-	elif m.name=="mill":
-		opacity = .14 if foreground else 1.
+	elif (m.name in CIVIC or m.name in HEADLAND or "crown" in m
+			or m.name in ["gate","pillar","watchman","altar","mill","cider"]):
+		# Alpha carries the depth tag, never whole-object opacity.
+		opacity = a.cover.tag(m.bounds,foreground)
 	elif m.name=="chest":
 		chests.paint(a,m)
 		return
-	var measure = opacity<.99 and m.bounds.intersects(a.cover.region)
+	var measure = foreground and opacity<.99 and m.bounds.intersects(a.cover.region)
 	if m.name=="watchman":
 		a.halo(m.eyes-Vector2(0,38)*m.scale,a.ICE if a.area==1 else a.GOLD,130.,.21+.023*gust)
 	if m.name=="gate":

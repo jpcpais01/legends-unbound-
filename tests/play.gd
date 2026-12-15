@@ -189,6 +189,7 @@ func check_grips():
 					# Undo the floor projection to measure the rigid object in 3D.
 					var physical = held.shaft
 					physical.y -= .5*physical.z
+					if k<4: physical *= a.upper_pose(state,t).get_scale().x
 					if absf(physical.length()-a.Arms.SIZE[k])>.001: rigid=false
 					var projected = Vector2.UP.rotated(angle)*held.view.z
 					if projected.distance_to(a.Arms.xy(held.shaft))>.001: rigid=false
@@ -504,7 +505,7 @@ func check_launches():
 					if item%6==4:
 						var radius = 65. if item==4 else 62.
 						var held = a.current_pose(item)
-						origin += Vector2.UP.rotated(held.rotation+pose.get_rotation())*radius*held.view.z
+						origin += Vector2.UP.rotated(held.rotation+pose.get_rotation())*radius*held.view.z*a.feet.stature
 					for shot in a.shots:
 						if (shot.p-Vector2.DOWN*shot.lift).distance_to(origin)>1.: valid = false
 					var released = a.Arms.pose(a,item,a.clip,a.CONTACT,a.face).rotation

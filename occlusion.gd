@@ -11,6 +11,12 @@ var canvas: Node2D
 var layers = 0
 var active = false
 var region: Rect2
+# The combatant list grows in painter order. Each surface receives
+# only the prefix already behind it, even when it lies between fighters.
+const LIMIT = 8
+var fighters = PackedVector4Array()
+var used = 0
+var combat_bounds: Rect2
 
 func target(parent,width):
 	var view = SubViewport.new()
@@ -30,6 +36,7 @@ func screen(view,shader):
 	return rect.material
 
 func install(a):
+	fighters.resize(LIMIT)
 	# Child viewports render first. This also keeps the pose and its
 	# coverage in sync during a fast turn or a weapon change.
 	result = target(a,2)
@@ -52,6 +59,8 @@ func install(a):
 	a.material.set_shader_parameter("coverage",result.get_texture())
 
 func begin(a,eye):
+	used = 0
+	a.material.set_shader_parameter("combat_view",smoothstep(0.,1.,a.combat_view))
 	layers = 0
 	active = false
 	var offset = a.stage3d.PIVOT-a.hero-Vector2.DOWN*a.wading.depth
@@ -77,7 +86,22 @@ func panel(frame,sheet,rect,source,color):
 	RenderingServer.canvas_item_add_texture_rect_region(rid,rect,sheet.get_rid(),source,Color(color,.1*layers))
 	active = true
 
+func fighter(m):
+	if used>=LIMIT or m.hp<=0 or m.exposure<=0.: return
+	var center = m.p-Vector2(0.,[42.,54.,54.,70.][m.k])
+	var size = [.78,.81,.89,1.14][m.k]
+	fighters[used] = Vector4(center.x,center.y,1./size,smoothstep(0.,1.,m.exposure))
+	var bounds = Rect2(center-Vector2.ONE*126.*size,Vector2.ONE*252.*size)
+	combat_bounds = bounds if used==0 else combat_bounds.merge(bounds)
+	used += 1
+
+func tag(bounds,front):
+	var count = used if used and bounds.intersects(combat_bounds) else 0
+	if not front and count==0: return 1.
+	return (1.+count)/32. + (0. if front else .5)
+
 func finish(a):
+	if used: a.material.set_shader_parameter("fighters",fighters)
 	a.material.set_shader_parameter("has_blockers",active)
 	if not active: return
 	count.set_shader_parameter("tile",a.knight_tile.position)

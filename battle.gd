@@ -69,6 +69,8 @@ var clock = 0.
 const CONTACT = 1./3.
 const TRAIL_TIME = .104
 var swing = 0.
+var combat_view = 0.
+var reveal_until = -1.
 var contact_frame = CONTACT
 var duration = .32
 var velocity = Vector2.ZERO
@@ -276,6 +278,8 @@ func reset(prepared=false):
 	guard_button = -1
 	ward_time = 0.
 	swing = 0.
+	combat_view = 0.
+	reveal_until = -1.
 	notice = 0.
 	invul = 0.
 	storm = 0.
@@ -443,7 +447,7 @@ func dict_mob(p,k,health):
 	return {
 		"patrol":Patrol.new(p,k,offset),"home":p,"awake":false,"repath":0.,"via":p,"slot":Vector2.ZERO,
 		"p":p,"k":k,"hp":health,"max":health,"seed":offset,"wait":.6+randf(),
-		"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"reaction":Vector2.ZERO,
+		"wind":0.,"exposure":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"reaction":Vector2.ZERO,
 		"phase":0,"surge":0.,"surge_angle":0.,"rays":0,"turn":1,"rest_until":0.,"dir":wrapf(offset*TAU,-PI,PI),"stride":0.,"running":false,"recover":0.
 	}
 
@@ -657,6 +661,8 @@ func sparks(p,c,n):
 # Only an actual collision earns a refund. Auto-repeat and pre-existing
 # protection cannot earn one, and a volley spends the window just once.
 func incoming(amount,direction,attacker=null):
+	# A blocked attack still needs to be visible during the guard reaction.
+	reveal_until = maxf(reveal_until,clock+.30)
 	if invul<=0.:
 		fx("impact",hero-Vector2(0,49),RED,.18,[direction.angle(),false,49.])
 		hurt(amount)
@@ -680,6 +686,7 @@ func incoming(amount,direction,attacker=null):
 
 func hurt(amount):
 	if invul > 0: return
+	reveal_until = maxf(reveal_until,clock+.30)
 	if potions.remaining[potions.WARD]>0.: amount = maxi(1,roundi(amount*.5))
 	invul = .57
 	hp = maxi(0,hp-amount)
@@ -834,8 +841,9 @@ func upper_pose(state,t):
 		var drive_weight = smoothstep(0.,.19,t)*(1.-smoothstep(.72,1.,t))
 		offset += front*stride*sin(beat-.4)*2.1*drive_weight
 	tilt += stride*(.036+.026*feet.run_mix)*sin(beat-.53)
-	var pivot = hero+feet.weight-Vector2(0,45-wading.depth)
-	return Transform2D(tilt,pivot+(Vector2(0,45)+offset).rotated(tilt))
+	var pivot = hero+feet.weight-Vector2(0,45.*feet.stature-wading.depth)
+	var origin = pivot+(Vector2(0,45)+offset).rotated(tilt)*feet.stature
+	return Transform2D(tilt,Vector2.ONE*feet.stature,0.,origin)
 
 func release_kick(t):
 	var u = maxf(0.,t-CONTACT)
@@ -844,7 +852,7 @@ func release_kick(t):
 func launch_point(hand,item,angle,z):
 	if item%Gear.FAMILIES==5: return hand
 	# Both crystal centres lie on the longitudinal axis of the solid.
-	return hand+Vector2.UP.rotated(angle)*(65. if item==4 else 62.)*z
+	return hand+Vector2.UP.rotated(angle)*(65. if item==4 else 62.)*z*feet.stature
 
 func weapon_socket():
 	var t = progress()
@@ -857,7 +865,7 @@ func weapon_socket():
 # the caster to the socket too, so close targets and walls cannot be skipped.
 func launch(dir,speed,amount,c,lane=0,relic=-1):
 	var socket = weapon_socket()
-	var depth = (32. if attack_weapon==5 else 71.)*sin(attack_dir)
+	var depth = (32. if attack_weapon==5 else 71.)*sin(attack_dir)*feet.stature
 	var base = Vector2(socket.x,hero.y+depth)
 	var aim = target.p if target!=null else hero
 	var heading = base.direction_to(aim) if target!=null and (aim-base).dot(dir)>10. else dir
@@ -949,7 +957,10 @@ func cast(index, press=false, queued_age=INF):
 	close_grip = 0.
 	if index==0 and weapon<4 and focus!=null:
 		if velocity.dot(aim)>-24:
-			step = aim*clampf(distance-REACH[weapon]*.72,0.,20.)
+			# At full pike extension, step through the reach lost to
+			# shorter arms. The point must still physically touch.
+			var extension = Arms.REACH*(1.-feet.stature) if weapon==2 else 0.
+			step = aim*clampf(distance-REACH[weapon]*.72,0.,20.+extension)
 		# Fold the elbow to put the blade past the wrist in close quarters.
 		close_grip = 1.-smoothstep(33.,65.,distance-step.length())
 	if index!=0:
@@ -1078,7 +1089,7 @@ func advance_rush(f,t):
 func blade_at(t):
 	var held = Arms.pose(self,attack_item,clip,t,face)
 	var body = upper_pose(clip,t)
-	return [body*Arms.xy(held.grip),body*Arms.xy(held.tip),held.tip.z*.5]
+	return [body*Arms.xy(held.grip),body*Arms.xy(held.tip),held.tip.z*.5*feet.stature]
 
 func sweep_melee(previous_root,dt):
 	var end = minf(.55,progress())
@@ -1612,13 +1623,23 @@ func enemy_turn(m,dt):
 	m.stride += ground_delta.length()/(56.*Patrol.SCALE[m.k])
 	m.p = next
 
+# Follow committed attacks, not aggro. A short hold bridges combo gaps
+# and hit stop. Chase and patrol never start a reveal.
 func advance_mobs(dt):
+	var engaged = swing>0.
 	for m in mobs:
 		if m.hp>0:
 			var stride = m.stride
 			enemy_turn(m,dt)
 			sound.motion(m,stride,dt)
+			var attacking = m.wind>0. or m.surge>0. or m.recover>0.
+			engaged = engaged or attacking
+			if attacking or m.exposure>0.:
+				m.exposure = move_toward(m.exposure,float(attacking),dt/(.11 if attacking else .29))
 		if screen!="": return
+	if engaged: reveal_until = maxf(reveal_until,clock+.13)
+	var open = clock<reveal_until
+	combat_view = move_toward(combat_view,float(open),dt/(.09 if open else .38))
 
 # Choose the first surface hit by the swept flight segment, independent
 # of camp spawn order. This also covers a target inside the launch socket.
@@ -1657,6 +1678,13 @@ func advance_shot(s,dt):
 	if not s.launching: s.t -= dt
 	s.launching = false
 	if s.enemy:
+		# Keep the landing visible for a distant shot after its caster
+		# has recovered. Ignore passing shots and those behind walls.
+		var gap = hero-end
+		if not blocked and gap.length_squared()<11664. and gap.dot(s.v)>0.:
+			var closest = Geometry2D.get_closest_point_to_segment(hero,end,end+s.v*minf(s.t,.6))
+			if closest.distance_squared_to(hero)<42.*42. and world.clear_line(end,hero):
+				reveal_until = maxf(reveal_until,clock+.14)
 		var near = Geometry2D.get_closest_point_to_segment(hero,start,end)
 		if near.distance_squared_to(hero)<441. and world.clear_line(start,hero):
 			if invul<=0.: sparks(hero-Vector2(0,43),s.c,6)

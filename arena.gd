@@ -313,7 +313,9 @@ func _draw():
 			draw_polyline(m.path,Color(magic.GALE,.39*m.fade),7.)
 			draw_polyline(m.path,Color(Color.WHITE,m.fade),2.)
 		elif m.k==-4: grove.paint(self,m,cover.layers>0)
-		else: monster(m,false)
+		else:
+			monster(m,false)
+			cover.fighter(m)
 	cover.finish(self)
 	if gear.detail: grove.insects.airborne(self)
 	# The active pose is shared with the river reflection. The shader
@@ -622,14 +624,14 @@ func draw_hero(shadow_pass,held=null,actors=null):
 		upright.origin -= sink
 		material.set_shader_parameter("waterline",wading.depth)
 		material.set_shader_parameter("water_time",0. if gear.reduced_motion else clock)
-		stage3d.paint.set_shader_parameter("soak",wading.soak)
+		stage3d.paint.set_shader_parameter("soak",wading.soak/feet.stature)
 		knight_tile = stage3d.knight(self,held,upright,face)
 	var tint = Color.WHITE.lerp(Color(1.26,1.19,1.11),minf(1.,maxf(invul-.39,0.)*4))
 	if shadow_pass:
 		var opacity = 1.-smoothstep(0.,19.,wading.depth)
 		if opacity>0.:
-			shadow(hero,21.*opacity)
-			for i in 2: shadow(feet.sole[i],maxf(2.,10.-feet.lift[i]*.42)*opacity)
+			shadow(hero,21.*opacity*feet.stature)
+			for i in 2: shadow(feet.sole[i],maxf(2.,10.-feet.lift[i]*.42)*opacity*feet.stature)
 			cast_silhouette(knight_tile,hero,hero,.34*opacity)
 		# Sort exposed surfaces of the same depth-tested model around
 		# intervening actors and props. The shader partitions in floor depth.
@@ -641,7 +643,7 @@ func draw_hero(shadow_pass,held=null,actors=null):
 	if pending and (action or attack_weapon>=4):
 		var focus = weapon_socket() if attack_weapon>=4 and action!=2 else body*Arms.xy(held.grip)
 		magic.charge(self,focus,progress()/CONTACT)
-	if invul>.55: halo(hero-Vector2(0,51),ICE,52.,.37)
+	if invul>.55: halo(hero-Vector2(0,51)*feet.stature,ICE,52.*feet.stature,.37)
 
 func meadow_air(size):
 	# Chaff turns edge-on and settles as the road reaches the gate.

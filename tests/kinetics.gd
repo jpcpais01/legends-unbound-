@@ -62,9 +62,38 @@ func stride(fps):
 	check(gait.drape.is_zero_approx() and gait.drape_rate.is_zero_approx() and gait.turn_lag==0.,
 		"no inherited inertia after a teleport at %d FPS"%fps)
 
+func check_knight(probe):
+	var gait = Feet.new()
+	var a = {"hero":Vector2(350,200),"feet":gait,"gear":{"equipped":[0,0,0,0,0]},"clock":0.}
+	var held = preload("res://arms.gd").Pose.new()
+	held.model = Basis.IDENTITY
+	held.rig = [[Vector3.RIGHT,Vector3.UP,Vector3.BACK],[Vector3.LEFT,Vector3.DOWN,Vector3.FORWARD],0.]
+	var grounded = true
+	var scaled = true
+	for row in 16:
+		var angle = row*TAU/16.
+		gait.reset(a.hero,angle)
+		for frame in 48:
+			var step = Vector2.from_angle(angle)*(1. if frame<24 else 2.85)
+			a.hero += step
+			gait.advance(a.hero,step,angle,1./60.,false)
+			probe.knight(a,held,Transform2D(0.,a.hero+gait.weight),angle)
+			for leg in 2:
+				var p = probe.parts.boot0[leg].origin
+				var ankle = a.hero+Vector2(p.x,-p.y)-Cast.PIVOT
+				var ground = ankle+Vector2.DOWN*(Feet.ANKLE_HEIGHT+gait.lift[leg])*.88
+				if ground.distance_to(gait.sole[leg])>.001: grounded = false
+			var width = probe.parts.chest0[0].basis.x
+			if absf((Cast.PROJECTION.inverse()*width).length()-.88)>.001: scaled = false
+	probe.knight(a,held,Transform2D.IDENTITY,0.,true)
+	var full = (Cast.PROJECTION.inverse()*probe.parts.chest0[0].basis.x).length()
+	check(grounded,"rendered boots stay on the world foot tracks in all 16 directions")
+	check(scaled and is_equal_approx(full,1.),"world rig is 12% smaller and the inspection model stays full size")
+
 func _initialize():
 	for fps in [20,30,60,120]: stride(fps)
 	var probe = Probe.new()
+	check_knight(probe)
 	var stable = true
 	var anchored = true
 	for k in [0,2,3]:

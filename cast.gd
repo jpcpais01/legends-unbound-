@@ -15,7 +15,7 @@ var used = 0
 var frame = -1
 var lens = Camera3D.new()
 var paint = ShaderMaterial.new()
-var preview_feet = Feet.new()
+var preview_feet = Feet.new(1.)
 
 static func read_models():
 	var f = FileAccess.open("res://art/cast.meshbin",FileAccess.READ)
@@ -131,13 +131,13 @@ func knight(a,held,body,face,preview=false):
 	var turn = heading(face)
 	var tilt = Basis(UP,-body.get_rotation())
 	var offset = body.origin-a.hero if not preview else Vector2.ZERO
-	var root = at(base(rect)+Vector3(offset.x,-offset.y,0.),tilt*PROJECTION)
+	var root = at(base(rect)+Vector3(offset.x,-offset.y,0.),tilt*PROJECTION*feet.stature)
 	var chest = root*at(Vector3.ZERO,turn)
 	var twist = held.twist
 	var lean = held.lean
 	var plate = spin(twist)
 	var floor_basis = Basis(Vector3.RIGHT,Vector3(0,-.75,1.),Vector3(0,1,.5))
-	var belt = at(base(rect)+Vector3(feet.shift.x,-feet.shift.y*.75,feet.shift.y),floor_basis)
+	var belt = at(base(rect)+Vector3(feet.shift.x,-feet.shift.y*.75,feet.shift.y),floor_basis*feet.stature)
 	skeleton(belt,feet,e[3])
 	put("skirt%d"%e[1],belt*at(Vector3(0,0,45.-feet.dip),heading(feet.hip_angle())))
 	put("chest%d"%e[1],chest*at(Vector3(0,lean*1.03,70),plate*Basis(Vector3.RIGHT,-lean/28.))*at(Vector3(0,0,-70)))

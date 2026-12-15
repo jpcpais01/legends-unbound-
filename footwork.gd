@@ -2,6 +2,10 @@ extends RefCounted
 
 # Contacts are locked in world space. At a run the trailing boot pushes
 # off before the leading one lands, so both boots can be airborne.
+# World pixels per rig unit. Keep foot plants in world coordinates
+# while the knee solver works in the mesh's original bone lengths.
+const WORLD_SCALE = .88
+var stature: float
 const FLOOR = Vector2(1.,.75)
 const BONE = 20.25
 const HIP_HEIGHT = 45.5
@@ -48,11 +52,14 @@ var turn_lag = 0.
 var drape = Vector3.ZERO
 var drape_rate = Vector3.ZERO
 
+func _init(size_factor=WORLD_SCALE):
+	stature = size_factor
+
 func stance(i):
 	var front = Vector2.from_angle(facing)
 	var side = 1. if i==0 else -1.
 	var spread = smoothstep(5.,92.,speed)
-	return (front.orthogonal()*(8.5-3.6*spread-.7*run_mix)+front*(5.5+brace*6.)*(1.-smoothstep(5.,65.,speed)))*FLOOR*side
+	return (front.orthogonal()*(8.5-3.6*spread-.7*run_mix)+front*(5.5+brace*6.)*(1.-smoothstep(5.,65.,speed)))*FLOOR*side*stature
 
 func reset(point,angle,keep_drag=false):
 	active = -1
@@ -186,7 +193,7 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 		var i = active
 		var fast = rate<8. or (u>0. and velocity.dot(goal-origin)<0.)
 		# Finish the swing before the supporting leg runs out of reach.
-		var support = (point-sole[1-i])/FLOOR+hip_offset(1-i)
+		var support = (point-sole[1-i])/FLOOR+hip_offset(1-i)*stature
 		if not fast and u<.7:
 			pace = lerpf(pace,cadence*(.5 if first_step else 1.),1.-exp(-dt*31.))
 			stride_height = move_toward(stride_height,step_height(speed),dt*65.)
@@ -208,7 +215,7 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 			goal = prediction
 		elif u<.94 or fast:
 			goal = goal.lerp(prediction,1.-exp(-dt*38.))
-		var root = point+hip_offset(i)*FLOOR
+		var root = point+hip_offset(i)*FLOOR*stature
 		var reach = 17.+until_contact*ground_rate
 		var landing = root+((goal-root)/FLOOR).limit_length(reach)*FLOOR
 		# Swing around the support boot on sharp changes of direction.
@@ -292,23 +299,23 @@ func solve(point,dt=0.):
 	var run = 1.65+2.9*cos(TAU*(u-.195))
 	var compression = lerpf(walk,run,run_mix)*smoothstep(8.,65.,speed)+flex
 	for i in 2:
-		var span = (sole[i]-point)/FLOOR-shift-hip_offset(i)
+		var span = ((sole[i]-point)/FLOOR-shift)/stature-hip_offset(i)
 		var vertical = sqrt(maxf(0.,4.*BONE*BONE-span.length_squared()))
 		compression = maxf(compression,HIP_HEIGHT-ANKLE_HEIGHT-lift[i]-vertical+.55)
 	dip = lerpf(dip,minf(compression,4.2+flex*.7),1.-exp(-dt*24.) if dt else 1.)
-	weight = shift*FLOOR+Vector2.DOWN*dip
+	weight = shift*FLOOR+Vector2.DOWN*dip*stature
 	for i in 2:
 		var front = Vector2.from_angle(lerp_angle(facing,heading[i],.35))
 		var lateral = hip_offset(i)
 		front = (front+lateral*.023).normalized()
 		var root = Vector3(lateral.x,lateral.y,HIP_HEIGHT-dip)
-		var foot = (sole[i]-point)/FLOOR-shift
+		var foot = ((sole[i]-point)/FLOOR-shift)/stature
 		var end = Vector3(foot.x,foot.y,ANKLE_HEIGHT+lift[i])
 		var axis = end-root
 		var bend = Vector3(front.x,front.y,0.).slide(axis.normalized()).normalized()
 		var height = sqrt(maxf(4.,BONE*BONE-axis.length_squared()*.25))
 		var mid = root.lerp(end,.5)+bend*height
 		spatial[i] = [root,mid,end]
-		hip[i] = point+shift*FLOOR+Vector2(root.x,root.y*FLOOR.y-root.z)
-		knee[i] = point+shift*FLOOR+Vector2(mid.x,mid.y*FLOOR.y-mid.z)
-		ankle[i] = sole[i]-Vector2(0,ANKLE_HEIGHT+lift[i])
+		hip[i] = point+shift*FLOOR+Vector2(root.x,root.y*FLOOR.y-root.z)*stature
+		knee[i] = point+shift*FLOOR+Vector2(mid.x,mid.y*FLOOR.y-mid.z)*stature
+		ankle[i] = sole[i]-Vector2(0,ANKLE_HEIGHT+lift[i])*stature

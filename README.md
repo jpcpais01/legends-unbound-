@@ -10,6 +10,14 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Knight scale and combat visibility · v0.22.4
+
+The knight stands 12% shorter and narrower in the world. The camera and equipment preview keep their original scale. Boot placement, armor, cape, ranged gear, projectile sockets and contact shadows follow the smaller rig. Melee weapons retain their reach, with a slightly longer step for distant pike strikes.
+
+During a swing, a guard or an incoming attack, the branches and masonry in front of the knight soften in a small area around the action. Each attacking enemy gets a separate opening from its warning through recovery. Overlapping openings use the stronger fade. Standing near a tree, looting or being chased leaves the scenery solid. The gold contour still requires more than 40% of the knight to be hidden.
+
+Run `tests/combat_view.gd` with a graphical 960×540 display and an empty save directory to check the timing and compare the tree and roof pixels before, during and after combat.
+
 ## Bells of the Rill · v0.22.3
 
 Starfall Priory and Water Abbey have a deep D bell and a smaller A bell that answers from the opposite tower. Three more hang in the open galleries along the cider road. Each casting swings from an iron-bound beam. Its striker recoils independently and the bronze continues to resonate as it settles. The camera lifts near the steps during quiet exploration. Reduced motion keeps the bells and framing still. The Sunmeads remain quiet.
