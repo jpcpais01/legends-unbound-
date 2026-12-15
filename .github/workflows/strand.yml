@@ -2,52 +2,82 @@ name: Starfall Strand playtest
 on:
   push:
     branches: [feature/starfall-strand]
-    paths: ['.github/workflows/strand.yml', 'tests/prologue.gd']
-  workflow_dispatch:
+    paths: ['tests/prologue.gd']
 permissions:
   contents: read
 jobs:
   opening:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
+    env:
+      LIBGL_ALWAYS_SOFTWARE: 1
+      STRAND_PREVIEW: 1
+      OPENBLAS_NUM_THREADS: 1
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.12.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Prepare the artwork and game tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg xvfb
           pip install Pillow==13.0.0 numpy==2.3.5 scipy==1.17.0
+          npm install --prefix /tmp/lu-art sharp@0.35.5
+          echo "NODE_PATH=/tmp/lu-art/node_modules" >> "$GITHUB_ENV"
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot.zip
           unzip -q /tmp/godot.zip -d /tmp
           mv /tmp/Godot_v4.7.2-stable_linux.x86_64 /tmp/godot
           /tmp/godot --version
       - name: Rebuild the coast, score, illuminated map and region cards
         run: |
-          OPENBLAS_NUM_THREADS=1 python tools/strand_score.py
+          python tools/strand_score.py
           PYTHONPATH=tools python -c 'import horizon; horizon.landscapes()'
           python tools/strand.py
           PYTHONPATH=tools python -c 'import illuminations; illuminations.atlas()'
-          test -f tests/prologue.gd || exit 0
           /tmp/godot --headless --import
       - name: Follow the golden swallow
-        if: hashFiles('tests/prologue.gd') != ''
         run: |
-          export LIBGL_ALWAYS_SOFTWARE=1
-          for suite in prologue home audio mix; do
+          for suite in prologue home audio mix updates aurelis routes play; do
             export XDG_DATA_HOME="$(mktemp -d)"
-            timeout 180 xvfb-run -a /tmp/godot --resolution 1280x720 --audio-driver Dummy -s "tests/$suite.gd" 2>&1 | tee "/tmp/$suite.log"
-            ! grep -E 'SCRIPT ERROR|FAIL|Parse Error' "/tmp/$suite.log" || exit 1
+            mode='--headless'
+            case "$suite" in home|prologue) mode='--resolution 1280x720';; esac
+            timeout 240 xvfb-run -a /tmp/godot $mode --audio-driver Dummy -s "tests/$suite.gd" 2>&1 | tee "/tmp/$suite.log"
+            ! grep -E 'ERROR:|FAIL|Parse Error' "/tmp/$suite.log" || exit 1
           done
         shell: bash
+      - name: Record a continuous playthrough with the new score
+        run: |
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 540 xvfb-run -a /tmp/godot --resolution 1280x720 --write-movie /tmp/strand.avi --fixed-fps 30 -s tests/strand_reel.gd
+          ffmpeg -loglevel error -i /tmp/strand.avi -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 20 -c:a aac -b:a 192k -movflags +faststart /tmp/Starfall-Strand.mp4
+          ffprobe -v error -show_entries stream=codec_type,codec_name,duration,width,height /tmp/Starfall-Strand.mp4
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: strand-preview
+          name: Starfall-Strand-gameplay
+          path: |
+            /tmp/strand-*.png
+            /tmp/Starfall-Strand.mp4
+          retention-days: 30
+      - name: Rebuild and compare the entire art set
+        run: ./tests/rebuild-art.sh
+      - name: Prepare the checked resources
+        run: |
+          mkdir -p docs
+          cp /tmp/strand-beach.png docs/strand.png
+          cp /tmp/strand-chart.png docs/strand-chart.png
+          for n in arrival beach step-3 chart step-7 step-8; do
+            ffmpeg -loglevel error -i "/tmp/strand-$n.png" -vf scale=800:-2 -q:v 3 "/tmp/strand-$n.jpg"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strand-resources
+          retention-days: 7
           path: |
             art/strand*
             art/headland*
@@ -56,5 +86,31 @@ jobs:
             audio/gull*
             audio/lesson*
             audio/surf*
-            /tmp/strand-*.png
+            docs/strand*.png
+            herald.gd.uid
+            strand.gd.uid
+            tests/strand_reel.gd.uid
+            tests/prologue.gd.uid
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strand-contact
+          path: /tmp/strand-*.jpg
           retention-days: 7
+  assets:
+    needs: opening
+    if: github.ref == 'refs/heads/feature/starfall-strand'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: strand-resources
+      - name: Save reproducible assets only on this playtest branch
+        run: |
+          git add art/strand* art/headland* art/regions.png audio/{strand,gull,lesson,surf}* docs/strand*.png herald.gd.uid strand.gd.uid tests/{prologue,strand_reel}.gd.uid
+          git diff --cached --stat
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Bake and verify the Starfall Strand chapter'
+          git push origin HEAD:refs/heads/feature/starfall-strand
