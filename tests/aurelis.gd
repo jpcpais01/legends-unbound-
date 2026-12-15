@@ -47,7 +47,7 @@ func run():
 		var count = 0
 		for row in region.grid: count += row.count("1")+row.count("2")
 		cells.append(count)
-	check(cells.back()>cells.slice(0,3).max(),"Aurelis has the most reachable street and garden area")
+	check(cells[w.CITY]>cells.slice(0,w.CITY).max() and cells[w.CITY]>cells[w.PROLOGUE],"Aurelis has the most reachable street and garden area")
 	a._process(.05)
 	check(a.overlooking and a.camera.distance_to(a.hero)>800.,"the establishing shot frames the minster")
 	var press = InputEventScreenTouch.new()
