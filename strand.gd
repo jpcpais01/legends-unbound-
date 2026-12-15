@@ -19,7 +19,28 @@ var velocity = Vector2.ZERO
 var heading = Vector2.RIGHT
 var flourish = 0.
 
+enum Flight { LEAD, LAND, REST, LAUNCH }
+var flight := Flight.LEAD
+var flight_age := 0.
+var waiting := 0.
+var stay_at := Vector2.INF
+var approach := Vector2.ZERO
+var route_target := Vector2.INF
+var seat := Vector2.ZERO
+var boughs := []
+var branch := {}
+var planted := false
+var lift_start := 0.
+var call_after := 0.
+
 func reset():
+	change_flight(Flight.LEAD)
+	waiting = 0.
+	route_target = Vector2.INF
+	planted = false
+	boughs.clear()
+	branch = {}
+	call_after = 0.
 	bird = Vector2.INF
 	read_map = false
 	tried.fill(false)
@@ -93,43 +114,172 @@ func threat_distance(a):
 		if m.hp>0: nearest = minf(nearest,m.p.distance_to(a.hero))
 	return nearest
 
+func plant_branches(a):
+	planted = true
+	if a is Dictionary and not a.has("grove"): return
+	# Permanent low forks, on the side facing the path. Use the same
+	# branch geometry, wind and depth anchor as the local shore birds.
+	for tree in a.grove.trees:
+		var oak: bool = tree.name=="oak"
+		var side := 1.
+		var best := INF
+		for node in a.world.data.nodes:
+			var d: float = tree.p.distance_squared_to(node)
+			if d<best:
+				best = d
+				side = 1. if node.x>=tree.p.x else -1.
+		var span: float = (55. if oak else 33.)*tree.crown.x
+		var lift: float = clampf((62. if oak else 55.)*tree.crown.y,103.,137.)
+		var root: Vector2 = tree.p-Vector2(0,lift*.69)
+		boughs.append({"tree":tree,"root":root,"phase":tree.p.x*.17,
+				"home":tree.p+Vector2(side*span,4.),"lift":lift+4.})
+
+func gather(a,actors,view):
+	if not planted: return
+	var box: Rect2 = view.grow(32.)
+	for b in boughs:
+		if box.has_point(b.home-Vector2(0,b.lift)) or box.has_point(b.root):
+			actors.append({"k":-14,"p":b.tree.p+Vector2(0,.1),"b":b})
+
+func pick_seat(a,aim: Vector2,goal: Vector2) -> bool:
+	branch = {}
+	var best := INF
+	for b in boughs:
+		var pos: Vector2 = b.home-Vector2(0,b.lift)
+		var offset: Vector2 = pos-a.hero
+		# A perch must stay close, visible and on the way to the objective.
+		if offset.y>117. or offset.y< -168. or offset.length()>232. or offset.dot(aim)<12.: continue
+		if offset.distance_to(Vector2(0,-52))<76.: continue
+		var score: float = pos.distance_squared_to(goal-Vector2(0,39.))
+		if score>=best or score>238.*238.: continue
+		best = score
+		branch = b
+	if branch:
+		seat = branch.home
+		herald.support = branch.lift
+		return true
+	# Beach and bridge landings need dry footing, away from the player,
+	# potions and destination markers. Prefer the leading side of the path.
+	var world = a.world
+	for reach in [112.,91.,133.,77.]:
+		for offset in [.22,-.22,.0,.48,-.48]:
+			var p: Vector2 = a.hero+aim.rotated(offset)*reach
+			if p.y-a.hero.y>117. or p.distance_to(a.hero-Vector2(0,47))<64.: continue
+			if not world.walkable(p) or world.wet(p) or not world.clear_line(a.hero,p): continue
+			if p.distance_to(world.destination)<54.: continue
+			var clear := true
+			if not (a is Dictionary) or a.has("potions"):
+				for bottle in a.potions.bottles:
+					if p.distance_to(bottle.p)<46.: clear=false
+			if not clear: continue
+			seat = p
+			herald.support = 0.
+			return true
+	return false
+
+func change_flight(next: Flight):
+	flight = next
+	flight_age = 0.
+
+func guide_call(a,flutter):
+	if a is Dictionary and not a.has("sound"): return
+	if a.clock<call_after or herald.retreat>.01: return
+	a.sound.bird_call(bird,flutter,true)
+	call_after = a.clock+(2. if flutter else 1.)
+
 func fly(a,dt):
 	var w = a.world
-	var point = w.waypoint(a.hero,w.route,10)
-	var aim = a.hero.direction_to(point)
-	var goal = a.hero.move_toward(point,129.)
-	# Yield the focus to nearby enemies. Ease the swallow out of sight before
-	# the player closes to striking distance, even on a treasure detour.
-	var retreat = 1.-smoothstep(215.,305.,threat_distance(a))
-	herald.retreat = retreat if bird==Vector2.INF or a.gear.reduced_motion else move_toward(herald.retreat,retreat,4.*dt)
+	if not planted: plant_branches(a)
+	var point: Vector2 = w.waypoint(a.hero,w.route,10)
+	var aim: Vector2 = a.hero.direction_to(point)
+	if aim==Vector2.ZERO: aim = heading
+	var goal: Vector2 = a.hero.move_toward(point,129.)
+	var reduced: bool = a.gear.reduced_motion
+	var threat: float = 1.-smoothstep(215.,305.,threat_distance(a))
+	herald.retreat = threat if bird==Vector2.INF or reduced else move_toward(herald.retreat,threat,4.*dt)
+	var marker := false
 	if w.destination in w.data.shrines and w.destination.distance_to(a.hero)<216.:
-		# Fly beside the sun disc, pointing at it instead of crossing the gold.
 		var side = -1. if a.hero.x<w.destination.x else 1.
 		goal = w.destination+Vector2(79.*side,-59.)
 		aim = Vector2(-side,0.)
+		marker = true
 	elif w.unlocked and w.pinned==Vector2.INF and a.hero.distance_to(w.data.exit)<192.:
 		goal = w.data.exit+Vector2(94.,-79.)
+		marker = true
 	elif goal.distance_to(a.hero)<52.:
 		goal += Vector2(44,-40)
-	var still = a.gear.reduced_motion
 	if bird==Vector2.INF or bird.distance_to(goal)>530.:
 		herald.wake.clear()
+		herald.tuck = 0.
+		herald.toe = 0.
+		branch = {}
 		bird = goal
-		heading = aim if aim.length_squared()>.01 else Vector2.RIGHT
+		heading = aim
 		velocity = Vector2.ZERO
-	var drift = Vector2.ZERO if still else herald.drift()
-	var delta = goal+aim*drift.x+aim.orthogonal()*drift.y-bird
-	# A damped chase takes the chatter out of cell-to-cell path changes.
-	# On a detour, turn into the new path before pointing down it again.
-	velocity = velocity.lerp((delta*7.).limit_length(425.),1.-exp(-dt*15.))
-	bird += velocity*dt
-	if not still:
-		aim = aim.rotated(-.15*cos(herald.time*1.72)*(1.-herald.cruise))
-	if aim==Vector2.ZERO: aim = heading
-	var pursuit = smoothstep(42.,86.,delta.length())
-	var turn = heading.angle_to(aim.rotated(aim.angle_to(delta)*pursuit))
+		change_flight(Flight.LEAD)
+		herald.settle = 0.
+		herald.support = 0.
+		stay_at = a.hero
+		waiting = 0.
+	var move: bool = a.hero.distance_squared_to(stay_at)>3.*3.
+	var redirect: bool = route_target!=w.destination or marker or threat>.01
+	route_target = w.destination
+	if move or redirect:
+		stay_at = a.hero
+		waiting = 0.
+		if flight in [Flight.LAND,Flight.REST]:
+			if flight==Flight.REST: guide_call(a,true)
+			lift_start = herald.settle
+			change_flight(Flight.LAUNCH)
+	else: waiting += dt
+	if flight==Flight.LEAD and waiting>1.18:
+		if pick_seat(a,aim,goal):
+			change_flight(Flight.LAND)
+			approach = bird
+		else: waiting = .35
+	flight_age += dt
+	var old: Vector2 = bird
+	herald.brake = 0.
+	herald.thrust = 0.
+	if flight in [Flight.LAND,Flight.REST]:
+		var perch := seat
+		if branch: perch += a.roosts.sway(a,branch)
+		if flight==Flight.LAND:
+			var u := minf(1.,flight_age/(.72 if not branch else .94))
+			var arc := 0. if reduced else 17.*sin(PI*u)*sin(PI*u)
+			bird = approach.lerp(perch,smoothstep(0.,1.,u))+aim.orthogonal()*arc
+			herald.settle = smoothstep(.10,.93,u)
+			herald.brake = smoothstep(.17,.61,u)
+			var travel_dir: Vector2 = perch-Vector2(0,herald.support+8.)-approach+Vector2(0,55.)
+			if travel_dir.length_squared()>45.*45.:
+				aim = aim.rotated(aim.angle_to(travel_dir)*(1.-smoothstep(.48,.97,u)))
+			if u>=1.:
+				change_flight(Flight.REST)
+				guide_call(a,false)
+		else:
+			bird = perch
+			herald.brake = 1.-smoothstep(0.,.26,flight_age)
+		velocity = (bird-old)/dt if dt>0. else Vector2.ZERO
+	else:
+		var drift: Vector2 = Vector2.ZERO if reduced else herald.drift()
+		if flight==Flight.LAUNCH:
+			var u := minf(1.,flight_age/.41)
+			herald.settle = lift_start*(1.-smoothstep(0.,1.,u))
+			herald.thrust = 1.-smoothstep(.44,1.,u)
+			if u>=1.:
+				change_flight(Flight.LEAD)
+				branch = {}
+				herald.support = 0.
+		var delta: Vector2 = goal+aim*drift.x+aim.orthogonal()*drift.y-bird
+		var jump := smoothstep(.0,.11,flight_age) if flight==Flight.LAUNCH else 1.
+		velocity = velocity.lerp((delta*7.).limit_length(425.*jump),1.-exp(-dt*15.))
+		bird += velocity*dt
+		if not reduced: aim = aim.rotated(-.15*cos(herald.time*1.72)*(1.-herald.cruise))
+		var pursuit = smoothstep(42.,86.,delta.length())
+		aim = aim.rotated(aim.angle_to(delta)*pursuit)
+	var turn = heading.angle_to(aim)
 	heading = heading.rotated(clampf(turn*(1.-exp(-dt*8.)),-dt*8.,dt*8.)).normalized()
-	herald.advance(dt,velocity.length(),turn,still,bird,heading)
+	herald.advance(dt,velocity.length(),turn,reduced,bird,heading)
 	flourish = maxf(0.,flourish-1.25*dt)
 
 func marker(a):

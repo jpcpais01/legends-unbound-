@@ -10,6 +10,12 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## The golden swallow · v0.24.2
+
+In **Begin Journey → Starfall Strand**, follow the swallow from Pilgrim’s Beach. Watch the wings sweep down and fold on the return stroke. The bird banks into bends and glides between bursts of wingbeats.
+
+Pause for a moment and it looks for a low branch ahead or settles on a dry patch beside the path. Watch for a glance, a tail flick and an occasional stretch. Start moving or pick a different route on the map and it takes flight again. Reduced motion keeps a smaller wingbeat and leaves out the drifting sparks.
+
 ## Faster grass and scene rendering · v0.24.1
 
 The Android test build uses Godot's optimized release runtime and the existing signing certificate. Install over the previous version to keep your progress. World detail, frame limits and saved preferences are unchanged.

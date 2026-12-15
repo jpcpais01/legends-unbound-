@@ -14,70 +14,106 @@ const UP = Vector2(0,-.63)
 const GLINT_INTERVAL = .06
 const MAX_GLINTS = 9
 var _empty_uv = PackedVector2Array()
-var retreat = 0.
-var time = 0.
-var beat = 0.
-var power = 0.
-var bank = 0.
-var cruise = 0.
+var retreat := 0.
+var time := 0.
+var beat := 0.
+var power := 0.
+var bank := 0.
+var cruise := 0.
 var wake = PackedVector3Array()
-var wake_time = 0.
+var wake_time := 0.
+
+# Flight, braking, contact and wing folding have different timing.
+# The guide's feet can meet a branch while the wings are still open.
+var settle := 0.
+var support := 0.
+var brake := 0.
+var thrust := 0.
+var tuck := 0.
+var reduced := false
+var rest_time := 0.
+var toe := 0.
 
 func advance(dt:float,speed:float,turn:float,still:bool,at:Vector2,heading:Vector2):
-	if still:
-		time = 0.
-		beat = 0.
-		power = 0.
-		bank = 0.
-		cruise = 0.
-		wake.clear()
-		wake_time = 0.
-		return
+	reduced = still
 	time += dt
-	cruise = lerpf(cruise,smoothstep(30.,165.,speed),1.-exp(-dt*5.))
+	var easing := 1.-exp(-dt*6.)
+	cruise = lerpf(cruise,smoothstep(30.,165.,speed),easing)
 	bank = lerpf(bank,clampf(turn*.65,-.56,.56),1.-exp(-dt*8.))
-	# Short, supple strokes into the sea breeze when waiting. Once the
-	# knight sets off, let the swallow coast on the lift of each burst.
-	beat += TAU*dt*(4.7+.23*sin(time*4.)-.48*cruise)
-	var cycle = fposmod(beat/TAU,7.)
-	var coast = smoothstep(3.75,4.7,cycle)*(1.-smoothstep(6.18,7.,cycle))
-	power = (1.-coast*lerpf(.5,1.,cruise))*smoothstep(0.,.75,beat/TAU)
-
-	# Drop a glint from alternating tail feathers. Leave them in the world
-	# so that a turn traces a curve rather than swinging a rigid trail.
-	if retreat>.01:
+	var seated := settle>.995 and thrust==0.
+	rest_time = rest_time+dt if seated else 0.
+	toe = move_toward(toe,smoothstep(.57,.97,settle),dt*8.)
+	var folded := tuck>=.999
+	tuck = move_toward(tuck,1. if seated else 0.,dt*(3.45 if seated else 7.5))
+	if seated:
+		# After a long pause, stretch and re-fold the wings in two
+		# quick beats. Keep both feet planted and leave no trail.
+		var stretch := fposmod(rest_time+1.3,6.7)
+		if not reduced and stretch<.55:
+			var effort := sin(PI*stretch/.55)
+			tuck = 1.-.78*effort
+			beat = PI*.5+TAU*2.*stretch/.55
+			power = effort
+		else: power = move_toward(power,0.,dt*6.)
+	else:
+		if folded: beat = TAU*floorf(beat/TAU)+PI*.57
+		# A broad lifting stroke, a faster push and a swept-back recovery.
+		var hz := 3.55+.45*cruise+.16*sin(time*3.1)+.86*brake+1.15*thrust
+		beat += TAU*dt*hz
+		var cycle := fposmod(beat/TAU,6.)
+		var coast := smoothstep(3.47,4.,cycle)*(1.-smoothstep(5.35,6.,cycle))
+		var drive := maxf(maxf(brake,thrust),smoothstep(.06,.46,absf(bank)))
+		power = 1.-coast*smoothstep(.43,.88,cruise)*(1.-drive)
+		if still: power *= .57
+	if retreat>.01 or still or settle>.52:
 		wake.clear()
 		wake_time = time
 	elif time>=wake_time:
 		wake_time += GLINT_INTERVAL
-		var point = at-Vector2(0,altitude())-heading*25.+heading.orthogonal()*sin(beat*1.9)*7.
+		var point := at-Vector2(0,altitude())-heading*25.+heading.orthogonal()*sin(beat*1.9)*7.
 		wake.append(Vector3(point.x,point.y,time))
 		if wake.size()>MAX_GLINTS: wake.remove_at(0)
 
-func altitude():
-	# Crest at the end of the powered strokes and lose height on the glide.
-	var lift = lerpf(5.*sin(time*3.1),-6.*sin(beat/7.+.68),cruise)
-	return 55.+lift+2.*sin(time*5.4)-1.3*power*sin(beat-.8)
+func altitude() -> float:
+	var lift := lerpf(5.*sin(time*3.1),-6.*sin(beat/6.+.68),cruise)
+	var air := 55. if reduced else 55.+lift+1.8*sin(time*5.4)-2.4*power*sin(beat-.8)
+	var breath := 0. if reduced else .48*sin(rest_time*5.8)-1.4*exp(-rest_time*12.)*sin(rest_time*25.)
+	var leap := 0. if reduced else thrust*4.*settle*(1.-settle)*(16.+support*.18)
+	return lerpf(air,8.+support+breath,settle)+leap
 
 func drift():
 	return Vector2(11.*sin(time*2.7),15.*sin(time*1.72))*(1.-.52*cruise)
 
+func shadow(a,at:Vector2,direction:Vector2):
+	if retreat>=.98: return
+	var y := Vector2(-direction.y,direction.x*.57)
+	var spread := (1.-.51*power*absf(sin(beat-.49)))*(1.-tuck)
+	var ground := 1.-smoothstep(0.,35.,support*settle)
+	var height := altitude()
+	var offset := Vector2(.31,.28)*height
+	var fade := (1.-retreat)*ground
+	a.draw_set_transform(at+offset,0.,Vector2(1.,.51))
+	a.halo(Vector2.ZERO,Color("1e1634"),lerpf(23.,15.,settle),fade*(.51+.25*settle))
+	if spread>.05:
+		for s in [-1,1]:
+			a.halo(y*15.*s*spread,Color("251839"),16.*spread,.34*fade)
+	a.draw_set_transform(Vector2.ZERO)
+
+
 func paint(a, at:Vector2, direction:Vector2, glow:float):
 	if retreat>=.98: return
 	var fire = clampf(glow,0.,1.)
-	var f = Vector2(direction.x,direction.y/.78).normalized()
+	var f := Vector2(direction.x,direction.y/.78).normalized()
 	if f==Vector2.ZERO: f = Vector2.RIGHT
-	var x = Vector2(f.x,.78*f.y)
-	var y = Vector2(-f.y,.78*f.x)
-	var roll = bank+.11*sin(time*1.72)
-	var near_side = 1. if y.y>0. else -1.
-	var spread = 1.-.38*power*absf(sin(beat-.49))
-	a.draw_set_transform(at+Vector2(3,1),0.,Vector2(1.,.51)*(1.-retreat))
-	a.halo(Vector2.ZERO,Color("1e1634"),22.,.53)
-	for s in [-1,1]:
-		a.halo(Vector2(y.x,y.y*1.68)*14.*s*spread,Color("251839"),16.*spread,.31)
-	var center = at-Vector2(0,altitude()+5.*fire+retreat*75.)
+	var x := Vector2(f.x,.78*f.y)
+	var y := Vector2(-f.y,.78*f.x)
+	var near_side := 1. if y.y>0. else -1.
+	var roll := (bank+.08*sin(time*1.72))*(1.-tuck)
+	var pitch := .10*power*sin(beat+.35)+.31*brake+.17*thrust+.37*tuck
+	x = x*cos(pitch)+UP*sin(pitch)
+	var center := at-Vector2(0,altitude()+5.*fire*(1.-settle)+retreat*75.)
 	a.draw_set_transform(Vector2.ZERO)
+
 	for glint in wake:
 		var age = clampf((time-glint.z)/(MAX_GLINTS*GLINT_INTERVAL),0.,1.)
 		var p = Vector2(glint.x,glint.y+age*age*15.)
@@ -87,8 +123,14 @@ func paint(a, at:Vector2, direction:Vector2, glow:float):
 		if pulse>.66:
 			a.draw_line(p-Vector2(0,3),p+Vector2(0,3),Color(LIGHT,pulse),1.)
 	a.draw_set_transform(center,0.,Vector2.ONE*(1.-retreat))
-	a.halo(Vector2.ZERO,Color("ffbb39"),49.+15.*fire,.39+.24*fire)
+	a.halo(Vector2.ZERO,Color("ffbb39"),49.+15.*fire,.31+.24*fire-.13*tuck)
 	a.halo(Vector2.ZERO,Color("2c1722"),36.,.58)
+	if toe>.02:
+		# Explicit toes on the support. The belly rises independently.
+		for side in [-1,1]:
+			var foot := Vector2(side*2.5,lerpf(7.,altitude()-support,smoothstep(.96,1.,settle)))*toe
+			a.draw_line(x*side,foot,INK,1.8)
+			a.draw_line(foot-Vector2(1,0),foot+Vector2(2,0),BRONZE,1.4)
 	_tail(a,x,y)
 	_wing(a,x,y*(-near_side),near_side*roll)
 	_body(a,x,y)
@@ -102,13 +144,15 @@ func _panel(a,p:Vector2,q:Vector2,r:Vector2,s:Vector2,top:Color,bottom:Color):
 func _tail(a,x:Vector2,y:Vector2):
 	# A fanned rump and a deeply forked pair of trailing feathers. The
 	# streamers spread for braking, narrowing during a fast straight glide.
-	var sway = y*(-bank*7.+sin(time*4.)*1.5)+UP*(power*2.*sin(beat-1.6)+sin(time*6.))
-	var spread = 9.-3.*cruise+3.*absf(bank)
+	var twitch := 0. if reduced else tuck*pow(maxf(0.,cos(rest_time*2.2)),17.)*3.
+	var sway = y*(-bank*7.+sin(time*4.)*1.5)+UP*(power*2.*sin(beat-1.6)+sin(time*6.)+twitch)
+	sway += Vector2.UP*(tuck*3.+brake*3.)
+	var spread = 9.-3.*cruise+3.*absf(bank)+4.2*brake-5.5*tuck
 	var rump = -x*6.
 	var cleft = -x*15.+sway*.46
 	for s in [-1,1]:
 		var edge = -x*14.+y*s*4.2+sway*.43
-		var tip = -x*27.+y*s*spread+sway
+		var tip = -x*(27.-8.*tuck)+y*s*spread+sway
 		var root = rump+y*s*2.
 		var bend = cleft+y*s*.95
 		a.draw_polyline(PackedVector2Array([root,edge,tip,bend,cleft]),INK,2.4)
@@ -138,7 +182,10 @@ func _body(a,x:Vector2,y:Vector2):
 	a.draw_line(-x,x*1.6,LIGHT,1.8)
 
 func _head(a,x:Vector2,y:Vector2):
-	var head = x*7.8+UP*2.
+	# A resting swallow looks over its shoulder, then back down the path.
+	var glance := 0. if reduced else tuck*smoothstep(.18,.58,sin(rest_time*2.4-.7))
+	var head := x*7.8+UP*(2.+tuck*3.-glance*1.6)
+	x = x.rotated(glance*.63)
 	var bill = head+x*10.+Vector2.DOWN*.5
 	var n = Vector2(-x.y,x.x).normalized()
 	_panel(a,head-n*3.,bill,bill,head+n*3.,INK,INK)
@@ -159,17 +206,25 @@ func _head(a,x:Vector2,y:Vector2):
 		a.draw_circle(eye+Vector2(.33,-.46),.59,LIGHT)
 
 func _spars(x:Vector2,y:Vector2,roll:float):
-	# The elbow lifts first, with the wrist and flexible primaries following.
-	# During recovery the wrist draws in and the hand sweeps aft, slicing
-	# back through the air instead of tracing the downstroke in reverse.
-	var arm = .16+roll+.82*power*sin(beat)
-	var wrist = .1+roll+.86*power*sin(beat-.46)
-	var fingers = -.08+roll+.97*power*sin(beat-1.04)
-	var fold = power*smoothstep(-.14,.91,cos(beat-.24))
-	var shoulder = y*3.1+UP
-	var elbow = shoulder+(y*cos(arm)+UP*sin(arm))*7.5-x*(.3+2.6*fold)
-	var joint = elbow+(y*cos(wrist)+UP*sin(wrist))*8.+x*(1.-2.*fold)
-	var hand = (y*cos(fingers)+UP*sin(fingers))*(1.-.32*fold)-x*(.73+.4*fold)
+	# A downstroke carries a long, spread hand. On recovery the wrist
+	# flexes at the elbow and the primaries trail back toward the tail.
+	# Show the broad underside in the turn and a thin edge as it folds.
+	var phase := beat-.19*sin(2.*beat)
+	var arm := .12+roll+1.14*power*sin(phase)
+	var wrist := .09+roll+1.25*power*sin(phase-.49)
+	var fingers := -.07+roll+1.26*power*sin(phase-1.)
+	var fold := power*smoothstep(-.19,.92,cos(phase-.18))
+	# At the bottom of the stroke the inner wing drives forward.
+	# Let the longest primaries catch up before the wrist folds again.
+	var push := power*smoothstep(.02,.94,-sin(phase-.58))
+	var shoulder := y*3.+UP
+	var elbow := shoulder+(y*cos(arm)+UP*sin(arm))*8.3+x*(.6-3.1*fold+1.6*brake+1.6*push)
+	var joint := elbow+(y*cos(wrist)+UP*sin(wrist))*8.4+x*(1.9-4.8*fold+2.*brake+2.7*push)
+	var hand := (y*cos(fingers)+UP*sin(fingers))*(1.-.52*fold)-x*(.62+.51*fold-.21*brake-.44*push)
+	var closed := smoothstep(0.,1.,tuck)
+	elbow = elbow.lerp(y*4.6-x*2.+UP*2.,closed)
+	joint = joint.lerp(y*5.-x*5.+UP,closed)
+	hand = hand.lerp(-x*.58-y*.12,closed)
 	return [shoulder,elbow,joint,hand]
 
 func _wing(a,x:Vector2,y:Vector2,roll:float):
@@ -178,6 +233,12 @@ func _wing(a,x:Vector2,y:Vector2,roll:float):
 	var elbow = pose[1]
 	var wrist = pose[2]
 	var hand = pose[3]
+	if tuck>0.:
+		# Broad coverts wrap the body, while the long primaries overlap.
+		var compact := smoothstep(0.,1.,tuck)
+		var outer := y*(1.-.27*compact)
+		var axis := x*(1.-.70*compact)+outer*.68*compact
+		x = axis
 	var lead = [base+x*2.,elbow+x*3.9,wrist+x*4.2,wrist+hand*5.+x*5.7,
 		wrist+hand*11.+x*3.8,wrist+hand*17.-x*1.4]
 	var trail = [base-x*4.5,elbow-x*7.,wrist-x*9.,wrist+hand*5.-x*6.8,

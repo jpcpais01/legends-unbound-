@@ -251,14 +251,15 @@ func quiet(a):
 
 # Local calls come from individual birds. Share a cooldown across the flock
 # but let a single rush of wings follow a song when the player approaches.
-func bird_call(p:Vector2,flutter:bool):
+func bird_call(p:Vector2,flutter:bool,guide:=false):
 	var a = get_parent()
 	if not quiet(a): return
 	if flutter:
 		emit_at("wild/wings",p,-10.,.79 if a.area in [1,a.world.CITY] else 1.,.52,0,"wings",&"Ambience")
 	else:
 		var db = [-18.,-13.,-18.,-14.,-18.,-18.][a.area]
-		emit_at("wild/"+Song.CALLS[a.area],p,db,1.,1.4,0,"bird",&"Ambience")
+		var song = "swallow" if guide else Song.CALLS[a.area]
+		emit_at("wild/"+song,p,db,1.,1.4,0,"bird",&"Ambience")
 
 func chorus(a):
 	match a.area:

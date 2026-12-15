@@ -236,7 +236,9 @@ func _draw():
 	if gear.detail: shoal.draw(self,view)
 	Breezes.clearing(self,view)
 	grove.crossings(self,view)
-	if area==world.PROLOGUE: strand.marker(self)
+	if area==world.PROLOGUE:
+		strand.marker(self)
+		if strand.bird.is_finite(): strand.herald.shadow(self,strand.bird,strand.heading)
 	if timing: meter.mark(meter.GROUND)
 	var actor_view: Rect2 = view.grow(160.)
 	var actors = mobs.filter(func(m): return actor_view.has_point(m.p))
@@ -248,6 +250,7 @@ func _draw():
 	if gear.detail: fauna.gather(self,actors,view)
 	courtyard.gather(self,actors,view)
 	roosts.gather(self,actors,view)
+	if area==world.PROLOGUE: strand.gather(self,actors,view)
 	if gear.detail: litter.gather(self,actors,view)
 	if timing: meter.mark(meter.LIFE)
 	if not started: feet.reset(hero,face)
