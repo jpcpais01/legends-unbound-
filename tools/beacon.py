@@ -371,7 +371,7 @@ class Cutter(Coast):
                 self.line(pts,BLUE[1+h//6],3)
                 for i in range(-49,48,6):
                     k=3 if h%5==1 else 1 if h%5==0 else 2
-                    self.line([p(i,side,h),p(i+5,side,h)],BLUE[k])
+                    self.line([p(i,side,h),p(min(50,i+5),side,h)],BLUE[k])
             self.rod([p(j,side,19) for j in range(-50,51)])
             self.line([p(j,side,6) for j in range(-50,51)],GOLD[4])
             if side<0:
