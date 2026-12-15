@@ -5,6 +5,8 @@ uniform float wind;
 // airspeed along the spine and z is the last braking impulse.
 uniform vec3 drape;
 uniform float footbeat;
+uniform float soak;
+varying float damp;
 uniform float sweep;
 varying vec2 metal;
 varying float distance_out;
@@ -15,10 +17,15 @@ void vertex() {
 	metal = vec2(mod(UV.x,16.),UV.y);
 	// Attachment vertices at the neckline and crest stay fixed. Travelling
 	// waves in the free edges are evaluated before depth testing.
+	damp = 0.;
 	if (tag == 1.) {
+		// Track the wet seam in the resting cloth, before wind and turns.
+		// The scalloped edge and embroidered trim carry the same dye.
+		float seam = 73.+p.z+1.4*sin(p.x*.62)+.8*cos(p.x*1.25);
+		damp = smoothstep(0.,12.,soak)*smoothstep(-2.,3.,soak-seam);
 		float t = clamp(-p.z/62.,0.,1.);
 		float v = wind*3.1 - t*4.6 + p.x*.09;
-		float drag = clamp(drape.y,0.,1.08);
+		float drag = clamp(drape.y,0.,1.08)*(1.-.52*damp);
 		float wave = sin(footbeat - t*3.1);
 		float curl = drape.x*(.52+.48*t);
 		float braking = drape.z*(1.-t*.32);
@@ -64,5 +71,8 @@ void fragment() {
 	float tone = clamp(floor(light+.5),0.,6.);
 	// Three channels carry ramp, shade and depth to the pixel compositor.
 	vec3 code = vec3(metal.x/10., tone/7., .5+distance_out/384.);
+	// A ramp spans 0.1. Use its low bits for moisture without changing
+	// the nearest palette entry or the depth used for occlusion.
+	code.r += damp*.039;
 	ALBEDO = OUTPUT_IS_SRGB ? code : pow(code,vec3(2.2));
 }

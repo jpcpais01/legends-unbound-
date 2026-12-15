@@ -210,6 +210,17 @@ func run():
 		arena.mobs = [m]
 		arena.follow(0.)
 		check(arena.gate_view==0. and absf(arena.hero.y-arena.camera.y-arena.CENTER.y)*root.get_screen_transform().get_scale().y<=.501,"active combat keeps the hero centered in region %d"%area)
+	# Saffron Pass is open countryside. It should never reveal a spire
+	# or throw the gate's light over the road, even after a region change.
+	arena.area = arena.world.MEADOW
+	arena.reset()
+	arena.hero = arena.world.trailhead
+	arena.follow(0.)
+	arena.queue_redraw()
+	await snapshot()
+	check(arena.world.unlocked and arena.gate_view==0. and (arena.hero-arena.camera).distance_to(arena.CENTER)<1.,"the camera stays with the knight at Saffron Pass")
+	check(arena.ground.material.get_shader_parameter("gate").z==0.,"the open pass has no gate light")
+	check(arena.ground.material.get_shader_parameter("span_count")==0,"the meadow has no bridge reflections from the previous region")
 	arena.sound.music.stop()
 	await create_timer(.3).timeout
 	arena.queue_free()

@@ -72,7 +72,16 @@ func begin(region,retry):
 			var row = data.grid[y].to_ascii_buffer()
 			for x in SIZE.x:
 				nav.set_point_solid(Vector2i(x,y),row[x]==48)
-	if area==MEADOW: pass_gate(lit.size()==data.shrines.size())
+		# Older terrain masks covered only a narrow strip at the front
+		# of the gate. Reserve the entire 58-unit recess and the two
+		# jambs while keeping the centre of the sill a reachable goal.
+		if area!=MEADOW:
+			var sill = cell(data.exit)
+			for i in range(-10,11):
+				for j in range(-4,1):
+					if j<0 or absi(i)>=4:
+						nav.set_point_solid(sill+Vector2i(i,j),true)
+	if area==MEADOW: unlocked = true
 	guide(checkpoint)
 
 func milestones():
@@ -92,7 +101,7 @@ func seek_lesson(index,here):
 
 func threshold(p):
 	if area!=MEADOW: return 0.
-	# Follow the northern approach, including both sides of Goldgate.
+	# Follow the northern approach, including both sides of Saffron Pass.
 	p = inverse*p
 	return (1.-smoothstep(130.,540.,absf(p.x-3000.)))*(1.-smoothstep(470.,810.,p.y))
 
@@ -101,12 +110,6 @@ func forecourt():
 	# after a cold launch. The last mirror remains the fallback checkpoint.
 	var approach = move(data.exit,data.exit.direction_to(data.boss)*128.)
 	return approach if approach.distance_to(data.exit)>60. else data.shrines.back()+Vector2(0,39)
-
-func pass_gate(open):
-	unlocked = open
-	last_cell = Vector2i(-1,-1)
-	for i in range(-2,3):
-		nav.set_point_solid(cell(pass_at)+Vector2i(i,0),not open)
 
 func chart_point(p):
 	var middle = PLANE*(ORIGIN+Vector2(SIZE)*TILE*.5)
@@ -146,6 +149,28 @@ func walkable(p):
 func wet(p):
 	var id = cell(p)
 	return nav.is_in_boundsv(id) and data.grid[id.y][id.x]=="2"
+
+func depth_sample(id):
+	if not nav.is_in_boundsv(id): return 0.
+	if data.has("depth"): return float(data.depth[id.y].unicode_at(id.x)-48)/9.
+	# Legacy shorelines span one to three cells. Grade the shelf from
+	# ankle-deep beside the sand towards knee-deep at its outer edge.
+	if data.grid[id.y][id.x]!="2": return 0.
+	for offset in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+		var neighbor = id+offset
+		if nav.is_in_boundsv(neighbor) and data.grid[neighbor.y][neighbor.x]=="1": return .32
+	return .76
+
+func water_depth(p):
+	# Interpolate at cell centres in plan space. The grid still decides
+	# where one can stand, including dry bridge decks above deep channels.
+	if not wet(p): return 0.
+	var sample_at = (inverse*p-ORIGIN)/TILE-Vector2.ONE*.5
+	var corner = Vector2i(sample_at.floor())
+	var f = sample_at-Vector2(corner)
+	var top = lerpf(depth_sample(corner),depth_sample(corner+Vector2i.RIGHT),f.x)
+	var bottom = lerpf(depth_sample(corner+Vector2i.DOWN),depth_sample(corner+Vector2i.ONE),f.x)
+	return lerpf(top,bottom,f.y)
 
 func move(p,delta):
 	var count = maxi(1,ceili(delta.length()/7.))
@@ -214,9 +239,7 @@ func guide(p):
 
 func task():
 	if area==PROLOGUE: return STEPS[lesson].to_upper()
-	if area==MEADOW:
-		if not unlocked: return "BELLS  %d / 3"%lit.size()
-		return "TO AURELIS" if location in ["Goldgate","Aurelis"] else "TO GOLDGATE"
+	if area==MEADOW: return "TO AURELIS"
 	if unlocked: return "ENTER GATE"
 	if area==CITY:
 		return "SLAY REGENT" if lit.size()==data.shrines.size() else "MIRRORS  %d / 3"%lit.size()

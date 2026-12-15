@@ -23,6 +23,15 @@ func _initialize():
 			var cleared = world.choose_route(q,here) and world.pinned==Vector2.INF and world.destination==goal
 			check(selected and reachable and cleared and Rect2(160,59,640,420).has_point(q),"select and release route in %d at %s"%[area,q])
 		check(not world.choose_route(Vector2(775,45),here) and world.checkpoint==here and world.opened.is_empty() and world.lit.is_empty(),"close control preserves progress in region %d"%area)
+		if area==world.MEADOW:
+			check(marks.is_empty() and world.unlocked and goal==world.data.exit and not world.route.is_empty() and world.route[-1].distance_to(goal)<20.,"the map leads straight to Aurelis without a detour")
+			var ignored = true
+			for p in world.data.nodes:
+				if world.choose_route(world.chart_point(p),here): ignored = false
+			check(ignored and world.pinned==Vector2.INF and world.destination==goal,"no retired meadow landmark can capture a map tap")
+			world.begin(area,true)
+			check(world.unlocked and world.destination==goal and not world.route.is_empty(),"the meadow route stays open after a retry")
+			continue
 		var treasure = world.data.caches[0]
 		world.choose_route(world.chart_point(treasure),here)
 		world.opened.append(treasure)

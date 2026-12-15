@@ -742,9 +742,9 @@ def landscape(dark, data):
         (117, 271, 1),
         (355, 117, 2),
         (665, 140, 0),
-        (-29, 377, 0),
-        (65, 572, 2),
-        (144, 700, 2),
+        (52 if dark else -29, 377, 0),
+        (72, 507, 2),
+        (173, 548, 2),
     ]:
         add("oak" + str(k + 3 if dark and k < 2 else 8 if dark else k), x, y, 0.87)
     add(f"pillar{dark}_2", 293, 206)

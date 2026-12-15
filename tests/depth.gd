@@ -58,7 +58,10 @@ func _initialize():
 				stage.sort_visible(at)
 				var rails = at.filter(func(m): return m.k==-4 and m.name=="rail" and m.anchor.is_equal_approx(w.PLANE*Vector2(bridge[0],bridge[2])))
 				if rails.size()!=2 or not rails[0].key.begins_with("far") or stage.point(foot)<=rails[0].paint_y or stage.point(foot)>=rails[1].paint_y: stable=false
-		check(stable,"walk between the rails of each bridge in region %d"%area)
+		if area==w.MEADOW:
+			check(grove.spans.is_empty() and not all.any(func(m): return m.name=="rail"),"no decks or rails left at the meadow fords")
+		else:
+			check(stable and not grove.spans.is_empty(),"walk between the rails of each bridge in region %d"%area)
 		var gate = w.pass_at if area==w.MEADOW else w.data.exit
 		var test = []
 		for step in [12,6,0]:

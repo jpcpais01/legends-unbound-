@@ -1,0 +1,49 @@
+extends SceneTree
+
+var failures = 0
+
+func check(ok,msg):
+	if ok: print("PASS: ",msg)
+	else:
+		printerr("FAIL: ",msg)
+		failures += 1
+
+func _initialize():
+	var w = preload("res://exploration.gd").new()
+	var catalog = preload("res://facets.gd")
+	var meshes = catalog.build(w.atlas,[load("res://art/harvest.png").get_size(),
+		load("res://art/headland.png").get_size(),load("res://art/civic.png").get_size()])
+	for key in catalog.WALLS:
+		var mesh = meshes[key]
+		var arrays = mesh.surface_get_arrays(0)
+		var floor_found = false
+		var elevated = false
+		var sides = {}
+		var valid = true
+		for c in arrays[Mesh.ARRAY_COLOR]:
+			if c.b<.01: floor_found = true
+			if c.b>.08: elevated = true
+			sides[roundi(c.g*255.)] = true
+		for uv in arrays[Mesh.ARRAY_TEX_UV]:
+			if uv.x<0 or uv.y<0 or uv.x>1 or uv.y>1: valid = false
+		check(valid and sides.size()>=3 and floor_found and elevated,key+" has textured depth, a fixed base and an elevated silhouette")
+	for area in w.regions.size():
+		w.begin(area,false)
+		var gate = w.data.exit
+		if area==w.MEADOW: continue
+		var solid = true
+		for dx in [-110.,0.,110.]:
+			for dy in [-54.,-34.,-17.]:
+				if w.walkable(gate+w.EAST*dx+w.SOUTH*dy): solid=false
+		check(solid and w.walkable(gate) and not w.path(w.checkpoint,gate).is_empty(),"walk to the threshold without entering the recess in region %d"%area)
+		for p in w.data.props:
+			if p[0] in ["priory","beacon","chapel","lantern","minster"]:
+				var minimum = {"priory":1.5,"beacon":1.7,"minster":1.15,"chapel":1.1,"lantern":1.35}
+				check(p[3]>=minimum[p[0]],p[0]+" at architectural scale")
+	var magic = preload("res://magic.gd").new()
+	for i in 12: magic.light(Vector2(15,11),Color.RED,98.,18.,.21)
+	check(magic.count==1,"overlapping sparks share a shadow source")
+	for i in 6: magic.light(Vector2(520,67*i),Color.YELLOW,92.,35.,.75)
+	magic.light(Vector2(86,12),Color.BLUE,135.,32.,.58)
+	check(magic.count==4 and Array(magic.hues).any(func(h):return h.z>.8),"nearby spell survives distant fires")
+	quit(failures)

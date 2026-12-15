@@ -6,6 +6,9 @@ const EXPLORATION = [0,1,4,5,7]
 const CONFRONTATION = [2,3,4,6,7]
 const BEDS = ["leaves","wind","river","embers","rye","cloister","prism","surf"]
 const BOOTS = ["dirt","stone","splash","bridge"]
+# Match the energy of the three recordings per surface. The longer
+# splashes in particular should never be louder than a planted boot.
+const STEP_TRIM = [[-.5,.5,-1.],[1.,1.,0.],[-2.,-4.,-.5],[-1.,-1.5,-1.5]]
 const POOL = 24
 const BED_DB = [-9.,-10.,-5.,-6.,-9.,-7.,-4.,-7.]
 const FLOW_RANGE = 310.
@@ -252,7 +255,7 @@ func _process(dt):
 	if scan<=0.:
 		scan = .12
 		environment(a)
-	# Keep the transient and the opening of a bell or spell clear.
+	# Keep the opening of a Mirror or spell clear.
 	cue_hold = maxf(0.,cue_hold-dt)
 	if cue_hold==0.: duck = move_toward(duck,0.,dt*6.)
 	fade = minf(1.,fade+dt*(.85 if track>=2 else .54))
@@ -282,10 +285,9 @@ func _process(dt):
 				if a.area==2:
 					# Gusts follow the same wave that bends the grain.
 					var gust = sin(a.clock*2.35-a.hero.x*.014+a.hero.y*.026)
-					gain = cos(approach*PI*.5)*(1.+.17*gust)
+					gain = (1.-.45*approach)*(1.+.17*gust)
 			5:
-				# Hear the city across Goldgate before crossing the threshold.
-				gain = 1. if a.area==a.world.CITY else sin(approach*PI*.5)
+				gain = 1. if a.area==a.world.CITY else 0.
 			6:
 				point = prism
 				if point!=Vector2.INF:
@@ -311,8 +313,7 @@ func _process(dt):
 		var rate = 7.5 if target>current else 4.5
 		v.volume_db = linear_to_db(maxf(.0001,lerpf(current,target,1.-exp(-dt*rate))))
 
-# Admission is based on simulation time, never wall time. Reserve the first
-# channel for the player's planted boot and protect foreground transients.
+# Reserve one voice per foot so the next plant never cuts a splash short.
 func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group=""):
 	if muted or get_parent().on_title: return
 	if p.distance_squared_to(get_parent().hero)>660.*660.: return
@@ -328,7 +329,7 @@ func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group=""):
 	var chosen = null
 	var lowest = priority
 	var oldest = INF
-	for i in range(1,voices.size()):
+	for i in range(2,voices.size()):
 		var v = voices[i]
 		if not v.playing:
 			chosen = v
@@ -355,7 +356,6 @@ func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group=""):
 
 func ui(id,pitch=1.,db=-5.):
 	if muted: return
-	if id.begins_with("peal"): accent(4.,.46)
 	var v = interface.pop_front()
 	interface.append(v)
 	v.stream = sample(id)
@@ -375,17 +375,22 @@ func step(side,speed,wet):
 	var id = BOOTS[surface]
 	var pick = (last.get(id,0)+variation.randi_range(1,2))%3
 	last[id] = pick
+	var force = smoothstep(45.,195.,speed)
+	boots = voices[side]
 	boots.position = contact
 	boots.stream = sample(id+str(pick))
-	boots.pitch_scale = variation.randf_range(.9,1.)+.04*side+minf(speed,200.)*.00055
-	boots.volume_db = -13.+minf(speed,200.)*.033
+	boots.pitch_scale = variation.randf_range(.89,.96)+.018*side+.045*force
+	boots.volume_db = -20.+3.5*force+STEP_TRIM[surface][pick]-pressure*2.
 	boots.play()
-	var armor = a.gear.equipped[1]
-	var force = smoothstep(45.,195.,speed)
-	emit_at("mail",contact,[-21.,-15.,-16.,-16.,-14.][armor]+force*2.,1.1-.08*armor,.12,0)
+	# Let the armor settle between occasional heavier contacts. Vary the
+	# interval in simulation time so it never locks to the running cadence.
+	if speed>=118. and not wet and age>=next.get("mail",0.):
+		var armor = a.gear.equipped[1]
+		var level = [-32.,-28.,-29.,-29.,-27.][armor]+force-pressure*3.
+		emit_at("mail",contact,level,1.-.055*armor,variation.randf_range(1.05,1.86),0)
 	# Brush the same standing stalks the foot bends. Charred grass
 	# remains quiet. Use the existing short foliage foley from move2.
-	if surface!=0: return
+	if surface!=0 or age<next.get("rustle",0.): return
 	var low = Vector2i(((contact-Vector2(34.,24.))/a.grove.PATCH).floor())
 	var high = Vector2i(((contact+Vector2(34.,24.))/a.grove.PATCH).floor())
 	for x in range(low.x,high.x+1):
@@ -393,7 +398,7 @@ func step(side,speed,wet):
 			for stalk in a.grove.fuel.get(Vector2i(x,y),[]):
 				if stalk.lit_at>-INF or stalk.blackened>a.clock: continue
 				if ((stalk.p-contact)*Vector2(1.,1.43)).length_squared()<34.*34.:
-					emit_at("move2",contact,-17.+force*5.,.83+force*.23,.16,0,"rustle")
+					emit_at("move2",contact,-25.+force*2.-pressure*2.,.8+force*.14,.38,0,"rustle")
 					return
 
 func windup(item,action,cape,span):

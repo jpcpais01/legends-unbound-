@@ -21,15 +21,13 @@ func run():
 	a.exploring = false
 	var s = a.sound
 	var loops = s.TRACKS+s.BEDS+["choir","home"]
-	var files = ResourceLoader.list_directory("res://audio")
 	var valid = true
 	var hashes = {}
-	for file in files:
-		if file.get_extension()!="ogg": continue
-		var clip = s.sample(file.get_basename())
-		if not clip or clip.get_length()<.05 or clip.loop!=(file.get_basename() in loops): valid = false
+	for id in s.bank:
+		var clip = s.bank[id]
+		if not clip or clip.get_length()<.05 or clip.loop!=(id in loops) or id.begins_with("peal"): valid = false
 		# The Android exporter packs imported streams in place of source Ogg files.
-		var path = "res://audio/"+file
+		var path = "res://audio/"+id+".ogg"
 		if not FileAccess.file_exists(path):
 			var remap = ConfigFile.new()
 			if remap.load(path+".import")!=OK:
@@ -39,7 +37,7 @@ func run():
 		var digest = FileAccess.get_sha256(path)
 		if digest.is_empty(): valid = false
 		hashes[digest] = true
-	check(valid and hashes.size()==174,"174 distinct playable cues with only scores and ambience looping")
+	check(valid and s.bank.size()==171 and hashes.size()==171,"171 distinct preloaded cues, with no retired meadow bells")
 	check(AudioServer.get_bus_effect(0,0) is AudioEffectHardLimiter and AudioServer.get_bus_effect(1,0) is AudioEffectReverb,"limiter and room enabled")
 	var initial_room = AudioServer.get_bus_effect(1,0).wet
 	for fps in [20,30,60,120]:
@@ -96,7 +94,7 @@ func run():
 	check(s.track==4 and s.beds[4].playing and s.beds[4].volume_db>-25.,"Sunmeads score and wind in the rye")
 	a.hero = a.world.trailhead
 	for tick in 35: s._process(.1)
-	check(s.beds[5].playing and not s.beds[4].playing,"the city replaces the sound of rye at Goldgate")
+	check(not s.beds[5].playing and s.beds[4].playing,"rye carries to Saffron Pass without cathedral bells")
 	a.area = a.world.CITY
 	a.reset()
 	s._process(.25)
@@ -122,7 +120,7 @@ func run():
 	s.set_process(false)
 	s.suspend(true)
 	var tap = AudioEffectCapture.new()
-	tap.buffer_length = 1.
+	tap.buffer_length = 2.
 	AudioServer.add_bus_effect(1,tap,0)
 	await create_timer(.14).timeout
 	for side in [-1,1]:
@@ -134,6 +132,25 @@ func run():
 		var energy = Vector2.ZERO
 		for stereo in tap.get_buffer(tap.get_frames_available()): energy += stereo*stereo
 		check((energy.y-energy.x)*side>.001,"stereo energy follows world position "+str(side))
+	# Measure actual stone contacts through the spatial mixer, including
+	# the heaviest armor. Keep this independent of the ambient beds.
+	a.gear.equipped[1] = 4
+	s.variation.seed = 892
+	tap.clear_buffer()
+	for i in 4:
+		s.age += .27
+		s.step(i%2,180.,false)
+		await create_timer(.27).timeout
+	await create_timer(.1).timeout
+	var peak = 0.
+	var power = 0.
+	var frames = tap.get_buffer(tap.get_frames_available())
+	for frame in frames:
+		peak = maxf(peak,maxf(absf(frame.x),absf(frame.y)))
+		power += frame.length_squared()
+	var rms = linear_to_db(sqrt(power/maxi(1,2*frames.size())))
+	print("Stone run at 180 px/s: %.1f dBFS RMS, %.1f dBFS peak" % [rms,linear_to_db(peak)])
+	check(rms>-58. and rms<-39. and peak<.095,"running remains audible and leaves room for combat")
 	AudioServer.remove_bus_effect(1,0)
 	var before = s.voices.size()
 	for i in 80: s.emit_at("body0",a.hero,-10.,1.,0.)

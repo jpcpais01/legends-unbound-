@@ -1,5 +1,5 @@
 extends SceneTree
-# Capture the playable road at 30 Hz, with normal collision and bell triggers.
+# Capture the open road at 30 Hz with normal collision and checkpoint logic.
 var a
 var frame = 0
 var finish = -1
@@ -9,7 +9,7 @@ var road = [Vector2(644,516),Vector2(799,560),Vector2(970,656),Vector2(1270,656)
 	Vector2(2640,1032),Vector2(2830,940),Vector2(3000,665),Vector2(3000,320)]
 
 func _initialize():
-	if FileAccess.file_exists("user://relics.cfg"):
+	if not OS.has_environment("XDG_DATA_HOME") or FileAccess.file_exists("user://relics.cfg"):
 		quit(2)
 		return
 	seed(78)
@@ -24,7 +24,7 @@ func _process(_dt):
 		a.set_process(false)
 		road = a.world.PLANE*PackedVector2Array(road)
 		road = Array(road)
-		a.area = 2
+		a.area = a.world.MEADOW
 		a.gear.equipped = [0,0,0,1,0]
 		a.reset()
 		a.started = true
@@ -37,7 +37,7 @@ func _process(_dt):
 		var dist = a.hero.distance_to(w.destination)
 		a.stick = a.hero.direction_to(p)*lerpf(.54,.91,smoothstep(20.,134.,dist))
 	a._process(1./30.)
-	if frame%120==0: print(frame," ",a.hero," heading to ",road[0]," Bells ",a.world.lit.size())
+	if frame%120==0: print(frame," ",a.world.location," at ",a.hero)
 	if a.area==a.world.CITY and finish<0:
 		finish = frame
 		print("Reached Aurelis at frame ",finish)

@@ -45,6 +45,7 @@ var impact_load = 0.
 var hero_length = 0
 var hero_start = {}
 var feet = preload("res://footwork.gd").new()
+var wading = preload("res://wading.gd").new()
 var entry_pose
 var recovery
 var release_phase = CONTACT
@@ -181,10 +182,14 @@ func resume_journey():
 	if area==world.PROLOGUE:
 		world.seek_lesson(journey.get("lesson",0),hero)
 	elif area==world.MEADOW:
-		world.pass_gate(world.lit.size()==world.data.shrines.size())
-		# Older saves end on this same stretch of road. Resume beyond the
-		# bells and let the player walk the final steps into Aurelis.
-		if world.unlocked and journey.get("summit",false): world.checkpoint = world.trailhead
+		world.unlocked = true
+		if journey.get("summit",false):
+			world.checkpoint = world.trailhead
+		elif journey.lit:
+			# Old saves used a shrine as their last resting point.
+			var old = world.PLANE*journey.lit.back()+Vector2(0,39)
+			if world.walkable(old) and not world.path(old,world.data.exit).is_empty():
+				world.checkpoint = old
 	elif area==world.CITY and world.unlocked and journey.get("first_light",false):
 		world.checkpoint = world.forecourt()
 	hero = world.checkpoint
@@ -196,6 +201,7 @@ func resume_journey():
 
 func reset(prepared=false):
 	hp = gear.max_hp()
+	wading = preload("res://wading.gd").new()
 	strand.reset()
 	if not prepared:
 		world.begin(area,screen=="lost")
@@ -315,12 +321,7 @@ func travel():
 			world.last_cell = Vector2i(-1,-1)
 			world.checkpoint = p+Vector2(0,39)
 			hp = gear.max_hp()
-			if area==world.MEADOW:
-				ring_times[p] = clock
-				sound.ui("peal"+str(world.lit.size()-1),1.,-2.)
-				if world.lit.size()==3: world.pass_gate(true)
-				news = "Goldgate opens to Aurelis" if world.unlocked else "A bell answers across the fields"
-			elif area==world.CITY:
+			if area==world.CITY:
 				ring_times[p] = clock
 				sound.mirror(p,world.lit.size()-1)
 				# A mirror's first flash opens a moment of shelter even in
@@ -338,6 +339,11 @@ func travel():
 			illuminate(p,GOLD if area==world.CITY else ICE,1.)
 			sparks(p-Vector2(0,74),GOLD,38)
 			notice = 2.
+			remember_journey()
+	if area==world.MEADOW and world.checkpoint!=world.trailhead:
+		var plan = world.inverse*hero
+		if plan.y<=650 and plan.x>2600:
+			world.checkpoint = world.trailhead
 			remember_journey()
 	var distance = hero.distance_to(world.data.exit)
 	if distance>110.: pass_armed = true
@@ -707,7 +713,7 @@ func upper_pose(state,t):
 		var drive_weight = smoothstep(0.,.19,t)*(1.-smoothstep(.72,1.,t))
 		offset += front*stride*sin(beat-.4)*2.1*drive_weight
 	tilt += stride*(.036+.026*feet.run_mix)*sin(beat-.53)
-	var pivot = hero+feet.weight-Vector2(0,45)
+	var pivot = hero+feet.weight-Vector2(0,45-wading.depth)
 	return Transform2D(tilt,pivot+(Vector2(0,45)+offset).rotated(tilt))
 
 func release_kick(t):
@@ -1102,7 +1108,7 @@ func close_quarters(start,dt):
 		hero = world.move(hero,normal*overlap)
 
 func advance_hero(input,dt):
-	var speed = 162+gear.bonus(3,gear.equipped[3])
+	var speed = (162+gear.bonus(3,gear.equipped[3]))*(1.-.19*wading.depth/wading.MAX_DEPTH)
 	# Integrate the ramp, including a partial frame at the target speed.
 	var acceleration = 2350. if input.is_zero_approx() else 1940.
 	if velocity.dot(input)<0.: acceleration = 2760.
@@ -1172,6 +1178,7 @@ func advance_hero(input,dt):
 			weight = front*(load-2.*drive)
 	var closing = (swing>0. or chain_left>.27) and velocity.length()<30.
 	feet.advance(hero,hero-start,face,dt,dashing,weight,closing,twist,bend)
+	wading.advance(world.water_depth(hero),hero-start,gear.equipped[2],dt)
 	if pending and progress()>=CONTACT:
 		release_attack()
 		if melee and not world.wet(hero):
@@ -1185,12 +1192,12 @@ func advance_hero(input,dt):
 	if melee: sweep_melee(previous_root,dt)
 	if feet.landed>=0 and feet.speed>30.:
 		var foot = feet.sole[feet.landed]
-		var splash = world.wet(hero)
-		if splash:
+		var splash = world.wet(foot)
+		if splash and not gear.reduced_motion:
 			fx("ripple",foot,ICE,.56)
 			for i in 4:
 				fx("spark",foot,ICE,.18,2.,Vector2(randf_range(-48.,48.),randf_range(-81.,-28.)))
-		else:
+		elif not splash:
 			fx("spark",foot,Color("d4b989"),.15,3.,-input*28.)
 		sound.step(feet.landed,feet.speed,splash)
 

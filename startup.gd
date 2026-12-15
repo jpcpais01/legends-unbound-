@@ -51,11 +51,18 @@ func prepare():
 	if not frames or not frames.has("skeleton") or models.is_empty(): return false
 	world = preload("res://exploration.gd").new()
 	world.begin(0,false)
+	# A missing carving must fail preparation instead of silently
+	# substituting the flat authoring image on an individual map.
+	for region in world.regions:
+		for prop in region.props:
+			if prop[0].rstrip("0123456789_") in ["watchman","gate","pillar","chest","altar","fire"] and not masonry.has(prop[0]):
+				push_error("Missing relief mesh for "+prop[0])
+				return false
 	grove = preload("res://grove.gd").new()
 	grove.load_region(world)
 	if not landscape.decode(): return false
 	for file in ResourceLoader.list_directory("res://audio"):
-		if not file.ends_with(".ogg"): continue
+		if not file.ends_with(".ogg") or file.begins_with("peal"): continue
 		var stream = ResourceLoader.load("res://audio/"+file)
 		if not stream: return false
 		bank[file.get_basename()] = stream

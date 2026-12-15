@@ -8,7 +8,13 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 ![Infinite Kingdom home screen](docs/home.png)
 
-An offline, landscape action RPG for ARM64 Android. Explore five regions with 74 named locations, 16 bridges and 17 treasure chests.
+An offline, landscape action RPG for ARM64 Android. Explore five regions with 74 named locations, 14 bridges, four meadow fords and 14 treasure chests.
+
+## Open country and combat in v0.19.1
+
+The Sunmeads is a quiet stretch of the journey. Follow the tracks or explore the river at your own pace. Swallows bank over the grain, the current parts around your boots and the hem of your cape slowly dries when you climb ashore. Keep an eye on how deep you go. Wading slows you down by up to 19%.
+
+The hero and surrounding stone pick up light from nearby spells. Ice breaks into shards, vines branch out from the cast and the storm rises in layers around its target. The simpler portrait, joystick and ability controls keep the same touch areas. Footsteps are quieter, and armour sounds only occasionally while running on dry ground.
 
 ## Starfall Strand · opening chapter
 
@@ -32,9 +38,9 @@ The updater streams the APK into app-private storage and checks its length and S
 
 ## Aurelis in v0.18.0
 
-![The rose window of Sun Minster](docs/aurelis.png)
+![Sun Minster and its stained light on the plaza](docs/aurelis.png)
 
-Ring the three bells in the Sunmeads and walk through Goldgate. A short view of the cathedral introduces Aurelis. Tap to skip it or choose **Options → Motion → Reduced** to start at Pilgrim Quay. To visit directly, choose **Begin Journey → Aurelis**. This starts a temporary run and keeps your campaign save intact.
+Follow the river road in the Sunmeads to Saffron Pass. A short view of the cathedral introduces Aurelis. Tap to skip it or choose **Options → Motion → Reduced** to start at Pilgrim Quay. To visit directly, choose **Begin Journey → Aurelis**. This starts a temporary run and keeps your campaign save intact.
 
 Follow the pale, gold-edged avenue across three islands. The long way around the orchard and the route past the reliquary reconnect with the main road. Five treasure chests lie off the avenue. Tap any amber marker on the map to find one.
 
@@ -44,7 +50,7 @@ Walk close to each of the **three mirrors** in any order. The first time a mirro
 
 His crown opens as he aims five rays, then seven below half health. The warning lasts 0.9 seconds. Step into a gap and close the distance as the last ray leaves his hands. Defeat him for a legendary weapon, then enter the gate to reach First Light. Choose **Keep exploring** to stay in Aurelis or **Next Cycle** for a harder journey.
 
-Players who saved at the previous end of the Sunmeads resume on the road through Goldgate with their progress intact.
+Players who saved at the previous end of the Sunmeads resume on the road through Saffron Pass with their progress intact.
 
 ## Reading the fight in v0.17.0
 
@@ -62,11 +68,11 @@ The Relic Vault and combat buttons now share a set of 17 illustrated ability sea
 
 ## Along the river in v0.16.0
 
-Start in **The Sunmeads** and follow the cart tracks from Lark Rise toward Sail Hill. The road climbs diagonally across the water. Wind turns the sails over the gallery of a timber mill, and the tracks break into worn paving at each end of the bridge. Look through the arches for the current curling around the piers.
+Start in **The Sunmeads** and follow the cart tracks from Lark Rise toward Sail Hill. The road dips into the shallows before climbing to a timber mill.
 
-![The new bridge and mill at Sail Hill](docs/sail-hill.png)
+![A windmill at Sail Hill](docs/sail-hill.png)
 
-All four regions share the same angled ground plane. The bridges now have separate decks, arches and piers. Rock shelves run down to the water, with low approaches at the two meadow fords. The steps, columns and gate line up along the same axes. At Briar Court and Hollow Court, look for the sculpted guardians with layered wings and pierced bronze halos.
+All five regions share the same angled ground plane. The bridges now have separate decks, arches and piers. Rock shelves run down to the water, with low approaches at the four meadow fords. The steps, columns and gate line up along the same axes. At Briar Court and Hollow Court, look for the sculpted guardians with layered wings and pierced bronze halos.
 
 ![A stone guardian beside the gate at Briar Court](docs/briar-court.png)
 
@@ -80,11 +86,11 @@ If you already have a saved journey, choose **Resume** to continue it. Selecting
 
 The launcher and title screen now say Infinite Kingdom. The Android package ID, signing certificate and GitHub download filename stay the same for existing installations.
 
-## The Sunmeads in v0.15.0
+## The Sunmeads
 
-Step through the Hollow King’s gate into fields of ripe grain. Wind moves through the grass in waves and turns the sails of four mills. Follow the cart tracks over the stone bridges, or wade through the two shallow fords and search for three hidden chests. There are no enemies in these fields.
+Step through the Hollow King’s gate into fields of ripe grain. Wind moves through the grass in waves and turns the sails of four mills. Cross either river at the shallows. There are no enemies, quests or chests in these fields.
 
-Approach the bells at Lark Rise, Bell Orchard and Marigold in any order. Each restores health, saves a checkpoint and adds a note to a D major chord. The last bell opens Goldgate. Walk under the arch and follow the road into Aurelis.
+The map shows the way to Aurelis. Reaching Saffron Pass saves a checkpoint on the northern road during a campaign.
 
 ![The river below Sail Hill in the Sunmeads](docs/sunmeads.png)
 
@@ -120,13 +126,13 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 ![Dawnwild gameplay in Infinite Kingdom](docs/sunspire.png)
 
 - In the Dawnwild and Nightfall Vault, walk up to both shrines in either order to restore health and awaken the region’s king. Kill him and enter the gate. You can bypass enemy camps or search the side trails for treasure.
-- Tap the compass beside the bag (M) to pause and see your route. Tap a gold shrine or bell, or an amber chest, to follow a route to it. Tap the ring again to clear the route. Tapping elsewhere closes the map. Guidance returns to the main objective when you reach the landmark. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
+- Tap the compass beside the bag (M) to pause and see your route. Tap a gold shrine or an amber chest, to follow a route to it. Tap the ring again to clear the route. Tapping elsewhere closes the map. Guidance returns to the main objective when you reach the landmark. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
 - Steer with the left stick or WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
 - Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Slide around the target while striking, or release attack and run past a pack. Melee hits follow the blade from the grip to the tip. The sword chains a cut and rising return into a thrust. The pike starts with a thrust, sweeps back and extends again. Heavy blades and axes close their combos with an overhead blow. Rod shots leave the crystal and arrows leave the bow grip. Watch the bowstring draw and snap back on release.
 - The button left of Attack (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Step outside the red warning marks before the enemy strikes.
 - Flame Rush, Cyclone, Aftershock and Solar Flare can ignite dry grass. Flames spread to neighboring clumps and hurt grounded enemies. Tidal Heal extinguishes fires. Ice Cleave and Glacial Seed chill the grass and prevent immediate reignition.
 - Drops tumble to the ground, bounce and hover briefly before flying to the hero. Rarer finds fall from higher up, shine more brightly and hover longer. Epic and Legendary items show a small name banner. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Switch between Arsenal and Relic weapons to see all 12 weapons. Tap a locked item to read its ability. Duplicate drops improve its rank. Bosses drop two weapon ranks.
-- Use pause (P or Escape) for the equipped skill names, guard timing and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Resume** returns to the current region’s entrance, last shrine, bell, mirror or the final gate. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
+- Use pause (P or Escape) for the equipped skill names, guard timing and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Resume** returns to the current region’s entrance, last shrine, mirror, Saffron Pass or the final gate. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
 
 ![Routes across the Dawnwild](docs/routes.png)
 
@@ -148,7 +154,7 @@ done
 
 ## Offline audio
 
-The game plays 174 local Ogg Vorbis files. Ten stereo cues cover the loading panorama, home, five regions and three bosses. Starfall Strand has a coastal theme, breaking surf, gulls and a set of discovery chimes. In the Sunmeads, a 24-bar pastoral theme plays under larks and rustling rye. At Goldgate, distant bells lead into Canticle of Glass. The Sun Regent’s score reprises its melody over brass and drums. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
+The game plays 171 local Ogg Vorbis files. Ten stereo cues cover the loading panorama, home, five regions and three bosses. Starfall Strand has a coastal theme, breaking surf, gulls and a set of discovery chimes. In the Sunmeads, a 24-bar pastoral theme plays under larks and rustling rye. The cathedral bells begin in Aurelis. The Sun Regent’s score reprises its melody over brass and drums. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
 
 Each weapon has a windup, swing, release and contact layer. A miss plays the motion without a hit. Thrown magic and arrows remember the firing item even if you change equipment mid-flight. Damage adds the enemy's material, weight, critical accent and reaction. Footfalls follow the planted foot with separate gravel, stone, bridge and water variations. Each of the 17 abilities has a release cue and delayed effects play when the simulation resolves them.
 
@@ -184,11 +190,13 @@ The test uses a temporary Linux data directory. It checks 360 bearings, mesh bou
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/patrol.gd` to simulate all camps and both bosses, check terrain and movement bounds, and exercise pause and detection at four frame rates.
 
+The headless checks in `tests/facets.gd`, `tests/birds.gd` and `tests/wading.gd` cover architectural depth, gate collision, flight and shadows, crossing depth and drying cloth. Run each with the same command as the patrol test, changing the script name.
+
 With a graphical display, run the following checks from the project root.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/camps.avi --fixed-fps 30 --resolution 1280x720 -s tests/camps.gd` records the opening and the first camp before and after the player moves.
 
-- `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause, resuming a live encounter, restarting at a saved bell and switching maps without overwriting campaign progress. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause, resuming a live encounter, recovering a pre-update countryside checkpoint and switching maps without overwriting campaign progress. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for all 12 equipped weapons and the four enemy types. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/perspective.gd` checks the scenery meshes, the eight original river spans, square pillar proportions, the gate angle, statue and prop depth, mill scale, wind and stability when returning to a view. Record a staged walk through the first two combat regions with `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/crossings.avi --fixed-fps 30 --resolution 1280x720 -s tests/crossings.gd`.
 - `./tests/layout.sh` checks drag rotation, all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in the first two combat regions.
@@ -239,18 +247,18 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 
 ![The open gate to Nightfall Vault](docs/gate.png)
 
-![Battle in Nightfall Vault](docs/nightfall.png)
+![The open gate in Nightfall Vault](docs/nightfall.png)
 
 Characters and solid scenery use real-time geometry. The landscapes, grass, surface textures and most interface elements use precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
 - `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Each bridge spans a channel cut between its banks. Open arches preserve the moving water below. The landscape’s alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake. Terrain, scenery, actors and their projected shadows sample the same moving shafts in `art/skylight.gdshaderinc`. The quarter-resolution light maps store shadow coverage, the height of the object casting the shadow and light from fires and shrines. This lets a character's boots enter shadow while the helmet still catches the sun.
 - `tools/strand.py` builds the three coastal headlands and checks access to the named locations. `tools/beacon.py` paints the priory, lighthouse, cypresses and skiffs. `tools/illuminations.py` keeps the coastal chart on its own page to stay inside the texture size limit.
 - `tools/aurelis.py` constructs the city streets, canals, mosaics and light field. It calls `tools/basilica.py` for the minster, chapels and lantern towers and `tools/heliostat.py` for the mirror, fountain and lamp. The street plan drives navigation, the illustrated map and the opening camera.
-- `tools/hamlet.py` paints the timber mills and bell towers from two visible walls and pitched roof planes. `tools/weathering.py` adds rubble, lichen and broken courses to the structures and their approaches. These run as part of the landscape and scenery builds.
+- `tools/hamlet.py` paints the timber mills from two visible walls and pitched roof planes. `tools/weathering.py` adds rubble, lichen and broken courses to the structures and their approaches. These run as part of the landscape and scenery builds.
 - `tools/ancients.py` draws each oak with tapered, curved limbs, ridges of bark, roots, moss and clusters of leaves. `tools/cathedral.py` draws the carved pillars, winged sentinels, gates, bridges and smaller stonework.
 - `tools/sunmeads.py` generates the third 4096 × 2688 landscape, light field, navigation grid and harvest atlas. The river depth field, roads, ford shallows and pass are shared by rendering and traversal. Rebuild all art with `./tests/rebuild-art.sh` to verify byte-for-byte reproduction.
 - `tools/wilds.py` packs grass and gate bars into a sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
-- `tools/relief.py` builds the scenery meshes and paints their textures. Run it after `tools/wilds.py`. The fixed camera pitch is built into the mesh coordinates. `relief.gd` loads each mesh once, encoding its depth in the red vertex channel. `art/actors.gdshader` projects the surfaces relative to the center of the view. The deck, far railing and near parapet have separate meshes on all 16 bridges.
+- `tools/relief.py` builds the scenery meshes and paints their textures. Run it after `tools/wilds.py`. The fixed camera pitch is built into the mesh coordinates. `relief.gd` loads each mesh once, encoding its depth in the red vertex channel. `art/actors.gdshader` projects the surfaces relative to the center of the view. The deck, far railing and near parapet have separate meshes on all 14 bridges.
 - `tools/figures.py` builds 65 joint-local parts in `art/cast.meshbin`, a nine-ramp palette and 259 pose samples in `art/rig.json`. The hero has five armor assemblies, five mantles, four sets of greaves and boots and four helmets. The character builder reuses the color ramps and action curves in `tools/draw.py` and the solid geometry in `tools/armory.py`. The 45 earlier character sheets and the old frame table remain available for comparison and are excluded from Android exports.
 - `arms.gd` solves elbows in 3D, blends stride effort into the torso pose and holds both palms at a fixed spacing for two-handed items. Hands, collars and the projected blade turn in the same coordinate system. The model axis drives the attack sweep and projectile socket. Arrows draw from the animated bowstring and both Oracle and player spell effects use their respective crystal positions.
 - `cast.gd` uses one orthographic 3D viewport. It reuses geometry instances and gives each visible character a separate region. Depth testing resolves the limbs, cape and held item. The canvas compositor uses the stored depth to sort sections of the knight around props, enemies and trails in the 2D world. Inventory portraits, slot icons, dash echoes and tumbling drops use the same meshes.

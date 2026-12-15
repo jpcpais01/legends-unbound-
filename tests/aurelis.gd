@@ -31,15 +31,42 @@ func run():
 	var w = a.world
 	a.area = w.MEADOW
 	a.reset()
-	for bell in w.data.shrines: visit(bell)
-	check(w.unlocked and not w.path(a.hero,w.data.exit).is_empty(),"Goldgate opens after the third bell")
-	# Older completed saves have summit=true and no first_light field.
-	w.checkpoint = w.trailhead
-	a.remember_journey()
-	a.gear.journey.erase("first_light")
+	check(w.data.shrines.is_empty() and w.data.caches.is_empty() and w.data.packs.is_empty(),"the Sunmeads have no encounters or collectible objectives")
+	var retired = ["belfry","bell","chest","gate","bars","shrine","watchman"]
+	check(not w.data.props.any(func(prop): return prop[0].rstrip("0123456789_") in retired),"no bell towers, chests or gate structures remain in the meadow")
+	check(w.unlocked and w.clear_line(w.pass_at+w.SOUTH*90.,w.trailhead) and w.clear_line(w.trailhead,w.data.exit),"the pass is open on first arrival")
+	visit(w.pass_at+w.SOUTH*24.)
+	check(w.checkpoint==w.START,"the checkpoint stays at the entrance until the crossing")
+	visit(w.pass_at-w.SOUTH*24.)
+	var snapshot = a.gear.journey
+	visit(w.pass_at+w.SOUTH*24.)
+	visit(w.pass_at-w.SOUTH*24.)
+	check(w.checkpoint==w.trailhead and snapshot.get("summit",false) and is_same(snapshot,a.gear.journey),"recrossing the pass does not repeat the checkpoint")
+	reload_profile()
+	check(a.hero==w.trailhead and w.unlocked and w.walkable(a.hero),"the new trailhead checkpoint survives a restart")
+
+	# Pre-0.19.1 saves store bell and chest positions in plan coordinates.
+	# Keep the latest resting place, even if the bells were rung out of order.
+	var bells = [Vector2(2640,990),Vector2(805,515),Vector2(1680,1380)]
+	var old_chest = Vector2(320,1250)
+	a.gear.journey = {"area":w.MEADOW,"lit":[],"opened":[old_chest],"unlocked":false}
 	a.gear.save()
 	reload_profile()
-	check(a.hero==w.trailhead and w.threshold(a.hero)>.9 and w.walkable(a.hero) and w.unlocked,"former summit checkpoint opens onto Goldgate")
+	check(a.hero==w.START and w.unlocked and not w.route.is_empty(),"a chest-only legacy save resumes at the entrance with the road open")
+	var loadout = a.gear.ranks.duplicate(true)
+	visit(w.PLANE*old_chest)
+	check(a.gear.ranks==loadout and w.opened.is_empty(),"a retired chest cannot repeat an old reward")
+	for count in range(1,4):
+		a.gear.journey = {"area":w.MEADOW,"lit":bells.slice(0,count),"opened":[old_chest],"unlocked":count==3}
+		a.gear.save()
+		reload_profile()
+		var expected = w.PLANE*bells[count-1]+Vector2(0,39)
+		check(a.hero==expected and w.walkable(a.hero) and w.unlocked and not w.route.is_empty() and w.lit.is_empty() and w.opened.is_empty(),"legacy save resumes at resting place %d in activation order"%count)
+	# The original end-of-journey save has summit=true and no first_light.
+	a.gear.journey.summit = true
+	a.gear.save()
+	reload_profile()
+	check(a.hero==w.trailhead and w.threshold(a.hero)>.9 and w.walkable(a.hero) and w.unlocked,"the former summit checkpoint takes precedence over old bell coordinates")
 	visit(w.data.exit)
 	check(a.area==w.CITY and a.arrival==3.8 and w.task()=="MIRRORS  0 / 3" and w.threshold(a.hero)==0.,"walk into Aurelis without ending the cycle")
 	var cells = []

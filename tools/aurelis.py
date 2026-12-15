@@ -22,7 +22,7 @@ CROSSINGS = [(990,1290,630),(990,1290,1580),(2190,2490,1580),(2190,2490,630)]
 REGENT = (2960,695)
 GATE = (2960,198)
 CAMP = [(854,742),(330,1164),(674,1570),(317,1930),
-        (1470,625),(2010,435),(1810,1038),(1510,1470),(2030,1820),
+        (1470,625),(2080,435),(1770,1065),(1510,1470),(2030,1820),
         (2630,1620),(3140,1660),(2820,1130),(3240,957),(2590,475)]
 # The central processional route and two lateral walks form two loops.
 NODES = [
@@ -41,15 +41,15 @@ LINKS = [(i,i+1,92) for i in range(11)] + [
     (1,12,56),(12,13,56),(13,14,56),(14,6,56),(4,15,56),(15,10,56),
     (13,16,38),(12,17,38),(4,18,38),(6,19,38),(8,20,38)]
 BUILDINGS = [
-    ('chapel',318,168,1.),('lantern',81,516,.94),('lantern',844,169,1.08),
-    ('chapel',158,997,.91),('lantern',895,1436,.92),('chapel',335,2116,1.),
-    ('minster',1690,389,1.),('lantern',1386,198,.88),('lantern',2094,191,1.),
-    ('chapel',2000,980,.89),('lantern',1408,1285,.88),('chapel',1876,2110,.91),
-    ('lantern',2650,217,1.07),('lantern',3270,217,1.07),('chapel',3282,825,.93),
-    ('chapel',2645,1332,1.),('lantern',3335,1348,1.),('lantern',2717,2034,1.06)]
+    ('chapel',285,163,1.35),('lantern',81,516,1.55),('lantern',806,191,1.78),
+    ('chapel',145,997,1.23),('lantern',815,1436,1.52),('chapel',650,2170,1.35),
+    ('minster',1620,320,1.18),('lantern',1235,198,1.45),('lantern',2100,138,1.65),
+    ('chapel',1970,1030,1.20),('lantern',1448,1235,1.45),('chapel',1715,2150,1.23),
+    ('lantern',2665,217,1.77),('lantern',3270,217,1.77),('chapel',3335,825,1.26),
+    ('chapel',3336,1440,1.35),('lantern',2630,865,1.65),('lantern',3380,2050,1.75)]
 SIZES = {'minster':(240,245),'chapel':(118,150),'lantern':(55,110)}
-BASINS = [(575,975),(1420,891),(2130-86,1295),(3210,1180),(748,1850),(2905,1895)]
-ISLANDS = [(-126,990),(1290,2190),(2490,3460)]
+BASINS = [(575,975),(1420,891),(2130-86,1295),(3250,1100),(748,1850),(2905,1895)]
+ISLANDS = [(-226,990),(1290,2190),(2490,3570)]
 START = (480,293)
 def offset(p):
     return p[0]+OX,p[1]+OY
@@ -85,7 +85,10 @@ def layout(data):
     edge=np.full((H,W),-W,dtype=np.int16)
     for left,right in ISLANDS:
         dx=np.minimum(x-left,right-x)
-        dy=np.minimum(y+88,2165-y)
+        # Broad northern shoulders carry the two towers flanking Sun Minster.
+        if left==1290:
+            dx=dx+np.clip(470-y,0,225)
+        dy=np.minimum(y+170,2250-y)
         side=dx-np.where((abs(y-1100)<192)|(y<270)|(y>1880),39,0)
         edge=np.maximum(edge,np.minimum(np.minimum(side,dy),(dx+dy-193)*.7071).astype('i2'))
     cells=edge[8::16,8::16]>23
@@ -113,8 +116,8 @@ def layout(data):
     for sign in (-1,1):
         prop('watchman0',2960+sign*184,308,.98,55)
         prop('fire0',2960+sign*122,385,1.,17)
-        prop('watchman0',1690+sign*260,443,.84,48)
-        prop('fire0',1690+sign*135,490,.9,16)
+        prop('watchman0',1620+sign*275,414,.94,54)
+        prop('fire0',1620+sign*154,462,1.,18)
         for v in [914,1050]:
             prop('pillar0_2',2960+sign*181,v,.93,34)
             prop('lamp',2960+sign*136,v+41,.93,12)
@@ -130,10 +133,15 @@ def layout(data):
         u,v=rng.randint(-112,3430),rng.randint(-60,2130)
         i,j=offset((u,v))
         if edge[j,i]<38 or lanes.getpixel((i,j)) or not cells[j//16,i//16]: continue
+        if any(a-150<u<b+150 and abs(v-h)<210 for a,b,h in CROSSINGS): continue
         if edge[j,i]>124 and rng.random()<.77: continue
         z=rng.uniform(.56,1.05)
         if any((u-a)**2+(v-b)**2<(103*z+r)**2 for a,b,r in keep): continue
-        prop('oak'+str(rng.choice([0,5,6,7,2,1])),u,v,z,round(46*z))
+        kind='oak'+str(rng.choice([0,5,6,7,2,1]))
+        # Keep the fountain's front and the walk up to its lip visible.
+        if any(abs(u-x+.8125*(v-y))<82 and 0<.75*(v-y)-.625*(u-x)<230*z+68
+               for x,y in BASINS): continue
+        prop(kind,u,v,z,round(46*z))
     zones,_=label(cells)
     def zone(p):
         i,j=offset(p)
@@ -316,6 +324,25 @@ def terrain(data,edge,art):
             pen.line([(i,j),(i+3,j-4),(i+3,j-7),(i+9,j-13)],(36,26,38,53))
         else:
             pen.line((i,j,i+ri(1,6),j-1),rng.choice([(253,224,175,60),(54,31,34,68)]),ri(1,2))
+    # Stone curbs sunk into the paving around the roots. Use a separate
+    # seed so the joints and fallen leaves cannot shift the window light.
+    for key,u,v,z in data['props']:
+        if not key.startswith('oak'): continue
+        i,j=offset((u,v))
+        r=int(min(69*z,edge[j,i]-5))
+        scatter=Random(i+W*j)
+        for k,c in [(0,'#504251'),(2,'#d7b78c'),(5,'#8a7562'),(8,'#3a343b'),(11,'#484035')]:
+            d=r-k
+            pen.ellipse((i-d,j-d,i+d,j+d),c)
+        for n in range(16):
+            a=tau*n/16
+            pen.line([(i+cos(a)*d,j+sin(a)*d) for d in (r-8,r)],'#554337',2)
+        for n in range(144):
+            a=scatter.random()*tau
+            d=(r-9)*scatter.random()**.5
+            px,py=i+d*cos(a),j+d*sin(a)
+            c=scatter.choice(['#392d33','#686132','#787238','#98964b','#d39949'])
+            pen.line((px,py,px+scatter.randint(1,4),py-2),c,scatter.randint(1,3))
     # Contact, cast shadows and warm spill are separate fields sampled again
     # at actor height. Stained glass colors land in the shadow of each nave.
     shade=Image.new('L',(W,H))
@@ -331,7 +358,7 @@ def terrain(data,edge,art):
         radius=round(z*(SIZES[key][0] if key in SIZES else 72 if key=='basin' else
                  36 if key.startswith(('oak','watchman','pillar','mirror')) else 18))
         if key in SIZES:
-            shadow.rectangle((i-radius,j-47,i+radius,j+22),155)
+            shadow.rectangle((i-radius,j-47*z,i+radius,j+22*z),155)
             for a in range(-radius,radius,7):
                 if ri(0,3)==0: weathering.growth(pen,i+a,j+ri(3,18),rng,False,ri(3,9))
         if key in ['minster','chapel']:

@@ -103,6 +103,8 @@ func fly(a,dt):
 	if threat_distance(a)<220. and w.pinned==Vector2.INF:
 		# Leave the player's attack silhouette clear during the fight.
 		goal = a.hero+Vector2(-94,-58)
+	elif w.unlocked and w.pinned==Vector2.INF and a.hero.distance_to(w.data.exit)<192.:
+		goal = w.data.exit+Vector2(94.,-79.)
 	elif goal.distance_to(a.hero)<52.:
 		goal += Vector2(44,-40)
 	if bird==Vector2.INF or bird.distance_to(goal)>530.:
@@ -166,7 +168,7 @@ func ribbon(a):
 	var t = 0. if a.gear.reduced_motion else a.clock
 	var info = cue(a)
 	var id = info[0]
-	var at = Vector2(480,a.top_left.y+84)
+	var at = Vector2(480,a.top_left.y+84.-roundf(57.*smoothstep(.65,.97,a.gate_view)))
 	var half = maxf(134.,a.font.get_string_size(info[1],HORIZONTAL_ALIGNMENT_LEFT,-1,16).x*.5+24.)
 	var shape = PackedVector2Array([Vector2(-half,0),Vector2(-half+13,-17),Vector2(half-13,-17),
 		Vector2(half,0),Vector2(half-13,17),Vector2(-half+13,17),Vector2(-half,0)])

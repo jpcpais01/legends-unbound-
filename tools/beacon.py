@@ -182,14 +182,11 @@ class Pharos(Coast):
             t=self.start+i*pi/12
             self.rod([self.polar(t,18,380),self.polar(t,36,399)])
         self.course(38,399,7,True,True)
-        self.poly(self.arc(35,400,0,tau),"b33820")
-        self.poly(self.arc(29,402,0,tau),"ff9535")
-        for u,h in [(-18,37),(14,46),(-4,65),(6,36)]:
-            for j,c in enumerate(["d64022","f56a21","ffad38","ffe260","fffee0"]):
-                k=14-j*2
-                t=h-7*j
-                self.poly([(x+u-k,y+22),(x+u-k,y+16-t*.34),(x+u+k*.33,y+18-t*.71),
-                           (x+u-5,y+22-t),(x+u+k,y+20-t*.57),(x+u+k,y+21)],c)
+        # A cold bronze bowl until the second shrine ignites the live flame.
+        self.poly(self.arc(35,400,0,tau),BRONZE)
+        self.poly(self.arc(29,402,0,tau),DUSK[0])
+        for a in range(14):
+            self.line([self.polar(tau*a/14,28,402),self.polar(tau*a/14,19,403)],DUSK[3],2)
         for i in range(9):
             t=self.start+i*pi/8
             self.gem(self.polar(t,36,404),6,15,BLUE[4] if i%2 else GILT,BRONZE)

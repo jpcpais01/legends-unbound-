@@ -772,18 +772,51 @@ def landscapes():
                     l('412d32',(x+i,62),(x+i,y))
                     l('c88050',(x+i,67),(x+i,y-5))
                     l('ffe7a4',(x+i,y-8),(x+i,y-6))
+                # Wedge stones catch the sun above the return of the arch.
+                for j in range(17):
+                    t=(j+.5)*pi/17
+                    l('6e3d3b',(x+48*cos(t),110-40*sin(t)),(x+54*cos(t),110-46*sin(t)))
+                p('442139',(x-7,66),(x+7,66),(x,79))
+                p('ffc966',(x-5,66),(x+5,66),(x,77))
+                e('357880',x,70,2,3)
+            for x in range(350,652,9):
+                l('643339',(x,54),(x,61),w=3)
+                l('ffe494',(x-1,54),(x-1,61))
+            l('643339',(350,54),(651,54),w=2)
+            l('ffebaf',(350,53),(651,53))
             for j,c in enumerate(['ffebaf','9c5941','3c2832','e6a367','4a303e']):
                 l(c,(335,59+j*2),(650,59+j*2),w=2)
             for x in [386,497,608]:
                 r('362433',x-11,28,x+11,109)
                 r('cc8350',x-9,28,x+1,108)
                 p('213451',(x-15,29),(x,1),(x+15,29))
-                l('ffcc7b',(x-14,28),(x,1))
+                p('326084',(x-14,28),(x,1),(x-3,28))
+                for j in range(7,28,5):
+                    l('426981',(x-j//2,j),(x+round(.49*j),j))
+                l('ffcc7b',(x-14,28),(x,1),(x-3,28))
+                l('f8ad5a',(x-11,34),(x-11,104))
+                for j in (92,97,102):
+                    l('754034',(x-10,j),(x+8,j))
+                for j in range(4):
+                    l('2c4657',(x-12+j*4,111+j*3),(x+12-j*2,111+j*3),w=2)
                 for y in [29,33,57,99,105]:
                     l('ffe59f',(x-13,y),(x+13,y),w=2)
                 p('a2172b',(x-7,35),(x+7,35),(x+7,74),(x,83),(x-7,74))
+                p('630f27',(x+6,35),(x+7,74),(x,83),(x+3,64))
+                l('ffc556',(x-7,35),(x-7,74),(x,83),(x+7,74))
                 p('ffcd65',(x,39),(x+4,53),(x,64),(x-4,53))
+                e('59b2c3',x,53,2,3)
             for x in (343,650):
+                e('223242',x,107,37,8)
+                for i in range(-4,5):
+                    a=x+i*7
+                    b=102+abs(i)+3*sin(i)
+                    e('46424a',a,b,9,5)
+                    e('848044',a,b-4,9,3)
+                    l('e2a947',(a-7,b-4),(a-2,b-8))
+                for d in (-1,1):
+                    l('391f32',(x,105),(x+3*d,76),(x+26*d,46),w=6)
+                    l('b06b4c',(x-3,104),(x+3*d-3,76),(x+26*d,46),w=2)
                 for i in range(470):
                     u=x+rng.randint(-48,48)
                     v=rng.randint(12,82)+abs(x-u)*.5
@@ -799,17 +832,32 @@ def landscapes():
                     l('201d45',(x+i,12+abs(i)),(x+i,105),w=3)
                 for j in [52,81,104]:
                     l('2b2350',(x-32,j),(x+32,j),w=3)
+                # Layered sandstone jambs and radiating rose tracery.
+                for side in (-1,1):
+                    for j,col in enumerate(('695479','b29ca6','1c203c')):
+                        l(col,(x,3+j*2),(x+side*34,42+j*2),(x+side*34,107),w=2)
+                for j in range(4):
+                    y=64+10*j
+                    for a in range(-24,26,12):
+                        l('7659b1',(x+a,y),(x+a+6,y+5),(x+a+12,y))
+                e('dac095',x,45,20,20)
                 e('302054',x,45,19,19)
                 for i in range(8):
-                    e('77ddfe',x+11*cos(pi*i/4),45+11*sin(pi*i/4),3,3)
+                    t=pi*i/4
+                    e('77ddfe',x+11*cos(t),45+11*sin(t),4,4)
+                    e('d15966',x+15*cos(t+.39),45+15*sin(t+.39),2,2)
+                    e('edfbff',x+10*cos(t),45+10*sin(t),1,2)
                 e('ffecab',x,45,5,5)
                 for j in range(5):
                     l('635780',(x-39,108+6*j),(x+39,108+6*j),w=2)
                 u=x+39
                 r('100f29',u-10,0,u+10,119)
                 for i in [-7,-2,4]: l('625180',(u+i,0),(u+i,118),w=2)
+                l('b0827f',(u-9,24),(u-9,112))
                 for y in [7,21,89,99,114]:
                     r('947499',u-14,y,u+14,y+3)
+                    l('f2b998',(u-14,y),(u+3,y))
+                    l('33253e',(u-14,y+4),(u+14,y+4))
                 p('e35825',(u-6,88),(u-2,76),(u,64),(u+7,85),(u,91))
                 e('ffe283',u,85,4,7)
         elif k==2:
@@ -820,7 +868,33 @@ def landscapes():
                     for _ in range(3):
                         j=y+rng.randrange(20)
                         l(rng.choice(['ffdd67','cc8322','fff1aa']),(x,j),(x+3,j-6))
+            # A river winds out of the distant fold in the wheat. Its
+            # sunlit bank widens as it reaches the foreground.
+            fields=Random(519)
+            for x in range(376,564):
+                y=74+5*sin(x/21)+1.4*cos(x/6)+min(15,max(0,420-x))+.8*sin(x*2.7)
+                l('a29f4b',(x,y),(x,y+8))
+                l('f7cd60',(x,y+3),(x,y+6))
+            for y in range(75,136):
+                v=(y-75)/60
+                center=481-21*v+sin(v*7)*22
+                w=2+v**1.5*29
+                left=center-w+fields.uniform(-2,1)
+                right=center+w+fields.uniform(-1,2)
+                l('57463a',(left-4,y),(right+4,y))
+                l('fdcf68',(left-6,y),(left-3,y))
+                l(mix('a7f4ce','167995',v),(left,y),(right,y))
+                if y%3:
+                    a=center+fields.uniform(-.85,.45)*w
+                    l('fef3ad',(a,y),(a+.46*w,y))
+            for u,v in [(461,79),(447,83),(515,75),(533,71),(593,87),(625,84)]:
+                for i in range(16):
+                    a=u+fields.uniform(-7,7)
+                    b=v+fields.uniform(-8,1)
+                    e(fields.choice(['516837','69732c','937728']),a,b,4,3)
+                    l('fdd45c',(a-3,b-2),(a,b-3))
             for x,y,z in [(423,88,.58),(567,110,1.)]:
+                e('ae5a26',x+23*z,y-2,41*z,5*z)
                 # Ochre render, dark return, timber braces and a copper roof.
                 # home.gd turns each sail around its own bearing at y-54*z.
                 def at(u,v):
@@ -841,11 +915,28 @@ def landscapes():
                 p('263249',at(-23,-62),at(0,-95),at(22,-62),at(-2,-54))
                 p('685167',at(-23,-62),at(0,-95),at(-2,-54))
                 l('ffbb60',at(-23,-62),at(0,-95),at(-2,-54))
+                for j in range(1,6):
+                    a=-95+j*6
+                    l('a27b71',at(-j*4,a),at(-1,a+4))
+                    l('425985',at(0,a+4),at(j*4,a))
+                l('fff2ae',at(0,-95),at(-2,-54))
+                for j in range(4):
+                    a=-48+j*10
+                    l('d79663',at(-12,a),at(-6,a+2))
+                    l('6f3a31',at(10,a),at(16,a-2))
+                l('fae284',at(-16,-28),at(-21,-6))
                 p('492335',at(-10,-2),at(-10,-15),at(-7,-19),at(-4,-15),at(-4,-1))
                 e('422639',x,y-54*z,5*z,5*z)
             for i in range(225):
                 u,v=rng.randint(275,679),rng.randint(110,140)
-                l(rng.choice(['a64b34','e69536','fdc35a']),(u,v),(u+3,v-rng.randrange(3,10)))
+                c,h=rng.choice(['a64b34','e69536','fdc35a']),rng.randrange(3,10)
+                if u<420 or u>509: l(c,(u,v),(u+3,v-h))
+            for x in range(320,680):
+                if 420<x<510: continue
+                y=121+8*sin(x/40)+fields.randrange(11)
+                h=fields.randrange(3,11)
+                l(fields.choice(['dbaa47','8d671d','ead64e']),(x,y),(x+3,y-h))
+                if x%9==0: e(fields.choice(['ffde8a','d74725','e4c2fb']),x+3,y-h,2,2)
         # Keep a softly vignetted edge beneath the map title.
         y,x=np.ogrid[:136,:680]
         f=np.clip((x-240)/195,0,1)*np.clip((683-x)/49,0,1)*(.99-.38*((y-60)/80)**2)

@@ -5,10 +5,10 @@ uniform float dungeon = 0.0;
 uniform float phase;
 uniform sampler2D actor_sheet : filter_nearest, repeat_disable;
 uniform vec2 actor_at;
+uniform vec3 wade;
 uniform vec2 actor_pivot;
 uniform vec3 footprints[3];
 uniform int print_count = 0;
-uniform vec3 gate;
 uniform vec4 spans[5];
 uniform int span_count;
 uniform vec2 flare_at;
@@ -81,6 +81,26 @@ void fragment() {
 			displacement += delta/max(r,1.)*peak*4.;
 			wake += max(0.,peak);
 		}
+		// Split the current at the shins, opening two trailing arms.
+		// Keep the crest and its refraction inside the water mask.
+		vec2 bow = (point-actor_at)*vec2(1.,1.95);
+		if (wade.z>0. && abs(bow.x)<92. && abs(bow.y)<92.) {
+			float speed = length(wade.xy);
+			vec2 heading = normalize(wade.xy*vec2(1.,1.95)+vec2(.0001,.0001));
+			float aft = max(0.,-dot(bow,heading));
+			float side = abs(dot(bow,vec2(-heading.y,heading.x)));
+			float radius = 15.+wade.z*.23;
+			float line = length(bow)-radius;
+			float arm = side-radius-.42*aft;
+			float gap = mix(line,arm,smoothstep(0.,16.,aft)*smoothstep(.05,.45,speed));
+			float patch = .71+.21*sin(q.x*.38+q.y*.22)+speed*.23*eddy;
+			float ridge = gap+1.5*patch+speed*swell;
+			float curl = (1.-smoothstep(1.,4.6,abs(ridge)))*patch;
+			curl += .45*(1.-smoothstep(.5,3.,abs(ridge-7.)))*speed;
+			float mask = smoothstep(0.,10.,wade.z)*(1.-smoothstep(15.,87.,aft));
+			wake += curl*mask*(.46+speed);
+			displacement += bow/max(length(bow),1.)*curl*mask*3.;
+		}
 		vec2 bend = vec2(swell*1.95-eddy,eddy*1.52)*(1.+.21*depth)+displacement;
 		// The displacement is continuous but each sample retains a
 		// painted pixel core. The combined offset fits the 12px gutter.
@@ -124,7 +144,7 @@ void fragment() {
 		vec2 below = point-actor_at;
 		if (abs(below.x)<104. && below.y>0. && below.y<84.) {
 			float distortion = 1.1+below.y*.087;
-			vec2 sample_at = actor_pivot+vec2(below.x,-below.y*1.68);
+			vec2 sample_at = actor_pivot+vec2(below.x,-below.y*1.68-wade.z);
 			sample_at += distortion*vec2(eddy+swell*.46,surge+.4*broken)+displacement;
 			vec4 pose = texelFetch(actor_sheet,ivec2(floor(sample_at)),0);
 			float damping = 1.-smoothstep(24.,84.,below.y);
@@ -193,18 +213,25 @@ void fragment() {
 	float stone = dot(c,vec3(.28,.59,.13));
 	c = skylight(c,point,phase,dungeon);
 	if (gate.z>0.) {
-		vec2 q = (point-gate.xy)*vec2(1.,1.42);
-		float light = pool(q,155.);
-		float flow = .85+.15*sin(phase*3.+q.y*.08);
-		vec3 glow = mix(vec3(.12,.58,.84),vec3(.46,.29,.88),dungeon);
-		if (city || meadow) glow = vec3(.12,.69,.59);
-		c += glow*light*light*flow;
+		// The threshold runs east. Light fans south down the steps,
+		// broken by the raised edges of the individual courses.
+		vec2 q = plan(point)-plan(gate.xy);
+		float y = max(q.y,0.);
+		float side = abs(q.x)/(61.+y*.30);
+		float light = (1.-smoothstep(.76,1.26,side))*smoothstep(-15.,0.,q.y)*exp(-y*.017);
+		float flow = .74+.12*sin(phase*1.7+q.x*.133-q.y*.044);
+		float edges = .62+.52*smoothstep(.22,.74,dot(c,vec3(.3,.55,.15)));
+		c += threshold_hue*light*flow*edges;
 	}
 	float flash = pool(p-flare_at,177.);
 	c += flare_color*flash*flash*.29*pulse;
 	// Keep the mortar dark and catch the light on raised stone pixels.
 	vec3 spill = radiance(point,0.,vec2(0.)) + wave_color*crest;
-	c += spill*(.14+.62*stone) - c*(vec3(1.)-min(spill,vec3(1.)))*.19*max(spill.r,max(spill.g,spill.b));
+	// Retain the pigment of each tile. Raised edges catch a stronger
+	// specular stroke, while the same light scatters over water.
+	float ridge = min(.22,abs(dFdx(stone))+abs(dFdy(stone)));
+	float catch_light = (.13+.48*stone+ridge+.14*surface.a*stone);
+	c += spill*catch_light/(1.+spill*.32) - c*(vec3(1.)-min(spill,vec3(1.)))*.19*max(spill.r,max(spill.g,spill.b));
 	c *= mix(vec3(1.),vec3(.19,.35,.48),shelter);
 	c += reflected+sun_path*(1.-shelter);
 	c *= 1.06-.66*dot(SCREEN_UV-.5,SCREEN_UV-.5);

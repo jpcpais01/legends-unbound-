@@ -270,12 +270,13 @@ func run():
 		await wait_view(home.View.PLAY)
 		check(before==[a.clock,a.hero,a.hp,a.mobs.size()] and a.screen=="","resume preserves encounter, health, time and position")
 		check(a.gear.equipped[0]==1 and not a.sound.music.stream_paused,"equipment and game score restored")
-		# Save at a bell, destroy the whole scene, then resume from a cold start.
+		# Cross the pass, destroy the whole scene, then resume from a cold start.
 		a.area = a.world.MEADOW
 		a.reset()
-		a.hero = a.world.data.shrines[1]+Vector2(0,39)
+		a.hero = a.world.pass_at-a.world.SOUTH*24.
 		a.travel()
-		var saved_at = a.hero
+		var saved_at = a.world.trailhead
+		check(a.world.checkpoint==saved_at and a.gear.journey.summit,"the open road saves the trailhead")
 		a.sound.suspend(true)
 		home.queue_free()
 		await create_timer(.3).timeout
@@ -288,8 +289,8 @@ func run():
 		choose(0)
 		await wait_view(home.View.PLAY)
 		a = home.arena
-		check(a.hero==saved_at and a.world.lit.size()==1 and a.area==2 and a.loaded_area==2,"cold launch resumes at the saved bell in the Sunmeads")
-		check(a.mobs.is_empty() and a.sound.track==4 and not a.world.unlocked,"quiet meadow and locked road after resume")
+		check(a.hero==saved_at and a.area==a.world.MEADOW and a.loaded_area==a.area,"cold launch resumes on the road to Aurelis")
+		check(a.mobs.is_empty() and a.sound.track==4 and a.world.unlocked and a.world.lit.is_empty() and a.world.opened.is_empty(),"quiet meadow and open road after resume")
 		var saved = FileAccess.get_file_as_bytes("user://relics.cfg")
 		for region in [1,2,3,0,4]:
 			home.back_home()
@@ -310,12 +311,17 @@ func run():
 				choose(0)
 			choose(home.map_choices().find(region))
 			await wait_view(home.View.PLAY)
-			check(a.area==region and a.loaded_area==region and a.hero==a.world.checkpoint and a.world.lit.is_empty() and not a.world.unlocked,"fresh entrance to "+home.MAP_NAMES[region])
+			check(a.area==region and a.loaded_area==region and a.hero==a.world.checkpoint and a.world.lit.is_empty() and a.world.unlocked==(region==a.world.MEADOW),"fresh entrance to "+home.MAP_NAMES[region])
 			check(a.gear.campaign!=null and a.gear.equipped[0]==1 and a.sound.track==[0,1,4,5,7][region] and (region==4 or a.mobs.is_empty()==(region==2)),"loadout, music and encounters match selected region")
 			if region==a.world.CITY:
 				check(a.arrival>0. and a.world.data.shrines.size()==3,"Aurelis starts with its arrival banner and three mirrors")
 			if region==a.world.PROLOGUE:
 				check(a.arrival>0.,"Starfall Strand begins with its introduction")
+			elif region==a.world.MEADOW:
+				check(a.hero==a.world.START and a.world.destination==a.world.data.exit,"a meadow test starts at the entrance with an open route")
+				a.hero = a.world.pass_at-a.world.SOUTH*24.
+				a.travel()
+				check(a.world.checkpoint==saved_at,"the practice run can save its own trailhead")
 			else:
 				a.hero = a.world.data.shrines[0]
 				a.travel()
@@ -326,7 +332,7 @@ func run():
 		choose(0)
 		choose(home.map_choices().find(home.RETURN_TO_SAVE))
 		await wait_view(home.View.PLAY)
-		check(a.gear.campaign==null and a.area==2 and a.hero==saved_at and a.world.lit.size()==1,"load the original checkpoint after map testing")
+		check(a.gear.campaign==null and a.area==a.world.MEADOW and a.hero==saved_at and a.world.unlocked,"load the original checkpoint after map testing")
 		# Start the tutorial in a new disposable profile and reload it
 		# from disk to exercise the prologue save and resume paths.
 		home.back_home()

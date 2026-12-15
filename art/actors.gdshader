@@ -9,6 +9,8 @@ uniform vec2 south;
 varying vec3 relief;
 uniform vec2 origin;
 uniform vec2 hero_at;
+uniform float waterline;
+uniform float water_time;
 uniform float time_of_day;
 varying vec2 local;
 uniform float dungeon = 0.0;
@@ -107,11 +109,32 @@ void vertex() {
 		} else if (depth==0. && kind!=5.) {
 			bias = 0.;
 		}
+		// Tree profiles reuse the channel for the left/right face test.
+		float profile = angle.x;
 		if (kind==3. || kind==5.) {
-			float crown = smoothstep(56.,305.,lift);
-			bias = 17.*crown;
-			float gust = sin(time_of_day*1.52+foot.x*.026+VERTEX.y*.021);
-			VERTEX.x += crown*gust*(kind==3. ? 2.4 : .84);
+			// Ground anchors are authored in sixteenths. Keep the same
+			// profile on the limbs and foliage through a fractional pan.
+			profile = mod(dot(round(foot*16.),vec2(3.,7.)),5.);
+			float crown = smoothstep(34.,300.,lift);
+			float edge = min(1.,abs(VERTEX.x)*.0053);
+			float reach = smoothstep(22.,136.,lift);
+			bias = 3.*crown;
+			float gust = sin(time_of_day*1.52-foot.x*.018+VERTEX.y*.017);
+			// Poplar, willow, copper beech, silver birch and old oak.
+			if (profile==1.) {
+				VERTEX.x *= .84-.35*crown;
+				VERTEX.y -= 28.*crown;
+			} else if (profile==2.) {
+				VERTEX.y += reach*(47.*edge+14.*crown);
+				VERTEX.x += edge*reach*gust*3.;
+			} else if (profile==3.) {
+				VERTEX.y += 65.*crown;
+				VERTEX.x += crown*19.;
+			} else if (profile==4.) {
+				VERTEX.x = VERTEX.x*(.52+.22*crown)-crown*37.;
+				VERTEX.y -= reach*18.;
+			}
+			VERTEX.x += crown*gust*(kind==3. ? 3.2 : .95);
 		}
 		if (kind==4.) {
 			float phase = time_of_day*3.5+foot.x*.021-flex*5.7;
@@ -122,7 +145,17 @@ void vertex() {
 		// The horizontal parallax of high objects adds a little lean.
 		// Stone fronts keep their original texel spacing at the center.
 		VERTEX += angle*depth + vec2(angle.x*bias,0.);
-		relief = vec3(kind,angle.x,COLOR.g*255./160.);
+		relief = vec3(kind,profile,COLOR.g*255./160.);
+	}
+	// Project each textured return around its own wall seam. Lock the
+	// footings to baked steps and contact shadows as the camera travels.
+	if (abs(COLOR.r-210./255.)<.003 && (abs(TEXTURE_PIXEL_SIZE.x-1./2048.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./1920.)<.000001)) {
+		float turn = clamp((MODEL_MATRIX[3].x-origin.x-eye.x)/1050.,-.76,.76);
+		float lift = COLOR.b*850.;
+		float side = COLOR.g*384.-255.;
+		VERTEX.x += turn*(lift*.021+side*.058*smoothstep(0.,96.,lift));
+		relief = vec3(8.,side,lift);
+		COLOR.rgb = vec3(1.);
 	}
 	pivot_y = MODEL_MATRIX[3].y - origin.y;
 	tint = COLOR;
@@ -130,30 +163,32 @@ void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX,0.,1.)).xy - origin;
 }
 
-// Inside the arch, the gate opens onto a fissure of moving light.
+// Match the sculpted inner voussoirs in tools/relief.py. Narrow
+// streams of light rise out of a continuous sill, following the arch.
 vec4 passage(vec2 pos,float t) {
-	vec2 p = floor(pos);
-	float h = clamp((-p.y-165.)/81.,0.,1.);
-	float edge = 59.*(1.-h*h)-abs(p.x);
-	vec2 q = vec2(p.x,(p.y+113.)*.52);
-	float r = length(q);
-	float angle = atan(q.y,q.x+.01);
-	// Spiral inwards through successive bright and dark strata. Only the
-	// arch interior pays for the polar coordinates and the star field.
-	float arm = angle*3.+r*.125+t*1.59;
-	float flow = sin(arm)+.41*sin(2.*arm+r*.24-t*.81)+.21*cos(arm*5.+r*.65);
-	float fold = r + flow*4.;
-	float wisp = smoothstep(.3,1.52,flow);
-	float thread = smoothstep(.875,1.,sin(fold*1.07+t*3.3))*wisp;
-	float rim = exp(-max(0.,edge)*.21);
-	float core = exp(-r*.075);
-	float orbit = 1.-smoothstep(.15,1.75,abs(fold-29.));
-	float spark = step(.993,fract(sin(dot(p,vec2(34.56,17.74)))*1329.))*(.5+.5*cos(r+t*3.));
-	float depth = floor((.06+.44*wisp+.24*thread+.27*orbit+.37*rim)*13.)/13.;
-	vec3 c = vec3(.015,.021,.078)+mix(vec3(.09,.62,.94),vec3(.39,.21,.97),dungeon)*depth;
-	c += vec3(.56,1.,1.)*(core*1.85+orbit*.27+thread*.44+spark);
-	c += vec3(.64,.83,1.)*smoothstep(.67,1.,core);
-	return vec4(c,step(0.,edge)*smoothstep(0.,6.,-p.y));
+	vec2 p = floor(pos)+.5;
+	float h = -p.y;
+	float u = max(0.,(h-165.)/81.6);
+	float span = 60.*(1.-u*u);
+	float edge = min(span-abs(p.x),h);
+	float x = p.x/max(22.,span);
+	float ripple = sin(h*.049-t*1.78+x*3.)+sin(h*.021-t*.74+x*5.);
+	float veil = x*13.+ripple*.91+t*.68;
+	float band = .5+.5*sin(veil+.61*sin(veil*.57-h*.04));
+	float thread = pow(band,12.)*(.54+.46*sin(h*.054-t*2.+x*5.));
+	float rays = pow(.5+.5*cos(veil*2.6+h*.015),11.);
+	float core = exp(-abs(x+.047*ripple)*6.);
+	float border = exp(-max(edge,0.)*.29);
+	float foot = exp(-h*.041);
+	vec3 dye = mix(vec3(.12,.58,.72),vec3(.39,.19,.86),dungeon);
+	if (city) dye = vec3(.96,.41,.13);
+	vec3 gold = mix(vec3(.98,.89,.53),vec3(.42,.91,1.),dungeon);
+	float field = .18+.27*band+.36*core+.56*thread+.11*rays+.55*foot;
+	vec3 c = vec3(.026,.05,.106)+dye*floor(field*23.)/23.;
+	c += gold*(.9*border+.31*thread+.64*foot+.56*core*core);
+	float mask = smoothstep(-.4,.65,edge);
+	float visibility = smoothstep(44.,108.,length(world-hero_at+vec2(0.,45.)));
+	return vec4(c,mask*mix(tint.a,1.,visibility));
 }
 
 // The 1200-wide live render stores palette coordinates and camera depth.
@@ -208,7 +243,26 @@ void fragment() {
 				col -= .25*max(col-.62,vec3(0.));
 				if (ink) col *= .66;
 			}
-			COLOR = vec4(col,split ? 1. : tint.a);
+			float alpha = split ? 1. : tint.a;
+			if (split) {
+				float damp = clamp((code.r-float(ramp)*.1-.003)*28.,0.,1.);
+				col = mix(col,col*vec3(.44,.55,.69)+vec3(.002,.021,.044),damp);
+				if (waterline>0.) {
+					// Undo the boot rig's orthographic projection. Each leg
+					// intersects the water at its own depth, even in stride.
+					float front = ink ? max(max(left.b,right.b),max(above.b,below.b)) : code.b;
+					float height = (-local.y+.75*(front-.5)*384.)/1.375;
+					float wavelet = sin(local.x*.36+water_time*4.)+.58*sin(local.x*.61-water_time*3.);
+					float level = height-waterline+wavelet;
+					float hit = smoothstep(0.,5.,waterline);
+					float cover = hit*(1.-smoothstep(-2.,.8,level));
+					vec3 aqua = mix(vec3(.055,.41,.42),vec3(.068,.18,.37),dungeon);
+					col = mix(col,aqua,.64*cover);
+					alpha *= 1.-cover*(.45+.49*smoothstep(0.,21.,-level));
+					col += vec3(.55,.93,1.)*hit*(1.-smoothstep(.3,2.1,abs(level)))*(.74+.21*wavelet);
+				}
+			}
+			COLOR = vec4(col,alpha);
 		}
 	}
 	else if (textureSize(TEXTURE,0).x == 2176) {
@@ -230,6 +284,19 @@ void fragment() {
 		if (stone.a<.02) discard;
 		vec2 n = vec2(kind==1. ? -1. : (kind==2. ? 1. : 0.),0.);
 		vec3 base = stone.rgb*relief.z;
+		if (kind==3. || kind==5.) {
+			float tree = round(relief.y);
+			float leaves = kind==3. ? 1. : smoothstep(95.,175.,-local.y);
+			float value = max(base.r,max(base.g,base.b));
+			if (tree==1.) base = mix(base,vec3(.87,1.,.51)*value,.56*leaves);
+			if (tree==2.) base = mix(base,vec3(.55,1.,.87)*value,.46*leaves);
+			if (tree==3.) base = mix(base,vec3(1.35,.69,.38)*value,.78*leaves);
+			if (tree==4.) {
+				vec3 silver = vec3(.87,.86,.81)*smoothstep(.06,.53,value);
+				vec3 lime = vec3(.96,1.22,.55)*value;
+				base = mix(base,mix(silver,lime,leaves),.72);
+			}
+		}
 		vec3 c = skylight(base,world,time_of_day,dungeon);
 		vec3 lamps_here = radiance(world,1.,n)+flare_color*pulse*max(0.,1.-length(world-flare_at)*.006);
 		c += lamps_here*(.17+.59*base);
@@ -274,10 +341,20 @@ void fragment() {
 	}
 	else if (textureSize(TEXTURE,0).x == 1920) {
 		// Grass bends about its root in grove.gd.
-		vec4 leaf = meadow && tint.r<.25 ? texture(TEXTURE,UV) : texture(grove_sheet,UV);
-		if (meadow && tint.r>.25 && tint.r<.75) {
+		bool grass = tint.r>.25 && tint.r<.75;
+		vec2 blade = UV;
+		float tips = smoothstep(2.,meadow ? 39. : 23.,-local.y);
+		if (grass) {
+			// A second, finer ripple only moves the ends of the blades.
+			float ripple = sin(time_of_day*5.2-world.x*.18+pivot_y*.07);
+			blade.x += ripple*tips*.79*TEXTURE_PIXEL_SIZE.x;
+		}
+		vec4 leaf = meadow && tint.r<.25 ? texture(TEXTURE,UV) : texture(grove_sheet,blade);
+		if (grass) {
+			if (leaf.a<.02) discard;
 			float front = sin(pivot_y*.026-world.x*.014+time_of_day*2.35);
-			leaf.rgb *= 1.+front*.14*smoothstep(3.,43.,-local.y);
+			leaf.rgb *= mix(.64,1.14+front*.15,tips);
+			leaf.rgb += vec3(.064,.061,.032)*tips*tips*(1.+front);
 		}
 		float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
 		leaf.rgb = skylight(leaf.rgb,world,time_of_day,dungeon);

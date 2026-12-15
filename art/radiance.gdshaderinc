@@ -3,6 +3,8 @@
 uniform vec4 lamps[4];
 uniform vec4 hues[4];
 uniform int lamp_count = 0;
+uniform vec3 gate;
+uniform vec3 threshold_hue;
 uniform vec4 wave;
 uniform vec3 wave_color;
 
@@ -19,6 +21,14 @@ vec3 radiance(vec2 point, float elevation, vec2 normal) {
 		float f = max(0., 1. - d*lamp.z*lamp.z/(1.+h*h));
 		float edge = max(0.,dot(normal,-delta)*inversesqrt(d+36.));
 		light += hues[i].rgb * (hues[i].w*f*f*(1.+2.35*edge)/(1.+h*h));
+	}
+	if (gate.z>0. && elevation>0.) {
+		vec2 delta = point-gate.xy;
+		delta.y = (delta.y+88.)*.64;
+		float d = dot(delta,delta);
+		float f = max(0.,1.-d/31684.);
+		float edge = max(0.,dot(normal,-delta)*inversesqrt(d+36.));
+		light += threshold_hue*(f*f*(.40+.91*edge));
 	}
 	if (wave.w>0. && elevation>0.) {
 		vec2 delta = point-wave.xy+vec2(0.,39.);

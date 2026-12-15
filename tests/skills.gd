@@ -44,7 +44,7 @@ func run():
 				lit = lit or a.magic.count>0
 				shaded = shaded or a.shadow_plane(probe).y.distance_to(ambient)>.01
 				wave = wave or a.magic.wave.w>0
-				if j==[9,11,8,9,7,7,9,17,7,22,15,8,11,12,9,11,11][k]:
+				if j==[9,11,8,9,4,7,9,17,7,22,15,8,11,12,9,11,11][k]:
 					var frame = root.get_texture().get_image().get_region(Rect2i(194,74,588,398))
 					frame.save_png(OS.get_environment("XDG_DATA_HOME")+"/skill-%d-%02d.png"%[area,k])
 			var title = a.Gear.SKILLS[k] if k<weapons else a.Gear.SUPERS[k-weapons]

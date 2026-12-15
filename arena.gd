@@ -5,6 +5,7 @@ const COAST_CHART = preload("res://art/strand_chart.png")
 const CIVIC = preload("res://art/civic.png")
 const RELIEF = preload("res://art/relief.png")
 var scenery = {}
+var facets = {}
 const HARVEST = preload("res://art/harvest.png")
 const GROVE = preload("res://art/grove.png")
 const Startup = preload("res://startup.gd")
@@ -34,6 +35,7 @@ func install(data):
 	scenery = preload("res://relief.gd").upload(data.masonry)
 	frames = data.frames
 	world = data.world
+	facets = preload("res://facets.gd").build(world.atlas,[HARVEST.get_size(),HEADLAND.get_size(),CIVIC.get_size()])
 	grove = data.grove
 	sound.bank = data.bank
 	landscape = data.landscape
@@ -174,7 +176,11 @@ func _draw():
 	if loaded_area!=area: update_map()
 	var view = Rect2(camera-extra,get_viewport_rect().size)
 	var gate = world.pass_at if area==world.MEADOW else world.data.exit
-	ground.material.set_shader_parameter("gate", Vector3(gate.x,gate.y,float(world.unlocked and view.grow(160.).has_point(gate))))
+	var gate_lit = world.unlocked and area!=world.MEADOW and view.grow(185.).has_point(gate)
+	var threshold = Vector3(.55,.32,1.) if area==1 else (Vector3(1.,.51,.19) if area==world.CITY else Vector3(.19,.73,.83))
+	for shader in [ground.material,material]:
+		shader.set_shader_parameter("gate",Vector3(gate.x,gate.y,float(gate_lit)))
+		shader.set_shader_parameter("threshold_hue",threshold)
 	material.set_shader_parameter("origin",position)
 	material.set_shader_parameter("eye",view.get_center())
 	material.set_shader_parameter("hero_at",hero)
@@ -236,10 +242,15 @@ func _draw():
 	actors.append({"p":hero,"k":-1})
 	for d in drops: actors.append({"k":-9,"p":d.p,"drop":d})
 	grove.depth.sort_visible(actors)
+	var foreground = false
 	for m in actors:
-		if m.k==-1: draw_hero(false,held,actors)
+		if m.k==-1:
+			draw_hero(false,held,actors)
+			foreground = true
 		elif m.k==-9: draw_drop(m.drop)
-		elif m.k==-8: cast_piece(knight_tile,hero,m.tint)
+		elif m.k==-8:
+			cast_piece(knight_tile,hero+Vector2.DOWN*wading.depth,m.tint)
+			foreground = true
 		elif m.k==-2: magic.paint(self,m)
 		elif m.k==-3: magic.ribbon(self,m)
 		elif m.k==-5: magic.contact(self,m.effect)
@@ -247,33 +258,18 @@ func _draw():
 		elif m.k==-6:
 			draw_polyline(m.path,Color(magic.GALE,.39*m.fade),7.)
 			draw_polyline(m.path,Color(Color.WHITE,m.fade),2.)
-		elif m.k==-4: grove.paint(self,m)
+		elif m.k==-4: grove.paint(self,m,foreground)
 		else: monster(m,false)
 	# The active pose is shared with the river reflection. The shader
 	# clips it to shallow water and breaks it up with the current.
 	ground.material.set_shader_parameter("actor_sheet",stage3d.get_texture())
 	ground.material.set_shader_parameter("actor_pivot",knight_tile.position+stage3d.PIVOT)
 	ground.material.set_shader_parameter("actor_at",hero)
-	if world.wet(hero):
-		# Water curls around each planted boot. Lifted heels shed
-		# their meniscus before the next contact makes a fresh wake.
-		for i in 2:
-			var load_at_foot = 1.-smoothstep(1.,11.,feet.lift[i])
-			if load_at_foot<.02: continue
-			draw_at(feet.sole[i],0.,Vector2(1.,.45))
-			draw_arc(Vector2.ZERO,9.+sin(clock*6.+i),-.37,3.55,14,Color("15586b",.73*load_at_foot),6.)
-			draw_arc(Vector2.ZERO,12.+sin(clock*6.+i),.17,2.4,11,Color("d4ffff",.81*load_at_foot),2.6)
-		draw_at(Vector2.ZERO)
+	# The river shader clips both wake and foot rings against the bank.
+	var flow = Vector2.ZERO if gear.reduced_motion else wading.flow
+	ground.material.set_shader_parameter("wade",Vector3(flow.x,flow.y,wading.depth))
 	for f in effects:
-		if f.kind=="ripple":
-			var life = f.t/f.life
-			var age = f.life-f.t
-			draw_at(f.p+Vector2(11.,10.)*age,0.,Vector2(1.,.51))
-			for j in 3:
-				var start = f.p.x*.23+j*TAU/3.+age*.77
-				draw_arc(Vector2.ZERO,6.+age*67.,start,start+.86*life+.18,9,Color("d8ffff",life*.64),1.6)
-			draw_at(Vector2.ZERO)
-		elif f.kind=="spark": magic.contact(self,f)
+		if f.kind=="spark": magic.contact(self,f)
 	if area==world.PROLOGUE and strand.bird.is_finite():
 		strand.herald.paint(self,strand.bird,strand.heading,strand.flourish)
 	var occupied = []
@@ -281,6 +277,7 @@ func _draw():
 	for f in effects:
 		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
 	ambience()
+	preload("res://birds.gd").flight(self,view)
 	drawing_ui = true
 	ui_offset = camera
 	draw_at(Vector2.ZERO)
@@ -303,7 +300,7 @@ func _draw():
 		if not gear.reduced_motion: draw_rect(Rect2(-extra,get_viewport_rect().size),Color(.99,.88,.62,smoothstep(3.,3.8,arrival)))
 		draw_rect(Rect2(255,97,450,78),Color(INK,fade*.67))
 		label(Vector2(480,122),"Aurelis" if area==world.CITY else "The Sunmeads",30,Color(CREAM,fade),true)
-		label(Vector2(480,155),"Wake the three mirrors to summon the Sun Regent" if area==world.CITY else "Ring the three bells to open Goldgate",15,Color(GOLD,fade))
+		label(Vector2(480,155),"Wake the three mirrors to summon the Sun Regent" if area==world.CITY else "Follow the river to Saffron Pass",15,Color(GOLD,fade))
 	drawing_ui = false
 	ui_offset = Vector2.ZERO
 	draw_at(Vector2.ZERO)
@@ -342,6 +339,11 @@ func shadow_plane(feet):
 		var dist = (offset*Vector2(1.,1.45)).length()
 		var strength = 1.18*(1.-smoothstep(25.,140.,dist))
 		cast += offset/maxf(40.,dist)*strength
+		weight += strength
+	if world.unlocked and area!=world.MEADOW:
+		var offset = feet-world.data.exit
+		var strength = .87*(1.-smoothstep(19.,172.,offset.length()))
+		cast += offset/maxf(offset.length(),64.)*strength
 		weight += strength
 	for i in magic.count:
 		var lamp = magic.lamps[i]
@@ -540,20 +542,30 @@ func draw_hero(shadow_pass,held=null,actors=null):
 	var state = clip if swing>0 else stride_name()
 	var t = progress() if swing>0 else feet.phase
 	var body = upper_pose(state,t)
+	var sink = Vector2.DOWN*wading.depth
 	if shadow_pass or actors==null:
-		knight_tile = stage3d.knight(self,held,body,face)
+		# The upper pose already includes immersion for blade and socket
+		# alignment. Shift the whole figure once, including the leg rig.
+		var upright = body
+		upright.origin -= sink
+		material.set_shader_parameter("waterline",wading.depth)
+		material.set_shader_parameter("water_time",0. if gear.reduced_motion else clock)
+		stage3d.paint.set_shader_parameter("soak",wading.soak)
+		knight_tile = stage3d.knight(self,held,upright,face)
 	var tint = Color.WHITE.lerp(Color(1.26,1.19,1.11),minf(1.,maxf(invul-.39,0.)*4))
 	if shadow_pass:
-		shadow(hero,21)
-		for i in 2: shadow(feet.sole[i],maxf(2.,10.-feet.lift[i]*.42))
-		cast_silhouette(knight_tile,hero,hero,.34)
+		var opacity = 1.-smoothstep(0.,19.,wading.depth)
+		if opacity>0.:
+			shadow(hero,21.*opacity)
+			for i in 2: shadow(feet.sole[i],maxf(2.,10.-feet.lift[i]*.42)*opacity)
+			cast_silhouette(knight_tile,hero,hero,.34*opacity)
 		# Sort exposed surfaces of the same depth-tested model around
 		# intervening actors and props. The shader partitions in floor depth.
 		if actors!=null:
 			for i in [0,1,3,4]:
 				actors.append({"k":-8,"p":hero+Vector2(0,[-38,-15,0,15,38][i]),"tint":Color(tint,.81+.02*i)})
 		return
-	cast_piece(knight_tile,hero,Color(tint,.85 if actors!=null else 1.))
+	cast_piece(knight_tile,hero+sink,Color(tint,.85 if actors!=null else 1.))
 	if pending and (action or attack_weapon>=4):
 		var focus = weapon_socket() if attack_weapon>=4 and action!=2 else body*Arms.xy(held.grip)
 		magic.charge(self,focus,progress()/CONTACT)
@@ -571,20 +583,6 @@ func meadow_air(size):
 		var turn = sin(t*2.7+i)
 		var blade = Vector2(3.4-approach,2.*turn)
 		draw_line(p,p+blade,Color(light,.25+.54*absf(turn)),1.4)
-	# Wingbeats alternate with short glides. The six larks share a
-	# heading, with delayed banking as they cross each patch of wind.
-	if approach>=1.: return
-	var flock = grove.flock_origin(self,size)
-	for i in 6:
-		var t = clock+i*.31
-		var q = flock+grove.flock_offset(t,i)
-		if absf(q.x-camera.x-CENTER.x)>size.x*.5+22.: continue
-		var lift = lerpf(sin(t*11.)*6.,1.5,smoothstep(.15,.55,sin(t*1.87)))
-		var bank = 2.4*sin(t*2.)
-		var ink = Color(INK,.78*(1.-approach)*smoothstep(42.,112.,q.distance_to(hero-Vector2(0,49))))
-		var wing = 12.-absf(lift)*.42
-		draw_polyline(PackedVector2Array([q+Vector2(-wing,-lift-bank),q+Vector2(-5,-lift*.61-2.-bank*.6),q,q+Vector2(6,-lift*.61-2.+bank*.6),q+Vector2(wing,-lift+bank)]),ink,1.7)
-		draw_line(q-Vector2(4,1),q+Vector2(3,-1),ink,2.7)
 
 func ambience():
 	var size = get_viewport_rect().size
@@ -664,30 +662,34 @@ func divider(p,half):
 	diamond(p,4,GOLD)
 	diamond(p,2,INK)
 
-func hud():
-	var e = gear.equipped
+var hud_portrait = PackedVector2Array()
+var hud_portrait_uv = PackedVector2Array()
+
+func draw_vitals():
 	draw_at(top_left)
-	# Health gauge set into a tapered metal rail.
-	var points = PackedVector2Array([Vector2(45,24),Vector2(250,24),Vector2(228,58),Vector2(45,58)])
-	draw_colored_polygon(points,INK)
-	draw_polyline(points,BRASS,3,true)
-	draw_line(Vector2(50,25),Vector2(248,25),GOLD)
-	var w = 151.*clampf(float(hp)/gear.max_hp(),0.,1.)
-	draw_rect(Rect2(80,30,151,15),Color("2d1318"))
-	for j in 15:
-		var c = Color("80101b").lerp(Color("ed4840"),.8*exp(-pow(j-4.,2)/8.))
-		draw_rect(Rect2(80,30+j,w,1.3),c)
-	if w>2.:
-		draw_line(Vector2(80+w,31),Vector2(80+w,44),Color("ffb890"),1.5)
-	draw_rect(Rect2(80,50,145,3),Color("34333b"))
-	draw_rect(Rect2(80,50,145*(gear.kills%12)/12.,3),GOLD)
-	label(Vector2(156,37),"%d / %d" % [hp,gear.max_hp()],13,CREAM)
-	seal(Vector2(52,43),40,0)
-	diamond(Vector2(52,79),13,GOLD)
-	diamond(Vector2(52,79),12,INK)
-	label(Vector2(52,79),str(level),13)
+	# Clip the portrait inside the engraved rim of the inventory seal.
+	if hud_portrait.is_empty():
+		for i in 48:
+			var dir = Vector2.from_angle(i*TAU/48.)
+			hud_portrait.append(Vector2(43,43)+dir*25.)
+			hud_portrait_uv.append((Vector2(80,80)+dir*59.)/SEALS.get_size())
+	draw_polygon(hud_portrait,PackedColorArray([Color.WHITE]),hud_portrait_uv,SEALS)
+	var health = "%d / %d" % [hp,gear.max_hp()]
+	var rank = "Lv. %d"%level
+	draw_texture_rect(falloff,Rect2(32,8,226,56),false,Color(INK,.64))
+	label(Vector2(78+font.get_string_size(rank,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x*.5,33),rank,14,GOLD)
+	label(Vector2(220-font.get_string_size(health,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x*.5,33),health,14)
+	draw_rect(Rect2(76,44,146,17),Color(INK,.84))
+	draw_rect(Rect2(78,46,142,8),Color("462227"))
+	draw_rect(Rect2(78,46,142.*clampf(float(hp)/gear.max_hp(),0.,1.),8),Color("ea504b"))
+	draw_rect(Rect2(78,56,142,3),Color("41404a"))
+	draw_rect(Rect2(78,56,142*(gear.kills%12)/12.,3),GOLD)
+
+func hud():
+	draw_vitals()
 	draw_at(Vector2(0,top_left.y-round(80.*smoothstep(.65,.97,gate_view))))
 	var mantle = PackedVector2Array([Vector2(349,0),Vector2(611,0),Vector2(591,39),Vector2(554,43),Vector2(547,54),Vector2(413,54),Vector2(406,43),Vector2(369,39)])
+	if area==world.MEADOW: mantle = PackedVector2Array([Vector2(365,0),Vector2(595,0),Vector2(575,39),Vector2(385,39)])
 	draw_colored_polygon(mantle,Color(INK,.87))
 	draw_polyline(mantle,BRASS,2,true)
 	if guardian!=null and guardian.hp>0 and hero.distance_to(guardian.p)<470.:
@@ -696,6 +698,8 @@ func hud():
 			if m.k!=3: continue
 			panel(Rect2(382,31,196,14))
 			draw_rect(Rect2(386,35,188.*m.hp/m.max,6),Color("c42639"))
+	elif area==world.MEADOW:
+		label(Vector2(480,19),world.location,21,CREAM,true)
 	else:
 		label(Vector2(480,21),world.location,22,CREAM,true)
 		var task = "TO TREASURE" if world.pinned in world.data.caches else world.task()
@@ -705,7 +709,7 @@ func hud():
 			diamond(p,4,GOLD)
 			draw_line(p,p+Vector2(s*52,0),GOLD)
 	draw_at(top_right)
-	for x in [798,860,921]: seal(Vector2(x,45),27,1)
+	for x in [798,860,921]: draw_circle(Vector2(x,45),22,Color(INK,.78),true,-1.,true)
 	diamond(Vector2(798,45),14,GOLD)
 	diamond(Vector2(798,45),12,INK)
 	draw_colored_polygon(PackedVector2Array([Vector2(806,37),Vector2(795,44),Vector2(790,53),Vector2(801,46)]),CREAM)
@@ -719,48 +723,36 @@ func hud():
 		draw_circle(Vector2(878,26),8,RED)
 		label(Vector2(878,26),"!",12)
 	draw_at(bottom_left)
-	draw_circle(STICK,65,Color(INK,.52))
-	ring(STICK,64,Color(INK,.86),4)
-	ring(STICK,65,Color(CREAM,.63),1)
-	ring(STICK,59,Color(BRASS,.93),1)
-	ring(STICK,42,Color(CREAM,.28),1)
-	for i in 32:
-		var v = Vector2.from_angle(i*PI/16)
-		if i%4: draw_line(STICK+v*54,STICK+v*57,Color(CREAM,.59))
-		else:
-			var u = v.orthogonal()
-			draw_polyline(PackedVector2Array([STICK+v*48-u*4,STICK+v*56,STICK+v*48+u*4]),GOLD,1.5,true)
+	draw_circle(STICK,60,Color(INK,.35),true,-1.,true)
+	ring(STICK,60,Color(CREAM,.53),1.25)
 	var knob = STICK+stick*43
-	seal(knob,30,1)
-	diamond(knob,10,GOLD)
-	diamond(knob,8,NAVY)
-	diamond(knob,3,CREAM)
+	draw_circle(knob,22,Color(INK,.46),true,-1.,true)
+	draw_circle(knob,20,Color(CREAM,.75),true,-1.,true)
 	draw_at(Vector2.ZERO)
+	var e = gear.equipped
+	var held = touches.values()
 	for i in 3:
 		var p = BUTTONS[i]+bottom_right
-		var r = RADII[i]
-		var ability = e[0] if i==1 else 12+e[2]
-		seal(p,r+5,2 if i==0 else 5)
-		if i==0: weapon_icon(p,e[0],76.)
-		else: emblem(p,r+5,ability)
+		var r = RADII[i]-3.
+		var pressed = held.has(i) or Input.is_key_pressed(KEYS[i])
+		draw_circle(p,r,Color(INK,.87 if pressed else .67),true,-1.,true)
+		if i==0: weapon_icon(p,e[0],68.)
+		else: emblem(p,r+10.,e[0] if i==1 else 12+e[2])
 		if cooldown[i]>0 and delay[i]>0.:
 			var recharge = clampf(1.-cooldown[i]/delay[i],0.,1.)
-			var end = TAU*recharge-PI*.5
-			draw_circle(p,r-5,Color(INK,.55 if i else .29))
-			if recharge>.01: draw_arc(p,r-5,-PI*.5,end,48,GOLD,2.2,true)
+			draw_circle(p,r,Color(INK,.58 if i else .29),true,-1.,true)
+			if recharge>.01: draw_arc(p,r,-PI*.5,TAU*recharge-PI*.5,48,GOLD,2.5,true)
 			if i:
-				diamond(p+Vector2.from_angle(end)*(r-5.),2.5,CREAM)
 				var seconds = str(ceili(cooldown[i])) if cooldown[i]>=1. else "%.1f"%maxf(.1,cooldown[i])
 				label(p,seconds,19)
 		if i==guard_button and guard_flash>0.:
 			var light = guard_flash/.55
 			ring(p,r+4.+(1.-light)*10.,Color(GOLD,light),2.)
-			for j in 8: diamond(p+Vector2.from_angle(j*PI*.25)*(r+6),1.5+1.5*light,Color(CREAM,light))
 	if notice>0:
 		var half = maxf(119,ceilf(font.get_string_size(news,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x*.5)+19)
 		panel(Rect2(480-half,478,half*2.,34),Color(INK,.89))
 		label(Vector2(480,495),news,16,GOLD)
-	if area!=world.PROLOGUE and hero.distance_to(world.destination)>265. and screen=="":
+	if area not in [world.MEADOW,world.PROLOGUE] and hero.distance_to(world.destination)>265. and screen=="":
 		var dir = hero.direction_to(world.waypoint(hero,world.route,13))
 		var p = hero-camera+dir*Vector2(273,171)
 		var side = dir.orthogonal()*7.
@@ -814,7 +806,7 @@ func overview():
 		diamond(q,9,INK)
 		diamond(q,7,ICE if p in world.lit else GOLD)
 		diamond(q,3,INK)
-		label(q-Vector2(0,19),("Rung" if p in world.lit else "Bell") if area==world.MEADOW else ("Lit" if p in world.lit else ("Mirror" if area==world.CITY else "Shrine")),13)
+		label(q-Vector2(0,19),("Lit" if p in world.lit else ("Mirror" if area==world.CITY else "Shrine")),13)
 	var boss = world.chart_point(world.data.exit if world.unlocked else world.data.boss)
 	diamond(boss,10,INK)
 	diamond(boss,8,RED if area!=world.MEADOW and not world.unlocked else ICE)
@@ -831,6 +823,9 @@ func overview():
 	label(Vector2(240,86),world.location,17,GOLD,true)
 	label(Vector2(240,108),world.task(),13,CREAM)
 	label(Vector2(231,496),"●  You",14,ICE)
+	if area==world.MEADOW:
+		label(Vector2(480,496),"The path over Saffron Pass leads to Aurelis",14)
+		return
 	label(Vector2(480,496),"Tap the ring to clear your route" if marked else "Tap a gold or amber marker to set a route",14)
 	label(Vector2(730,496),"◆  Treasure",14,Color("ffac60"))
 

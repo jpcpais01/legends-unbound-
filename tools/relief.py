@@ -134,11 +134,20 @@ def sculpture(k,m,tex,x,y,trim,lid,side):
             s.d.ellipse((2*j,j,119-2*j,95-j),fill=(15,17,29,32+j*15))
     shadow=capture('contact%d'%k,contact,(0,0,120,96))
     quad(shadow,[(-60,-56,-48),(60,-56,-48),(60,-56,48),(-60,-56,48)])
-    statue=len(faces)
     def gild():
         for j in range(16):
             s.box(0,j,48,1,METAL[[0,2,4,6,5,4,3,2,1,1,3,4,5,3,2,0][j]])
     gilt=capture('nimbus%d'%k,gild,(0,0,48,16))
+    # Projecting keeps and gilded drip edges return around the corners.
+    for u in (-58,58):
+        prism(u,-45,-22,5,8,trim,lid,49)
+        quad(gilt,[(u-5,-45,49),(u+5,-45,49),(u+5,-22,49),(u-5,-22,49)],.91)
+    for h,r,d in [(-48,71,49),(-13,73,51)]:
+        for i in range(4):
+            a=-r+i*r/2
+            quad(gilt,[(a,h,d),(a+r/2,h,d),(a+r/2,h+4,d),(a,h+4,d)])
+        quad(gilt,[(-r,h,-d),(-r,h,d),(-r,h+4,d),(-r,h+4,-d)],.87)
+    statue=len(faces)
     # Stone quills are ridged on the top and stepped under the edge.
     def quill():
         for j in range(24):
@@ -154,19 +163,41 @@ def sculpture(k,m,tex,x,y,trim,lid,side):
             # Sweep tips up and back. The lower feathers fold forward.
             def edge(t,v):
                 reach=22+(107-4*i)*sin(t*pi*.48)
-                high=161-5*i+(152-13*i)*t**1.4
+                high=165-5*i+(144-13*i)*t**1.52
                 width=(4+17*sin(pi*t*.8))*(1-t**6)
                 return (sign*(reach+v*width*.42),-high+v*width,
-                        -24+2*i+12*sin(pi*t)-(29-i)*t-abs(v)*width*.36)
+                        -20+3*i+22*sin(pi*t)-(34-i)*t-abs(v)*width*.47)
             for j in range(5):
                 a,b=j/5,(j+1)/5
+                # Solid lower return, visible in the recurved tips.
+                def underside(t):
+                    u,h,z=edge(t,1)
+                    return u,h+6*(1-t),z-12*(1-t)
+                quad(feather,[edge(a,1),edge(b,1),underside(b),underside(a)],.61,
+                     uv=[(a*96,14),(b*96,14),(b*96,22),(a*96,22)])
                 for l,r in [(-1,0),(0,1)]:
                     uv=[(t*96,(v+1)*12) for t,v in [(a,l),(b,l),(b,r),(a,r)]]
                     quad(feather,[edge(a,l),edge(b,l),edge(b,r),edge(a,r)],
                          (1.1 if sign<0 else .86)*(.8 if l==0 else 1.),uv=uv)
+    # A short layer of coverts sweeps forward, breaking the parallel
+    # primary feathers at the bend in each wing.
+    for sign in [1,-1]:
+        for i in range(6):
+            def covert(t,v):
+                w=(1-t**4)*(6+6*sin(pi*t))
+                u=34+(57-2*i)*t+v*w*.41
+                h=169-7*i+(70-5*i)*t**1.8-v*w
+                z=10+2*i+14*sin(pi*t)-11*t-abs(v)*w*.48
+                return sign*u,-h,z
+            for j in range(3):
+                a,b=j/3,(j+1)/3
+                for l,r in [(-1,0),(0,1)]:
+                    quad(feather,[covert(a,l),covert(b,l),covert(b,r),covert(a,r)],
+                         .99 if l<0 else .7,
+                         uv=[(t*96,(v+1)*12) for t,v in [(a,l),(b,l),(b,r),(a,r)]])
     # A pierced double halo and radiating bronze finials behind the hood.
     def point(a,r,z):
-        return r*cos(a),-257+r*sin(a),z
+        return r*cos(a),-234+r*sin(a),z
     for j in range(48):
         a,b=j*pi/24,(j+1)*pi/24
         for radius,w in [(52,4),(62,8)]:
@@ -196,25 +227,114 @@ def sculpture(k,m,tex,x,y,trim,lid,side):
             for j in reversed(range(len(cuts)-1)):
                 pts,uv=zip(section(upper,j),section(upper,j+1),section(lower,j+1),section(lower,j))
                 quad(tex,pts,1.08-.27*cuts[j]+(.11 if j%2 else -.07),uv=uv)
-    sculpt([(55,54,38,53,55,0),(77,47,32,49,77,0),(112,37,29,39,112,0),
-            (145,29,25,30,145,0),(172,25,21,24,172,0)],4)
+    sculpt([(55,54,38,53,60,0),(77,47,32,49,77,0),(112,37,29,39,112,0),
+            (145,29,25,30,145,0),(172,25,21,24,172,0)],6)
+    # Follow the ridges around the entire hem with a scalloped border.
+    for j in range(20):
+        def hem(i,h):
+            t=pi*(i/20-.5)
+            return 54*sin(t),-h,39*cos(t)+6*(i%2)
+        quad(gilt,[hem(j,64),hem(j+1,64),hem(j+1,58),hem(j,58)],.86)
     sculpt([(106,18,19,16,106,17),(124,48,33,45,124,13),(145,60,37,60,145,7),
             (175,56,35,55,175,4),(198,53,30,53,198,0),(216,30,19,29,216,0),
             (223,4,5,5,223,0)],1)
     sculpt([(178,6,4,6,178,40),(195,30,22,25,195,22),(207,40,28,39,207,14),
             (234,32,31,31,234,11),(254,25,23,23,254,9),(269,10,10,9,269,7),
             (276,0,0,0,274,6)],0)
-    # A raised reliquary projects beyond the mantle.
-    def medallion(): m.rosette(20,20,16)
+    # Separate stone facets for the brow, nasal ridge, cheekbones and
+    # armoured fingers. Each section runs from temple to temple, with z
+    # measured in front of the centre seam of the hood.
+    def palette():
+        for j,col in enumerate(c+METAL+m.jewel):
+            s.box(0,j*6,12,6,col)
+            s.box(2,j*6+1,7,1,s.tone(col,1.08))
+            s.box(7,j*6+4,3,1,s.tone(col,.89))
+    rock=capture('carving%d'%k,palette,(0,0,12,120))
+    def facet(pts,level,light=1.):
+        v=6*level+1
+        quad(rock,pts,light,uv=[(1,v),(11,v),(11,v+4),(1,v+4)])
+    def carving(rings,levels):
+        # Continuous cross-sections; the last point rounds into the
+        # underlying hood or hand, rather than facing the eye.
+        n=len(levels)
+        def p(row,i):
+            x,h,z,w,d=row
+            t=pi*(i/n-.5)
+            return x+w*sin(t),-h,z+d*cos(t)
+        for a,b in zip(rings,rings[1:]):
+            for i,level in enumerate(levels):
+                facet([p(a,i),p(a,i+1),p(b,i+1),p(b,i)],level)
+    carving([(0,254,30,1,1),(0,242,35,14,9),(0,231,38,17,11),
+             (0,217,40,17,10),(0,203,42,12,9),(0,194,41,4,7),(0,192,40,0,1)],
+            [1,3,5,4,3,2,2,1])
+    for sign in [1,-1]:
+        def mask(points,level):
+            facet([(sign*u,-h,z) for u,h,z in points],level)
+        # Recessed sockets, crystalline eyes and a chipped temple guard.
+        mask([(0,229,50),(15,234,44),(15,224,45),(0,220,52)],0)
+        mask([(3,226,52),(13,229,47),(11,226,48),(4,223,52)],18)
+        mask([(5,226,53),(10,227,50),(9,225,51),(6,225,53)],19)
+        mask([(0,231,53),(14,236,45),(16,233,45),(1,227,53)],6 if sign<0 else 4)
+        mask([(4,219,51),(16,224,45),(13,212,47),(9,207,48)],5 if sign<0 else 3)
+        mask([(4,218,52),(15,222,46),(11,215,49),(7,211,50)],3)
+        mask([(0,232,54),(3,225,52),(4,215,53),(0,214,58)],6 if sign<0 else 3)
+        mask([(0,214,58),(4,215,53),(3,212,51),(0,211,52)],1)
+        mask([(0,207,52),(7,209,50),(7,207,50),(0,205,52)],1)
+        mask([(0,204,53),(6,205,50),(3,202,52),(0,202,53)],5)
+        mask([(0,256,32),(13,242,39),(10,241,42),(0,251,36)],13)
+        mask([(0,251,38),(4,245,41),(3,237,47),(0,233,50)],11)
+        mask([(0,248,40),(3,243,43),(1,237,48),(0,235,49)],18 if sign<0 else 17)
+        # Hands emerge from carved bracers on both sides of the seal.
+        carving([(sign*44,166,21,6,9),(sign*49,151,24,12,14),
+                 (sign*43,137,32,14,15),(sign*32,120,40,11,12),
+                 (sign*28,116,41,5,5)],[1,4,6,5,3,2])
+        carving([(sign*35,143,39,9,10),(sign*33,139,41,11,12),
+                 (sign*30,128,45,10,9),(sign*28,121,44,8,7)],[9,11,14,13,11,9])
+        carving([(sign*24,145,44,5,8),(sign*20,138,46,12,12),
+                 (sign*19,124,44,11,11),(sign*20,120,42,6,8)],[2,4,6,5,3,1])
+    # Heavy moulding around the convex glass reliquary.
+    def bezel(j,r,z):
+        t=j*pi/12
+        return r*cos(t),-149+r*sin(t),z
+    for j in range(24):
+        for r,z,d,level in [(22,45,58,10+j%3),(22,58,59,13),(20,59,61,14)]:
+            v=r if z==45 else r-2
+            facet([bezel(j,r,z),bezel(j+1,r,z),bezel(j+1,v,d),bezel(j,v,d)],level)
+    def medallion(): m.rosette(20,20,18)
     jewel=capture('seal%d'%k,medallion,(0,0,40,40))
-    front(jewel,-20,-170,49,1.24)
-    turn(statue,.38)
+    for j in range(24):
+        def sample(i,r):
+            t=i*pi/12
+            return 20+r*cos(t),20+r*sin(t)
+        quad(jewel,[bezel(j,19,61),bezel(j+1,19,61),bezel(j+1,0,67),bezel(j,0,67)],1.2,
+             uv=[sample(j,17),sample(j+1,17),(20,20),(20,20)])
+    for sign in [-1,1]:
+        for j in range(4):
+            px=sign*(8+5*j)
+            h=132+3*j
+            carving([(px,h,60,1,1),(px,h-3,60,3,5),(px+2*sign,h-10,56,3,6),
+                     (px+4*sign,h-13,52,1,3)],[2,6,7,4,2])
+        carving([(sign*26,155,52,1,2),(sign*24,151,54,4,6),
+                 (sign*22,144,55,4,6),(sign*20,139,51,3,3)],[2,5,7,5,2])
+    turn(statue,.43)
+    return faces[statue:]
+
+
+def replica(body,x,height,scale):
+    # The smaller gate guardians are cast from the same sculpture.
+    # Their carved hems sit right on their own square capitals.
+    for tex,pts,uv,light,kind,flex in body:
+        quad(tex,[(x+u*scale,-height+(v+55)*scale,z*scale) for u,v,z in pts],light,kind,uv,flex)
 
 
 def architecture(k):
     s.palette(bool(k))
     m = Cathedral(k)
     side, trim, lid = panels(k,m)
+    key = 'watchman%d'%k
+    model(key)
+    im,x,y = wilds.sprites[key]
+    body = sculpture(k,m,material(key,im),x,y,trim,lid,side)
     bed = Image.new("RGBA",(57,13))
     brush = ImageDraw.Draw(bed)
     for r in range(5):
@@ -230,6 +350,8 @@ def architecture(k):
                 m.finial(210,185,14,67)
                 for sign in (-1,1):
                     m.finial(210+sign*24,186,6,32)
+            elif i==1:
+                m.shaft(210,400,21,h)
             else:
                 m.ruin(210,400,i)
             m.weather()
@@ -246,31 +368,40 @@ def architecture(k):
         for j,r in enumerate([25,29,34]):
             block(r,16-h-8*j,24-h-8*j,trim,trim)
         # Bed the carving in a contact shadow on top of the capital.
-        front(bed_tex,-28,-h-14,6)
+        quad(bed_tex,[(-28,-h-9,-14),(28,-h-9,-14),(28,-h-9,14),(-28,-h-9,14)])
         # The sculpted upper section sits behind the projecting cornice.
-        crown=len(faces)
+        if i==1:
+            replica(body,0,h+7,.345)
+            continue
         cut = cap-h-2
-        # Shape the relief around the hood and set the wings back.
-        # The thin broken stone on the lowest ruin has less relief.
+        # Shape the obelisk and the broken stone around the capital.
         xs = [-49,-27,-14,-6,6,14,27,50]
-        depths = [[0,2,7,10,9,8,2,0],
-                  [-6,-4,2,6,6,2,-4,-6],
-                  [-5,-4,1,11,11,1,-4,-5]][i]
+        depths = [0,2,7,10,9,8,2,0] if i==0 else [-5,-4,1,11,11,1,-4,-5]
         for j,(a,b) in enumerate(zip(xs,xs[1:])):
             u,v = depths[j:j+2]
             quad(tex,[(a,-cap-4,u),(b,-cap-4,v),(b,-h-6,v),(a,-h-6,u)],
                  uv=[(a+49,0),(b+49,0),(b+49,cut),(a+49,cut)])
-        if i==1: turn(crown,.4)
         if i==2:
             cloth = capture('banner%d'%k,lambda: m.banner(210,200,124),(180,196,241,331))
             for j in range(15):
                 a, b = 9*j, 9*(j+1)
                 quad(cloth,[(-30,a-195,24),(31,a-195,24),(31,b-195,24),(-30,b-195,24)],
                      1.07,SILK,[(0,a),(61,a),(61,b),(0,b)],(a/135,b/135))
-    for name in ['watchman','gate','altar','chest','fire']:
+    for name in ['gate','altar','chest','fire']:
         key = name+str(k)
         model(key)
         im,x,y = wilds.sprites[key]
+        if name=='gate':
+            # Leave both capitals bare for the free-standing castings.
+            class Arch(Cathedral):
+                def effigy(self,x,y):
+                    self.course(x,y+3,26,6,True)
+            arch=Arch(k)
+            wilds.begin()
+            arch.gate(210,400)
+            arch.weather()
+            x0,y0,x1,y1=s.im.getbbox()
+            im,x,y=s.im.crop((x0,y0,x1,y1)),x0-210,y0-400
         tex = material(key,im)
         if name=='gate':
             # Buttresses and the stone throat behind the portcullis.
@@ -288,9 +419,24 @@ def architecture(k):
                         return sign*radius*(1-(j/24)**2),-165-radius*1.36*j/24,z
                     for j in range(0,24,2):
                         quad(stone,[arc(j,-56),arc(j+2,-56),arc(j+2,0),arc(j,0)],light)
+            # Recessed gate throat. Keep the centre open, with the
+            # portcullis and light left entirely to the live gate effect.
+            assert im.crop((-43-x,-180-y,43-x,-y-10)).getbbox() is None
             front(tex,x,y,0)
-        elif name=='watchman':
-            sculpture(k,m,tex,x,y,trim,lid,side)
+            # Raised sun boss on the keystone, with an enamel face.
+            for j in range(28):
+                def rim(i,r,z):
+                    t=i*pi/14
+                    return r*cos(t),-283+r*sin(t),z
+                quad(trim,[rim(j,29,0),rim(j+1,29,0),rim(j+1,29,6),rim(j,29,6)],.91)
+            for j in range(28):
+                coords=[rim(j,29,6),rim(j+1,29,6),rim(j+1,0,9),rim(j,0,9)]
+                quad(tex,coords,1.08,uv=[(a-x,b-y) for a,b,_ in coords])
+            for sign in [-1,1]:
+                prism(sign*96,-184,-173,28,44,trim,lid,19)
+                quad(trim,[(sign*96+u,v,19) for u,v in
+                     [(-28,-184),(28,-184),(28,-173),(-28,-173)]])
+                replica(body,sign*96,184,.306)
         elif name=='altar':
             # Carved plinth and stepped foot, capped by the solar wheel.
             for j,r in enumerate([45,39,33]):
@@ -374,7 +520,14 @@ def oaks():
         def split():
             box = s.im.getbbox()
             tex = material(key,s.im.crop(box))
-            front(tex,box[0]-210,box[1]-400,0,1.,BARK)
+            # Horizontal courses let the shader taper the tree above the
+            # roots. Split the middle too, so both sides can droop.
+            w,h = images[tex].size
+            for i in range(2):
+                for j in range(10):
+                    uv = [(a*w/2,b*h/10) for a,b in
+                          [(i,j),(i+1,j),(i+1,j+1),(i,j+1)]]
+                    quad(tex,[(box[0]-210+u,box[1]-400+v,0) for u,v in uv],1.,BARK,uv)
             wilds.begin()
         ancients.oak(k,split)
         x,y,u,v = s.im.getbbox()
@@ -382,7 +535,7 @@ def oaks():
         # Gently convex crown, anchored at its low branches. The limbs
         # underneath are complete, including behind gaps in the foliage.
         def point(i,j):
-            depth = 13+39*sin(pi*i/8)*sin(pi*j/5)
+            depth = 3+14*sin(pi*i/8)*sin(pi*j/5)
             return x-210+i*(u-x)/8,y-400+j*(v-y)/5,depth
         for i in range(8):
             for j in range(5):

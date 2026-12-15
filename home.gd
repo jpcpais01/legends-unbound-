@@ -3,6 +3,7 @@ extends Node2D
 # trip home never respawns a camp or changes the player's position.
 enum View { LOADING, HOME, OPTIONS, VAULT, PLAY, FAILED, MAPS, UPDATES }
 const Updates = preload("res://updates.gd")
+const Birds = preload("res://birds.gd")
 var updates = Updates.new()
 # Turn this off to restore direct Begin Journey / Resume after playtesting.
 const MAP_PICKER = true
@@ -596,21 +597,9 @@ func draw_flock():
 		var y = 124.+sin(t*.72)*5.5+17.*sin(lead*.016)+i*(4.4 if i%2 else -3.4)
 		var fade_in = smoothstep(410.,472.,x)
 		var fade_out = 1.-smoothstep(869.,924.,x)
-		var dark = Color(INK,.84*fade_in*fade_out)
-		if dark.a<.02: continue
-		var beat = sin(clock*5.6+i*2.35)
-		var weight = .85+.24*cos(i*2.)
-		var body = Vector2(x,y-.8*beat)
-		var bank = cos(t*.91)*.26
-		for side in [-1,1]:
-			var span = weight*(1.-bank*side)
-			var elbow = body+Vector2(side*2.,bank*side-1.45+beat*1.5)*span
-			var tip = body+Vector2(side*4.8,bank*2.*side+beat*3.1)*span
-			flock.draw_polyline([body,elbow,tip],dark,weight,true)
-		flock.draw_line(body-Vector2(1.7,0),body+Vector2(1.6,0),dark,weight,true)
+		Birds.distant(flock,Vector2(x,y),Vector2.RIGHT,clock,i,.95+.16*cos(i*2.),.84*fade_in*fade_out)
 
 func atmosphere():
-	# A migrating flock with independent wing beats and depth.
 	var origin = sky.position+Vector2(300,90)*sky.scale
 	for point in [Vector2(641,215),Vector2(638,311)]:
 		var shine = .35+.15*sin(clock*1.6+point.y)
@@ -729,13 +718,26 @@ func postcard(at,region):
 		2:
 			var sun = at+Vector2(235,24)
 			glow(sun,31.,Color(1.,.58,.16,.38+.1*sin(clock*2.)))
+			for i in 3:
+				var t = fposmod(clock*.065+i*.135,1.)
+				var p = at+Vector2(250.-65.*t,10.+4.5*sin(5.*t+i))
+				Birds.distant(self,p,Vector2.LEFT,clock,i+5,.47+.06*i,.86*sin(t*PI))
+			# The highlights follow the same bends as the painted river.
+			for i in 16:
+				var t = fposmod(i*.246+clock*.12,1.)
+				var light = .5+.5*cos(clock*2.9+i*3.1)
+				var x = (481.-21.*t+sin(7.*t)*22.)*.5+sin(i*4.3)*8.*pow(t,1.5)
+				var p = at+Vector2(x,37.5+29.*t)
+				draw_line(p,p+Vector2(.6+3.7*t,0),Color(PALE,light*sin(t*PI)*.91))
 			for spec in [Vector3(211.5,28.34,.58),Vector3(283.5,28.,1.)]:
 				var hub = at+Vector2(spec.x,spec.y)
 				for i in 4:
 					var v = Vector2.from_angle(clock*(.44+.09*spec.z)+.08*sin(clock*1.7)+spec.z+i*PI*.5)*spec.z
 					var crossbar = v.orthogonal()
 					draw_line(hub,hub+v*26.,Color("5b2b26"),1.8*spec.z)
-					draw_colored_polygon([hub+v*8.,hub+v*26.,hub+v*26.+crossbar*5.,hub+v*9.+crossbar*3.],Color("ffe7b0"))
+					var sail = Color("ffe7b0").lerp(Color("d68849"),.26+.2*v.x)
+					draw_colored_polygon([hub+v*8.,hub+v*26.,hub+v*26.+crossbar*5.,hub+v*9.+crossbar*3.],sail)
+					draw_line(hub+v*9.+crossbar*3.,hub+v*26.+crossbar*5.,Color("fff3c9"),spec.z)
 					draw_line(hub+v*23.,hub+v*23.+crossbar*4.6,Color("ac3823"),spec.z)
 				draw_circle(hub,2.6*spec.z,Color("45253a"))
 				draw_circle(hub,spec.z,GOLD)
@@ -771,8 +773,7 @@ func postcard(at,region):
 			for i in 4:
 				var t = fposmod(clock*.086+i*.087,1.)
 				var p = at+Vector2(182.+78.*t,14.+6.*sin(i+5.*t))
-				var wing = 2.2*sin(7.*clock+3.1*i)-.7
-				draw_polyline([p+Vector2(-3,wing),p+Vector2(0,1),p+Vector2(3,wing)],Color("142b48",sin(t*PI)),1.)
+				Birds.distant(self,p,Vector2.RIGHT,clock,i,.56+.07*cos(i),sin(t*PI))
 			for i in 29:
 				var t = i*1.72+clock*2.4
 				var p = at+Vector2(232.+sin(i*4.1)*(6.+i*.51)+2.*cos(t),40.+i*.87)
@@ -829,7 +830,7 @@ func map_menu(anchor,zoom):
 			var line_at = rect.position+Vector2(15,rect.size.y*.5-5.)
 			draw_string(FACE,line_at+Vector2(0,1),MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
 			draw_string(FACE,line_at,MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,18,PALE)
-			var detail = ["Test  ·  Ancient shrines","Test  ·  The Hollow King","Test  ·  Peaceful fields","Test  ·  The Sun Regent","Test  ·  Tutorial"][action]
+			var detail = ["Test  ·  Ancient shrines","Test  ·  The Hollow King","Test  ·  Open countryside","Test  ·  The Sun Regent","Test  ·  Tutorial"][action]
 			if not profile.journey:
 				if action==4: detail = "Campaign  ·  Tutorial"
 				if action==0: detail = "Campaign  ·  Skip tutorial"

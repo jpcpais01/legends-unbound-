@@ -28,10 +28,11 @@ func load_region(world):
 	area = world.area
 	spans.clear()
 	fittings.clear()
+	var tuft = world.atlas["grass2_7" if area==World.MEADOW else ("grass1_2" if area==1 else "grass0_2")]
+	fittings.tuft = Rect2(tuft[0],tuft[1],tuft[2],tuft[3])
 	if area==world.MEADOW:
-		for key in ["sail","bell"]:
-			var b = world.atlas[key]
-			fittings[key]=[Rect2(b[4],b[5],b[2],b[3]),Rect2(b[0],b[1],b[2],b[3])]
+		var b = world.atlas.sail
+		fittings.sail=[Rect2(b[4],b[5],b[2],b[3]),Rect2(b[0],b[1],b[2],b[3])]
 	for i in world.data.bridges.size():
 		var bridge = world.data.bridges[i]
 		var at = world.PLANE*Vector2(bridge[0],bridge[2])
@@ -81,6 +82,10 @@ func load_region(world):
 		if item.name=="mill": item.bounds = item.bounds.grow(64)
 		if item.name=="fire": braziers.append(point)
 		if item.name=="grass":
+			# A patch mixes short new growth and older seed heads.
+			item.vigor = sin(point.x*.26+point.y*.13)
+			item.rect.position.y *= 1.+.18*item.vigor
+			item.rect.size.y *= 1.+.18*item.vigor
 			item.lit_at = -INF
 			item.blackened = -INF
 			item.damp = -INF
@@ -159,21 +164,11 @@ func tick(a):
 func gather(world,actors,view):
 	if world.area!=area: load_region(world)
 	var start = bucket(view.position-Vector2(500,420))
-	var stop = bucket(view.end+(Vector2(640,1040) if area in [World.CITY,World.PROLOGUE] else Vector2(414,720)))
+	var stop = bucket(view.end+(Vector2(704,1280) if area in [World.CITY,World.PROLOGUE] else Vector2(414,720)))
 	for x in range(start.x,stop.x+1):
 		for y in range(start.y,stop.y+1):
 			for item in buckets.get(Vector2i(x,y),[]):
 				if item.bounds.intersects(view): actors.append(item)
-
-func flock_origin(a,size):
-	# Extend the loop beyond the view by a full flock length. The
-	# position is world anchored so the birds travel if the camera turns.
-	var x = fposmod(a.clock*98.-a.camera.x*.77,size.x+1740.)-480.
-	return a.camera-a.extra+Vector2(x,180.+37.*sin(a.clock*.65))
-
-func flock_offset(t,i):
-	var side = -1 if i%2 else 1
-	return Vector2(-i*34+5.*sin(t*1.3),side*(13+i*8)+4.*sin(1.52*t))
 
 func pollinator(a,m,t,contact,dt):
 	# Rest on a flower head, then flutter away from a nearby footstep.
@@ -211,14 +206,7 @@ func crossings(a,view):
 			a.draw_set_transform(span.p)
 			a.draw_mesh(a.scenery[span.key],a.RELIEF)
 	a.draw_set_transform(Vector2.ZERO)
-	if area==World.MEADOW:
-		var origin = flock_origin(a,view.size)
-		for i in 6:
-			var q = origin+flock_offset(a.clock+i*.31,i)+Vector2(32.,99.)
-			if view.grow(20.).has_point(q):
-				a.draw_set_transform(q,0.,Vector2(1.,.51))
-				a.halo(Vector2.ZERO,Color("182035"),16.,.32*(1.-a.world.threshold(a.hero)))
-		a.draw_set_transform(Vector2.ZERO)
+	preload("res://birds.gd").shadows(a,view)
 
 # Carvings span the east axis. Depth advances south and height stays vertical.
 func facade(m):
@@ -230,7 +218,20 @@ func masonry(m):
 func socket(a,m,lift,depth):
 	return m.p+(a.world.SOUTH*depth-Vector2(0,lift))*m.scale
 
-func paint(a,m):
+func roots(a,m,gust,opacity):
+	# Small sprays grow through the exposed ends of the roots. They
+	# belong to the tree, with no separate collision or fuel patch.
+	var span = (44. if area==World.CITY else 66.) if m.name=="oak" else 19.
+	for side in [-1,1]:
+		var phase = sin(m.p.x*.31+side)
+		var base = m.p+Vector2(side*span*(.87+.28*phase),span*.18)*m.scale
+		var size = Vector2(32.,17.)*(1.+.25*phase)*m.scale
+		a.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(-gust*.1,1.),base))
+		a.draw_texture_rect_region(a.HARVEST if area==World.MEADOW else a.GROVE,
+			Rect2(-size*Vector2(.5,.91),size),fittings.tuft,Color(.5,1.,1.,opacity))
+	a.draw_set_transform(Vector2.ZERO)
+
+func paint(a,m,foreground=false):
 	var p = m.p
 	var hero_offset = p-a.hero
 	if m.name=="rail":
@@ -248,6 +249,7 @@ func paint(a,m):
 	var opacity = 1.
 	var gust = sin(t*2.7-p.x*.014+p.y*.021)+.4*sin(t*5.2-p.x*.032)
 	if m.name=="grass":
+		tint.r = .5
 		dt = maxf(0.,t-m.last)
 		m.last = t
 		var distance = (hero_offset*Vector2(1.,1.43)).length()
@@ -270,20 +272,19 @@ func paint(a,m):
 		var chill = maxf(0.,m.ice-t)
 		tint.b = 1.-.34*smoothstep(0.,.8,chill)*(1.-smoothstep(2.42,2.7,chill))
 		if area==a.world.MEADOW:
-			tint.r = .5
 			gust = sin(t*2.35-p.x*.014+p.y*.026)+.34*sin(t*4.3+p.x*.018+p.y*.04)
 			slant = (-.11+.138*gust+.52*m.bend)*(1.-charred)
 		else:
-			slant = (.035*gust+.48*m.bend)*(1.-charred)
-		height = (1.-.43*m.squash)*(1.-.78*charred)
+			slant = (.105*gust+.045*m.vigor+.54*m.bend)*(1.-charred)
+		height = (1.-.53*m.squash)*(1.-.78*charred)
 	elif m.name in CIVIC or m.name in HEADLAND:
-		opacity = lerpf(1.,.12,smoothstep(-19.,22.,hero_offset.y))
+		opacity = .11 if foreground else 1.
 	elif m.name in ["gate","pillar","watchman","altar"]:
 		# Several carved surfaces can overlap the same pixel. Lower
 		# their combined density only in the hero's silhouette.
-		opacity = lerpf(1.,.045,smoothstep(-9.,24.,hero_offset.y))
-	elif m.name in ["oak","mill","fir","belfry"]:
-		opacity = lerpf(1.,.14,smoothstep(0.,32.,hero_offset.y))
+		opacity = .035 if foreground else 1.
+	elif m.name in ["oak","mill","fir"]:
+		opacity = .14 if foreground else 1.
 	elif m.name=="chest" and p in a.world.opened:
 		return
 	if m.name=="watchman":
@@ -293,35 +294,43 @@ func paint(a,m):
 		a.draw_set_transform_matrix(masonry(m))
 		if not a.world.unlocked:
 			a.draw_texture_rect_region(a.GROVE,bar_rect,bar_source,Color(0.,1.,1.,opacity))
-		elif area!=a.world.MEADOW:
-			# The road to Aurelis continues physically through the open arch.
-			a.draw_texture_rect_region(a.GROVE,Rect2(-61,-246,122,246),bar_source,Color(1.,1.,0.))
 		a.draw_set_transform(Vector2.ZERO)
-		if a.world.unlocked:
-			a.halo(p-Vector2(0,66),a.ICE,147.,.26+.06*gust)
-			for i in 23:
-				var u = fposmod(t*.32+i*.097,1.)
-				var q = p+Vector2(sin(i*12.+t)*66.,-u*205.)
-				a.draw_rect(Rect2(q,Vector2(2,4)),Color(a.ICE,1.-u))
-	if m.name in HEADLAND:
+	if m.key in a.facets:
 		var bob = m.name=="skiff" and not a.gear.reduced_motion
 		var swell = sin(t*1.83+p.x*.03) if bob else 0.
-		a.draw_set_transform(p+Vector2(0,swell*2.7),swell*.013)
-		a.draw_texture_rect_region(a.HEADLAND,m.rect,m.source,Color(1.,1.,1.,opacity))
-	elif m.name in CIVIC:
+		var sheet = a.HARVEST if m.name=="mill" else (a.HEADLAND if m.name in HEADLAND else a.CIVIC)
+		a.draw_set_transform(p+Vector2(0,swell*2.7),swell*.013,Vector2.ONE*m.scale)
+		a.draw_mesh(a.facets[m.key],sheet,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
+	elif m.name=="cypress":
 		a.draw_set_transform(p)
-		a.draw_texture_rect_region(a.CIVIC,m.rect,m.source,Color(1.,1.,1.,opacity))
+		a.draw_texture_rect_region(a.HEADLAND,m.rect,m.source,Color(1.,1.,1.,opacity))
 	elif m.key in a.scenery:
 		if facade(m): a.draw_set_transform_matrix(masonry(m))
 		else: a.draw_set_transform(p,0.,Vector2.ONE*m.scale)
 		a.draw_mesh(a.scenery[m.key],a.RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
+		# The veil touches the front edge of the opening. The soffit
+		# behind it can no longer hide one half of the luminous curtain.
+		if m.name=="gate" and a.world.unlocked:
+			a.draw_texture_rect_region(a.GROVE,Rect2(-61,-247,122,247),bar_source,Color(1.,1.,0.,opacity))
+			if not a.gear.reduced_motion:
+				for i in 26:
+					var u = fposmod(t*(.21+.047*sin(i))+i*.38197,1.)
+					var lift = u*237.
+					var arch = maxf(0.,(lift-165.)/81.6)
+					var dx = (54.-54.*arch*arch)*sin(i*12.+.68*t+u)
+					var glint = Color(a.CREAM,sin(u*PI)*opacity)
+					a.draw_rect(Rect2(roundf(dx),-lift,1.4,2.+i%4),glint)
 	else:
 		a.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(-slant,height),p))
 		a.draw_texture_rect_region(a.HARVEST if area==a.world.MEADOW else a.GROVE,m.rect,m.source,Color(tint,opacity))
 	a.draw_set_transform(Vector2.ZERO)
 	match m.name:
+		"oak","cypress","fir":
+			roots(a,m,gust,opacity)
 		"beacon":
 			var lamp = p+Vector2(-81,-497)*m.scale
+			var turn_view = clampf((p.x-a.camera.x-a.CENTER.x)/1050.,-.76,.76)
+			lamp.x += m.scale*turn_view*(497.*.021-22.*.058)
 			var glow = 1.-smoothstep(100.,310.,hero_offset.length())
 			var strength = lerpf(1.,opacity,glow)
 			a.halo(lamp-Vector2(0,57)*m.scale,a.GOLD,40.,.29*strength)
@@ -359,6 +368,9 @@ func paint(a,m):
 					a.halo(lamp,a.GOLD,62.,.27+.045*gust)
 		"mill":
 			var hub = p-Vector2(115,308)*m.scale
+			# Keep the axle embedded in the angled west wall.
+			var turn_view = clampf((p.x-a.camera.x-a.CENTER.x)/1050.,-.76,.76)
+			hub.x += m.scale*turn_view*(308.*.021-21.*.058)
 			var plane = Transform2D(a.world.SOUTH,Vector2.DOWN,hub)
 			var sail = fittings.sail
 			var spin = .42*t+.087*sin(t*1.6)+p.x*.023
@@ -369,6 +381,7 @@ func paint(a,m):
 			# The axle projects out from the wall. The brass cap and
 			# rivets turn with the cloth while the upper rim catches sun.
 			a.draw_set_transform_matrix(plane.scaled_local(Vector2.ONE*m.scale))
+			opacity = lerpf(opacity,1.,smoothstep(54.,128.,hub.distance_to(a.hero-Vector2(0,48))))
 			a.draw_circle(Vector2.ZERO,17.,Color(a.INK,opacity))
 			a.draw_circle(Vector2.ZERO,14.,Color("824635",opacity))
 			a.draw_arc(Vector2.ZERO,14.,2.55,5.51,20,Color(a.GOLD,opacity),2.6)
@@ -379,35 +392,6 @@ func paint(a,m):
 				var pin = Vector2.from_angle(spin+j*PI*.5)*11.
 				a.draw_circle(pin,1.9,Color(a.GOLD,opacity))
 			a.draw_set_transform(Vector2.ZERO)
-		"belfry":
-			var active = p in a.world.lit
-			var pivot = p-Vector2(0,181.)
-			var bell = fittings.bell
-			var age = t-a.ring_times.get(p,-100.)
-			var swing = .72*sin(age*7.2)*exp(-age*.74)+.042*gust
-			a.draw_set_transform(pivot,swing,Vector2.ONE*1.27)
-			a.draw_texture_rect_region(a.HARVEST,bell[0],bell[1],Color(1,1,1,opacity))
-			a.draw_set_transform(Vector2.ZERO)
-			var center = pivot+Vector2(0,60).rotated(swing)
-			a.halo(center,a.GOLD,105.,(.68 if active else .23)*opacity)
-			for i in 3:
-				var radius = (age-.36*i)*108.
-				if radius>0 and radius<176.:
-					a.draw_set_transform(center,0.,Vector2(1.,.51))
-					a.ring(Vector2.ZERO,radius,Color(a.CREAM,.82*(1.-radius/176.)),2.)
-					a.draw_set_transform(Vector2.ZERO)
-			if active:
-				for i in 9:
-					var light = fposmod(t*.28+i*.381,1.)
-					var spark = center+Vector2(33.*sin(i*7.+t*.84),34.-115.*light)
-					var glow = sin(light*PI)*opacity
-					a.halo(spark,a.GOLD,11.,.4*glow)
-					a.diamond(spark,1.8,Color(a.CREAM,glow))
-			else:
-				var guide = center+Vector2(0,44+3*sin(t*3))
-				a.diamond(guide,8,Color(a.INK,opacity))
-				a.diamond(guide,6,Color(a.GOLD,opacity))
-				a.diamond(guide,3,Color(a.CREAM,opacity))
 		"grass":
 			if area==World.MEADOW and "flight" in m and m.lit_at==-INF and m.blackened<t:
 				pollinator(a,m,t,hero_offset.length(),dt)
@@ -474,10 +458,7 @@ func paint(a,m):
 				a.draw_line(glint-Vector2(16,0)*shine,glint+Vector2(16,0)*shine,Color(a.CREAM,shine),1.)
 				a.draw_line(glint-Vector2(0,10)*shine,glint+Vector2(0,10)*shine,Color(a.CREAM,shine),1.)
 		"gate":
-			if area==a.world.MEADOW:
-				if not a.world.unlocked and (p-a.camera).y>161.:
-					a.label(p-Vector2(0,68),"Ring all three bells",16,a.CREAM,true)
-			elif (p-a.camera).y>163.:
+			if (p-a.camera).y>163.:
 				a.label(p-Vector2(0,56),"Enter" if a.world.unlocked else "Sealed",16,a.CREAM,true)
 		"watchman":
 			a.halo(socket(a,m,224.,42.)-Vector2(18,12)+Vector2(4,0),a.RED if a.area==1 else a.ICE,28.,.34+.055*gust)

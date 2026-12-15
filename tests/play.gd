@@ -562,6 +562,39 @@ func check_drops():
 	check(valid,"rarity increases arc height and hover time after landing")
 	check(delivered,"all four tiers return the displayed item to the hero exactly once")
 
+# Follow the route drawn on the map without selecting a detour.
+func cross_meadow():
+	var w = a.world
+	var before = a.gear.kills
+	var gear = a.gear.ranks.duplicate(true)
+	var saved = false
+	var peaceful = true
+	var rivers = [false,false]
+	var walked = 0.
+	for tick in 2400:
+		var prev = a.hero
+		a.stick = a.hero.direction_to(w.waypoint(a.hero,w.route,8))
+		a._process(1./30.)
+		if a.area!=w.MEADOW or a.screen!="": break
+		walked += prev.distance_to(a.hero)
+		if w.wet(a.hero):
+			var plan = w.inverse*a.hero
+			rivers[0 if plan.x<1680. else 1] = true
+		if not w.walkable(a.hero) or w.route.is_empty():
+			check(false,"the route remains walkable through the fields")
+			break
+		if a.guardian!=null or not a.mobs.is_empty() or not w.opened.is_empty() or not w.lit.is_empty():
+			peaceful = false
+		if not saved and w.checkpoint==w.trailhead:
+			var profile = a.Gear.new()
+			profile.restore()
+			saved = profile.journey.get("summit",false) and profile.journey.area==w.MEADOW
+			check(saved,"the approach to Aurelis saves the trailhead before leaving the fields")
+			if not saved: break
+	check(rivers[0] and rivers[1],"the guided walk wades across both rivers")
+	check(peaceful and before==a.gear.kills and gear==a.gear.ranks,"crossing the fields adds no combat, treasure or objectives")
+	check(saved and walked>2900. and a.area==w.CITY and a.screen=="","walk directly from the Vault through the Sunmeads to Aurelis")
+
 func _initialize():
 	run.call_deferred()
 
@@ -626,7 +659,7 @@ func run():
 	for region in 4:
 		var w = a.world
 		var reachable = true
-		for point in w.data.caches+w.data.packs+w.data.shrines+([w.data.boss,w.data.exit] if region!=2 else []):
+		for point in w.data.caches+w.data.packs+w.data.shrines+([w.data.exit] if region==w.MEADOW else [w.data.boss,w.data.exit]):
 			reachable = reachable and w.path(a.hero,point).size()>0
 		check(reachable,"all objectives reachable in region %d"%region)
 		var bridges = true
@@ -636,28 +669,36 @@ func run():
 			var mid = start.lerp(end,.5)
 			if not w.clear_line(start,end) or w.wet(mid) or w.walkable(mid+w.SOUTH*112):
 				bridges = false
-		check(bridges,"all bridge approaches connect and the channels block travel in region %d"%region)
+		if region==w.MEADOW:
+			check(w.data.bridges.is_empty(),"both meadow rivers have open banks without bridge decks")
+		else:
+			check(bridges and not w.data.bridges.is_empty(),"all bridge approaches connect and the channels block travel in region %d"%region)
 		var shore = w.PLANE*[Vector2(1060,320),Vector2(1060,320),Vector2(1120,656),Vector2(1140,630)][region]
 		check(not w.clear_line(shore,shore-w.SOUTH*200) and w.walkable(w.move(shore,-w.SOUTH*200)),"deep water blocks attacks and dashes")
 		if region==w.CITY:
-			check(a.arrival>3. and w.lit.is_empty() and not w.unlocked and w.task()=="MIRRORS  0 / 3","Goldgate opens onto a fresh city")
+			check(a.arrival>3. and w.lit.is_empty() and not w.unlocked and w.task()=="MIRRORS  0 / 3","the open road leads into a fresh city")
 			touch(0,Vector2(798,45)+a.top_right)
 			check(a.arrival==0. and not a.overlooking and a.screen=="" and (a.hero-a.camera).distance_to(a.CENTER)<1.,"skip the minster shot without opening a hidden control")
 			touch(0,Vector2(798,45)+a.top_right,false)
 		touch(0,Vector2(798,45)+a.top_right)
 		check(a.screen=="map" and w.route.size()>12,"overview with navigable route")
 		touch(0,Vector2(480,335))
-		if region==2:
-			check(a.guardian==null and a.mobs.is_empty() and not w.unlocked,"quiet fields past the Vault")
-			check(w.path(a.hero,w.data.exit).is_empty(),"Goldgate closed before bells")
+		if region==w.MEADOW:
+			check(a.guardian==null and a.mobs.is_empty() and w.unlocked,"quiet fields past the Vault")
+			check(w.destination==w.data.exit and w.task()=="TO AURELIS","the road to Aurelis is open from the start")
 			for i in 80: a._process(.05)
 			check(a.arrival==0. and not a.started,"arrival clears without moving the stick")
-			for ford in [Vector2(1120,1380),Vector2(2220,630)]:
-				var water = false
-				for x in range(-218,219,8):
-					var p = w.PLANE*(ford+Vector2(x,0))
-					if w.walkable(p) and w.wet(p): water = true
-				check(water and w.clear_line(w.PLANE*(ford-Vector2(218,0)),w.PLANE*(ford+Vector2(218,0))),"shallow ford crossing at "+str(ford))
+			for ford in [Vector2(1120,656),Vector2(1245,1380),Vector2(2220,1460),Vector2(2300,630)]:
+				var middle = w.PLANE*ford
+				var west = middle-w.EAST*160.
+				var east = middle+w.EAST*160.
+				var crossing = w.path(west,east)
+				var wet = false
+				for point in crossing:
+					if w.wet(point): wet = true
+				check(wet and w.wet(middle) and not w.wet(west) and not w.wet(east) and w.clear_line(west,east),"navigable shallow ford between dry banks at "+str(ford))
+			cross_meadow()
+			continue
 		var check_retry = false
 		var treasure = false
 		var walked = 0.
