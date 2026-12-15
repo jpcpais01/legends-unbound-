@@ -616,7 +616,7 @@ func run():
 	root.add_child(a)
 	a.set_process(false)
 	var cast3d = a.stage3d
-	check(a.frames.skeleton.size()==259 and cast3d.models.size()==87,"all rig poses and meshes are present")
+	check(a.frames.skeleton.size()==259 and cast3d.models.size()==94,"all rig poses and meshes are present")
 	check_camera()
 	check_grips()
 	check_views()

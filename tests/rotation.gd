@@ -42,7 +42,7 @@ class Gallery extends "res://arena.gd":
 				p.y -= [0.,34.,12.,0.][k]
 				text = Bestiary.TITLES[species] if rill else ENEMIES[k]
 				if k==3: zoom = 1.1 if rill else 1.28
-				if rill and k==3: p.y -= 9.
+				if rill and k==3: p.y -= 5.
 			regions.append(rect)
 			placements.append(Transform2D(0.,Vector2.ONE*zoom,0.,p-corner-stage3d.PIVOT*zoom))
 			cast_piece(rect,p,Color(1,0,1),zoom)
@@ -78,6 +78,7 @@ func run():
 		return
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	var g = Gallery.new()
+	g.area = 1 # Match the Hollow King caption with the Vault regalia.
 	g.exploring = false
 	root.add_child(g)
 	g.set_process(false)

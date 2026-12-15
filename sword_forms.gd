@@ -137,6 +137,9 @@ class Stroke:
 	var seconds: float
 	var contact: float
 	var side: float
+	var crossing: bool
+	var spread = 0.
+	var facing = 0.
 	var weight: float
 	var palm = PackedVector3Array()
 	var angles = PackedVector3Array()
@@ -144,6 +147,7 @@ class Stroke:
 
 	func _init(row):
 		clip = row[0]
+		crossing = clip in ["cut","return","sweep"]
 		seconds = row[1]
 		contact = row[2]
 		side = row[3]
@@ -166,7 +170,15 @@ class Stroke:
 		var b = track[i+1]
 		var m = Vector3.ZERO if i==0 else (b-track[i-1])*(span/(TIMES[i+1]-TIMES[i-1]))
 		var n = Vector3.ZERO if i==TIMES.size()-2 else (track[i+2]-a)*(span/(TIMES[i+2]-TIMES[i]))
-		return a.lerp(b,u*u*(3.-2.*u))+u*(1.-u)*((1.-u)*m-u*n)
+		var value = a.lerp(b,u*u*(3.-2.*u))+u*(1.-u)*((1.-u)*m-u*n)
+		if spread>0. and is_same(track,angles):
+			# Carry the edge across a row of shoulders. Correct for the
+			# changing depth of the point as it passes either flank,
+			# then return to this sword's authored finish and guard.
+			var level = smoothstep(.17,.254,t)*(1.-smoothstep(.43,.56,t))
+			var pitch = -.10+.45*(sin(facing)-sin(facing-value.x))
+			value.y = lerpf(value.y,pitch,spread*level)
+		return value
 
 static func build():
 	var library = {}

@@ -769,19 +769,27 @@ func spawn_drop(origin,slot,item,boss=false):
 
 func drop_height(d):
 	var age = d.t-d.fall
-	var arc = 24.+12.*d.tier
+	var force = float(d.tier)
 	if age<0.:
 		var u = d.t/d.fall
-		return lerpf(39.,16.,u)+arc*4.*u*(1.-u)
-	var bounce = sin(PI*minf(1.,age/.17))*(4.+2.*d.tier)
-	var hover = 25.+(1.7+.35*d.tier)*sin(age*6.3)
-	return lerpf(16.+bounce,hover,smoothstep(.12,.34,age))+20.*smoothstep(0.,.21,d.t-d.pickup)
+		var arc = 35.+20.*force
+		if gear.reduced_motion: arc *= .68
+		return lerpf(39.,15.,u)+arc*4.*u*(1.-u)
+	# A hard first contact, one short rebound, then the enchantment
+	# lifts the gear clear of the ground before the magnet takes over.
+	var rebound = minf(1.,age/(.14+.014*force))
+	var bounce = 4.*rebound*(1.-rebound)*(6.+2.5*force)
+	var hover = 25.+1.2*force+(1.6+.57*force)*sin(age*(6.3+force))
+	if gear.reduced_motion: bounce *= .45
+	return lerpf(15.+bounce,hover,smoothstep(.15+.014*force,.35+.025*force,age))+20.*smoothstep(0.,.21,d.t-d.pickup)
 
 func advance_drop(d,dt):
 	var previous = d.t
 	d.t += dt
 	if previous<d.fall:
-		d.p = d.origin.lerp(d.landing,minf(1.,d.t/d.fall))
+		# Shed the horizontal throw before the plunge so the light
+		# and the item share one fixed point on the ground.
+		d.p = d.origin.lerp(d.landing,1.-pow(1.-minf(1.,d.t/(d.fall*.71)),2))
 		if d.t>=d.fall:
 			sound.emit_at("drop"+str(d.tier),d.p,-3.)
 	if previous<d.pickup and d.t>=d.pickup: sound.emit_at("magnet",d.p,-9.)
@@ -897,6 +905,46 @@ func current_pose(item):
 	var t = progress() if swing>0. else (feet.phase if state!="idle" else fposmod(clock*.62,1.))
 	return Arms.pose(self,item,state,t,face)
 
+# Choose the centre between the outer shoulders of a reachable group.
+# Anchor the sector on a real foe, so two opposite packs never average to
+# an empty direction. Keep following the cluster only until release.
+func sword_bearing(anchor,reach,form):
+	var axis = hero.angle_to_point(anchor.p)
+	var left = 0.
+	var right = 0.
+	for other in mobs:
+		if other.hp<=0 or is_same(other,anchor): continue
+		var distance = hero.distance_squared_to(other.p)
+		if distance<64. or distance>reach*reach: continue
+		var turn = angle_difference(axis,hero.angle_to_point(other.p))
+		if absf(turn)>1.24 or not world.clear_line(hero,other.p): continue
+		left = minf(left,turn)
+		right = maxf(right,turn)
+	form.spread = smoothstep(.12,.75,right-left)
+	return axis+(left+right)*.5
+
+# If a companion spell finishes the selected foe, keep the windup on
+# this side of the knight. Never turn around to chase a replacement.
+func follow_sword(dt):
+	var reach = REACH[attack_weapon]
+	if target==null or target.hp<=0 or not world.clear_line(hero,target.p):
+		target = null
+		var forward = Vector2.from_angle(attack_dir)
+		var best = INF
+		for m in mobs:
+			if m.hp<=0 or hero.distance_squared_to(m.p)>reach*reach: continue
+			var alignment = forward.dot(hero.direction_to(m.p))
+			if alignment<.25 or not world.clear_line(hero,m.p): continue
+			var cost = hero.distance_to(m.p)-alignment*32.
+			if cost<best:
+				best = cost
+				target = m
+	if target==null or hero.distance_squared_to(target.p)<=64.: return
+	var old_spread = stroke.spread
+	var bearing = sword_bearing(target,reach,stroke)
+	stroke.spread = move_toward(old_spread,stroke.spread,dt*10.)
+	attack_dir = rotate_toward(attack_dir,bearing,dt*8.)
+
 # A press just before recovery ends is retained, even if the finger lifts.
 # Held actions use the same path without enqueuing repeats.
 func cast(index, press=false, queued_age=INF):
@@ -912,6 +960,9 @@ func cast(index, press=false, queued_age=INF):
 	var best = INF
 	var distance = INF
 	var focus = null
+	var next_beat = combo if chain_left>0. else 0
+	var form = sword_forms[item][next_beat] if index==0 and item in sword_forms else null
+	var cleave = form and form.crossing
 	var limit = REACH[weapon]+36. if index==0 and weapon<4 else 510.
 	for m in mobs:
 		if m.hp<=0: continue
@@ -919,14 +970,26 @@ func cast(index, press=false, queued_age=INF):
 		if d>limit or not world.clear_line(hero,m.p): continue
 		var score = d + 13.*(1.-aim.dot(hero.direction_to(m.p)))
 		if index==0 and weapon<4 and d>REACH[weapon]+20.: score += 43.
+		if cleave and d<=REACH[weapon]:
+			# Prefer a tight pair over an isolated opponent a little closer.
+			# Beyond the cut's reach a neighbour cannot influence targeting.
+			var axis = hero.direction_to(m.p)
+			for other in mobs:
+				if is_same(m,other) or other.hp<=0: continue
+				if hero.distance_squared_to(other.p)>REACH[weapon]*REACH[weapon]: continue
+				var alignment = axis.dot(hero.direction_to(other.p))
+				if alignment>.33 and world.clear_line(hero,other.p):
+					score -= 13.+6.*alignment
 		if m == target: score -= 13.
 		if score < best:
 			focus = m
 			best = score
 			distance = d
 	target = focus
+	if cleave: form.spread = 0.
 	if focus != null and distance>.1:
 		aim = hero.direction_to(focus.p)
+		if cleave: aim = Vector2.from_angle(sword_bearing(focus,REACH[weapon],form))
 	# Capture the outgoing local motion before changing target or clip.
 	entry_pose = current_pose(item).local
 	recovery = null
@@ -938,7 +1001,7 @@ func cast(index, press=false, queued_age=INF):
 	if index==0:
 		combo = (combo+1)%3 if chain_left>0 else 1
 		chain_left = .81
-	stroke = sword_forms[item][(combo+2)%3] if action==0 and item in sword_forms else null
+	stroke = form
 	if index==0: delay[0] = stroke.seconds if stroke else DELAY[weapon]
 	cooldown[index] = delay[index]
 	clip = stroke.clip if stroke else BASIC_CLIPS[weapon][combo]
@@ -1134,26 +1197,40 @@ func sweep_melee(previous_root,dt):
 		var travel = tip-cut_path.back().b if cut_path and (j>0 or start>.18) else tip-hand
 		cut_path.append({"p":depth,"a":hand.lerp(tip,.42),"b":tip,"t":clock-(1.-fraction)*dt,
 			"c":tint,"strength":strength,"thrust":thrust,"start":previous_cut==.18 and j==0})
+		var cleave = stroke and stroke.crossing
+		if cleave and t>=.25 and t<CONTACT:
+			cut_path.back().grip = hand
 		if pending or t<CONTACT: continue
-		for m in mobs:
-			if m.hp<=0 or m in touched or hero.distance_squared_to(m.p)>190.*190.: continue
-			if Vector2.from_angle(attack_dir).dot(hero.direction_to(m.p))<.04: continue
-			var center = m.p-Vector2.DOWN*CHEST[m.k]
-			var spine = Vector2.DOWN*SPINE[m.k]
-			var pair = Geometry2D.get_closest_points_between_segments(hand,tip,center-spine,center+spine)
-			var nearest = pair[0]
-			var radius = RADIUS[m.k]+(4. if heavy else 0.)
-			if nearest.distance_squared_to(pair[1])>radius*radius: continue
-			if not world.clear_line(hero,m.p): continue
-			if touched.is_empty():
-				impact_time = clock
-				impact_load = 1.24 if heavy else .84
-				shake = 1.95 if heavy else 1.05
-				frozen = .031 if heavy else .014
-				illuminate(nearest,tint,.35)
-			touched.append(m)
-			hit(m,power*POWER[attack_weapon]*(1.55 if combo==0 else 1.),132. if heavy else 88.,tint,nearest,attack_item,heavy,travel)
+		strike_edge(hand,tip,tint,heavy,travel)
+		# The leading half of a crossing cut has already passed through
+		# the near shoulder. Resolve its visible trail on release, never
+		# during anticipation. A thrust or overhead keeps its direct line.
+		if cleave and t==CONTACT:
+			for i in range(cut_path.size()-2,0,-1):
+				var edge = cut_path[i]
+				if not edge.has("grip"): break
+				strike_edge(edge.grip,edge.b,tint,heavy,edge.b-cut_path[i-1].b)
 	previous_cut = end
+
+func strike_edge(hand,tip,tint,heavy,travel):
+	for m in mobs:
+		if m.hp<=0 or m in touched or hero.distance_squared_to(m.p)>190.*190.: continue
+		if Vector2.from_angle(attack_dir).dot(hero.direction_to(m.p))<.04: continue
+		var center = m.p-Vector2.DOWN*CHEST[m.k]
+		var spine = Vector2.DOWN*SPINE[m.k]
+		var pair = Geometry2D.get_closest_points_between_segments(hand,tip,center-spine,center+spine)
+		var nearest = pair[0]
+		var radius = RADIUS[m.k]+(4. if heavy else 0.)
+		if nearest.distance_squared_to(pair[1])>radius*radius: continue
+		if not world.clear_line(hero,m.p): continue
+		if touched.is_empty():
+			impact_time = clock
+			impact_load = 1.24 if heavy else .84
+			shake = 1.95 if heavy else 1.05
+			frozen = .031 if heavy else .014
+			illuminate(nearest,tint,.35)
+		touched.append(m)
+		hit(m,power*POWER[attack_weapon]*(1.55 if combo==0 else 1.),132. if heavy else 88.,tint,nearest,attack_item,heavy,travel)
 
 func relic_skill(dir):
 	var point = hero+dir*minf(168.,hero.distance_to(target.p) if target!=null else 168.)
@@ -1335,13 +1412,16 @@ func advance_hero(input,dt):
 		if swing<=0 and not repeating: face = rotate_toward(face,travel_face,dt*25.)
 	if swing>0:
 		# Follow a moving target during the windup, then commit to the strike.
-		if pending and target!=null and target.hp>0 and hero.distance_squared_to(target.p)>64.:
+		if pending and stroke and stroke.crossing:
+			follow_sword(dt)
+		elif pending and target!=null and target.hp>0 and hero.distance_squared_to(target.p)>64.:
 			attack_dir = rotate_toward(attack_dir,hero.angle_to_point(target.p),dt*8.)
 		var returning = moving and progress()>.73 and not repeating
 		# Ease back into the travel bearing. A full reversal still has enough
 		# time to line up before contact, including at the lowest frame rate.
 		var turn_rate = 13. if returning else maxf(19.,PI/(duration*release_phase))
 		face = rotate_toward(face,travel_face if returning else attack_dir,dt*turn_rate)
+		if stroke: stroke.facing = face
 	# The hips load before the hands move. Keep vertical knee flexion
 	# separate from the shift across the floor, including when strafing.
 	var melee = swing>0 and action==0 and attack_weapon<4

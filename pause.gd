@@ -5,8 +5,8 @@ const REGIONS = preload("res://art/regions.png")
 const PLACES = ["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starfall Strand","Rillhaven"]
 const TABS = ["Audio","Graphics"]
 const MIX = ["Music","Sound effects","Ambience","Steps & armor"]
-const VIDEO = ["World detail","Frame limit","Camera shake","Motion"]
-const CHOICES = [["Light","Full"],["30 FPS","60 FPS"],["Off","Low","Full"],["Full","Reduced","Still"]]
+const VIDEO = ["World detail","Frame limit","Camera shake","Motion","Performance"]
+const CHOICES = [["Light","Full"],["30 FPS","60 FPS"],["Off","Low","Full"],["Full","Reduced","Still"],["Off","FPS","Detail"]]
 const HOME = Rect2(78,425,142,54)
 const MAP = Rect2(232,425,142,54)
 const GEAR = Rect2(386,425,142,54)
@@ -48,7 +48,7 @@ func finish(a,preview=false):
 	a.queue_redraw()
 
 func graph_value(g,i):
-	return [int(g.detail),int(g.frame_cap==60),g.camera_shake,g.motion_mode()][i]
+	return [int(g.detail),int(g.frame_cap==60),g.camera_shake,g.motion_mode(),g.meter_mode][i]
 
 func graphics(a,i,value):
 	match i:
@@ -58,6 +58,7 @@ func graphics(a,i,value):
 			Engine.max_fps = a.gear.frame_cap
 		2: a.gear.camera_shake = value
 		3: a.gear.set_motion(value)
+		4: a.gear.meter_mode = value
 	a.gear.save()
 	a.sound.ui("select")
 	a.queue_redraw()
@@ -98,7 +99,7 @@ func press(a,p,id=NONE):
 				tab = i
 				a.sound.ui("select")
 				return
-		for i in 4:
+		for i in (MIX.size() if tab==0 else VIDEO.size()):
 			if not row_box(i).has_point(p): continue
 			if tab==0:
 				if p.x<RAIL.x-18 or p.y<row_box(i).position.y+12: return
@@ -127,7 +128,8 @@ func key(a,e):
 			a.sound.ui("select")
 		KEY_UP,KEY_DOWN:
 			var dir = 1 if e.keycode==KEY_DOWN else -1
-			cursor = posmod(cursor+dir,4) if cursor>=0 else (0 if dir==1 else 3)
+			var count = MIX.size() if tab==0 else VIDEO.size()
+			cursor = posmod(cursor+dir,count) if cursor>=0 else (0 if dir==1 else count-1)
 		KEY_LEFT,KEY_RIGHT:
 			cursor = maxi(cursor,0)
 			var dir = 1 if e.keycode==KEY_RIGHT else -1
@@ -305,10 +307,6 @@ func video(a):
 			a.draw_rect(rect,Color("3c352b") if selected else Color("1c2837"))
 			if selected: a.draw_rect(rect,ACTIVE,false,1.)
 			a.label(rect.get_center(),CHOICES[i][j],14,ACTIVE if selected else SOFT)
-	var hint = "Light simplifies water and hides small wildlife."
-	if a.gear.still_title: hint = "Still also freezes the title landscape."
-	elif a.gear.reduced_motion: hint = "Reduced limits camera moves and ambient motion."
-	a.label(Vector2(680,371),hint,14,SOFT)
 
 func draw(a):
 	a.draw_rect(Rect2(-a.extra,a.get_viewport_rect().size),Color("040916a8"))

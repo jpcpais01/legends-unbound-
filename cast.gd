@@ -24,14 +24,18 @@ var preview_feet = Feet.new(1.)
 
 static func read_models():
 	var f = FileAccess.open("res://art/cast.meshbin",FileAccess.READ)
+	if not f or f.get_buffer(4).get_string_from_ascii()!="CAS2": return {}
 	var library = {}
 	for i in f.get_32():
 		var key = f.get_buffer(f.get_32()).get_string_from_ascii()
 		var count = f.get_32()
+		var indices = f.get_32()
 		var arrays = []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = f.get_buffer(count*12).to_vector3_array()
 		arrays[Mesh.ARRAY_TEX_UV] = f.get_buffer(count*8).to_vector2_array()
+		arrays[Mesh.ARRAY_NORMAL] = f.get_buffer(count*12).to_vector3_array()
+		arrays[Mesh.ARRAY_INDEX] = f.get_buffer(indices*4).to_int32_array()
 		library[key] = arrays
 	return library
 
@@ -252,7 +256,10 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null,species=-1):
 	var roots = species==0 or species==3
 	var abbess = species==4
 	var power = 1.53 if king else 1.
-	var chest = "king" if king else ("robe" if mage else "ribs")
+	var sovereign = 0
+	if king and species<0 and a:
+		sovereign = 2 if a.area==a.world.CITY else int(a.area==1)
+	var chest = ["king","hollow","regent"][sovereign] if king else ("robe" if mage else "ribs")
 	if species>=0: chest = ["sapling","","cantor","graft","tides"][species]
 	put(chest,torso)
 	var nod = .07*sin(1.9*t)*calm-.09*absf(gaze)+.18*flinch-.53*lean
@@ -262,7 +269,7 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null,species=-1):
 		put(["bud","","blossom","heartwood","mitre"][species],head)
 	else:
 		put("hood" if mage else "skull",head)
-		if king: put("crown",head)
+		if king: put(["crown","ossuary","sunmask"][sovereign],head)
 	var staff = Transform3D.IDENTITY
 	if mage:
 		staff = oracle(u if state=="strike" else 0.)
@@ -290,7 +297,9 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null,species=-1):
 		var pole = Vector3(s*(1.14+.54*load),-.97,-1.)
 		var elbow = (shoulder+claw)*.5+pole.slide(axis.normalized()).normalized()*sqrt(maxf(0.,length*length-.25*axis.length_squared()))
 		if species<0 or abbess:
-			put("shoulder%d"%(1 if abbess else (2 if king else 0)),torso*at(shoulder,Basis.from_scale(Vector3(s,1,1))*power))
+			var guard = "shoulder1" if abbess else "shoulder0"
+			if king and not abbess: guard = ["briar_guard","hollow_guard","solar_guard"][sovereign]
+			put(guard,torso*at(shoulder,Basis.from_scale(Vector3(s,1,1))*power))
 		put("bough" if roots else "arm",torso*aim(shoulder,elbow,15.6)*at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1))))
 		put("bough" if roots else ("bracer" if king else "bone"),torso*aim(elbow,claw,15.6)*at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1))))
 		put("root" if roots else ("fist" if mage or abbess else "claw"),torso*at(claw,Basis(Vector3.RIGHT,reach)*power))

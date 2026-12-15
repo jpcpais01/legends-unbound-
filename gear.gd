@@ -73,6 +73,7 @@ var still_title = false
 const CHANNELS = [&"Score",&"Effects",&"Ambience",&"Footsteps"]
 var volumes = [100,100,100,100]
 var frame_cap = 60
+var meter_mode = 0
 var detail = true
 var camera_shake = 2
 var touch_layout = PackedVector2Array()
@@ -104,6 +105,7 @@ func copy_settings(target):
 	target.set_motion(motion_mode())
 	target.volumes = volumes.duplicate()
 	target.frame_cap = frame_cap
+	target.meter_mode = meter_mode
 	target.detail = detail
 	target.camera_shake = camera_shake
 	target.touch_layout = touch_layout.duplicate()
@@ -161,6 +163,7 @@ func restore():
 		for index in CHANNELS.size():
 			volumes[index] = clampi(file.get_value("audio",CHANNELS[index],100),0,100)
 		frame_cap = 30 if file.get_value("graphics","fps",60)==30 else 60
+		meter_mode = clampi(file.get_value("graphics","meter",0),0,2)
 		detail = file.get_value("graphics","detail",true)
 		camera_shake = clampi(file.get_value("graphics","shake",2),0,2)
 		var layout = file.get_value("controls","positions",PackedVector2Array())
@@ -171,7 +174,7 @@ func save():
 		if (campaign.muted!=muted or campaign.motion_mode()!=motion_mode()
 				or campaign.touch_layout!=touch_layout
 				or campaign.volumes!=volumes or campaign.detail!=detail
-				or campaign.frame_cap!=frame_cap or campaign.camera_shake!=camera_shake):
+				or campaign.meter_mode!=meter_mode or campaign.frame_cap!=frame_cap or campaign.camera_shake!=camera_shake):
 			copy_settings(campaign)
 			campaign.save()
 		return
@@ -189,6 +192,7 @@ func save():
 	file.set_value("hero","still_title",still_title)
 	for index in CHANNELS.size(): file.set_value("audio",CHANNELS[index],volumes[index])
 	file.set_value("graphics","fps",frame_cap)
+	file.set_value("graphics","meter",meter_mode)
 	file.set_value("graphics","detail",detail)
 	file.set_value("graphics","shake",camera_shake)
 	file.set_value("controls","positions",touch_layout)

@@ -55,7 +55,9 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 normal = normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
+	// Curved castings have continuous normals, while bevels, gems and
+	// cut edges keep a separate normal per face. Quantize after lighting.
+	vec3 normal = normalize(NORMAL);
 	if (normal.z<0.) normal *= -1.;
 	// The large planes take one shadow, midtone or light. Only polished
 	// edges facing the key receive the small, brightest highlight.

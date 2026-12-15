@@ -155,8 +155,16 @@ func _input(event):
 		if corner.y<86 and corner.x>765: return
 	super(event)
 
+var meter = preload("res://frame_meter.gd").new()
+
+func _exit_tree():
+	meter.disable()
+
 func _process(elapsed):
+	meter.configure(self,gear.meter_mode if screen=="" and not on_title else 0)
+	if meter.mode: meter.start()
 	super(elapsed)
+	if meter.mode==2: meter.mark(meter.SIM)
 	if potions.hud.opened: return
 	if area==world.PROLOGUE and screen=="":
 		if started: arrival = 0.
@@ -192,6 +200,9 @@ func arrival_view():
 		draw_rect(viewport,Color("fff1ce",dissolve))
 
 func _draw():
+	if meter.mode and (screen!="" or on_title): meter.disable()
+	var timing = meter.mode==2
+	if timing: meter.stamp = Time.get_ticks_usec()
 	if loaded_area!=area: update_map()
 	var view = Rect2(camera-extra,get_viewport_rect().size)
 	var gate = world.pass_at if area==world.MEADOW else world.data.exit
@@ -224,17 +235,22 @@ func _draw():
 	Breezes.clearing(self,view)
 	grove.crossings(self,view)
 	if area==world.PROLOGUE: strand.marker(self)
+	if timing: meter.mark(meter.GROUND)
 	var actors = mobs.filter(func(m): return view.grow(160.).has_point(m.p))
 	magic.ground_pass(self,actors)
+	if timing: meter.mark(meter.FX)
 	for m in actors:
 		if m.k>=0: monster(m,true)
+	if timing: meter.mark(meter.FIGURES)
 	if gear.detail: fauna.gather(self,actors,view)
 	courtyard.gather(self,actors,view)
 	roosts.gather(self,actors,view)
 	if gear.detail: litter.gather(self,actors,view)
+	if timing: meter.mark(meter.LIFE)
 	if not started: feet.reset(hero,face)
 	var held = current_pose(gear.equipped[0])
 	draw_hero(true,held,actors)
+	if timing: meter.mark(meter.FIGURES)
 	for m in mobs:
 		if m.has("species") and m.wind>0.:
 			Bestiary.warning(self,m)
@@ -288,9 +304,11 @@ func _draw():
 	actors.append({"p":hero,"k":-1})
 	for d in drops: actors.append({"k":-9,"p":d.p,"drop":d})
 	potions.gather(self,actors,view.grow(110.))
+	if timing: meter.mark(meter.FX)
 	actors = grove.ordered(world,actors,view,gear.detail)
 	var occupied = []
 	cover.begin(self,view.get_center())
+	if timing: meter.mark(meter.ORDER)
 	for m in actors:
 		if m.k==-1:
 			draw_hero(false,held,actors)
@@ -319,6 +337,16 @@ func _draw():
 		else:
 			monster(m,false)
 			cover.fighter(m)
+		if timing:
+			match m.k:
+				-4:
+					if m.name=="grass":
+						meter.grass+=1
+						meter.mark(meter.GRASS)
+					else: meter.mark(meter.PROPS)
+				-10,-11,-12,-13,-14: meter.mark(meter.LIFE)
+				-1,-8,0,1,2,3: meter.mark(meter.FIGURES)
+				_: meter.mark(meter.FX)
 	cover.finish(self)
 	if gear.detail: grove.insects.airborne(self)
 	# The active pose is shared with the river reflection. The shader
@@ -331,14 +359,17 @@ func _draw():
 	# The river shader clips both wake and foot rings against the bank.
 	var flow = Vector2.ZERO if gear.reduced_motion else wading.flow
 	ground.material.set_shader_parameter("wade",Vector3(flow.x,flow.y,wading.depth))
+	if timing: meter.mark(meter.GROUND)
 	for f in effects:
 		if f.kind=="spark": magic.contact(self,f)
 	if area==world.PROLOGUE and strand.bird.is_finite():
 		strand.herald.paint(self,strand.bird,strand.heading,strand.flourish)
 	for f in effects:
 		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
+	if timing: meter.mark(meter.FX)
 	if gear.detail and not gear.reduced_motion: ambience()
 	if gear.detail: preload("res://birds.gd").flight(self,view)
+	if timing: meter.mark(meter.LIFE)
 	drawing_ui = true
 	ui_offset = camera
 	draw_at(Vector2.ZERO)
@@ -364,6 +395,8 @@ func _draw():
 		label(Vector2(480,122),"Aurelis" if area==world.CITY else "The Sunmeads",30,Color(CREAM,fade),true)
 		label(Vector2(480,155),"Wake the three mirrors to summon the Sun Regent" if area==world.CITY else "Follow the river to Saffron Pass",15,Color(GOLD,fade))
 	if screen=="": potions.hud.overlay(self)
+	if timing: meter.mark(meter.HUD)
+	if meter.mode and not potions.hud.opened and not overlooking: meter.draw(self)
 	drawing_ui = false
 	ui_offset = Vector2.ZERO
 	draw_at(Vector2.ZERO)
@@ -434,8 +467,8 @@ func monster(m,shadow_pass):
 	var col = (Color(.76,1.27,.85) if m.get("bound",false) else Color(.54,1.3,1.57)) if m.slow>0 else Color.WHITE
 	if m.get("variant",false) and m.slow<=0.:
 		col *= [Color(1.18,1.04,.81),Color(1.22,.93,1.27),Color(.82,.93,1.33)][k]
-	if area==1 and k==3: col *= Color(1.35,.76,1.17)
-	if area==world.CITY and k==3: col *= Color(1.36,1.15,.84)
+	if area==1 and k==3: col *= Color(1.08,.93,1.04)
+	if area==world.CITY and k==3: col *= Color(1.08,1.02,.94)
 	var species = m.get("species",-1)
 	if species==Bestiary.ABBESS: lift = 9.+4.*sin(t*2.7)
 	var point = m.p-Vector2(0,lift)
@@ -502,34 +535,107 @@ func monster(m,shadow_pass):
 		draw_rect(Rect2(p-Vector2.ONE,Vector2(42,5)),INK)
 		draw_rect(Rect2(p,Vector2(40*float(m.hp)/m.max,3)),RED)
 
+# All parts of the shower share the item's depth entry. Even a tall
+# streak disappears behind the same branches and walls as its source.
+func drop_glint(p,r,col,alpha):
+	if r<.6 or alpha<.03: return
+	p = p.round()
+	var arm = Vector2.RIGHT*roundf(r)
+	var spine = Vector2.UP*roundf(r*1.52)
+	draw_line(p-spine,p+spine,Color(col,alpha),1.)
+	draw_line(p-arm,p+arm,Color(col,alpha),1.)
+	if r>=2.:
+		diamond(p,r*.58,Color(col,alpha))
+		draw_rect(Rect2(p-Vector2.ONE,Vector2(2,2)),Color("fffbe4",alpha))
+
+func drop_ray(d,point,col,age):
+	var fall = smoothstep(.3,.72,d.t/d.fall)
+	var fade = fall*(1.-smoothstep(.013,.18+.034*d.tier,age))
+	if fade<.01: return
+	var strength = fade*(.56+.14*d.tier)
+	if gear.reduced_motion: strength *= .6
+	var length = (76.+39.*d.tier)*(.44+.56*fall)
+	var width = 5.+2.6*d.tier
+	var base = point.lerp(d.p,smoothstep(-.05,0.,age))
+	var crown = base+Vector2.UP*length
+	var warm = col.lerp(Color.WHITE,.78)
+	# A narrow white cut in a translucent, faceted shaft of light.
+	for layer in 3:
+		var half_width = maxf(.77,width*[1.,.34,.105][layer])
+		var edge = Vector2.RIGHT*half_width
+		var tint = warm if layer==2 else col
+		var high = Color(tint,0.)
+		var low = Color(tint,strength*[.34,.67,1.][layer])
+		var outline = PackedVector2Array([base-edge,base+edge,crown+edge*1.45,crown-edge*1.45])
+		draw_polygon(outline,PackedColorArray([low,low,high,high]))
+	for i in d.tier*2:
+		var side = -1. if i%2 else 1.
+		var t = fposmod(d.t*3.1+i*.38,1.)
+		var q = base+Vector2(side*(width+i*1.6),-length*(1.-t))
+		draw_line(q,q+Vector2.UP*(9.+i*2.),Color(col,t*strength),1.)
+		drop_glint(q,3.8*t,col,strength)
+	drop_glint(base,4.+2.2*d.tier,warm,strength)
+
+func drop_impact(d,col,age):
+	var t = age/(.31+.041*d.tier)
+	if t<0. or t>=1.: return
+	var fade = 1.-smoothstep(.06,1.,t)
+	var reach = 25.+11.*d.tier
+	if gear.reduced_motion: reach *= .62
+	var wet = world.wet(d.p)
+	var stone = Color("98e7ff") if wet else Color("af8a65")
+	var count = 6+3*d.tier
+	draw_at(d.p,0.,Vector2(1.,.4))
+	halo(Vector2.ZERO,col,reach*(.62+sqrt(t)),.81*fade*fade)
+	draw_at(Vector2.ZERO)
+	# A low fan skims the paving. Flecks follow separate ballistic
+	# paths, with the brightest fragments leaving a short hot trail.
+	for i in count:
+		var axis = Vector2.from_angle(i*2.4+d.item*.81)
+		var drift = axis*Vector2(1.,.41)*reach*(.82+.24*sin(i*7.7))
+		var spark = i%3!=1
+		var tint = col if spark else stone
+		var land = d.p+drift*t
+		var lift = reach*(1.+1.8*absf(sin(i*3.71)))
+		var height = t*(1.-t)*lift
+		var head = land+Vector2.UP*height
+		var tail = head-(drift+Vector2.UP*lift*(1.-2.*t))*minf(t,.11)*fade
+		draw_line(tail,head,Color(tint,fade),2.)
+		draw_rect(Rect2(head.round(),Vector2(2,2)),Color(CREAM if spark else stone,fade))
+		if t<.58:
+			var u = t/.58
+			var root = d.p+drift*u*u
+			var edge = d.p+drift*sqrt(u)
+			draw_line(root,edge,Color(tint,.42*(1.-u)),4.)
+			draw_line(root,edge,Color(CREAM,1.-u),1.)
+	if t<.48:
+		var span = Vector2.RIGHT*reach*(.44+sqrt(t))
+		var p = d.p+Vector2.UP*3.
+		draw_line(p-span,p+span,Color(col,.88*(1.-t/.48)),2.)
+
 func draw_drop(d):
 	var col = Gear.COLORS[d.tier]
 	var age = d.t-d.fall
 	var u = minf(1.,d.t/d.fall)
 	var pickup = smoothstep(0.,.19,d.t-d.pickup)
 	var point = d.p-Vector2(0,drop_height(d))
-	var pulse = .5+.5*sin(age*6.3)
-	var shine = .16+.14*d.tier
+	var pulse = .5+.5*sin(age*(6.3+d.tier))
+	var shine = .24+.13*d.tier
 	var impact = exp(-age*10.) if age>=0. else 0.
 	var bright = shine*(.66+.3*pulse+impact)
-	halo(point,INK,33.,.53)
-	halo(point,col,22.+6.*d.tier,bright)
-	if age>=0. and age<.35:
-		# Short flecks fan out from the landing, close to the floor.
-		var t = age/.35
-		for i in 4+d.tier*3:
-			var dir = Vector2.from_angle(i*2.4)
-			var spread = (16.+6.*d.tier)*(1.-pow(1.-t,2))
-			var p = d.p+dir*Vector2(1.,.4)*spread-Vector2.DOWN*(sin(PI*t)*(6.+i%5*2.))
-			draw_line(p,p+dir*3.,Color(col,1.-t),1.4)
+	halo(point,INK,34.,.6)
+	halo(point,col,27.+7.*d.tier,bright)
+	drop_ray(d,point,col,age)
+	drop_impact(d,col,age)
 	var resting = .76 if d.slot==0 else .03
 	var spin = (1.-u)*(1.-u)*(1.55+.6*d.tier)
-	var angle = resting-spin+sin(age*4.)*.057+impact*.19
-	# Tumble in depth as well as across the screen. Settle into a
-	# readable broadside, with a small rock as the item hovers.
-	var roll = TAU*(1.-u)*(1.-u)+.19*sin(age*4.)+.24*impact
+	var motion = .42 if gear.reduced_motion else 1.
+	# Rock back off the striking edge, then settle broadside.
+	var rock = (.26+.07*d.tier)*impact*cos(age*33.)
+	var angle = resting+motion*(rock-spin+sin(age*4.)*.073)
+	var roll = motion*(TAU*(1.-u)*(1.-u)+.25*sin(age*4.)+.24*impact)
 	var rect = stage3d.exhibit(self,d.slot,d.item,roll,.56*sin(roll))
-	var scale_factor = exhibit_size(d.slot,d.item)*(.63+.37*smoothstep(0.,.18,d.t))*(1.-.52*pickup)
+	var scale_factor = exhibit_size(d.slot,d.item)*(.71+.41*smoothstep(0.,.18,d.t))*(1.-.52*pickup)
 	var tint = Color.WHITE+Color(col.r,col.g,col.b,0.)*bright
 	cast_piece(rect,point,tint,scale_factor,angle)
 	var sweep = fposmod(age*1.26+.04,1.)
@@ -539,13 +645,15 @@ func draw_drop(d):
 		var dest = Rect2(strip.position-rect.position-stage3d.PIVOT,strip.size)
 		draw_texture_rect_region(stage3d.get_texture(),dest,strip,Color(2.,2.,1.85,shine))
 		draw_at(Vector2.ZERO)
-	for i in d.tier+1:
-		var t = fposmod(age*1.9+i*.43,1.)
-		var p = point+Vector2(sin(i*11.+age*2.)*16.,12.-32.*t)
-		var radius = pow(sin(PI*t),5)*(1.4+.68*d.tier)
-		if radius<.35: continue
-		draw_line(p-Vector2.UP*radius,p+Vector2.UP*radius,Color(CREAM,.83),1.)
-		draw_line(p-Vector2.RIGHT*radius,p+Vector2.RIGHT*radius,col,1.)
+	if age<.06: return
+	var glow = smoothstep(.06,.27,age)*(1.-pickup)
+	for i in 3+d.tier*2:
+		var t = fposmod(age*(1.22+.12*d.tier)+i*.381,1.)
+		var phase = i*1.77+age*(1.42+.32*d.tier)*motion+d.item*.47
+		var q = point+Vector2(cos(phase)*(15.+3.*d.tier),18.-37.*t+sin(phase)*5.)
+		var radius = sin(PI*t)*(1.92+.84*d.tier)
+		if radius>3.1: halo(q,col,radius*2.7,.45*glow)
+		drop_glint(q,radius,col.lerp(CREAM,.34),glow*sin(PI*t))
 
 # Reserve the full ribbon, including its end caps. Jump to the edge of
 # each obstruction even when the drops landed at different elevations.
