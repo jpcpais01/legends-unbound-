@@ -56,7 +56,12 @@ var clock = 0.
 var age = 0.
 var reveal = 0.
 var progress = 0.
+# Shorten the opening on request, but never cut straight from loading to the menu.
+const PULLBACK_SECONDS = 1.48
+const DISSOLVE_SECONDS = .92
+const SHORT_SECONDS = .62
 var skip = false
+var suspended = false
 var focus = 0
 var pressed = -1
 var finger = -1
@@ -107,9 +112,18 @@ func _ready():
 	boughs.material.set_shader_parameter("near_layer",true)
 	flowers = layer(boughs.texture,-3)
 	flowers.material = boughs.material
+	# Keep local origins and atlas UVs intact. Trim empty margins outside
+	# the maximum wind excursion so phones shade fewer transparent pixels.
 	for node in [woods,ridge,boughs,flowers]:
 		node.region_enabled = true
-		node.region_rect = Rect2(0,0,840,720) if node in [woods,boughs] else Rect2(840,0,720,720)
+	woods.region_rect = Rect2(48,0,760,720)
+	woods.offset = Vector2(48,0)
+	ridge.region_rect = Rect2(892,87,668,633)
+	ridge.offset = Vector2(52,87)
+	boughs.region_rect = Rect2(64,0,412,352)
+	boughs.offset = Vector2(64,0)
+	flowers.region_rect = Rect2(1006,0,482,625)
+	flowers.offset = Vector2(166,0)
 	knight = layer(preload("res://art/sentinel.png"),-2,preload("res://art/sentinel.gdshader"))
 	silk = preload("res://mantle.gd").new()
 	silk.z_index = -1
@@ -230,23 +244,26 @@ func load_world(dt):
 		add_child(arena)
 		warmed.clear()
 		gear = arena.gear
-	progress = move_toward(progress,1.,dt*.73)
-	if skip or gear.reduced_motion:
-		progress = 1.
-		reveal = 1.
-	elif progress>=1.:
-		reveal = minf(1.,reveal+dt/1.82)
+	# Present a completed bar before the first transition frame. A slow
+	# arena initialization must never eat into the pullback or dissolve.
+	if progress<1.:
+		progress = 1. if skip else move_toward(progress,1.,dt*1.65)
+		return
+	var duration = DISSOLVE_SECONDS if gear.reduced_motion else PULLBACK_SECONDS
+	reveal = minf(1.,reveal+dt/(SHORT_SECONDS if skip else duration))
 	if reveal>=1.:
 		view = View.HOME
 		age = 0.
 
-func update_score(dt):
-	if cross>=1. or (view==View.LOADING and reveal<.27): return
+func update_score():
+	# One timeline for picture and sound. Even the shortest opening must
+	# retire the choir before a player can start or resume an encounter.
+	if cross>=1. or reveal<=.08: return
 	if cross==0.:
 		music.volume_db = -70.
 		music.play()
 		music.stream_paused = gear.muted
-	cross = minf(1.,cross+dt*.72)
+	cross = smoothstep(.08,1.,reveal)
 	prologue.volume_db = -3.+linear_to_db(maxf(.0001,cos(cross*PI*.5)))
 	music.volume_db = -3.+linear_to_db(maxf(.0001,sin(cross*PI*.5)))
 	if cross==1.: prologue.stop()
@@ -311,14 +328,19 @@ func animate_scene():
 	# Settle the camera on the castle while the worker runs, then pull
 	# through the foreground trees with zero velocity at both endpoints.
 	var u = reveal*reveal*reveal*(10.+reveal*(-15.+6.*reveal))
-	var zoom = lerpf(1.30+(.0 if gear.reduced_motion else .1*exp(-age*1.12)),1.,u)
+	# Reduced and Still dissolve the light, letterbox and menu in place.
+	# Camera and foreground are already at their final positions.
+	var camera_u = 1. if gear.reduced_motion else u
+	var zoom = lerpf(1.30+.1*exp(-age*1.12),1.,camera_u)
 	var drift = Vector2.ZERO if gear.reduced_motion else Vector2(5.*sin(clock*.36),2.8*sin(clock*.45))
-	var pan = Vector2(625,218).lerp(CENTER,u)+drift
+	var pan = Vector2(625,218).lerp(CENTER,camera_u)+drift
 	sky.scale = Vector2.ONE*zoom
 	sky.position = CENTER-(pan+Vector2(300,90))*zoom
 	sky.material.set_shader_parameter("reveal",u)
-	sky.material.set_shader_parameter("time",clock)
-	var front_u = smoothstep(.08,.98,reveal)
+	# Weather moves faster than breathing, camera drift and interface glints.
+	var wind_time = clock*(.82 if gear.reduced_motion else 1.45)
+	sky.material.set_shader_parameter("time",wind_time)
+	var front_u = 1. if gear.reduced_motion else smoothstep(.08,.98,reveal)
 	var front_zoom = 1.+(1.-front_u)*.34
 	var parallax = CENTER*(1.-front_zoom)-drift*1.9
 	woods.scale = Vector2.ONE*front_zoom
@@ -334,12 +356,13 @@ func animate_scene():
 	boughs.transform = woods.transform
 	flowers.transform = ridge.transform
 	# All moving parts use the same pausable clock, even after returning from play.
-	var strength = .32 if gear.reduced_motion else 1.
-	gust = (.62+.25*sin(clock*1.52)+.13*sin(clock*2.7+.3))
+	var strength = .46 if gear.reduced_motion else 1.
+	gust = (.62+.25*sin(wind_time*1.52)+.13*sin(wind_time*2.7+.3))
 	silk.material.set_shader_parameter("strength",strength)
 	breath = Vector2(1.23*sin(clock*1.58),-2.7*sin(clock*1.58+.6))*strength
-	for node in [woods,boughs,knight,silk]:
-		node.material.set_shader_parameter("time",clock)
+	knight.material.set_shader_parameter("time",clock)
+	for node in [woods,boughs,silk]:
+		node.material.set_shader_parameter("time",wind_time)
 	for node in [woods,boughs,silk]:
 		node.material.set_shader_parameter("gust",gust if node==silk else gust*strength)
 	for node in [knight,silk]:
@@ -352,19 +375,21 @@ func animate_scene():
 	flock.queue_redraw()
 	pennants.queue_redraw()
 	leaves.queue_redraw()
-	var alpha = smoothstep(.47,.94,reveal)
+	var alpha = smoothstep(.23 if gear.reduced_motion else .40,.89,reveal)
 	lettering.visible = view not in [View.OPTIONS,View.MAPS,View.UPDATES] and alpha>0.
 	lettering.modulate.a = alpha
-	lettering.position = title-Vector2(230,195)+Vector2(0,(1.-alpha)*22.)
+	lettering.position = menu_origin(alpha)-Vector2(230,195)
 	lettering.material.set_shader_parameter("time",clock if not gear.reduced_motion else 3.)
 
 func _process(elapsed):
+	if suspended: return
 	if view==View.PLAY and not fading_out and fade==0.: return
-	# Keep late frames from jerking the panorama forward during texture uploads.
-	var dt = minf(elapsed,1./30. if view==View.LOADING else .08)
+	# Use elapsed seconds even below 30 FPS. Only discard long gaps such
+	# as the app resuming, so a stall cannot consume the entire reveal.
+	var dt = minf(elapsed,.125)
 	age += dt
 	if view==View.LOADING: load_world(dt)
-	if view!=View.FAILED: update_score(dt)
+	if view!=View.FAILED: update_score()
 	if fading_out or fade>0.:
 		fade = move_toward(fade,1. if fading_out else 0.,dt*(8. if gear.reduced_motion else 3.2))
 		if fade>=1. and fading_out:
@@ -377,7 +402,7 @@ func _process(elapsed):
 	if view not in [View.PLAY,View.VAULT]:
 		# Reduced motion omits camera moves and flying particles. The
 		# landscape keeps breathing unless Still was explicitly selected.
-		if not gear.still_title: clock += dt*(.24 if gear.reduced_motion else 1.)
+		if not gear.still_title: clock += dt
 		animate_scene()
 	queue_redraw()
 
@@ -496,6 +521,8 @@ func activate(index):
 		focus = 0
 
 func _notification(what):
+	if what==NOTIFICATION_APPLICATION_PAUSED: suspended = true
+	if what==NOTIFICATION_APPLICATION_RESUMED: suspended = false
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressed = -1
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and not fading_out:
@@ -508,7 +535,8 @@ func _input(e):
 	var key = e is InputEventKey and e.pressed and not e.echo
 	var click = e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT)
 	if view==View.LOADING:
-		if key or (click and e.pressed): skip = true
+		if key and e.keycode in [KEY_ENTER,KEY_SPACE,KEY_ESCAPE]: skip = true
+		if click and e.pressed and not e.is_canceled(): skip = true
 		return
 	if view==View.FAILED:
 		if key or (click and e.pressed): get_tree().reload_current_scene()
@@ -581,12 +609,12 @@ func draw_pennants():
 		var top = PackedVector2Array()
 		var hem = PackedVector2Array()
 		var colors = PackedColorArray()
-		var phase = clock*6.6-pole.x*.084+pole.y*.12
+		var phase = clock*(5.4 if gear.reduced_motion else 8.6)-pole.x*.084+pole.y*.12
 		var length = pole.z*(.89+.19*gust+.08*cos(phase))
 		for i in 11:
 			var u = i*.1
 			var wave = phase-u*7.
-			var dy = u*((2.-4.*gust)+(2.+3.4*gust)*sin(wave)+sin(wave*1.8))*(.32 if gear.reduced_motion else 1.)
+			var dy = u*((2.-4.*gust)+(2.+3.4*gust)*sin(wave)+sin(wave*1.8))*(.46 if gear.reduced_motion else 1.)
 			var at = Vector2(pole.x+u*length,pole.y+dy)
 			var width = pole.z*.30*(1.-.78*u*u)
 			top.append(at)
@@ -604,7 +632,7 @@ func windblown_leaves():
 	# Detached leaves tumble across the vista in front of the treetops.
 	for i in 32:
 		var seed_phase = i*2.417
-		var age_s = fposmod(clock*(.09+.018*(i%4))+i*.38197,1.)
+		var age_s = fposmod(clock*(.125+.023*(i%4))+i*.38197,1.)
 		var t = clock+seed_phase
 		var right = i%3==0
 		var anchor = flowers.position+Vector2(320,135)*flowers.scale
@@ -623,7 +651,7 @@ func draw_flock():
 	if gear.reduced_motion: return
 	# Two arms of a loose migrating flock. Far wings bank on a different
 	# beat and foreshorten as each bird banks into the sun.
-	var lead = 440.+fposmod(clock*29.+161.,604.)
+	var lead = 440.+fposmod(clock*39.+161.,604.)
 	for i in 9:
 		var t = clock+i*.71
 		var distance_back = 13.*i+8.*sin(t)
@@ -640,7 +668,7 @@ func draw_skiff():
 	var phase = clock*2.35
 	var stroke = cos(phase)
 	var lift = maxf(0.,-sin(phase))
-	var x = 340.+fposmod(175.+clock*12.+1.2*sin(phase-.9),620.)
+	var x = 340.+fposmod(175.+clock*16.+1.2*sin(phase-.9),620.)
 	if x>870. or x<385.: return
 	var y = 436.+4.*sin(x*.018)
 	var bob = .75*sin(clock*3.1)+.35*sin(phase)
@@ -1058,8 +1086,11 @@ func update_menu(at):
 	var i = buttons().size()-1
 	label(settings_row(at,i),"Cancel" if updates.busy() else "Back",17,PALE)
 
+func menu_origin(alpha):
+	return title if gear.reduced_motion else title+Vector2(0,(1.-alpha)*22.)
+
 func menu(alpha):
-	var at = title+Vector2(0,(1.-alpha)*22.)
+	var at = menu_origin(alpha)
 	if view==View.MAPS:
 		var zoom = map_scale()
 		draw_set_transform(at,0.,Vector2.ONE*zoom)
@@ -1107,10 +1138,12 @@ func menu(alpha):
 func loading(rect):
 	var u = smoothstep(0.,.55,reveal)
 	var alpha = 1.-u
-	var height = size.y*.06*alpha
-	draw_rect(Rect2(rect.position,Vector2(size.x,height)),INK)
-	draw_rect(Rect2(rect.end-Vector2(size.x,height),Vector2(size.x,height)),INK)
-	var at = Vector2(480,rect.end.y-size.y*.166+u*24.)
+	if alpha<=0.: return
+	var height = size.y*.06*(1. if gear.reduced_motion else alpha)
+	var bars = Color(INK,alpha) if gear.reduced_motion else INK
+	draw_rect(Rect2(rect.position,Vector2(size.x,height)),bars)
+	draw_rect(Rect2(rect.end-Vector2(size.x,height),Vector2(size.x,height)),bars)
+	var at = Vector2(480,rect.end.y-size.y*.166+(0. if gear.reduced_motion else u*24.))
 	draw_texture_rect(halo,Rect2(at-Vector2(340,103),Vector2(680,176)),false,Color(INK,alpha))
 	if view==View.FAILED:
 		label(at,"Unable to load the world. Tap to retry.",19,PALE)
@@ -1134,7 +1167,7 @@ func loading(rect):
 		cabochon(at+span*i*.5,5.,PALE if lit else INK,alpha)
 	flare(front,12.,alpha)
 	label(at-Vector2(0,27),"Infinite Kingdom",21,PALE,alpha)
-	var hint = "Loading" if skip or gear.reduced_motion else "Loading  ·  Tap to skip the opening"
+	var hint = "Loading" if skip or gear.reduced_motion else "Loading  ·  Tap to shorten the opening"
 	label(at+Vector2(0,22),hint,14,GOLD,alpha,ThemeDB.fallback_font)
 
 func _draw():
@@ -1142,7 +1175,7 @@ func _draw():
 	if view not in [View.PLAY,View.VAULT]:
 		atmosphere()
 		# A brief sun bloom bridges the skyline and the gilded title.
-		if reveal>0. and reveal<1.:
+		if reveal>0. and reveal<1. and not gear.reduced_motion:
 			var sun = sky.position+Vector2(905,247)*sky.scale
 			var bloom = smoothstep(.10,.43,reveal)*(1.-smoothstep(.43,.79,reveal))
 			glow(sun,420.,Color(1.,.72,.28,.35*bloom))
@@ -1153,7 +1186,8 @@ func _draw():
 		draw_polygon([Vector2(rect.position.x,top),Vector2(rect.end.x,top),rect.end,Vector2(rect.position.x,rect.end.y)],
 			[Color(INK,0),Color(INK,0),shade,shade])
 		if view in [View.LOADING,View.FAILED]: loading(rect)
-		if reveal>.55: menu(smoothstep(.55,1.,reveal))
+		var menu_start = .39 if gear.reduced_motion else .51
+		if reveal>menu_start: menu(smoothstep(menu_start,1.,reveal))
 		if view==View.LOADING and age<.5 and not gear.reduced_motion:
 			draw_rect(rect,Color(INK,1.-smoothstep(0.,.5,age)))
 	if fade>0.: draw_rect(rect,Color(INK,smoothstep(0.,1.,fade)))

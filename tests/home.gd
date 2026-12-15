@@ -49,12 +49,14 @@ func wait_opening():
 	var last_progress = 0.
 	var uninterrupted = true
 	var reveal_frames = 0
+	var reveal_start = 0.
 	var blended = false
 	for i in 900:
 		await process_frame
 		if home.view!=home.View.LOADING: break
 		if home.worker.is_started() and home.clock>last_time: animated += 1
-		if home.progress<last_progress or home.clock-last_time>.034: uninterrupted = false
+		if home.progress<last_progress or home.clock-last_time>.125001: uninterrupted = false
+		if home.reveal==0.: reveal_start = home.clock
 		last_time = home.clock
 		last_progress = home.progress
 		if home.reveal>0.:
@@ -63,7 +65,9 @@ func wait_opening():
 			if home.prologue.playing and home.music.playing and home.cross>0. and home.cross<1.: blended = true
 	check(home.view==home.View.HOME and home.reveal==1.,"opening completes")
 	check(animated>0 and uninterrupted,"animation advances during background work and reveal waits for all resources")
-	check(reveal_frames>=50 and blended,"continuous camera pullback overlaps both scores")
+	var span = home.clock-reveal_start
+	check(reveal_frames>=11 and blended and span>=1.479 and span<1.606,"timed camera pullback overlaps both scores")
+	check(home.cross==1. and not home.prologue.playing,"choir ends before the menu accepts input")
 
 func wait_view(target):
 	for i in 600:

@@ -8,10 +8,15 @@ void fragment() {
 	vec2 at = UV * vec2(1560.,720.) - vec2(300.,90.);
 	vec2 point = UV;
 	float depth = smoothstep(354.,460.,at.y);
-	float ripple = sin(at.y*1.72 + time*2.7 + at.x*.043)
-		+ .64*sin(at.x*.09 - time*1.8 + at.y*.67);
-	point.x += depth * ripple*.0026;
-	point.y += depth * sin(at.y*.76+time*1.35+at.x*.013)*.0019;
+	// The loading close-up shows mostly sky and stone. Skip the water
+	// trigonometry above the shore, including on high-density screens.
+	float ripple = 0.;
+	if (at.y > 354.) {
+		ripple = sin(at.y*1.72 + time*2.7 + at.x*.043)
+			+ .64*sin(at.x*.09 - time*1.8 + at.y*.67);
+		point.x += depth * ripple*.0026;
+		point.y += depth * sin(at.y*.76+time*1.35+at.x*.013)*.0019;
+	}
 	vec4 land = texture(TEXTURE,point);
 	vec3 c = land.rgb;
 	vec2 ray = at - vec2(605.,157.);
@@ -35,9 +40,11 @@ void fragment() {
 		shade = mix(shade,vec3(1.,.85,.49),clamp(rim*6.*near_sun,0.,1.));
 		c = mix(c,shade,opacity*.88);
 	}
-	float a = atan(ray.y,ray.x);
-	float beam = max(0.,cos(a*22.+sin(a*9.+time*.22)*1.8));
-	c += vec3(.18,.127,.046)*pow(beam,6.)*smoothstep(70.,120.,d)*(1.-smoothstep(125.,335.,d));
+	if (d > 70. && d < 335.) {
+		float a = atan(ray.y,ray.x);
+		float beam = max(0.,cos(a*22.+sin(a*9.+time*.22)*1.8));
+		c += vec3(.18,.127,.046)*pow(beam,6.)*smoothstep(70.,120.,d)*(1.-smoothstep(125.,335.,d));
+	}
 	c += vec3(.085,.062,.025)*(.5+.5*sin(time*1.4))*(1.-smoothstep(70.,195.,d));
 	// Low mist spills through the arches and across the waterline.
 	if (abs(at.y-345.) < 40.) {

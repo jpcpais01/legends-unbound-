@@ -10,6 +10,10 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## From the castle to the title · v0.23.1
+
+The castle flags, water, branches and cloak keep moving through loading and into the home screen. Full pulls the camera back to reveal the knight. Reduced uses a fixed camera with gentler wind and a fade into the menu. Still keeps the landscape frozen and fades in the title. Tapping shortens the transition. Volume keys leave it alone.
+
 ## Roads, lanterns and combat · v0.23.0
 
 All six starting views keep the knight in sight. Trees along the main approaches leave more room to see the road. Rillhaven’s cottages and the Sunmeads mills have newly drawn roofs, dormers, chimneys and leaded windows. Hearth light spills onto the lane, smoke drifts from the rooftops and lamps catch on wet stone in Nightfall.
@@ -234,7 +238,7 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 
 ## Play
 
-- Tap during the opening to skip the camera move once loading is complete. Select **Begin Journey** to choose a starting map or resume, **Relic Vault** to inspect and equip gear, or **Options** to change sound and title motion. On a keyboard use arrows and Enter, I for the vault and Escape to go back.
+- Tap during the opening to shorten the transition once loading is complete. Select **Begin Journey** to choose a starting map or resume, **Relic Vault** to inspect and equip gear, or **Options** to change sound and title motion. On a keyboard use arrows and Enter, I for the vault and Escape to go back.
 - Select **Home** from pause to return to the title. **Resume** continues that encounter while the app stays open. Opening the vault from home returns to home when you close it.
 
 ![Dawnwild gameplay in Infinite Kingdom](docs/sunspire.png)
@@ -310,6 +314,7 @@ With a graphical display, run the following checks from the project root.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/camps.avi --fixed-fps 30 --resolution 1280x720 -s tests/camps.gd` records the opening and the first camp before and after the player moves.
 
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --audio-driver Dummy -s tests/opening.gd` checks all three motion settings, suspension, volume input, taps and timing at 20, 30, 60 and 120 simulated FPS. Append `-- --frames` to save a still at each phase under the temporary data directory.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause, resuming a live encounter, recovering a pre-update countryside checkpoint and switching maps without overwriting campaign progress. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for the original 12 equipped weapons and four enemy types. Append `-- --rill` to check the other two weapons, the Copper Brigandine, the Millrace Boots and all five new enemies. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/perspective.gd` checks the scenery meshes, the eight original river spans, square pillar proportions, the gate angle, statue and prop depth, mill scale, foliage on both sides of the trunk, stationary roots, wind and stability when returning to a view. Record a staged walk through the first two combat regions with `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/crossings.avi --fixed-fps 30 --resolution 1280x720 -s tests/crossings.gd`.
@@ -348,7 +353,7 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 
 ## Game code
 
-- `home.gd` runs the panorama while a low-priority worker in `startup.gd` prepares pose data, navigation, scenery, the first landscape and the sound bank. The worker reads the 3D parts and joint tracks. The renderer receives the 192-row landscape strips over successive frames. Each strip includes 12 extra rows at interior edges so water refraction crosses seams. The camera pulls back into the title over 1.82 seconds as the scores crossfade. One paused Arena instance survives trips back to the title.
+- `home.gd` runs the panorama while a low-priority worker in `startup.gd` prepares pose data, navigation, scenery, the first landscape and the sound bank. The worker reads the 3D parts and joint tracks. The renderer receives the 192-row landscape strips over successive frames. Each strip includes 12 extra rows at interior edges so water refraction crosses seams. The camera pulls back over 1.48 seconds in Full. Reduced and Still use a 0.92-second dissolve. A tap shortens the remaining animation to the corresponding part of a 0.62-second transition. The two scores crossfade with the picture. One paused Arena instance survives trips back to the title.
 - exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement. The campaign stores landmarks in the original map coordinates. The `PLANE` transform projects them at load time, and its inverse maps movement and light samples back to the grid.
 - `depth.gd` projects the footprint of each building. It orders overlapping structures once per region and indexes them by screen column. Each moving foot, item and effect sorts against the local cross-section of the walls in that column. The camera can cull objects without changing the order of the remaining scenery.
 - `strand.gd` advances the nine opening milestones, handles the four encounters and the two optional treasures, and points the swallow along the navigation route. `herald.gd` draws its wings, tail, wake and shadow.
