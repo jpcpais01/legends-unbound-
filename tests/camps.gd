@@ -17,7 +17,7 @@ func run():
 	print("Home at ",Engine.get_process_frames())
 	for i in 106: await process_frame
 	home.activate(0)
-	if home.view==home.View.MAPS: home.activate(0)
+	if home.view==home.View.MAPS: home.activate(home.map_choices().find(0))
 	while home.view!=home.View.PLAY or home.fade>0.: await process_frame
 	var a = home.arena
 	print("Camp at ",Engine.get_process_frames())
