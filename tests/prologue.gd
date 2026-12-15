@@ -116,6 +116,9 @@ func run():
 	check(visited.size()==9 and distance>3000.,"walk all nine stages using normal input")
 	check(spent==[true,true,true],"real attacks, weapon arts and cape powers")
 	check(a.area==0 and w.area==0 and a.gear.journey.area==0 and a.gear.equipped[0]==1,"enter the Dawnwild with the saved loadout")
+	a.sound.suspend(true)
+	a.sound.music.stop()
+	a.sound.outgoing.stop()
 	a.queue_free()
-	await process_frame
+	await create_timer(.4).timeout
 	quit(1 if failures else 0)
