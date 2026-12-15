@@ -9,6 +9,11 @@ const PIVOT = Vector2(150,198)
 const PROJECTION = Basis(Vector3.RIGHT,Vector3(0,-.5,1),Vector3(0,1,.5))
 const UP = Vector3.BACK
 var models = {}
+# Only the worn cape and crest inherit the player's impulses. The
+# equipment portrait, icons and pickups share the quiet display material.
+var display_paint = ShaderMaterial.new()
+var display_piece = false
+var display_slots = {}
 var pool = []
 var slot = 0
 var used = 0
@@ -42,6 +47,7 @@ func _ready():
 	render_target_update_mode = UPDATE_DISABLED
 	msaa_3d = MSAA_DISABLED
 	paint.shader = preload("res://art/cast.gdshader")
+	display_paint.shader = paint.shader
 	lens.projection = Camera3D.PROJECTION_ORTHOGONAL
 	lens.keep_aspect = Camera3D.KEEP_WIDTH
 	lens.size = 4*TILE
@@ -66,6 +72,7 @@ func tile(a):
 		used = 0
 		slot = 0
 		paint.set_shader_parameter("wind",a.clock)
+		display_paint.set_shader_parameter("wind",a.clock)
 		paint.set_shader_parameter("drape",a.feet.drape)
 		paint.set_shader_parameter("footbeat",a.feet.phase*2.*TAU)
 		paint.set_shader_parameter("sweep",sin(a.progress()*TAU) if a.swing>0 else 0.)
@@ -83,6 +90,10 @@ func put(name,pose):
 		RenderingServer.instance_geometry_set_cast_shadows_setting(obj,RenderingServer.SHADOW_CASTING_SETTING_OFF)
 		pool.append(obj)
 	var id = pool[used]
+	if display_slots.has(used)!=display_piece:
+		RenderingServer.instance_geometry_set_material_override(id,display_paint.get_rid() if display_piece else RID())
+		if display_piece: display_slots[used] = true
+		else: display_slots.erase(used)
 	used += 1
 	RenderingServer.instance_set_base(id,mesh.get_rid())
 	RenderingServer.instance_set_transform(id,pose)
@@ -146,8 +157,10 @@ func knight(a,held,body,face,preview=false):
 	var look = 0. if preview else .006*feet.turn_lag
 	var nod = 0. if preview else .018*sin(a.clock*2.7-.64)+.013*feet.dip
 	var neck = spin(twist*.16+look)*Basis(Vector3.RIGHT,lean*.014-nod)
+	display_piece = preview
 	put("cape%d"%e[2],chest*at(Vector3(0,lean,73),spin(twist*.63)))
 	put("helm%d"%e[4],chest*at(Vector3(0,lean*1.24,84),neck))
+	display_piece = false
 	var weapon = root*at(unproject(held.grip),turn*held.model)
 	put("weapon%d"%e[0],weapon)
 	for i in 2:
@@ -326,7 +339,10 @@ func exhibit(a,kind,index,roll=0.,pitch=0.):
 		if index%6==5:
 			put("string",aim(pose*Vector3(-18,45,0),pose*Vector3(-18,-45,0),1.))
 	else:
-		var root = at(pivot,PROJECTION*heading(PI*.5+roll)*Basis(Vector3.RIGHT,pitch))
+		# Present the embroidered outer face of each cloak.
+		var yaw = (-PI*.5 if kind==2 else PI*.5)+roll
+		var root = at(pivot,PROJECTION*heading(yaw)*Basis(Vector3.RIGHT,pitch))
+		display_piece = kind in [2,4]
 		match kind:
 			1:
 				root *= at(Vector3(0,0,-53))
@@ -342,4 +358,5 @@ func exhibit(a,kind,index,roll=0.,pitch=0.):
 					put("shin%d"%index,leg*at(Vector3.ZERO,Basis(Vector3.RIGHT,PI)))
 					put("boot%d"%index,leg*at(Vector3(0,0,-20)))
 			4: put("helm%d"%index,root*at(Vector3(0,0,-4)))
+		display_piece = false
 	return rect

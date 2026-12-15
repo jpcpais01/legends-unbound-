@@ -139,20 +139,30 @@ func draw(a):
 	a.draw_at(Vector2(0,a.top_left.y))
 	a.draw_rect(Rect2(-a.extra.x,-a.extra.y-a.top_left.y,960.+2.*a.extra.x,93.+a.extra.y+a.top_left.y),menu.BASE)
 	a.draw_line(Vector2(-a.extra.x,93),Vector2(960+a.extra.x,93),a.BRASS)
-	menu.left(a,45,33,"Touch controls",23,menu.PAPER,true)
-	var hint = "Drag each control into position."
-	if blocked: hint = "No room here. Move away or release to undo."
+	var heading = "Touch controls" if dragging<0 else NAMES[dragging]+" position"
+	menu.left(a,45,33,heading,23,menu.PAPER,true)
+	var hint = "Drag a control to either side."
+	if dragging>=0:
+		hint = "Keep the touch circles apart." if not blocked else "Touch circles overlap. Release to undo."
 	menu.left(a,45,61,hint,16,Color("ffaf86") if blocked else menu.SOFT)
 	menu.button(a,RESET,"Reset",false,false)
 	menu.button(a,CANCEL,"Cancel",false,false)
 	menu.button(a,SAVE,"Save",true,false)
 	a.draw_at(Vector2.ZERO)
+	# Draw the actual hit targets only during a drag. A button can look
+	# clear while still stealing a touch from its neighbor.
+	if dragging>=0:
+		for i in positions.size():
+			var p = center(a,i)
+			var r = radius(a,i)
+			var moving = i==dragging
+			var overlap = blocked if moving else p.distance_to(center(a,dragging))<r+radius(a,dragging)
+			var ink = Color("ffaf86") if overlap else (menu.JADE if moving else menu.SOFT)
+			a.draw_circle(p,r,Color(ink,.13 if moving else .04))
+			a.ring(p,r,Color(ink,1. if moving or overlap else .5),1.5)
 	a.draw_controls()
+	if dragging>=0: return
 	for i in positions.size():
 		var p = center(a,i)
 		var r = a.STICK_RADIUS if i==STICK else a.control_radius(i)
-		var c = menu.PAPER
-		if i==dragging:
-			c = Color("ffaf86") if blocked else menu.JADE
-			a.ring(p,r+5.,c,2.)
-		a.label(p+Vector2(0,r+13.),NAMES[i],15,c)
+		a.label(p+Vector2(0,r+13.),NAMES[i],15,menu.PAPER)

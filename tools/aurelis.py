@@ -138,6 +138,11 @@ def layout(data):
     pen=ImageDraw.Draw(lanes)
     for a,b,w in LINKS:
         pen.line([offset(NODES[a][1]),offset(NODES[b][1])],255,w*2+78)
+    # Reserve the original planting sites while choosing the street
+    # trees. Rebuild the walkable beds once the whole avenue is laid out.
+    paving=cells.copy()
+    avenue=[]
+    sites=[]
     for _ in range(1500):
         u,v=rng.randint(-112,3430),rng.randint(-60,2130)
         i,j=offset((u,v))
@@ -155,6 +160,21 @@ def layout(data):
         # Do not place the crown across the cache or the rising reward.
         if any(abs(u-x+.8125*(v-y))<140 and 0<.75*(v-y)-.625*(u-x)<320*z+55
                for x,y in TREASURE): continue
+        radius=round(46*z)
+        keep.append((u,v,max(28,radius)))
+        cells[(xx-u)**2+(yy-v)**2<radius**2]=False
+        # Clear the crossings and the approach to each of the mirrors.
+        # The lower tier of orchard trees leaves a view over the square.
+        cleared=(u,v) in [(253,1330),(2815,1742),(2570,1816),(636,799),
+                          (137,2064),(2734,1849)]
+        sites.append((u,v,cleared))
+        if cleared: continue
+        z={(-62,1820):.43,(-68,2083):.43,(2049,1987):.34,(2593,1249):.30,
+           (210,1541):.38,(2727,1429):.34,(2593,2003):.43,(361,1534):.30,
+           (5,1487):.58,(1998,2117):.43,(257,1425):.34,(-32,1961):.30}.get((u,v),z)
+        avenue.append((kind,u,v,z))
+    cells=paving
+    for kind,u,v,z in avenue:
         prop(kind,u,v,z,round(46*z))
     zones,_=label(cells)
     def zone(p):
@@ -169,7 +189,7 @@ def layout(data):
     cells &= zones==start
     data['grid']=[''.join(map(str,row)) for row in cells.astype(int)]
     print('Aurelis:',cells.sum(),'connected cells,',len(data['props']),'landmarks',flush=True)
-    return edge
+    return edge,sites
 
 
 def wheel(pen,p,r,petals=12,solar=True):
@@ -260,7 +280,7 @@ def avenues(im):
                 ((480,630),68)]+[(p,128) for p in MIRRORS]+[(p,106) for p in BASINS]:
         wheel(pen,offset(p),r,16 if r>200 else 12,p not in BASINS)
 
-def terrain(data,edge,art):
+def terrain(data,edge,art,sites):
     rng=Random(17091)
     ri=rng.randint
     noise=np.random.default_rng(42)
@@ -396,11 +416,16 @@ def terrain(data,edge,art):
                               ['#0f7ec2','#e55625','#16509a','#ed9d31'][k%4])
             pools.ellipse((i-11,j+rr*1.12-11,i+11,j+rr*1.12+11),'#fffcae')
         shadow.ellipse((i-radius,j-radius*.54,i+radius,j+radius*.54),172)
-        if key.startswith('oak'):
-            for _ in range(163):
-                a,b=i+ri(-97,95),j+ri(-98,95)
-                if land[b,a]:
-                    pen.line((a,b,a+ri(1,4),b-2),rng.choice(['#f29a4aaa','#b6421d90','#f8c46b90']),2)
+    # Draw only around living trees, but sample every site in order so
+    # pruning one avenue doesn't change grass in the other precincts.
+    for u,v,cleared in sites:
+        i,j=offset((u,v))
+        for _ in range(163):
+            a,b=i+ri(-97,95),j+ri(-98,95)
+            if land[b,a]:
+                tip=a+ri(1,4)
+                tone=rng.choice(['#f29a4aaa','#b6421d90','#f8c46b90'])
+                if not cleared: pen.line((a,b,tip,b-2),tone,2)
     for _ in range(3800):
         i,j=ri(4,W-5),ri(4,H-5)
         if beds[j,i]<.64 or edge[j,i]<35: continue
@@ -425,8 +450,8 @@ if __name__=='__main__':
     from basilica import buildings
     from heliostat import ornaments
     data=plan()
-    edge=layout(data)
+    edge,sites=layout(data)
     sprites=buildings()|ornaments()
     atlas=pack(sprites)
-    terrain(data,edge,sprites)
+    terrain(data,edge,sprites,sites)
     Path('art/aurelis.json').write_text(json.dumps(dict(atlas=atlas,region=data),separators=(',',':')))

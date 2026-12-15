@@ -18,21 +18,38 @@ const REWARDS = {0:[1,0],1:[2,0],3:[3,4],KEEPER:[0,GEAR.Weapon.POMMEL],
 	8:[1,5],10:[4,1],ABBESS:[0,GEAR.Weapon.BELL]}
 const CHESTS = [[0,GEAR.Weapon.BOW],[1,1],[2,1],[3,4],[1,5]]
 
-static func cue(a):
-	var i = a.world.lesson
+static func hint(a):
+	# IDs point to the player's current control layout, including moved
+	# buttons. Keep the route visible until the target is actually near.
+	var pc = a.keyboard_hints
+	var w = a.world
+	var i = w.lesson
 	if i==0:
-		if not a.started: return "Drag the stick to follow the road"
-		return "Hold attack near the Thornling" if a.mobs else "Follow the cider road"
-	if i==1 and a.mobs.size()==2: return "Use your weapon art against the pair"
-	if i in [2,9]: return "Light the "+OBJECTIVES[i]
-	if i==3 and a.mobs.size()>=2: return "Use your cape to break the circle"
+		if not a.started and not w.pinned.is_finite():
+			return [3,"Use WASD to follow the road" if pc else "Drag the stick to follow the road"]
+		if a.strand.threat_distance(a)<250.: return a.strand.attack_hint(a)
+	if i in [1,3] and a.strand.threat_distance(a)<170.:
+		return a.strand.ability_hint(a,1 if i==1 else 2)
+	if w.pinned.is_finite(): return [-1,"Treasure at "+w.place_name(w.pinned)]
+	if i==6 and a.unread and not a.mobs and a.gear.equipped[0]!=GEAR.Weapon.POMMEL:
+		if a.last_pickup==Vector2i(0,GEAR.Weapon.POMMEL):
+			return [5,"Press I to try the Orchard Saber" if pc else "Open your bag to try the Orchard Saber"]
+	return [-1,campaign_goal(a,i)]
+
+static func cue(a):
+	return hint(a)[1]
+
+static func campaign_goal(a,i):
+	if i in [2,9]:
+		if a.hp<a.gear.max_hp(): return "Approach the shrine to heal"
+		return "Light the "+OBJECTIVES[i]
 	if i==KEEPER: return "Climb to the bellfoundry"
-	if i==6 and a.unread and not a.mobs: return "Try the Orchard Saber in your bag"
 	if i==ABBESS: return "Face the Abbess in Chapter Court"
 	if a.world.unlocked: return "Enter the Dawnwild"
+	if i in [0,1,3]: return "Reach "+OBJECTIVES[i]
 	if a.mobs.size()==1: return "Defeat the "+a.mobs[0].title
 	if a.mobs:
-		var action = {4:"Scatter the moths",7:"Break the thorn wall",8:"Reclaim the market",
+		var action = {4:"Dodge the red marks",7:"Break the thorn wall",8:"Reclaim the market",
 			10:"Guard the crossing",11:"Silence the choir"}.get(i,"Clear the road")
 		return action+"  ·  %d left"%a.mobs.size()
 	return "Reach "+OBJECTIVES[i]
@@ -83,17 +100,7 @@ static func travel(a):
 				var m = a.mobs.back()
 				a.Bestiary.configure(m,i==ABBESS)
 				if k==3: a.guardian = m
-		# Direct the player back to stragglers if the fight leaves the road.
-		var nearest = INF
-		var point = Vector2.INF
-		for m in a.mobs:
-			var d = m.p.distance_squared_to(a.hero)
-			if d<nearest:
-				nearest = d
-				point = m.p
-		if point.is_finite() and (not w.hunt.is_finite() or w.hunt.distance_to(point)>24.):
-			w.hunt = point
-			w.last_cell = Vector2i(-1,-1)
+		w.track_encounter(a.hero,a.mobs)
 	elif i in [2,9] and distance<65.:
 		w.lit.append(goal)
 		a.hp = a.gear.max_hp()
@@ -119,26 +126,28 @@ static func travel(a):
 static func chart(a):
 	var w = a.world
 	for j in STOPS.size():
-		var p = w.chart_point(w.data.nodes[STOPS[j]])
-		var size = 7. if j in [2,KEEPER,9,ABBESS,13] else 3.
-		a.diamond(p,size+2,a.INK)
-		a.diamond(p,size,a.ICE if j<w.lesson else (a.RED if j in [KEEPER,ABBESS] else a.GOLD))
+		var p = w.chart_point(w.data.nodes[STOPS[j]]).round()
+		var boss = j in [KEEPER,ABBESS]
+		var color = a.ICE if j<w.lesson else (Color("ff785a") if boss else a.HONEY)
 		if j==w.lesson:
-			a.ring(p,13.,a.INK,4)
-			a.ring(p,13.,a.CREAM,2)
-	for p in w.data.caches:
-		var q = w.chart_point(p)
-		var amber = Color("ffa342") if p not in w.opened else a.BRASS
-		a.draw_rect(Rect2(q-Vector2(9,7),Vector2(18,14)),a.INK)
-		a.draw_rect(Rect2(q-Vector2(7,5),Vector2(14,10)),amber,p not in w.opened)
-		a.draw_line(q-Vector2(7,1),q+Vector2(7,-1),a.INK,2.)
-		a.draw_rect(Rect2(q-Vector2(1.5,2),Vector2(3,4)),a.CREAM)
-		if p==w.pinned: a.ring(q,12.,a.CREAM,2)
-	var you = w.chart_point(a.hero)
-	a.draw_circle(you,8.,a.INK)
-	a.draw_circle(you,6.,a.ICE)
-	a.label(Vector2(257,88),"The Cider Road",19,a.GOLD,true)
-	a.label(Vector2(257,113),"%02d / %d   ·   "%[w.lesson+1,STOPS.size()]+OBJECTIVES[w.lesson],14,a.CREAM)
-	a.label(Vector2(235,496),"●  You",14,a.ICE)
-	a.label(Vector2(480,496),"Tap the chest again to return" if w.pinned.is_finite() else "Tap an amber chest to take a detour",14)
-	a.label(Vector2(723,496),"◆  Chests  %d/5"%w.opened.size(),14,Color("ffac60"))
+			a.ring(p,14.,a.INK,4.)
+			a.ring(p,14.,a.HONEY,2.)
+		if boss:
+			# Crown the two guardian stops, even after the road is clear.
+			a.draw_circle(p,10.,a.INK)
+			a.draw_colored_polygon(PackedVector2Array([p+Vector2(-7,-4),p+Vector2(-3,0),
+				p+Vector2(0,-6),p+Vector2(3,0),p+Vector2(7,-4),p+Vector2(5,3),p+Vector2(-5,3)]),color)
+			a.draw_rect(Rect2(p+Vector2(-5,4),Vector2(10,1)),color)
+		elif j==STOPS.size()-1:
+			a.draw_circle(p,10.,a.INK)
+			a.draw_polyline(PackedVector2Array([p+Vector2(-5,6),p+Vector2(-5,-2),
+				p+Vector2(0,-7),p+Vector2(5,-2),p+Vector2(5,6)]),color,2.)
+			a.diamond(p,2.,a.CREAM)
+		elif j in [2,9]:
+			a.diamond(p,11.,a.INK)
+			a.diamond(p,8.,color)
+			a.diamond(p,4.,a.INK)
+		else:
+			a.diamond(p,7.,a.INK)
+			a.diamond(p,4.,color)
+	w.chapter_chart(a,"The Cider Road",OBJECTIVES,w.data.caches)

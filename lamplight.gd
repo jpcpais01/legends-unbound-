@@ -44,10 +44,15 @@ func build(a):
 				add(p,178.*s,105.*s,SKY,.31,MIRROR,p)
 				var side = -1 if p==w.data.shrines[1] else 1
 				add(p+Vector2(49*side,30),70.,20.,FIRE,.25,VOTIVE,p)
+			"cider0","cider1","cider2":
+				# Light falls from the transom onto the step. The cottages
+				# turn their entrances toward different sides of the lane.
+				var jamb = -w.EAST if prop[0]=="cider0" else w.SOUTH
+				add(p+jamb*(76.*s),113.*s,80.*s,HONEY,.28)
 			"mill":
-				# South-facing pair in tools/hamlet.py.
+				# West-facing pair in tools/hamlet.py.
 				for x in [-42,42]:
-					add(p+(w.EAST*x+w.SOUTH*94.)*s,128.*s,86.*s,HONEY,.30)
+					add(p+(w.SOUTH*x-w.EAST*94.)*s,128.*s,86.*s,HONEY,.30)
 			"minster","chapel":
 				var large = prop[0]=="minster"
 				for x in [-1,1]:

@@ -111,7 +111,7 @@ static func carry(a,k,preview):
 static func channel(frame,offset):
 	return Vector3(frame[offset],frame[offset+1],frame[offset+2])
 
-static func sword_motion(a,form,t,facing,twist,rest):
+static func sword_motion(a,form,t,twist,rest):
 	var local = Local.new()
 	local.lead = form.sample(form.palm,t)
 	local.angles = form.sample(form.angles,t)
@@ -123,12 +123,9 @@ static func sword_motion(a,form,t,facing,twist,rest):
 	if t<.15:
 		var start = a.entry_pose if a.entry_pose else rest
 		local.blend(start,1.-smoothstep(0.,.15,t))
-	var extension = smoothstep(.19,a.CONTACT,t)*(1.-smoothstep(.38,.56,t))
-	local.lead.y -= 17.*a.close_grip*extension
-	local.angles.y -= .245*sin(facing)*extension
 	return local
 
-static func motion(a,item,state,t,facing,active,preview,first,next,mix):
+static func motion(a,item,state,t,active,preview,first,next,mix):
 	var k = item%6
 	var rest = carry(a,k,preview)
 	if not active:
@@ -150,13 +147,6 @@ static func motion(a,item,state,t,facing,active,preview,first,next,mix):
 		var kick = a.release_kick(t)
 		local.angles.x -= kick*(.20 if state=="cast" else .52)
 		local.angles.y += kick*(.32 if state=="cast" else .38)
-	else:
-		# Lower the point on the downstage pass and lift it upstage. The
-		# shaft itself turns, so the off hand follows in all camera views.
-		var extended = smoothstep(.19,a.CONTACT,t)*(1.-smoothstep(.38,.56,t))
-		local.lead.y -= 17.*a.close_grip*extended
-		var approach = sin(facing)
-		local.angles.y -= (.245*approach+.17*maxf(0.,approach)*float(k==2))*extended
 	if t<.18:
 		var entry = a.entry_pose if a.entry_pose and item==a.attack_item else rest
 		local.blend(entry,1.-smoothstep(0.,.18,t))
@@ -194,9 +184,20 @@ static func pose(a,item,state,t,facing,preview=false):
 		var chest = sword.sample(sword.chest,t)
 		twist = chest.x
 		lean = chest.y
-		result.local = sword_motion(a,sword,t,facing,twist,carry(a,k,preview))
+		result.local = sword_motion(a,sword,t,twist,carry(a,k,preview))
 	else:
-		result.local = motion(a,item,state,t,facing,active,preview,first,next,weight)
+		result.local = motion(a,item,state,t,active,preview,first,next,weight)
+	if active and state not in ["cast","draw"]:
+		# Depth is foreshortened. Lift long weapons on the uphill pass
+		# so the point reaches a high chest as the smaller knight steps
+		# in. Rotate the shaft before solving both grips and the trail.
+		var extension = smoothstep(.19,a.CONTACT,t)*(1.-smoothstep(.38,.56,t))
+		var approach = sin(facing)
+		var pitch_gain = .245
+		if k==2: pitch_gain += .21 if approach<0. else .17
+		elif k==1 and approach<0.: pitch_gain += .15
+		result.local.lead.y -= 17.*a.close_grip*extension
+		result.local.angles.y -= approach*pitch_gain*extension
 	# Gait effort and phase are continuous. Blend in and out of the
 	# authored torso track without switching shoulders at speed thresholds.
 	if not preview:

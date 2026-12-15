@@ -275,6 +275,12 @@ def scenery(data,edge,road,dune,court):
         if any(abs(u-a+.8125*(v-b))<241 and 0<.75*(v-b)-.625*(u-a)<710
                for a,b in (START,(466,390),(452,489),(439,587),MARK,PRIORY,BEACON)): continue
         keep.append((u,v,r))
+        # Leave Gull Bridge, the gate and Coral Reach in view, without
+        # drawing another random site in the cleared ground.
+        if (u,v) in [(1323,1624),(732,1300),(1313,1220)]: continue
+        if (u,v) in [(1503,1609),(1424,1701),(2469,943),(2725,522),(1648,1227)]:
+            z=.43 if key.startswith('cypress') else .41
+            r=round((40 if key.startswith('cypress') else 77)*z)
         prop(key,u,v,z,round(.54*r))
     for _ in range(1900):
         u,v=ri(65,3450),ri(48,1900)

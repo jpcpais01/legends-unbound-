@@ -10,6 +10,14 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Roads, lanterns and combat · v0.23.0
+
+All six starting views keep the knight in sight. Trees along the main approaches leave more room to see the road. Rillhaven’s cottages and the Sunmeads mills have newly drawn roofs, dormers, chimneys and leaded windows. Hearth light spills onto the lane, smoke drifts from the rooftops and lamps catch on wet stone in Nightfall.
+
+Melee strikes connect more reliably at the edge of their reach. Pulling back cancels an automatic step immediately. Lightning follows the blade, impact sparks start where the shot meets its target and incoming hits open a small window through foreground branches. Loose gear and inventory previews stay dry and still while the knight wades or swings.
+
+The journey picker separates continuing a save from visiting a region. The map shows optional chest detours and the next objective. Moving out of Cider Green clears the opening title. Touch controls, potion selection and equipment comparisons are easier to read on small screens.
+
 ## Knight scale and combat visibility · v0.22.4
 
 The knight stands 12% shorter and narrower in the world. The camera and equipment preview keep their original scale. Boot placement, armor, cape, ranged gear, projectile sockets and contact shadows follow the smaller rig. Melee weapons retain their reach, with a slightly longer step for distant pike strikes.
@@ -77,7 +85,7 @@ Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests
 
 Sunlight breaks through selected openings in the canopy and the roofs of Aurelis. In the Sunmeads, broad cloud shadows drift over the fields. In Nightfall, cool pools of moonlight give way to firelight at the foot of the shrines. Try standing beside a mirror in Aurelis as it awakens. The blue reflection on your armor turns gold.
 
-The six regions have 132 local light sources. Up to 12 nearby fixtures influence the scene at a time, independently of the four combat lights. These sources light stone and armor, steer character shadows and glimmer on water in Full detail. The landscape carries soft contact shading. The ground, water, grass and characters read projected shade from a shared light map.
+The six regions have 140 local light sources. Up to 12 nearby fixtures influence the scene at a time, independently of the four combat lights. These sources light stone and armor, steer character shadows and glimmer on water in Full detail. The landscape carries soft contact shading. The ground, water, grass and characters read projected shade from a shared light map.
 
 Follow the compass beside your objective at the foot of the screen. Near a sealed gate it shows what still needs lighting. In Aurelis, the view eases up as you approach a mirror. A gold outline traces the hidden part of the knight behind stonework.
 
@@ -126,7 +134,7 @@ The hero and surrounding stone pick up light from nearby spells. Ice breaks into
 
 Choose **Begin Journey → Starfall Strand**. Follow a golden swallow from Pilgrim’s Beach to Dawn Gate. Walk up to the light, hold Attack near the first enemy, then touch the shrine to heal. Cross Gull Bridge, try your weapon art and claim Frostbrand at Smuggler’s Rest. Equip it in the bag to change your skill. Your cape carries a separate power. Relight the beacon and clear the High Court to open the road into the Dawnwild.
 
-The map numbers all nine milestones. The amber diamonds mark optional treasure. Tap one to redirect the swallow, then tap it again to return to the main route. Every completed step is saved during a campaign. If you fall during a fight, the group resets and you return to your last milestone.
+The map numbers all nine milestones. Chest icons mark optional treasure. Tap one to redirect the swallow, then tap it again to return to the main route. Every completed step is saved during a campaign. If you fall during a fight, the group resets and you return to your last milestone.
 
 ![The first steps on Starfall Strand](docs/strand.png)
 
@@ -232,7 +240,7 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 ![Dawnwild gameplay in Infinite Kingdom](docs/sunspire.png)
 
 - In the Dawnwild and Nightfall Vault, walk up to both shrines in either order to restore health and awaken the region’s king. Kill him and enter the gate. You can bypass enemy camps or search the side trails for treasure.
-- Tap the compass beside the bag (M) to pause and see your route. Tap a gold shrine or an amber chest, to follow a route to it. Tap the ring again to clear the route. Tapping elsewhere closes the map. Guidance returns to the main objective when you reach the landmark. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
+- Tap the folded map beside the bag (M) to pause and see your route. Tap a gold shrine or an amber chest to follow a route to it. Tap the ring again to clear the route. Tapping elsewhere closes the map. Guidance returns to the main objective when you reach the landmark. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
 - Steer with the joystick or WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
 - Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Slide around the target while striking, or release attack and run past a pack. Melee hits follow the blade from the grip to the tip. The sword chains a cut and rising return into a thrust. The pike starts with a thrust, sweeps back and extends again. Heavy blades and axes close their combos with an overhead blow. Rod shots leave the crystal and arrows leave the bow grip. Watch the bowstring draw and snap back on release.
 - By default the button left of Attack (K) triggers the equipped weapon skill. The button above the skill (L) triggers the cape special. The potion button sits above Attack. Step outside the red warning marks before the enemy strikes.
@@ -455,6 +463,18 @@ Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/prologue.gd` to play the opening, revive, reload, equip Frostbrand and enter the Dawnwild. Run the same command with `tests/strand_reel.gd` and `--write-movie /tmp/strand.avi --fixed-fps 30` in place of the headless and dummy drivers to record the route.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/updates.gd` for offline checks of version selection, release validation, failed transfers, checksum verification and cleanup. The home tests exercise the update menu with simulated responses.
+
+For combat timing, navigation and spell placement, run the first loop below. The remaining checks need a graphical display. Each test uses a fresh save directory.
+
+```sh
+for suite in contact guidance spellwork; do
+  XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s "tests/$suite.gd" || exit 1
+done
+for suite in presentation sightlines; do
+  XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s "tests/$suite.gd" || exit 1
+done
+XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --audio-driver Dummy -s tests/landing.gd
+```
 
 ## Publish a tested Android build
 

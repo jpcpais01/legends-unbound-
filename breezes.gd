@@ -8,6 +8,37 @@ const BLOSSOM = [Color("ffb0ac"), Color("fff7ec"), Color("ffcce2"), Color("fa8f9
 const EMBER = Color("c8ff90")
 const INK = Color("2a1c30")
 
+# Resting leaves collect in uneven pockets just beyond the roots. Keep
+# the outlines, folds and lit edges together so a whole tree takes three
+# strokes per frame. A landing over water belongs to litter.gd instead.
+static func settle(world,tree,palette,count):
+	var dice = RandomNumberGenerator.new()
+	dice.seed = hash(tree.p)
+	var shade = PackedVector2Array()
+	var blades = PackedVector2Array()
+	var folds = PackedVector2Array()
+	var tones = PackedColorArray()
+	var edges = PackedColorArray()
+	var center = tree.p
+	for i in count:
+		if i%3==0:
+			var radial = Vector2.from_angle(dice.randf_range(-.5,3.8))*Vector2(1.,.61)
+			center = tree.p+radial*dice.randf_range(92.,149.)*tree.scale
+		var p = (center+Vector2(dice.randf_range(-17.,22.),dice.randf_range(-9.,11.))).round()
+		if not world.walkable(p) or world.wet(p): continue
+		var vein = Vector2.from_angle(dice.randf_range(-1.,1.4))*dice.randf_range(2.,4.)
+		vein.y *= .71
+		var tone = palette[dice.randi_range(0,3)]
+		shade.append(p-vein+Vector2.DOWN)
+		shade.append(p+vein+Vector2.DOWN)
+		blades.append(p-vein*.76)
+		blades.append(p+vein)
+		folds.append(p-vein*.36+Vector2.UP)
+		folds.append(p+vein*.69)
+		tones.append(Color(tone,.85))
+		edges.append(Color(tone.lightened(.39),.72))
+	tree.leaves = {"shade":shade,"blades":blades,"folds":folds,"tones":tones,"edges":edges}
+
 static func clearing(a,view):
 	if not a.gear.detail or a.gear.reduced_motion or a.area==a.world.MEADOW: return
 	var night = a.area==1
@@ -24,16 +55,12 @@ static func clearing(a,view):
 		# Short drifts collect against the lee side of the tree surround.
 		var orchard = a.area==a.world.RILL and int(tree.key.right(1))<5
 		var palette = BLOSSOM if orchard else RUSSET
-		var scatter = 12 if city or orchard else 6
-		for i in scatter:
-			var f = float((seed+i*2473)%101)
-			var pos = tree.p+Vector2(1.,.72)*Vector2.from_angle(.94+f*.039)*(77.+f*.68)*tree.scale
-			if not frame.has_point(pos): continue
-			var axis = Vector2.from_angle(f)*(.57+.004*f)
-			var shade = palette[(i+seed)%4]
-			a.draw_line(pos-axis*4.+Vector2.DOWN,pos+axis*4.+Vector2.DOWN,Color(INK,.5),2.6)
-			a.draw_line(pos-axis*3.,pos+axis*4.,Color(shade,.87),2.)
-			a.draw_line(pos,pos+axis*3.,Color(shade.lightened(.46),.75),1.)
+		if not "leaves" in tree: settle(a.world,tree,palette,12 if city or orchard else 6)
+		var leaves = tree.leaves
+		if not leaves.blades.is_empty():
+			a.draw_multiline(leaves.shade,Color(INK,.45),3.)
+			a.draw_multiline_colors(leaves.blades,leaves.tones,2.)
+			a.draw_multiline_colors(leaves.folds,leaves.edges,1.)
 		var period = 9.5+float(seed%7)*.81
 		var span = fposmod(time,period)
 		if span>5.6: continue

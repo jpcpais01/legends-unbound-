@@ -2,6 +2,9 @@ shader_type canvas_item;
 #include "res://art/radiance.gdshaderinc"
 #include "res://art/skylight.gdshaderinc"
 uniform sampler2D grove_sheet : source_color, filter_linear, repeat_disable;
+uniform sampler2D houses : source_color, filter_linear, repeat_disable;
+uniform sampler2D civic : source_color, filter_linear, repeat_disable;
+uniform sampler2D headland : source_color, filter_linear, repeat_disable;
 uniform sampler2D livery : source_color, filter_nearest, repeat_disable;
 uniform sampler2D relief_sheet : source_color, filter_linear, repeat_disable;
 uniform vec2 eye;
@@ -344,6 +347,15 @@ vec4 passage(vec2 pos,float t) {
 	return foreground(vec4(c,mask));
 }
 
+// Keep a solid pixel core on beams, grout and stained glass. Blend only
+// at the subpixel boundary swept out by the moving perspective mesh.
+vec2 facade_uv(vec2 uv, vec2 pixel) {
+	vec2 tc = uv/pixel;
+	vec2 edge = clamp(fwidth(tc)*.33,vec2(.12),vec2(.46));
+	vec2 f = smoothstep(.5-edge,.5+edge,fract(tc-.5));
+	return (floor(tc-.5)+.5+f)*pixel;
+}
+
 // The 1200-wide live render stores palette coordinates and camera depth.
 void fragment() {
 	if (textureSize(TEXTURE,0).x == 1200) {
@@ -490,7 +502,13 @@ void fragment() {
 	else if (textureSize(TEXTURE,0).x == 2048 || relief.x>7.5) {
 		// Aurelis. The baked facets remain crisp as the sun moves over
 		// the tile roofs. Only bright gilding and amber panes catch a glint.
-		vec4 stone = texture(TEXTURE,UV);
+		vec2 sample_at = facade_uv(UV,TEXTURE_PIXEL_SIZE);
+		vec4 stone;
+		if (measuring || relief.x!=8.) stone = texture(TEXTURE,UV);
+		else if (textureSize(TEXTURE,0).x==1920) stone = texture(grove_sheet,sample_at);
+		else if (textureSize(TEXTURE,0).x==1024) stone = texture(houses,sample_at);
+		else if (textureSize(TEXTURE,0).y==753) stone = texture(headland,sample_at);
+		else stone = texture(civic,sample_at);
 		if (stone.a<.02) discard;
 		vec3 base = stone.rgb;
 		vec3 c = masonry_light(base,world,receiver_height,24.);
@@ -523,7 +541,7 @@ void fragment() {
 			float ripple = sin(time_of_day*5.2-world.x*.18+pivot_y*.07);
 			blade.x += ripple*tips*.79*TEXTURE_PIXEL_SIZE.x;
 		}
-		vec4 leaf = meadow && tint.r<.25 ? texture(TEXTURE,UV) : texture(grove_sheet,blade);
+		vec4 leaf = meadow && !grass ? texture(grove_sheet,facade_uv(UV,TEXTURE_PIXEL_SIZE)) : texture(grove_sheet,blade);
 		if (grass) {
 			if (leaf.a<.02) discard;
 			float front = sin(pivot_y*.026-world.x*.014+time_of_day*2.35);

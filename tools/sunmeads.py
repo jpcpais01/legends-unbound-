@@ -396,6 +396,18 @@ def landscape():
     reserved.extend((u+offset,v,58) for u,v in fords for offset in (-126,126))
     def place(key,u,v,z=1.,radius=0):
         i,j=u+OX,v+OY
+        # Keep the original reservation in the orchard scatter. Select
+        # younger specimens on the near lip of the pass and along the
+        # fords, where the crown projects onto the walkable causeway.
+        spacing=radius
+        if key.startswith(('oak','fir')) and not key.startswith('fire'):
+            z={(2690,634):.38,(2739,663):.49,(2788,656):.38,(2868,638):.49,
+               (2820,655):.43,(2863,1301):.58,(2747,508):.30,
+               (1727,679):.58,(928,1764):.49,(1313,1810):.43,(99,1294):.38,
+               (583,1448):.58,(-18,1504):.30,(1622,510):.34,(1419,1917):.58,
+               (107,1639):.34,(1598,1622):.30,(890,1587):.38,(332,1505):.49,
+               (-139,1658):.49,(-91,578):.58,(54,493):.46}.get((u,v),z)
+            if radius: radius=round(73*z)
         data['props'].append((key,u,v,round(z,3)))
         if key.startswith('grass'):
             shadow.ellipse((i-24*z,j-6*z,i+27*z,j+7*z),64)
@@ -403,7 +415,7 @@ def landscape():
         if not radius and key.startswith(('fir','rock','oak')):
             shadow.ellipse((i-39*z,j-10*z,i+47*z,j+12*z),146)
         if radius:
-            reserved.append((u,v,radius))
+            reserved.append((u,v,spacing))
             shadow.ellipse((i-radius,j-radius*.36,i+radius,j+radius*.36),192)
             if key.startswith(('mill','oak','fir','rock')):
                 region=np.s_[j-radius:j+radius,i-radius:i+radius]
@@ -458,6 +470,10 @@ def landscape():
                         for a,b in doors): continue
         if tree:
             key=pick(['oak1','fir2']) if grove else 'oak'+str(pick([0,1,2,5,6,7]))
+            # Keep the first bend and the top of Saffron Pass clear.
+            if (u,v) in [(187,555),(3085,814)]:
+                reserved.append((u,v,r))
+                continue
         else:
             key='rock0_'+str(ri(0,4))
         place(key,u,v,z,r)

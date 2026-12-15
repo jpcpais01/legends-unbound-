@@ -88,9 +88,31 @@ func paint(a,m):
 			# facets bright as the ice drains back into the floor.
 			stamp(a,"ice",pos,m.frame,m.size,m.rot,m.opacity,Color("abcbe8") if a.area==1 else Color("ebf6fc"))
 		"chip": chip(a,m,pos)
+		"petal": petal(a,m,pos)
+		"petal_edge":
+			var p = m.edge
+			var edge = Color("ff86ac",.86*m.opacity)
+			var base = Color("ac3064",.04*m.opacity)
+			a.draw_polygon(p,PackedColorArray([base,base,edge,edge]))
+			a.draw_line(p[2],p[3],Color("fff0d8",m.opacity),2.)
+			a.draw_line(p[0],p[1],Color("ff86ac",m.opacity*.6),1.)
+		"lance": lance(a,m,pos)
 		"wisp": wisp(a,m,pos)
 		"briar": shoot(a,pos,m.frame,m.size.x,m.opacity)
 		_: stamp(a,m.key,pos,m.frame,m.size,m.rot,m.opacity)
+
+func affliction(actors,target):
+	if target.k<0 or target.slow<=0.: return
+	var growth = smoothstep(0.,.31,target.slow)
+	if growth<=.02: return
+	if target.get("bound",false):
+		queue(actors,"briar",target.p+Vector2.DOWN*9.,0.,target.seed,Vector2.ONE*growth,0.,.95*growth)
+	else:
+		var width = 1.52 if target.k==3 else 1.
+		for side in [-1,1]:
+			var foot = target.p+Vector2(12.*side,6.)*width
+			var size = Vector2(.27,.16+.06*side)*width
+			queue(actors,"ice",foot,0.,side+2,size*growth,side*.4,.92*growth)
 
 func ground_pass(a,actors):
 	count = 0
@@ -98,14 +120,10 @@ func ground_pass(a,actors):
 	a.grove.chests.illuminate(a,self)
 	wave = Vector4.ZERO
 	if a.ward_time>0. and a.guard_flash<=0.: ward(a,actors,a.ward_time,2.45,false)
-	# Roots stay wrapped around ankles while the actual snare lasts.
+	# Roots and rim ice cling to the slowed creature through knockback.
 	# Check only visible actors already in the depth list.
 	for index in actors.size():
-		var target = actors[index]
-		if target.k<0 or target.slow<=0. or not target.get("bound",false): continue
-		var growth = smoothstep(0.,.31,target.slow)
-		if growth>.02:
-			queue(actors,"briar",target.p+Vector2.DOWN*9.,0.,target.seed,Vector2.ONE*growth,0.,.95*growth)
+		affliction(actors,actors[index])
 	if a.guard_flash>0.: ward(a,actors,a.guard_flash,.55,true)
 	if a.pending and (a.action or a.attack_weapon>=4):
 		var power = clampf(a.progress()/a.CONTACT,0.,1.)
@@ -128,18 +146,9 @@ func ground_pass(a,actors):
 			"solar","tide","storm": ritual(a,actors,f,t)
 			"well","fuse","collapse","eruption": field(a,actors,f,t)
 			"ward","briar": aura(a,actors,f,t)
-			"drain":
-				for i in 5:
-					var u = clampf(t*1.35-i*.08,0.,1.)
-					var p = f.p.lerp(f.extra,u)+Vector2.DOWN*19.*sin(TAU*u)
-					var h = 42.+sin(u*PI)*(42.+7*i)
-					var tail = maxf(0.,u-.12)
-					var q = f.p.lerp(f.extra,tail)+Vector2.DOWN*19.*sin(TAU*tail)
-					thread(actors,q,p,42.+sin(tail*PI)*(42.+7*i),h,a.RED,4.,sin(u*PI))
-					queue(actors,"wound",p,h,2,Vector2.ONE*.23,0.,sin(u*PI))
-				light(f.p.lerp(f.extra,t),f.c,120.,50.,sin(PI*t))
-			"arc": chain(actors,f,t)
-			"petals": blossom(actors,f,t)
+			"drain": siphon(a,actors,f,t)
+			"arc": chain(a,actors,f,t)
+			"petals": blossom(a,actors,f,t)
 			"vespers": vespers(a,actors,f,t)
 			"solar_spark":
 				queue(actors,"flash",f.p,36.,t*6,Vector2.ONE*1.5,0.,1.-t)
@@ -349,16 +358,19 @@ func ward(a,actors,life,duration,gold):
 	var age = duration-life
 	var growth = 1.-pow(1.-clampf(age*5.8,0.,1.),3.)
 	var fade = smoothstep(0.,.26,life)*(.82+.18*(1.-growth))
-	var distance = 48.+growth*13. + (growth*22. if gold else 0.)
+	var distance = (48.+growth*13. + (growth*22. if gold else 0.))*a.feet.stature
 	var color = GOLD if gold else Color("ad94ff")
 	light(a.hero,color,141.,52.,(.21+.55*exp(-age*6.))*fade)
 	for j in 6:
 		var angle = j*TAU/6.+age*1.63
 		var point = a.hero+Vector2.from_angle(angle)*Vector2(1.,.51)*distance
-		var width = 17.*(.25+.75*absf(sin(angle)))
+		var width = 18.*(.25+.75*absf(sin(angle)))
 		var lift = 22.+4.*sin(4.*age+2.*angle)
 		var height = (44.+12.*growth)*(1. if gold else .88)
 		# Each translucent pane throws a sliver of colored light.
+		width *= a.feet.stature
+		height *= a.feet.stature
+		lift *= a.feet.stature
 		var projection = a.shadow_plane(point)
 		var lower = projection*Vector2.UP*lift
 		var upper = projection*Vector2.UP*(lift+height)
@@ -377,12 +389,21 @@ func lancet(a,m,base):
 			base+y,base+x*.7+y*.84,base+x+y*.65,base+x+y*.26,base])
 	var shine = .5+.5*sin(m.frame*5.+base.x*.045)
 	for i in 8:
-		var c = light_color if i%2 else Color("46278c")
+		var c = light_color if i%2 else (Color("9c4527") if m.key=="guard" else Color("42229c"))
 		var pane = PackedVector2Array([center,rim[i],rim[i+1]])
-		a.draw_colored_polygon(pane,Color(c,(.23+.36*shine)*m.opacity))
+		a.draw_colored_polygon(pane,Color(c,(.41+.36*shine)*m.opacity))
 		a.draw_line(center,rim[i],Color("f6ddff",m.opacity*.57),1.)
 	a.draw_polyline(rim,Color("2a1e4c",m.opacity*.72),4.3)
 	a.draw_polyline(rim,edge,1.55)
+	# Paired pointed arches and a crown jewel read as stained glass
+	# even as the side panels turn nearly edge-on.
+	if m.size.x>8.:
+		for side in [-1,1]:
+			var crown = center+x*side*.41+y*.17
+			var arch = PackedVector2Array([base+x*.78*side+y*.27,center+x*.78*side,crown,center])
+			a.draw_polyline(arch,Color("2a163a",m.opacity*.92),2.6)
+			a.draw_polyline(arch,gold,1.)
+		a.diamond(base+y*.78,3.,gold)
 	a.draw_line(center-y*.28,center+y*.29,gold,1.)
 	a.draw_line(center-x*.56,center+x*.56,gold,1.)
 	a.diamond(center,5.,Color("3a2b67",m.opacity))
@@ -486,7 +507,8 @@ func rush(a,actors,f,t):
 	var r = f.extra[1]
 	var head = minf(1.,t*5.2)*r
 	var c = FIRE if fire else GALE
-	var fade = 1.-smoothstep(.15,.43,t)
+	var fade = 1.-smoothstep(.18,.38,t)
+	var crest = 48.*a.feet.stature
 	for i in f.extra[2]:
 		var age = t-(i*28.+9.)/(r*5.2)
 		if age<=0.: continue
@@ -499,11 +521,13 @@ func rush(a,actors,f,t):
 		var size = smoothstep(0.,.09,age)*(1.-smoothstep(.25,.84,age))
 		if i%2==0: light(point,c,93.,37.,size*.78)
 		if fire:
-			var height = size*(.53+.28*cos(i*2.)+.07*i)
+			# Part the jets around the runner, keeping the chest and weapon clear.
+			var clearance = smoothstep(13.,62.,point.distance_to(a.hero))
+			var height = size*(.47+.23*cos(i*2.)+.07*i)*lerpf(.36,1.,clearance)
 			queue(actors,"flame",point,0.,int(age*21)+i*4,Vector2(.82,height),-v.x*.36*(1.-age),minf(1.,size*2.))
 		elif i%2 and age<.47:
 			# Fork from the advancing spearhead down to each ground scar.
-			var start = f.p+v*head-Vector2.DOWN*44.
+			var start = f.p+v*head-Vector2.DOWN*crest
 			var reach = point-start
 			var discharge = PackedVector2Array([start])
 			for j in range(1,8):
@@ -524,8 +548,12 @@ func rush(a,actors,f,t):
 				var u = i/5.
 				var end = tip-v*minf(head,97.*u)+v.orthogonal()*side*22.*sin(PI*u)
 				var q = tip-v*minf(head,97.*(u+.2))+v.orthogonal()*side*22.*sin(PI*(u+.2))
-				thread(actors,end,q,44.-34.*u,44.-34.*(u+.2),c,3.5*(1.-u),fade)
-		queue(actors,"blaze" if fire else "pierce",tip,44.,t*18,Vector2(1.92,1.56),f.extra[0],fade)
+				thread(actors,end,q,crest-32.*u,crest-32.*(u+.2),c,2.4*(1.-u),fade)
+		# Grow out of the weapon, then spend the last impulse at the tip.
+		# The plume cannot extend behind the point where the rush began.
+		var length = minf(head,75.)*(1.-.49*smoothstep(.18,.35,t))
+		if length>1.:
+			queue(actors,"blaze" if fire else "pierce",tip,crest,t*18,Vector2(length/101.,1.03),f.extra[0],fade)
 
 func frost(a,actors,f,t):
 	for i in 11:
@@ -541,9 +569,25 @@ func frost(a,actors,f,t):
 		var height = smoothstep(0.,.14,age)*(1.-smoothstep(.5,.82,age))
 		var opacity = 1.-smoothstep(.48,.78,age)
 		if a.world.wet(p): splash(a,p,age*1.9,.86,false)
-		var z = (.76+.19*sin(i*14.)+.22*cos(angle-f.extra))*(1.-.33*maxf(0.,v.y))
+		# Leave a low pocket at a fighter's boots so the hit reads through
+		# the advancing teeth, even when a crystal erupts in the same lane.
+		var z = (.67+.21*sin(i*14.)+.16*cos(angle-f.extra))*(1.-.38*maxf(0.,v.y))
+		for target in a.mobs:
+			if target.hp<=0.: continue
+			var offset = p-target.p
+			var clearance = maxf(absf(offset.x),absf(offset.y-24.))
+			z *= lerpf(.44,1.,smoothstep(12.,47.,clearance))
 		if bloom: z*=.56 if i%2 else 1.22
 		var lean = v.x*(.47 if bloom else .17)*height
+		if not a.world.wet(p):
+			# The frozen seam reaches each point before the shaft rises.
+			var seam = PackedVector2Array()
+			for j in 7:
+				var u = (.38+.62*j/6.)*smoothstep(-.075,.06,age)
+				var kink = v.orthogonal()*sin(i*3.+j*7.8)*sin(PI*u)*10.
+				seam.append(f.p.lerp(p,u)+kink)
+			a.draw_polyline(seam,Color("193a63",opacity*.84),3.)
+			a.draw_polyline(seam,Color("95edff",opacity*.59),1.)
 		stamp(a,"crack",p,0,Vector2.ONE*z,0.,1.-t)
 		a.shadow(p,24.*z*height)
 		var ice = frames.ice[i%frames.ice.size()]
@@ -562,7 +606,7 @@ func frost(a,actors,f,t):
 				debris(a,actors,q,lift,FROST,z*(1.15+j*.34),i+j*2.4+u*5.,1.-smoothstep(.54,1.,u))
 			queue(actors,"shock",p,31.*z,u*7,Vector2.ONE*z,0.,opacity)
 	if t<.34 and f.kind=="frost":
-		sweep(actors,"cleave",f.p,40.,f.extra-.47+t*4.,1.78,1.,t*21,1.-smoothstep(.12,.34,t))
+		sweep(actors,"cleave",f.p,44.*a.feet.stature,f.extra-.47+t*4.,1.58,1.,t*21,.79*(1.-smoothstep(.12,.34,t)))
 
 func cyclone(a,actors,f,t):
 	var scale = .66+.94*sin(PI*t)
@@ -622,6 +666,17 @@ func ritual(a,actors,f,t):
 	wave_color = Vector3(c.r,c.g,c.b)
 	light(f.p,c,r*.76+45.,41.,.45*fade)
 	if tidal:
+		# Lay a thin wake behind the crest on the same ellipse as the
+		# refracted floor. Broken whitecaps decay into the return current.
+		for i in 12:
+			var start = i*TAU/12.+.06*sin(i*3.47)
+			var line = PackedVector2Array()
+			for j in 8:
+				var axis = Vector2.from_angle(start+j*.055)
+				var extent = r*(.92-.21*t)+3.*sin(i*2.7+j*.94+t*14.)
+				line.append(f.p+axis*FLOOR_SCALE*extent)
+			a.draw_polyline(line,Color("124758",.53*fade),5.)
+			a.draw_polyline(line,Color("a7ffec",.77*fade),1.6)
 		breakers(actors,f.p,t,r,fade)
 	elif not solar:
 		# Three helices: cool and dark at the foot, hot at the curling
@@ -633,7 +688,7 @@ func ritual(a,actors,f,t):
 				var u = j/16.
 				var axis = Vector2.from_angle(i*TAU/3.-t*5.+u*2.7+.05*sin(j*6.8))
 				var foot = f.p+axis*FLOOR_SCALE*r*(.22+.77*u)
-				var lift = u*u*132.*sin(t*PI)+8.*sin(j*3.8+t*4.)
+				var lift = maxf(0.,u*u*132.*sin(t*PI)+8.*sin(j*3.8+t*4.))
 				if j:
 					thread(actors,last,foot,height,lift,Color("6115ba"),7.*sin(u*PI),fade*.67)
 					thread(actors,last,foot,height,lift,Color("da75ff"),2.8*sin(u*PI),fade)
@@ -656,9 +711,15 @@ func ritual(a,actors,f,t):
 			var age = clampf((t-.05*(1.+cos(i*4.9)))*1.13,0.,1.)
 			var size = (.69+.31*sin(i*7.9))*(1.-smoothstep(.26,.86,age))
 			var span = size*smoothstep(0.,.21,age)
+			# The strongest jets leave a bed of embers halfway across
+			# the paving. Hold the mark still as the fire passes over it.
+			if r>f.extra*.58 and sin(i*7.9)>0.:
+				var settle = f.p+unit*f.extra*.58*(.92+.08*cos(i*3.7))
+				if a.world.walkable(settle) and not a.world.wet(settle):
+					stamp(a,"scorch",settle,0,Vector2(.43,.36),0.,fade*smoothstep(.18,.36,t)*.58,Color("c4855e"))
 			if i%2==0:
 				var tail = f.p+unit*r*(.26+.54*age)
-				thread(actors,tail,point,28.*(1.-age),3.,GOLD,4.7*size,fade*.81)
+				thread(actors,tail,point,28.*(1.-age),3.,GOLD,3.8*size,fade*.73)
 			queue(actors,"flame",point,0.,int(t*21)+i*7,Vector2(.33+.39*span,span),axis.x*.56,fade)
 			var end = point+unit*(18.+age*58.)
 			var lift = sin(age*PI)*(55.+45.*sin(i*7.8))
@@ -668,7 +729,7 @@ func ritual(a,actors,f,t):
 			# A second current carries the spray back to the wearer.
 			var u = smoothstep(.015,.94,clampf(t*1.52-i*.022,0.,1.))
 			var mote = point.lerp(a.hero,u)+axis.orthogonal()*39.*sin(PI*u)
-			var lift = 19.+u*39.+sin(PI*u)*(85.+46.*sin(i*7.9))
+			var lift = lerpf(19.,53.*a.feet.stature-a.wading.depth,u)+sin(PI*u)*(85.+46.*sin(i*7.9))
 			var tail = mote+unit*(13.+9.*sin(i*4.6))
 			thread(actors,tail,mote,lift-12.*cos(u*PI),lift,SURF,2.4,fade*sin(PI*u))
 			queue(actors,"shock",mote,lift,1,Vector2.ONE*.24,0.,fade*sin(PI*u))
@@ -759,6 +820,9 @@ func projectile(a,actors,s):
 	a.draw_set_transform(projected,v.angle(),size)
 	a.draw_texture_rect_region(SHEET,shade[1],shade[0],Color("081026",.33))
 	a.draw_set_transform(Vector2.ZERO)
+	if s.relic==a.Gear.Weapon.DAWNSTRING:
+		size.y *= .62
+		queue(actors,"lance",p+Vector2.DOWN,lift+1.,0,Vector2(minf(1.,travel/37.),.81),v.angle(),smoothstep(3.,16.,travel))
 	queue(actors,key,p,lift,int(age*23)+s.lane,size,v.angle())
 
 func affinity(a):
@@ -830,8 +894,16 @@ func splash(a,p,age,scale,hot):
 
 # Anchor a stepped lightning leader at both targets. Tiny side branches
 # die first while the main filament fades to a cool afterimage.
-func chain(actors,f,t):
-	var delta = f.extra-f.p
+func chain(a,actors,f,t):
+	# Only the first jump originates at Stormspire. Follow the actual
+	# tip during the thrust and let the remnant discharge at the victim.
+	var source = f.p+Vector2.UP*49.
+	# Battle adds 40 ms per jump to the first discharge's .38 s.
+	if f.life<=.38:
+		if a.attack_item!=a.Gear.Weapon.STORMSPIRE or a.action!=1 or t>=.64: return
+		var tip = a.blade_at(a.progress())[1]
+		source = tip.lerp(f.extra+Vector2.UP*49.,smoothstep(.27,.64,t))
+	var delta = f.extra+Vector2.UP*49.-source
 	if delta.length_squared()<1.: return
 	var phase = floorf(t*6.)
 	var n = delta.normalized().orthogonal()
@@ -840,7 +912,7 @@ func chain(actors,f,t):
 	for i in steps+1:
 		var u = float(i)/steps
 		var jitter = sin(i*8.46+phase*2.7)+.63*sin(i*2.29-phase)
-		var point = f.p+delta*u+n*jitter*sin(PI*u)*minf(13.,delta.length()*.11)-Vector2(0,49)
+		var point = source+delta*u+n*jitter*sin(PI*u)*minf(13.,delta.length()*.11)
 		path.append(point)
 		if i%6==3 and i+2<steps and t<.67:
 			var dir = n.rotated(.23+.35*jitter)*(-1. if jitter<0. else 1.)
@@ -852,8 +924,8 @@ func chain(actors,f,t):
 
 # The leading arc traces the edge of the hit cone. Loose petals follow
 # the swing, lift above the blade, then drift down independently.
-func blossom(actors,f,t):
-	var bloom = 1.-pow(1.-t,4)
+func blossom(a,actors,f,t):
+	var bloom = 1.-pow(1.-t,6)
 	var fade = 1.-smoothstep(.24,.89,t)
 	var reach = 58.+150.*bloom
 	light(f.p+Vector2.from_angle(f.extra)*reach*.52,f.c,189.,49.,1.24*fade)
@@ -861,13 +933,25 @@ func blossom(actors,f,t):
 		var u = i/28.
 		var dir = Vector2.from_angle(f.extra+(u-.5)*2.64)
 		var point = f.p+dir*reach
-		var h = 38.+24.*u
-		thread(actors,point,f.p+dir.rotated(2.64/28.)*reach,h,h+.86,f.c,6.*sin(PI*u),fade)
+		var h = 43.*a.feet.stature+18.*u
+		# Follow the cutting edge with a continuous tapered ribbon. Extend
+		# each segment inward towards the hilt by the width of the blade.
+		var next = f.p+dir.rotated(2.64/28.)*reach
+		var point_a = point+Vector2.UP*h
+		var point_b = next+Vector2.UP*(h+18./28.)
+		var width = (7.+14.*bloom)*(1.-.86*t)
+		var left = point_a-dir*width*maxf(.04,sin(PI*u))
+		var right = point_b-dir.rotated(2.64/28.)*width*maxf(.04,sin(PI*(u+1./28.)))
+		actors.append({"k":-2,"key":"petal_edge","p":point,"raise":h,
+				"edge":PackedVector2Array([left,right,point_b,point_a]),"opacity":fade*sin(PI*(u+.5/28.))})
 		var spin = sin(i*17.2)
 		var foot = f.p+dir.rotated(.57*t)*(reach*(.68+.37*spin)+26.*t)
 		var lift = h*(1.-t)+sin(t*PI)*(54.+32.*cos(i*13.8))
-		var color = f.c.lightened(.55+.27*spin)
-		queue(actors,"chip",foot,lift,color,Vector2.ONE*(.90+.3*spin),i+spin*9.*t,1.-t*t)
+		var color = f.c.lightened(.47+.33*spin)
+		var size = Vector2(1.05+.28*spin,.33+absf(cos(i*3.7+t*8.)))
+		var shade = a.shadow_plane(foot)*Vector2.UP*lift
+		a.draw_line(shade,shade+Vector2.RIGHT*6.,Color("3a1836",.59*(1.-t)),2.)
+		queue(actors,"petal",foot,lift,color,size,i+spin*9.*t,1.-t*t)
 
 # Stagger the rings of sound, leaving a luminous bell at their source.
 func vespers(a,actors,f,t):
@@ -886,7 +970,7 @@ func vespers(a,actors,f,t):
 				var p = f.p+Vector2.from_angle(TAU*i/16.)*radius*FLOOR_SCALE
 				thread(actors,p,p,0.,8.+sin(PI*u)*(28.+17.*cos(PI*i)),f.c,2.4,fade)
 	var base = f.p+Vector2.DOWN*4.
-	var y = 110.+18.*t
+	var y = 110.*a.feet.stature+18.*t
 	actors.append({"k":-2,"key":"vespers","p":base,"raise":y+66.,"frame":t*1.52,
 		"size":Vector2.ONE*1.1,"tint":f.c,"opacity":fade*.94})
 	queue(actors,"flash",base,y-4.,t*6,Vector2.ONE*.56,0.,fade)
@@ -940,4 +1024,50 @@ func contact(a,f):
 			var body = f.extra[2]
 			body.origin += a.hero-f.p
 			var stamp_rect = a.stage3d.knight(a,f.extra[1],body,f.extra[0])
-			a.cast_piece(stamp_rect,f.p,Color(.64,1.42,1.95,fade*.36))
+			var tint = Color("ffc471") if a.attack_item==0 else Color("83ecff")
+			a.cast_piece(stamp_rect,f.p,Color(tint,fade*.25))
+
+# Blood returns in two strands to the living chest even if the hero
+# moves away from the original point of impact.
+func siphon(a,actors,f,t):
+	var heart = 51.*a.feet.stature-a.wading.depth
+	for side in [-1,1]:
+		var lead = clampf(t*1.35-(.09 if side<0 else 0.),0.,1.)
+		var last = f.p
+		var z = 0.
+		for j in 6:
+			var u = maxf(0.,lead-j*.062)
+			var curl = sin(PI*u)
+			var q = f.p.lerp(a.hero,u)+f.p.direction_to(a.hero).orthogonal()*side*20.*sin(TAU*u)
+			var height = lerpf(45.,heart,u)+curl*(33.+side*14.)
+			if j:
+				thread(actors,q,last,height,z,a.RED,4.2-.63*j,sin(PI*lead)*(1.-.13*j))
+			last = q
+			z = height
+	var pulse = sin(PI*smoothstep(.53,1.,t))
+	light(a.hero,f.c,100.,heart,pulse*.59)
+	queue(actors,"wound",a.hero+Vector2.DOWN*3.,heart+3.,t*7,Vector2.ONE*.62,0.,pulse)
+
+# Catch light along the folded edge as each blossom turns in flight.
+func petal(a,m,pos):
+	var d = Vector2.from_angle(m.rot)*m.size.x
+	var w = d.orthogonal()*m.size.y
+	var heel = pos-d*5.
+	var tip = pos+d*6.
+	var high = pos+d*2.+w*3.
+	var low = pos+d*2.-w*3.
+	a.draw_colored_polygon(PackedVector2Array([heel,high,tip,low]),Color("b23b70",m.opacity))
+	a.draw_colored_polygon(PackedVector2Array([heel,high,tip]),Color(m.frame,m.opacity))
+	a.draw_line(high,tip,Color("fff6df",m.opacity),1.2)
+
+# A split, gilt arrowhead above the travelling flame.
+func lance(a,m,pos):
+	var axis = Vector2.from_angle(m.rot)*m.size.x
+	var crossbar = axis.orthogonal()*m.size.y
+	for side in [-1,1]:
+		var barb = pos-axis*24.+crossbar*8.*side
+		var notch = pos-axis*16.
+		var wing = PackedVector2Array([barb,pos,notch])
+		a.draw_colored_polygon(wing,Color("ffb334" if side<0 else "aa481b",m.opacity))
+		a.draw_line(barb,pos,Color("fff8ae",m.opacity),1.6)
+	a.draw_line(pos-axis*37.,pos,Color("fffce0",m.opacity),2.)

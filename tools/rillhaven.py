@@ -181,7 +181,7 @@ def cottages():
     atlas = {}
     sheet = Image.new('RGBA', (1024, 540))
     for k in range(3):
-        house = Building()
+        house = Building(k)
         house.masonry(76, 0, 115)
         house.course(79, 10, 10, '886456', slab=False)
         for side in range(2):
@@ -192,6 +192,7 @@ def cottages():
                 for u in (-37, 37):
                     house.opening(f, u, 30, 43, 13)
             house.garden(f, 58-112*side, 106, 71)
+        house.eaves(76, 110)
         house.course(81, 118, 13, OAK)
         top = 120 if k == 1 else 215
         if k != 1:
@@ -199,25 +200,24 @@ def cottages():
                 f = house.face(side, 76)
                 house.fill(['edcf95', '977464'][side],
                            [f(-76, 118), f(76, 118), f(76, top), f(-76, top)])
+                for _ in range(120):
+                    u = house.rng.randint(-74, 69)
+                    y = house.rng.randint(120, top-3)
+                    house.stroke(['ddbb86', '85665c'][side], [f(u,y),f(u+4,y)])
                 for sign in (-1, 1):
                     for left, right in [(72, 72), (72, 26), (26, 26)]:
                         for c, width in [(INK, 9), (OAK, 6), (EDGE, 2)]:
                             house.stroke(c, [f(left*sign, 118), f(right*sign, top)], width)
                 house.opening(f, 0, 135, 32, 12)
                 house.garden(f, 0, 132, 47)
+            house.eaves(76, top)
         height = [130, 125, 150][k]
         house.roof(84, top, height)
         house.put('cider'+str(k), sprites)
     for k, (name, (sprite, dx, dy)) in enumerate(sprites.items()):
-        # Dye just the slate tiles, leaving metalwork and masonry intact.
-        a = np.array(sprite)
-        r, g, b = a[:, :, :3].astype('i2').transpose(2, 0, 1)
-        tile = (b-r > 14) & (g > r) & (b > 70)
-        shift = [(97, 3, -48), (-19, 33, 1), (64, -6, -40)][k]
-        a[tile, :3] = np.clip(a[tile, :3]+np.array(shift), 0, 255)
         x = 4+338*k
         assert sprite.width < 334 and sprite.height < 532
-        sheet.paste(Image.fromarray(a), (x, 4))
+        sheet.paste(sprite, (x, 4))
         atlas[name] = [x, 4, sprite.width, sprite.height, dx, dy]
     sheet.save('art/rillhouses.png')
     return atlas, sprites
@@ -295,6 +295,9 @@ def layout(edge, road, court, surface):
     # orchard rows. Further uphill, tall cypresses replace the squat apples.
     rows = [(u+ri(-7, 7), v+ri(-7, 7)) for v in range(33, 2025, 149)
             for u in range(30, 780, 156)]
+    # Keep grass out of the full planting footprint even on young or
+    # thinned rows, so local pruning never shifts the other meadows.
+    grass_cells = cells.copy()
     for n in range(4400):
         orchard = n < len(rows)
         u, v = rows[n] if orchard else (ri(-80, 3520), ri(-80, 2080))
@@ -320,7 +323,16 @@ def layout(edge, road, court, surface):
                 abs(u-a+.8125*(v-b)) < radius*1.65+48 and -53 < .75*(v-b)-.625*(u-a) < 297
                 for a, b in PACKS+CACHES+SHRINES+[START, BOSS, GATE]):
             continue
-        prop(key, u, v, z, round(radius*.56))
+        # Willow Bridge and the western shrine sit behind the orchard
+        # in projection. Leave gaps here, preserving the row spacing.
+        grass_cells[(x-u)**2+(y-v)**2 < round(radius*.56)**2] = False
+        if (u, v) in [(636, 1922), (37, 1665), (495, 1973)]:
+            keep.append((u, v, radius))
+            continue
+        growth = {(28, 1083): .43, (186, 1069): .38, (183, 1516): .38,
+                  (1276, 2053): .38, (1418, 1954): .49, (2381, 1969): .58,
+                  (1430, 465): .48, (2257, 1984): .58}.get((u, v), z)
+        prop(key, u, v, growth, round(radius*.56*growth/z))
         keep[-1] = (u, v, radius)
     for _ in range(2120):
         u, v = ri(-121, 3520), ri(-81, 2140)
@@ -334,7 +346,7 @@ def layout(edge, road, court, surface):
                 continue
             if any((a-c)**2+(b-d)**2 < 125**2 for c, d in PACKS):
                 continue
-            if not cells[j//16, i//16]:
+            if not grass_cells[j//16, i//16]:
                 continue
             prop('grass0_'+str(kind if ri(0, 2) else ri(0, 7)), a, b, ru(.65, 1.08))
 

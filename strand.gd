@@ -53,6 +53,7 @@ func travel(a):
 				a.news = "Dawn Gate stands open"
 				a.notice = 2.
 			advance(a,a.hero)
+		w.track_encounter(a.hero,a.mobs)
 	elif i==0 and distance<68.:
 		advance(a,goal)
 	elif i in [2,6] and distance<65.:
@@ -149,17 +150,28 @@ func marker(a):
 		var q = p+Vector2(39*cos(j*2.4+t*.6),-53.*age)
 		a.diamond(q,2.,Color(a.CREAM,sin(age*PI)))
 
+func attack_hint(a):
+	return [0,"Move close and hold J to strike" if a.keyboard_hints else "Move close and hold Attack"]
+
+func ability_hint(a,id):
+	var name = a.Gear.SKILLS[a.gear.equipped[0]] if id==1 else a.Gear.SUPERS[a.gear.equipped[2]]
+	if a.cooldown[id]>0.:
+		return [0,("Hold J while " if a.keyboard_hints else "Hold Attack while ")+name+" recharges"]
+	var key = "K" if id==1 else "L"
+	return [id,("Press "+key+" for " if a.keyboard_hints else "Tap to cast ")+name]
+
 func cue(a):
 	var w = a.world
 	var near = threat_distance(a)<185.
 	var pc = a.keyboard_hints
-	if w.pinned!=Vector2.INF:
-		return [-1,"The swallow returns after combat"] if threat_distance(a)<250. else [-1,"Follow the swallow to the hidden chest"]
+	if w.pinned!=Vector2.INF and not near:
+		if threat_distance(a)<250.: return [-1,"The swallow returns after combat"]
+		return [-1,"Follow the swallow to "+w.place_name(w.pinned)]
 	match w.lesson:
 		0:
 			if a.started: return [-1,"Follow the golden swallow to the rise"]
 			return [3,"Use WASD to follow the swallow" if pc else "Drag the stick to follow the swallow"]
-		1: return [0,"Move close and hold J to strike" if pc else "Move close and hold Attack"]
+		1: return attack_hint(a)
 		2:
 			if a.hp<a.gear.max_hp(): return [-1,"Approach the shrine to heal"]
 			return [-1,"Reach the shrine to set a checkpoint"]
@@ -167,15 +179,13 @@ func cue(a):
 			if not near and not read_map:
 				return [4,"Press M to find hidden chests" if pc else "Tap the map to find hidden chests"]
 			if not near: return [-1,"Cross Gull Bridge to Coral Reach"]
-			if tried[1] and a.cooldown[1]>0.: return [0,"Keep attacking while your skill recharges"]
-			return [1,("Press K for " if pc else "Tap to cast ")+a.Gear.SKILLS[a.gear.equipped[0]]]
+			return ability_hint(a,1)
 		4: return [-1,"Approach the chest at Smuggler’s Rest"]
 		5:
-			if not near and a.unread:
+			if not near and a.unread and a.gear.equipped[0]!=a.Gear.Weapon.FROSTBRAND:
 				return [5,"Open your bag with I to equip Frostbrand" if pc else "Open your bag to equip Frostbrand"]
 			if not near: return [-1,"Follow the shore to the Cape"]
-			if tried[2] and a.cooldown[2]>0.: return [0,"Finish the fight with your weapon"]
-			return [2,("Press L for " if pc else "Tap to cast ")+a.Gear.SUPERS[a.gear.equipped[2]]]
+			return ability_hint(a,2)
 		6: return [-1,"Light the shrine beneath the beacon"]
 		7:
 			if a.mobs and threat_distance(a)<310.: return [-1,"Step out of red marks before the hit"]
@@ -188,7 +198,9 @@ func ribbon(a):
 	if a.notice>0.: return
 	var info = cue(a)
 	a.draw_objective("%s   ·   %d/%d"%[a.world.location,a.world.lesson+1,a.world.STEPS.size()],info[1])
-	var id = info[0]
+	highlight(a,info[0])
+
+func highlight(a,id):
 	if id<0 or a.keyboard_hints: return
 	var pos
 	var radius
@@ -208,34 +220,15 @@ func ribbon(a):
 
 func chart(a):
 	var w = a.world
-	var marked = w.pinned!=Vector2.INF
 	var points = w.milestones()
 	for i in points.size():
-		var p = w.chart_point(points[i])
-		var color = a.BRASS if i>w.lesson else (SUN if i==w.lesson else SEA)
+		var p = w.chart_point(points[i]).round()
+		var color = a.GOLD if i>w.lesson else (SUN if i==w.lesson else SEA)
 		if i==w.lesson:
-			a.halo(p,SUN,28.,.65)
-			a.ring(p,14.,a.INK,3.)
-			a.ring(p,14.,SUN,1.4)
+			a.ring(p,14.,a.INK,4.)
+			a.ring(p,14.,SUN,2.)
 		a.draw_circle(p,11.,a.INK)
 		a.ring(p,10.,color,1.6)
 		a.label(p,str(i+1),13,color)
-	for chest in w.data.caches.slice(1):
-		var p = w.chart_point(chest)
-		a.diamond(p,9,a.INK)
-		a.diamond(p,6,Color("ff9c43") if chest not in w.opened else a.BRASS)
-		if chest in w.opened: a.diamond(p,4,a.INK)
-		if chest==w.pinned:
-			a.ring(p,13,a.INK,4)
-			a.ring(p,13,a.CREAM,2)
-	var you = w.chart_point(a.hero)
-	var f = Vector2.from_angle(a.face)
-	a.draw_circle(you,6.,a.INK)
-	a.draw_circle(you,4.,SEA)
-	a.draw_colored_polygon(PackedVector2Array([you+f*10.,you+f.orthogonal()*3.,you-f.orthogonal()*3.]),Color.WHITE)
-	a.label(Vector2(268,94),"The Pilgrim’s Way",18,a.GOLD,true)
-	a.label(Vector2(268,120),"%d / 9   ·   "%(w.lesson+1)+w.STEPS[w.lesson],15,a.CREAM)
-	a.label(Vector2(268,145),["Saltwind Rise","The Green","Starfall Priory","Coral Reach","Smuggler’s Rest","The Cape","Beacon Hill","The High Court","Dawn Gate"][w.lesson],14,SEA)
-	a.label(Vector2(216,496),"●  You",14,SEA)
-	a.label(Vector2(480,496),"Tap the ring to return to the trail" if marked else "Tap a treasure to guide the swallow",14)
-	a.label(Vector2(728,496),"◆  Treasure",14,Color("ffac60"))
+	# Frostbrand is milestone five. Only the two hidden treasures are detours.
+	w.chapter_chart(a,"The Pilgrim’s Way",w.STEPS,w.data.caches.slice(1))

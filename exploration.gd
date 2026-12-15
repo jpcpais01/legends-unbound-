@@ -113,8 +113,25 @@ func seek_lesson(index,here):
 	if checkpoint in data.caches: checkpoint = move(checkpoint,Vector2(0,51))
 	if checkpoint in data.shrines: checkpoint = move(checkpoint,Vector2(0,39))
 	last_cell = Vector2i(-1,-1)
-	if area!=RILL: pinned = Vector2.INF
+	# A cleared fight or an incidental milestone does not cancel a detour.
+	# begin() clears pins on retry and guide() clears a claimed treasure.
 	guide(here)
+
+func track_encounter(hero,mobs):
+	# Both opening roads can end a fight well away from its original camp.
+	# Follow the nearest survivor. Keep tracking on a detour, but leave the
+	# route to the chest alone until the player returns to the main trail.
+	var nearest = INF
+	var point = Vector2.INF
+	for m in mobs:
+		if m.hp<=0: continue
+		var d = m.p.distance_squared_to(hero)
+		if d<nearest:
+			nearest = d
+			point = m.p
+	if point.is_finite() and (not hunt.is_finite() or hunt.distance_to(point)>24.):
+		hunt = point
+		if not pinned.is_finite(): last_cell = Vector2i(-1,-1)
 
 func threshold(p):
 	if area!=MEADOW: return 0.
@@ -131,6 +148,37 @@ func forecourt():
 func chart_point(p):
 	var middle = PLANE*(ORIGIN+Vector2(SIZE)*TILE*.5)
 	return Vector2(480,269)+(p-middle)*.104
+
+func chapter_chart(a,title,steps,treasures):
+	var remaining = 0
+	for chest in treasures:
+		var q = chart_point(chest).round()
+		a.chart_treasure(q,chest in opened)
+		if chest not in opened: remaining += 1
+		if chest==pinned:
+			a.ring(q,14.,a.INK,4.)
+			a.ring(q,14.,a.CREAM,2.)
+	a.chart_player()
+	# Keep the checkpoint count in view during a detour, with the actual
+	# destination named beneath it. The ring marks the selected treasure.
+	var heading = Vector2(273,91)
+	a.label(heading,title,19,a.GOLD,true)
+	for side in [-1,1]:
+		var edge = heading+Vector2(0,17)
+		a.draw_line(edge+Vector2(side*7,0),edge+Vector2(side*72,0),a.BRASS)
+	a.diamond(heading+Vector2(0,17),3.,a.GOLD)
+	a.label(heading+Vector2(0,36),"%d / %d   ·   "%[lesson+1,steps.size()]+steps[lesson],15,a.CREAM)
+	var tip = "Tap a chest to take a detour"
+	if pinned.is_finite():
+		a.label(heading+Vector2(0,58),"Detour  ·  "+place_name(pinned),14,Color("ffac60"))
+		tip = "Tap the marked chest to return"
+	elif area==PROLOGUE:
+		a.label(heading+Vector2(0,58),place_name(milestones()[lesson]),14,a.ICE)
+	if remaining==0: tip = "All hidden chests opened"
+	a.label(Vector2(231,496),"●  You",14,a.ICE)
+	a.label(Vector2(480,496),tip,14)
+	a.chart_treasure(Vector2(676,496),remaining==0)
+	a.label(Vector2(736,496),"Chests  %d/%d"%[treasures.size()-remaining,treasures.size()],14,Color("ffac60"))
 
 func choose_route(p,here):
 	# A second tap on the same landmark restores automatic guidance.
@@ -220,18 +268,23 @@ func waypoint(p,points,look):
 		if clear_line(p,points[i]): return points[i]
 	return points[0]
 
+func place_name(p):
+	var closest = INF
+	var title = ""
+	for i in data.nodes.size():
+		var d = p.distance_squared_to(data.nodes[i])
+		if d<closest:
+			title = data.names[i]
+			closest = d
+	return title
+
 func guide(p):
 	if pinned in opened or pinned in lit:
 		pinned = Vector2.INF
 		last_cell = Vector2i(-1,-1)
 	if cell(p)==last_cell: return
 	last_cell = cell(p)
-	var closest = INF
-	for i in data.nodes.size():
-		var d = p.distance_squared_to(data.nodes[i])
-		if d<closest:
-			location = data.names[i]
-			closest = d
+	location = place_name(p)
 	if pinned!=Vector2.INF:
 		route = path(p,pinned)
 		if not route.is_empty():

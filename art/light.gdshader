@@ -274,6 +274,28 @@ void fragment() {
 	// Keep the diffuse pool low on water, where the mirror is dominant.
 	float gain = surface.a<.99 ? .094 : .16+.42*stone+.69*ridge;
 	c += fixtures_here*gain/(1.+.51*fixtures_here);
+	// In the vault the floor is damp in the lows of each flagstone.
+	// Use the very same offset courses as the stone painter. Mortar
+	// interrupts the reflection and worn edges catch a silver thread.
+	if (vault_night && surface.a>.99 && full_detail) {
+		vec2 floor_at = floor(plan(point)-map_origin)-vec2(7.,6.);
+		float row = floor(floor_at.y/29.);
+		floor_at.x -= 27.*mod(row,2.);
+		vec2 within = mod(floor_at,vec2(55.,29.));
+		vec2 face = min(within,vec2(55.,29.)-within);
+		float joint = min(face.x,face.y);
+		float wet = smoothstep(1.,4.,joint)*smoothstep(.115,.23,stone);
+		vec2 q = floor(point);
+		float rock = sin(q.x*.033+q.y*.008)+sin(.057*q.y-.009*q.x);
+		float ripple = sin(q.y*.86+.48*rock+q.x*.024)+.37*sin(q.x*.16+q.y*1.26);
+		float pattern = rock+.26*ripple;
+		float pool_mask = smoothstep(.57,1.14,pattern);
+		float moon = sky.x*(1.-field.x);
+		float streak = smoothstep(.71,1.41,ripple);
+		vec3 light = vec3(.24,.59,.97)*moon + fixtures_here*1.6 + spill*.63;
+		c += wet*pool_mask*(light*(.095+streak*.245)-c*.093);
+		c += wet*(1.-smoothstep(0.,.11,abs(pattern-.84)))*light*.11;
+	}
 	vec3 high = max(c-.82,vec3(0.));
 	c = min(c,vec3(.82))+high/(1.+high*3.);
 	c *= mix(vec3(1.),vec3(.24,.39,.51),shelter);

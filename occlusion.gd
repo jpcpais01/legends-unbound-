@@ -100,6 +100,19 @@ func tag(bounds,front):
 	if not front and count==0: return 1.
 	return (1.+count)/32. + (0. if front else .5)
 
+# Separate details (axle hardware, lamp glare, floating dust) use
+# ordinary opacity. Never multiply their brightness by a depth tag.
+func detail_alpha(a,point,front):
+	var fade = 0.
+	if front and a.combat_view>0.:
+		var delta = point-a.hero+Vector2(0.,42.-a.wading.depth)
+		fade = smoothstep(0.,1.,a.combat_view)*(1.-smoothstep(55.,111.,(delta*Vector2(1.1,1.04)).length()))
+	for i in used:
+		var m = fighters[i]
+		var d = (point-Vector2(m.x,m.y))*Vector2(1.05,1.)
+		fade = maxf(fade,m.w*(1.-smoothstep(51.,109.,d.length()*m.z)))
+	return 1.-.80*fade
+
 func finish(a):
 	if used: a.material.set_shader_parameter("fighters",fighters)
 	a.material.set_shader_parameter("has_blockers",active)

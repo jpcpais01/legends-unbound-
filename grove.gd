@@ -440,7 +440,7 @@ func paint(a,m,foreground=false):
 					var lift = u*237.
 					var arch = maxf(0.,(lift-165.)/81.6)
 					var dx = (54.-54.*arch*arch)*sin(i*12.+.68*t+u)
-					var glint = Color(a.CREAM,sin(u*PI)*opacity)
+					var glint = Color(a.CREAM,sin(u*PI)*a.cover.detail_alpha(a,frame*Vector2(dx,-lift),foreground))
 					a.draw_rect(Rect2(roundf(dx),-lift,1.4,2.+i%4),glint)
 	else:
 		# Bend and squash above the joint without moving either end.
@@ -456,8 +456,7 @@ func paint(a,m,foreground=false):
 			var lamp = p+Vector2(-81,-497)*m.scale
 			var turn_view = clampf((p.x-a.camera.x-a.CENTER.x)/1050.,-.76,.76)
 			lamp.x += m.scale*turn_view*(497.*.021-22.*.058)
-			var glow = 1.-smoothstep(100.,310.,hero_offset.length())
-			var strength = lerpf(1.,opacity,glow)
+			var strength = a.cover.detail_alpha(a,lamp,foreground)
 			a.halo(lamp-Vector2(0,57)*m.scale,a.GOLD,40.,.29*strength)
 			if a.world.lit.size()>=2:
 				var beat = 0. if a.gear.reduced_motion else gust
@@ -495,6 +494,8 @@ func paint(a,m,foreground=false):
 					var dx = side*(82. if big else 47.)
 					var lamp = p+(World.EAST*dx-Vector2(0,103. if big else 79.))*m.scale
 					a.halo(lamp,a.GOLD,62.,.27+.045*gust)
+		"cider":
+			hearth(a,m,foreground)
 		"mill":
 			var hub = p-Vector2(115,308)*m.scale
 			# Keep the axle embedded in the angled west wall.
@@ -512,7 +513,7 @@ func paint(a,m,foreground=false):
 			# The axle projects out from the wall. The brass cap and
 			# rivets turn with the cloth while the upper rim catches sun.
 			a.draw_set_transform_matrix(plane.scaled_local(Vector2.ONE*m.scale))
-			opacity = lerpf(opacity,1.,smoothstep(54.,128.,hub.distance_to(a.hero-Vector2(0,48))))
+			opacity = a.cover.detail_alpha(a,hub,foreground)
 			a.draw_circle(Vector2.ZERO,17.,Color(a.INK,opacity))
 			a.draw_circle(Vector2.ZERO,14.,Color("824635",opacity))
 			a.draw_arc(Vector2.ZERO,14.,2.55,5.51,20,Color(a.GOLD,opacity),2.6)
@@ -581,3 +582,26 @@ func paint(a,m,foreground=false):
 				a.draw_line(spark,spark+Vector2(-gust,2.+heat),Color(col,1.-life),1.+heat)
 		"watchman":
 			a.halo(m.eyes,a.RED if a.area==1 else a.ICE,28.,.34+.055*gust)
+
+# Flues on the near slope, projected with the same footing and parallax
+# as facets.gd. A thin plume drifts along the roof before dispersing.
+func hearth(a,m,front):
+	if not a.gear.detail or a.gear.reduced_motion: return
+	var vent = {"cider0":Vector2(61,-349),"cider1":Vector2(-50,-248),"cider2":Vector2(-46,-366)}[m.key]
+	var turn = clampf((m.p.x-a.camera.x-a.CENTER.x)/1050.,-.76,.76)
+	var lift = -vent.y-.625*vent.x+1.2578125*76.
+	vent.x += turn*(lift*.021+3.77)
+	var start = m.p+vent*m.scale
+	var screen = start-a.camera
+	if screen.y< -4. or screen.y>640.+a.extra.y: return
+	var time = a.clock+m.p.x*.027
+	var fade = a.cover.detail_alpha(a,start,front)
+	for i in 13:
+		var u = fposmod(time*.29+i/13.,1.)
+		var wind = sin(time*1.6-u*5.7)
+		var drift = 5.*sin(time*2.7-u*7.9)+u*(37.+18.*wind)
+		var center = start+Vector2(u*drift,-92.*u)*m.scale
+		var strength = .135*fade*(1.-u)*(1.-u)*smoothstep(0.,.09,u)
+		var r = m.scale*(6.+u*22.)
+		a.halo(center,Color("dcd6c7"),r,strength)
+		a.halo(center+Vector2(-r*.31,2),Color("fff0da"),r*.6,strength*.76)

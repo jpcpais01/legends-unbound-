@@ -63,6 +63,9 @@ func _ready():
 	cover.install(self)
 	material.set_shader_parameter("grove_sheet",GROVE)
 	material.set_shader_parameter("relief_sheet",RELIEF)
+	material.set_shader_parameter("houses",HOUSES)
+	material.set_shader_parameter("civic",CIVIC)
+	material.set_shader_parameter("headland",HEADLAND)
 	material.set_shader_parameter("livery",preload("res://art/livery.png"))
 	falloff.width = 96
 	falloff.height = 96
@@ -158,7 +161,7 @@ func _process(elapsed):
 	if area==world.PROLOGUE and screen=="":
 		if started: arrival = 0.
 		strand.fly(self,minf(elapsed,.05))
-	if area==world.CITY and started: arrival = 0.
+	if area in [world.CITY,world.RILL] and started: arrival = 0.
 	var show = area==world.CITY and arrival>1.08 and screen=="" and not gear.reduced_motion
 	if show:
 		var facade = world.PLANE*Vector2(world.data.minster[0],world.data.minster[1])
@@ -707,13 +710,9 @@ func label(p,s,size=16,c=CREAM,title=false):
 	draw_string(ft,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,c)
 
 func panel(rect,c=INK):
+	draw_rect(rect.grow(5),Color("070c14b8"))
 	draw_rect(rect,c)
-	draw_rect(rect,Color("090b10"),false,4)
-	draw_rect(rect,BRASS,false,2)
-	draw_rect(rect.grow(-4),Color(BRASS,.56),false,1)
-	for p in [rect.position,rect.end,Vector2(rect.end.x,rect.position.y),Vector2(rect.position.x,rect.end.y)]:
-		diamond(p,4,GOLD)
-		diamond(p,2,INK)
+	pause_menu.frame_rim(self,rect)
 
 func seal(p,r,k):
 	draw_texture_rect_region(SEALS,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2),Rect2(160*k,0,160,160))
@@ -745,18 +744,24 @@ func draw_vitals():
 	draw_at(top_left+Vector2(26+roundf(inset),9))
 	var health = "%d / %d" % [hp,gear.max_hp()]
 	var rank = "Lv. %d"%level
+	var fraction = clampf(float(hp)/gear.max_hp(),0.,1.)
+	var warning = fraction<=.25
+	var rim = Color("ff977c") if warning else GOLD
 	var gauge = PackedVector2Array([Vector2(0,0),Vector2(161,0),Vector2(171,19),Vector2(161,38),Vector2(0,38),Vector2(-9,19),Vector2(0,0)])
-	draw_colored_polygon(gauge,Color(INK,.84))
-	draw_polyline(gauge,Color(GOLD,.73),1.,true)
-	label(Vector2(5+font.get_string_size(rank,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x*.5,11),rank,15,HONEY)
-	label(Vector2(156-font.get_string_size(health,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x*.5,11),health,15)
-	var fill = 152.*clampf(float(hp)/gear.max_hp(),0.,1.)
+	draw_colored_polygon(gauge,Color(pause_menu.BASE,.91))
+	draw_polyline(gauge,Color(INK,.78),3.,true)
+	draw_polyline(gauge,rim,1.,true)
+	pause_menu.left(self,5,11,rank,15,HONEY)
+	label(Vector2(156-font.get_string_size(health,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x*.5,11),health,15,rim if warning else CREAM)
+	var fill = roundf(152.*fraction)
 	draw_rect(Rect2(5,22,152,8),Color("54232e"))
-	draw_rect(Rect2(5,22,fill,8),Color("da4040"))
+	draw_rect(Rect2(5,22,fill,8),Color("c63746"))
 	draw_rect(Rect2(5,22,fill,2),Color("ff8368"))
+	for j in range(1,4):
+		draw_rect(Rect2(5+j*38,22,1,8),Color(INK,.54))
 	draw_rect(Rect2(5,32,152,2),Color("454047"))
-	draw_rect(Rect2(5,32,152*(gear.kills%12)/12.,2),HONEY)
-	diamond(Vector2(166,19),3.,GOLD)
+	draw_rect(Rect2(5,32,roundf(152*(gear.kills%12)/12.),2),HONEY)
+	diamond(Vector2(165,19),3.,rim)
 	draw_at(Vector2.ZERO)
 
 # Keep each rim, underpainting and fill in one atlas quad. Crop transparent
@@ -769,16 +774,10 @@ func plate(p,index,radius,opacity=1.):
 func draw_shortcuts():
 	draw_at(top_right+Vector2(0,MENU_Y))
 	for x in [798,860,921]:
-		plate(Vector2(x,0),4,19)
-	diamond(Vector2(798,0),12,GOLD)
-	diamond(Vector2(798,0),10,INK)
-	draw_colored_polygon(PackedVector2Array([Vector2(806,-8),Vector2(795,-1),Vector2(790,8),Vector2(801,1)]),CREAM)
+		plate(Vector2(x,0),4,21)
+	pause_menu.icon(self,Vector2(798,0),"Map",CREAM)
+	pause_menu.icon(self,Vector2(860,0),"Gear",CREAM)
 	for x in [915,924]: draw_rect(Rect2(x,-7,4,14),CREAM)
-	draw_arc(Vector2(860,-4),6,PI,TAU,12,GOLD,2)
-	draw_rect(Rect2(851,-5,18,14),BRASS)
-	draw_rect(Rect2(851,-5,18,14),GOLD,false,1)
-	draw_line(Vector2(851,0),Vector2(869,0),GOLD,1)
-	diamond(Vector2(860,1),3,CREAM)
 	if unread:
 		draw_circle(Vector2(877,-16),8,RED)
 		label(Vector2(877,-16),"!",12)
@@ -798,6 +797,11 @@ func draw_controls():
 	plate(Vector2.ZERO,1,56.,alpha)
 	draw_at(center+stick*STICK_TRAVEL,0.,Vector2.ONE*1.5)
 	plate(Vector2.ZERO,3 if active else 2,16.,alpha)
+	if active and stick.length()>.12:
+		var angle = stick.angle()
+		draw_arc(Vector2.ZERO,16.,angle-.64,angle+.64,16,INK,3.,true)
+		draw_arc(Vector2.ZERO,16.,angle-.64,angle+.64,16,HONEY,1.6,true)
+		diamond(stick.normalized()*16.,2.8,CREAM)
 	draw_at(Vector2.ZERO)
 	var e = gear.equipped
 	var held = touches.values()
@@ -821,6 +825,8 @@ func draw_controls():
 			draw_circle(p,r,Color(INK,.58 if i else .29),true,-1.,true)
 			if recharge>.01: draw_arc(p,r,-PI*.5,TAU*recharge-PI*.5,48,GOLD,2.5,true)
 			if i:
+				if recharge>.01:
+					diamond(p+Vector2.from_angle(TAU*recharge-PI*.5)*r,3.,HONEY)
 				var seconds = str(ceili(cooldown[i])) if cooldown[i]>=1. else "%.1f"%maxf(.1,cooldown[i])
 				label(p,seconds,19)
 		if i==guard_button and guard_flash>0.:
@@ -852,7 +858,7 @@ func draw_bearing(p,direction):
 	var tip = p+direction*11.
 	var notch = p-direction*4.
 	draw_colored_polygon(PackedVector2Array([p+side-direction*8.,tip,notch]),CREAM)
-	draw_colored_polygon(PackedVector2Array([p-side-direction*8.,tip,notch]),HONEY)
+	draw_colored_polygon(PackedVector2Array([p-side-direction*8.,tip,notch]),GOLD)
 
 func draw_objective(title,detail="",bearing=Vector2.ZERO,life=-1.):
 	# Leave the centre of the playfield clear all the way up to the skyline.
@@ -870,11 +876,12 @@ func draw_objective(title,detail="",bearing=Vector2.ZERO,life=-1.):
 	var compass = bearing!=Vector2.ZERO
 	var half = ceilf(maxf(width,title_width)*.5)+(23. if compass else 0.)
 	var two_lines = (title!="" and detail!="") or life>=0.
-	var h = 23. if two_lines else 17.
+	var h = 24. if two_lines else 17.
 	draw_at(Vector2(480,y))
 	var backing = PackedVector2Array([Vector2(-half-20.,0),Vector2(-half-8.,-h),Vector2(half+8.,-h),Vector2(half+20.,0),Vector2(half+8.,h),Vector2(-half-8.,h),Vector2(-half-20.,0)])
-	draw_colored_polygon(backing,Color(INK,.86))
-	draw_polyline(backing,Color(GOLD,.72),1.,true)
+	draw_colored_polygon(backing,Color(pause_menu.BASE,.91))
+	draw_polyline(backing,Color(INK,.78),3.,true)
+	draw_polyline(backing,GOLD,1.,true)
 	for side in [-1,1]:
 		var point = Vector2(side*(half+20.),0)
 		diamond(point,3.,INK)
@@ -885,7 +892,9 @@ func draw_objective(title,detail="",bearing=Vector2.ZERO,life=-1.):
 	if detail!="": label(Vector2(x,10 if two_lines else 0),detail,size,HONEY)
 	if life>=0.:
 		draw_rect(Rect2(-half,7.,half*2.,7.),Color("552631"))
-		draw_rect(Rect2(-half,7.,half*2.*life,7.),RED)
+		var fill = roundf(half*2.*clampf(life,0.,1.))
+		draw_rect(Rect2(-half,7.,fill,7.),Color("c63746"))
+		draw_rect(Rect2(-half,7.,fill,2.),Color("ff8368"))
 	draw_at(Vector2.ZERO)
 
 func hud():
@@ -904,7 +913,32 @@ func hud():
 		var direction = Vector2.ZERO
 		if hero.distance_to(world.destination)>75.:
 			direction = hero.direction_to(world.waypoint(hero,world.route,9))
-		draw_objective(world.location,route_caption(),direction)
+		if area==world.RILL:
+			var hint = world.CiderRoad.hint(self)
+			draw_objective(world.location,hint[1],direction)
+			if arrival<=0.: strand.highlight(self,hint[0])
+		else:
+			draw_objective(world.location,route_caption(),direction)
+
+func chart_player():
+	var p = world.chart_point(hero)
+	var facing = Vector2.from_angle(face)
+	var side = facing.orthogonal()
+	draw_circle(p,9,INK)
+	draw_circle(p,6,ICE)
+	draw_colored_polygon(PackedVector2Array([p+facing*15,p+side*6,p-side*6]),INK)
+	draw_colored_polygon(PackedVector2Array([p+facing*12,p+side*4,p-side*4]),CREAM)
+
+func chart_treasure(p,opened):
+	var trim = BRASS if opened else Color("ffac60")
+	draw_rect(Rect2(p-Vector2(9,7),Vector2(18,14)),Color("361f13"))
+	draw_rect(Rect2(p-Vector2(7,5),Vector2(14,3)),trim)
+	draw_rect(Rect2(p-Vector2(7,0),Vector2(14,5)),trim)
+	if opened:
+		draw_rect(Rect2(p-Vector2(5,0),Vector2(10,3)),INK)
+	else:
+		draw_rect(Rect2(p-Vector2(2,2),Vector2(4,4)),INK)
+		diamond(p,2,CREAM)
 
 func overview():
 	panel(Rect2(156,21,648,498))
@@ -944,10 +978,7 @@ func overview():
 		return
 	var marked = world.pinned!=Vector2.INF
 	for p in world.data.caches:
-		var q = world.chart_point(p)
-		diamond(q,8,INK)
-		diamond(q,6,Color("ff9c43") if p not in world.opened else BRASS)
-		if p in world.opened: diamond(q,4,INK)
+		chart_treasure(world.chart_point(p),p in world.opened)
 	for p in world.data.shrines:
 		var q = world.chart_point(p)
 		diamond(q,9,INK)
@@ -962,19 +993,22 @@ func overview():
 		var q = world.chart_point(world.pinned)
 		ring(q,13,INK,4)
 		ring(q,13,CREAM,2)
-	var you = world.chart_point(hero)
-	var facing = Vector2.from_angle(face)
-	draw_circle(you,9,INK)
-	draw_circle(you,6,ICE)
-	draw_colored_polygon(PackedVector2Array([you+facing*14,you+facing.orthogonal()*4,you-facing.orthogonal()*4]),Color.WHITE)
+	chart_player()
 	label(Vector2(240,86),world.location,17,GOLD,true)
 	label(Vector2(240,108),world.task(),13,CREAM)
 	label(Vector2(231,496),"●  You",14,ICE)
 	if area==world.MEADOW:
 		label(Vector2(480,496),"The path over Saffron Pass leads to Aurelis",14)
 		return
-	label(Vector2(480,496),"Tap the ring to clear your route" if marked else "Tap a gold or amber marker to set a route",14)
-	label(Vector2(730,496),"◆  Treasure",14,Color("ffac60"))
+	var target = "mirror" if area==world.CITY else "shrine"
+	var route_tip = "Tap a chest or unlit "+target+" to set a route"
+	if world.lit.size()==world.data.shrines.size():
+		route_tip = "Tap a chest to set a route" if world.opened.size()<world.data.caches.size() else route_caption()
+	elif world.opened.size()==world.data.caches.size():
+		route_tip = "Tap an unlit "+target+" to set a route"
+	label(Vector2(480,496),"Tap the ring to clear your route" if marked else route_tip,14)
+	chart_treasure(Vector2(687,496),false)
+	label(Vector2(737,496),"Treasure",14,Color("ffac60"))
 
 func gear_icon(p,s,i,z):
 	if s==0:
@@ -991,12 +1025,109 @@ func equipped_preview():
 	var held = Arms.pose(self,e[0],"idle",0.,yaw,true)
 	# Keep the point in the portrait column, even broadside with a pike.
 	var reach = held.tip.x*z
-	p.x -= signf(reach)*maxf(0.,absf(reach)-76.)
+	var limit = 54. if e[0]==Gear.Weapon.BELL else 76.
+	p.x -= signf(reach)*maxf(0.,absf(reach)-limit)
 	shadow(p,39)
 	cast_piece(stage3d.knight(self,held,Transform2D.IDENTITY,yaw,true),p,Color(1,0,1),z)
-	label(Vector2(130,130),"Drag to rotate",13,GOLD)
+	pause_menu.stroke(self,Vector2(126,82),[-62,-4,-66,0,-62,4],GOLD)
+	pause_menu.stroke(self,Vector2(126,82),[62,-4,66,0,62,4],GOLD)
+	label(Vector2(126,82),"Drag to rotate",14,pause_menu.SOFT)
 	label(Vector2(130,405),"Level "+str(level),18,CREAM,true)
 	label(Vector2(130,429),str(hp)+" / "+str(gear.max_hp())+" HP",14,GOLD)
+
+func vault_slot(s):
+	var p = Vector2(231,177+s*52)
+	var i = gear.equipped[s]
+	if slot==s:
+		draw_rect(Rect2(p,Vector2(187,48)),Color("36332f"))
+		draw_rect(Rect2(p,Vector2(3,48)),HONEY)
+	else:
+		draw_rect(Rect2(p,Vector2(187,48)),Color("192432"))
+	gear_icon(p+Vector2(26,24),s,i,1.)
+	pause_menu.left(self,p.x+50,p.y+14,Gear.NAMES[s][i],15,Gear.COLORS[Gear.TIERS[s][i]],false,134)
+	pause_menu.left(self,p.x+50,p.y+33,gear.stats(s,i),14,pause_menu.SOFT)
+
+func vault_item(i,first):
+	var p = Vector2(442,155+49*(i-first))
+	var row = Rect2(p,Vector2(354,46))
+	var rank = gear.ranks[slot][i]
+	var current = gear.equipped[slot]
+	var active = current==i
+	var tier = Gear.TIERS[slot][i]
+	var tint = Gear.COLORS[tier]
+	var muted = pause_menu.SOFT
+	draw_rect(row,Color("303530") if active else Color("1b2837") if rank else Color("141e2b"))
+	if inspected==i:
+		draw_rect(row,Color(tint,.72),false,1.)
+	gear_icon(p+Vector2(25,23),slot,i,1.)
+	var name_text = Gear.NAMES[slot][i]+("  +"+str(rank) if rank else "")
+	var skill = ""
+	if slot==0: skill = Gear.SKILLS[i]
+	if slot==2: skill = Gear.SUPERS[i]
+	if skill!="": emblem(p+Vector2(236,23),22,Gear.emblem_index(slot,i))
+	var width = 168 if skill!="" else 208
+	pause_menu.left(self,p.x+51,p.y+13,name_text,15,tint,false,width)
+	var stats = gear.stats(slot,i)
+	if skill!="": stats = skill+"  ·  "+stats
+	pause_menu.left(self,p.x+51,p.y+32,stats,13,CREAM if rank else muted,false,width)
+	var state = p+Vector2(307,32)
+	label(p+Vector2(307,13),Gear.RARITY[tier],13,tint)
+	if active:
+		pause_menu.stroke(self,state,[-29,0,-26,3,-20,-4],pause_menu.JADE,2.)
+		label(state+Vector2(8,0),"Active",14,pause_menu.JADE)
+	elif rank:
+		label(state,"Equip",14,CREAM)
+	else:
+		var lock = state-Vector2(28,0)
+		draw_arc(lock,3,PI,TAU,8,muted,1.5,true)
+		draw_rect(Rect2(lock-Vector2(4,0),Vector2(8,6)),muted)
+		label(state+Vector2(7,0),"Locked",13,muted)
+
+func vault_menu():
+	panel(Rect2(28,58,817,424),pause_menu.BASE)
+	draw_rect(Rect2(36,67,180,374),Color("111c2a"))
+	halo(Vector2(125,215),ICE,120,.11)
+	equipped_preview()
+	draw_line(Vector2(429,121),Vector2(429,443),pause_menu.RULE)
+	label(Vector2(437,87),"Relic Vault",26,CREAM,true)
+	for side in [-1,1]: divider(Vector2(437+142*side,87),46)
+	label(Vector2(801,91),"×",28)
+	label(Vector2(324,134),"Equipped",19,GOLD,true)
+	divider(Vector2(324,160),70)
+	if slot==0:
+		for i in Gear.WEAPON_PAGES.size():
+			var p = Vector2(442+i*Gear.TAB_WIDTH,112)
+			var box = Rect2(p,Vector2(Gear.TAB_WIDTH-2,37))
+			pause_menu.tab_face(self,box,page==i)
+			label(box.get_center(),Gear.WEAPON_PAGES[i],16,HONEY if page==i else pause_menu.SOFT)
+	else:
+		label(Vector2(620,135),"Choose "+Gear.SLOTS[slot],18,GOLD,true)
+	for s in Gear.SLOTS.size(): vault_slot(s)
+	var first = page*Gear.PAGE_SIZE
+	for i in range(first,mini(gear.ranks[slot].size(),first+Gear.PAGE_SIZE)):
+		vault_item(i,first)
+	# The two chapter weapons have fixed sources outside the random pool.
+	if slot==0 and first==Gear.Weapon.POMMEL:
+		var vista = Rect2(442,270,354,73)
+		draw_texture_rect_region(pause_menu.REGIONS,vista,Rect2(0,136*world.RILL,680,136))
+		draw_line(Vector2(442,343),Vector2(796,343),BRASS)
+		pause_menu.left(self,458,307,"The Cider Road",18,CREAM,true)
+		for j in 2:
+			var y = 372+j*39
+			var item = first+j
+			pause_menu.left(self,448,y,Gear.NAMES[0][item],15,Gear.COLORS[Gear.TIERS[0][item]])
+			diamond(Vector2(594,y),3,GOLD)
+			var stop = world.CiderRoad.KEEPER if j==0 else world.CiderRoad.ABBESS
+			pause_menu.left(self,614,y,world.CiderRoad.OBJECTIVES[stop],15,pause_menu.SOFT)
+	var tip = "Find gear in chests and battles. Duplicates raise its rank."
+	if slot==3 and inspected==Gear.MILLRACE:
+		tip = "Millrace Boots halve the speed you lose while wading."
+	if slot in [0,2]:
+		tip = "Tap to equip an item or inspect a locked ability."
+		if inspected>=0:
+			tip = (Gear.SKILLS[inspected]+"  ·  "+Gear.SKILL_TEXT[inspected] if slot==0
+				else Gear.SUPERS[inspected]+"  ·  "+Gear.SUPER_TEXT[inspected])
+	label(Vector2(437,463),tip,15,HONEY if inspected>=0 else CREAM)
 
 func menu():
 	if screen=="controls":
@@ -1012,63 +1143,7 @@ func menu():
 	if screen=="bag":
 		ui_offset += BAG_OFFSET
 		draw_at(Vector2.ZERO)
-		panel(Rect2(28,58,817,424),Color("10141d"))
-		draw_rect(Rect2(36,67,180,374),Color("111923"))
-		halo(Vector2(125,215),ICE,120,.11)
-		divider(Vector2(130,390),64)
-		divider(Vector2(328,160),70)
-		draw_line(Vector2(221,153),Vector2(221,437),BRASS)
-		equipped_preview()
-		label(Vector2(437,88),"Relic Vault",26,CREAM,true)
-		for s in [-1,1]: divider(Vector2(437+172*s,88),60)
-		label(Vector2(801,91),"×",28)
-		label(Vector2(331,141),"Equipped",19,GOLD,true)
-		if slot==0:
-			for i in Gear.WEAPON_PAGES.size():
-				var p = Vector2(442+i*Gear.TAB_WIDTH,114)
-				panel(Rect2(p,Vector2(Gear.TAB_WIDTH-3,35)),Color("53402e") if page==i else NAVY)
-				label(p+Vector2(Gear.TAB_WIDTH*.5,17),Gear.WEAPON_PAGES[i],16,CREAM if page==i else Color("c2c8ce"))
-		else:
-			label(Vector2(620,135),"Choose "+Gear.SLOTS[slot],18,GOLD,true)
-		for s in 5:
-			var p = Vector2(236,177+s*52)
-			var i = gear.equipped[s]
-			panel(Rect2(p,Vector2(182,46)),Color("53402e") if slot==s else NAVY)
-			gear_icon(p+Vector2(27,22),s,i,1.05)
-			label(p+Vector2(111,14),Gear.NAMES[s][i],14,Gear.COLORS[Gear.TIERS[s][i]])
-			label(p+Vector2(111,32),gear.stats(s,i),12,ICE)
-		var first = page*Gear.PAGE_SIZE
-		for i in range(first,mini(gear.ranks[slot].size(),first+Gear.PAGE_SIZE)):
-			var p = Vector2(442,155+49*(i-first))
-			var r = gear.ranks[slot][i]
-			var active = gear.equipped[slot]==i
-			var tier = Gear.TIERS[slot][i]
-			var tint = Gear.COLORS[tier]
-			draw_rect(Rect2(p,Vector2(354,45)),Color("493824") if active else NAVY)
-			if not r: draw_rect(Rect2(p,Vector2(354,45)),Color(INK,.44))
-			if inspected==i or active:
-				draw_rect(Rect2(p,Vector2(354,45)),Color(tint,.08))
-				draw_rect(Rect2(p,Vector2(354,45)),Color(tint,.78),false,1.)
-			if slot in [0,2]:
-				emblem(p+Vector2(232,22),22,Gear.emblem_index(slot,i))
-			draw_rect(Rect2(p,Vector2(3,45)),tint)
-			gear_icon(p+Vector2(25,21),slot,i,1.08)
-			label(p+Vector2(122,13),Gear.NAMES[slot][i]+("  +"+str(r) if r else ""),14,tint)
-			var skill = ""
-			if slot==0: skill = Gear.SKILLS[i]
-			if slot==2: skill = Gear.SUPERS[i]
-			label(p+Vector2(126,32),skill+"   "+gear.stats(slot,i),12,CREAM if r else Color.LIGHT_SLATE_GRAY)
-			label(p+Vector2(295,13),Gear.RARITY[tier],12,tint)
-			label(p+Vector2(295,31),("Active" if active else "Equip") if r else "Locked",13,CREAM if r else Color.LIGHT_SLATE_GRAY)
-		var tip = "Chests and guardians favor rare finds. Duplicates raise rank."
-		if slot==3 and inspected==Gear.MILLRACE:
-			tip = "Millrace Boots halve the speed you lose while wading."
-		if slot in [0,2]:
-			tip = "Tap an item to see its ability. Unlocked items equip on tap."
-			if inspected>=0:
-				tip = (Gear.SKILLS[inspected]+"  ·  "+Gear.SKILL_TEXT[inspected] if slot==0
-					else Gear.SUPERS[inspected]+"  ·  "+Gear.SUPER_TEXT[inspected])
-		label(Vector2(437,463),tip,14,GOLD if inspected>=0 else CREAM)
+		vault_menu()
 		return
 	panel(Rect2(216,79,528,369),Color("10131d"))
 	draw_rect(Rect2(224,87,512,89),Color("171e29"))
@@ -1084,4 +1159,4 @@ func menu():
 	divider(Vector2(480,297),112)
 	var action_label = "Next Cycle" if won else ("Revive" if world.checkpoint!=world.START else "Try Again")
 	pause_menu.button(self,Rect2(354,310,252,55),action_label,true,false)
-	label(Vector2(480,398),"Keep exploring" if won else "Equip Relics",17,GOLD)
+	pause_menu.button(self,Rect2(354,373,252,50),"Keep exploring" if won else "Equip Relics",false,false)

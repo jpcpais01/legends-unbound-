@@ -115,7 +115,9 @@ func icon(a,p,i,size,opacity=1.):
 func badge(a,p,i):
 	var amount = str(a.gear.potions[i])
 	var w = 6.+amount.length()*4.
-	a.draw_rect(Rect2(p.x-w,p.y-8,w*2.,16),Color(a.INK,.93))
+	var count_box = Rect2(p.x-w,p.y-9,w*2.,18)
+	a.draw_rect(count_box,a.pause_menu.BASE)
+	a.draw_rect(count_box,a.BRASS,false,1.)
 	a.label(p,amount,14,a.CREAM if a.gear.potions[i] else Color("ff9f91"))
 
 func button(a):
@@ -133,6 +135,25 @@ func button(a):
 	# Three studs on the rim hint at the hold gesture.
 	for k in range(-1,2): a.draw_circle(p+Vector2(k*5,-27),1.6,a.HONEY)
 
+# Keep the bottle's feedback clear of the player's saved controls, including
+# layouts with the potion below the skill or across on the movement side.
+func feedback_position(a,half):
+	var lo = a.top_left+half
+	var hi = a.DESIGN_SIZE+a.bottom_right-half
+	var editor = a.touch_editor
+	for offset in [Vector2(0,-55),Vector2(0,55),Vector2(-half.x-42,0),Vector2(half.x+42,0)]:
+		var at = (center(a)+offset).clamp(lo,hi).round()
+		var free = true
+		for i in editor.positions.size():
+			var p = editor.center(a,i)
+			var radius = a.STICK_RADIUS if i==editor.STICK else a.control_radius(i)
+			if p.distance_to(p.clamp(at-half,at+half))<radius+7.:
+				free = false
+				break
+		if free and not Rect2(at-half,half*2).intersects(Rect2(235,463+a.bottom_left.y,490,77)):
+			return at
+	return Vector2(480,a.top_left.y+54)
+
 func overlay(a):
 	var v = a.potions
 	var pos = a.top_left+Vector2(40,70)
@@ -141,28 +162,32 @@ func overlay(a):
 		a.plate(pos,7,17)
 		icon(a,pos,i,22)
 		a.draw_arc(pos,16.,-PI*.5,TAU*v.remaining[i]/v.DURATION[i]-PI*.5,36,v.TINT[i],2.,true)
-		a.label(pos+Vector2(0,18),str(ceili(v.remaining[i])),13)
+		a.label(pos+Vector2(0,22),str(ceili(v.remaining[i]))+"s",13)
 		pos.x += 40
 	if feedback>0.:
-		var at = center(a)+Vector2(0,-55)
-		at.x = clampf(at.x,a.top_left.x+102.,a.DESIGN_SIZE.x+a.bottom_right.x-102.)
-		var width = a.font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+18.
-		a.draw_rect(Rect2(at-Vector2(width*.5,13),Vector2(width,26)),Color(a.INK,.87))
+		var width = a.font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+20.
+		var half = Vector2(ceilf(width*.5),14)
+		var at = feedback_position(a,half)
+		a.draw_rect(Rect2(at-half,half*2.),Color(a.pause_menu.BASE,.94))
 		a.label(at,message,15,a.CREAM)
 	if not opened: return
 	a.draw_rect(Rect2(-a.extra,a.get_viewport_rect().size),Color("080b143e"))
 	var origin = popup(a)
 	var pick = a.gear.selected_potion
 	var focus = hover if hover>=0 else pick
-	a.panel(Rect2(origin,SIZE),Color("101419fa"))
+	a.panel(Rect2(origin,SIZE),a.pause_menu.BASE)
 	a.label(origin+Vector2(178,21),v.NAMES[focus],18,a.CREAM,true)
+	for side in [-1,1]: a.divider(origin+Vector2(178+side*125,21),24)
 	for j in 5:
 		var p = origin+Vector2(46+66*j,67)
 		a.plate(p,7,26)
 		if j==focus:
 			a.halo(p,v.TINT[j],33.,.38)
 			a.ring(p,28.,a.HONEY,1.8)
-		if j==pick: a.diamond(p-Vector2(0,28),3.,a.HONEY)
+		if j==pick:
+			var tick = p-Vector2(19,18)
+			a.draw_circle(tick,8,a.pause_menu.BASE)
+			a.pause_menu.stroke(a,tick,[-4,0,-1,3,5,-4],a.pause_menu.JADE,2.)
 		icon(a,p-Vector2(1,1),j,37,1. if a.gear.potions[j] else .45)
 		badge(a,p+Vector2(16,18),j)
 	a.label(origin+Vector2(178,115),v.EFFECTS[focus],15,a.HONEY)

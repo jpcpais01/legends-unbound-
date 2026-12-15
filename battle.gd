@@ -31,6 +31,10 @@ const BASIC_CLIPS = [
 const REACH = [93,111,144,99,410,460]
 const DELAY = [.32,.45,.36,.51,.39,.29]
 const POWER = [1.,1.5,1.1,1.75,1.13,.83]
+# Projected torso capsules shared by blades and projectile impacts.
+const CHEST = [43.,48.,55.,76.]
+const SPINE = [13.,11.,17.,31.]
+const RADIUS = [19.,20.,20.,35.]
 const GOLD = Color("dbb578")
 const ICE = Color("91d5dc")
 const RED = Color("ee4432")
@@ -663,15 +667,17 @@ func sparks(p,c,n):
 func incoming(amount,direction,attacker=null):
 	# A blocked attack still needs to be visible during the guard reaction.
 	reveal_until = maxf(reveal_until,clock+.30)
+	var chest = hero+feet.weight+Vector2.DOWN*wading.depth
 	if invul<=0.:
-		fx("impact",hero-Vector2(0,49),RED,.18,[direction.angle(),false,49.])
+		var at = chest-Vector2.DOWN*(49.*feet.stature)
+		fx("impact",at,RED,.18,[direction.angle(),false,hero.y-at.y])
 		hurt(amount)
 		return
 	if clock>guard_until+.00001: return
 	guard_until = -1.
 	guard_flash = .55
 	cooldown[guard_button] = maxf(0.,cooldown[guard_button]-.35*delay[guard_button])
-	var at = hero-direction*23.-Vector2(0,52)
+	var at = chest-(direction*23.+Vector2(0,52))*feet.stature
 	sound.perfect_guard(at)
 	illuminate(at,GOLD,1.1)
 	fx("impact",at,GOLD,.23,[direction.angle(),true,hero.y-at.y])
@@ -709,7 +715,7 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 	if not m.awake: m.repath = 0.
 	m.awake = true
 	m.flash = .125
-	var height = [43.,48.,55.,76.][m.k]
+	var height = CHEST[m.k]
 	var point = m.p-Vector2(0,height) if contact==Vector2.INF else contact
 	m.reaction = hero.direction_to(m.p)
 	var impact_axis = m.reaction
@@ -1132,11 +1138,11 @@ func sweep_melee(previous_root,dt):
 		for m in mobs:
 			if m.hp<=0 or m in touched or hero.distance_squared_to(m.p)>190.*190.: continue
 			if Vector2.from_angle(attack_dir).dot(hero.direction_to(m.p))<.04: continue
-			var center = m.p-Vector2.DOWN*[43.,48.,55.,76.][m.k]
-			var spine = Vector2.DOWN*[13.,11.,17.,31.][m.k]
+			var center = m.p-Vector2.DOWN*CHEST[m.k]
+			var spine = Vector2.DOWN*SPINE[m.k]
 			var pair = Geometry2D.get_closest_points_between_segments(hand,tip,center-spine,center+spine)
 			var nearest = pair[0]
-			var radius = [19.,20.,20.,35.][m.k]+(4. if heavy else 0.)
+			var radius = RADIUS[m.k]+(4. if heavy else 0.)
 			if nearest.distance_squared_to(pair[1])>radius*radius: continue
 			if not world.clear_line(hero,m.p): continue
 			if touched.is_empty():
@@ -1312,6 +1318,9 @@ func advance_hero(input,dt):
 	else:
 		hero = world.move(hero,displacement)
 		if pending:
+			# The stick can reverse on the same frame as the press, before
+			# velocity catches up. Give up the rest of the automatic step.
+			if step.dot(input)<-.2*step.length(): step = Vector2.ZERO
 			var phase = 1.-swing/duration
 			var move = smoothstep(0.,release_phase,phase)-smoothstep(0.,release_phase,phase-dt/duration)
 			hero = world.move(hero,step*move)
@@ -1476,6 +1485,7 @@ func surge_turn(m,dt):
 func enemy_turn(m,dt):
 	var distance = hero.distance_to(m.p)
 	var patrol = m.patrol
+	m.flash = maxf(0.,m.flash-dt)
 	if distance>640. and m.awake:
 		m.awake = false
 		m.surge = 0.
@@ -1521,7 +1531,6 @@ func enemy_turn(m,dt):
 		return
 	patrol.alert(dt)
 	m.repath -= dt
-	m.flash -= dt
 	m.slow -= dt
 	m.wait -= dt
 	m.recover -= dt
@@ -1531,11 +1540,17 @@ func enemy_turn(m,dt):
 		# during the warning should never make him appear to re-aim.
 		var facing = m.surge_angle if m.surge>0. and area==world.CITY else m.p.angle_to_point(hero)
 		m.dir = rotate_toward(m.dir,facing,11.*dt)
-	m.p = world.move(m.p,m.push*dt)
-	m.push = m.push.move_toward(Vector2.ZERO,1200*dt)
+	# Integrate the decelerating impulse only up to the stop. A recoil
+	# or moth dive should cover the same distance at 20 and 120 Hz.
+	if not m.push.is_zero_approx():
+		var coast = minf(dt,m.push.length()/1200.)
+		var after = m.push.move_toward(Vector2.ZERO,1200.*dt)
+		m.p = world.move(m.p,(m.push+after)*(.5*coast))
+		m.push = after
 	if m.wind>0:
 		m.wind -= dt
-		if m.wind<=0:
+		if m.wind<=.00001:
+			m.wind = 0.
 			m.recover = .29 if m.k==3 else .22
 			sound.emit_at("attack"+str(m.k),m.p,0.,1.,.07,2)
 			if m.has("species"):
@@ -1546,7 +1561,10 @@ func enemy_turn(m,dt):
 			if m.k==2:
 				var socket = oracle_socket(m)
 				var base = Vector2(socket.x,m.p.y+sin(m.dir)*40.)
-				var heading = base.direction_to(m.aim) if m.p.distance_to(m.aim)>85. else Vector2.from_angle(m.dir)
+				# Aim from the actual crystal at the locked mark. If the
+				# staff crossed the mark, the launch sweep already covered it.
+				var heading = Vector2.from_angle(m.dir)
+				if (m.aim-base).dot(heading)>0.: heading = base.direction_to(m.aim)
 				projectile(m.p,heading,176,damage,RED,true,0,-1,base,socket)
 				patrol.flank(self,m)
 			else:
@@ -1626,17 +1644,29 @@ func enemy_turn(m,dt):
 # Follow committed attacks, not aggro. A short hold bridges combo gaps
 # and hit stop. Chase and patrol never start a reveal.
 func advance_mobs(dt):
+	move_enemies(dt)
+	combat_visibility(dt)
+
+func move_enemies(dt):
+	for m in mobs:
+		if m.hp<=0: continue
+		var stride = m.stride
+		enemy_turn(m,dt)
+		sound.motion(m,stride,dt)
+		if screen!="": return
+
+func combat_visibility(dt):
 	var engaged = swing>0.
 	for m in mobs:
-		if m.hp>0:
-			var stride = m.stride
-			enemy_turn(m,dt)
-			sound.motion(m,stride,dt)
-			var attacking = m.wind>0. or m.surge>0. or m.recover>0.
-			engaged = engaged or attacking
-			if attacking or m.exposure>0.:
-				m.exposure = move_toward(m.exposure,float(attacking),dt/(.11 if attacking else .29))
-		if screen!="": return
+		if m.hp<=0: continue
+		var attacking = m.wind>0. or m.surge>0. or m.recover>0.
+		engaged = engaged or attacking
+		# A ranged hit can precede aggro. Reveal that recoil locally
+		# without opening a second window on the distant knight.
+		var reacting = m.flash>0.
+		if attacking or reacting or m.exposure>0.:
+			var fade = .055 if reacting else (.11 if attacking else .29)
+			m.exposure = move_toward(m.exposure,float(attacking or reacting),dt/fade)
 	if engaged: reveal_until = maxf(reveal_until,clock+.13)
 	var open = clock<reveal_until
 	combat_view = move_toward(combat_view,float(open),dt/(.09 if open else .38))
@@ -1659,7 +1689,18 @@ func first_contact(s,start,end):
 		if t<0. or t>=best or not world.clear_line(start,m.p): continue
 		best = t
 		victim = m
-	return victim
+	if victim==null: return null
+	return [victim,best]
+
+# Follow the visible missile to its entry point. For socket sweeps,
+# large foes or a grazing shot, keep the flash on the torso silhouette.
+func shot_impact(m,s,entry,age):
+	var lift = lerpf(s.lift,40.,smoothstep(0.,.16,age))
+	var point = entry-Vector2.DOWN*lift
+	var center = m.p-Vector2.DOWN*CHEST[m.k]
+	var spine = Vector2.DOWN*SPINE[m.k]
+	var axis = Geometry2D.get_closest_point_to_segment(point,center-spine,center+spine)
+	return axis+(point-axis).limit_length(RADIUS[m.k])
 
 func advance_shot(s,dt):
 	var start = s.source if s.launching else s.p
@@ -1693,9 +1734,12 @@ func advance_shot(s,dt):
 			return
 	else:
 		while true:
-			var m = first_contact(s,start,end)
-			if m==null: break
-			hit(m,s.dmg,63,s.c,Vector2.INF,s.item,false,s.v)
+			var contact = first_contact(s,start,end)
+			if contact==null: break
+			var m = contact[0]
+			var age = maxf(0.,2.1-s.t-(1.-contact[1])*dt)
+			var point = shot_impact(m,s,start.lerp(end,contact[1]),age)
+			hit(m,s.dmg,63,s.c,point,s.item,false,s.v)
 			if s.relic==Gear.Weapon.DAWNSTRING:
 				s.struck.append(m)
 				fx("solar_spark",m.p,GOLD,.25)
@@ -1708,7 +1752,7 @@ func advance_shot(s,dt):
 							other.slow = 3.2
 							other.bound = false
 						hit(other,s.dmg*.78,46.,ICE)
-			illuminate(m.p-Vector2(0,38),s.c,.62)
+			illuminate(point,s.c,.62)
 			s.t = 0.
 			return
 	if blocked:
@@ -1784,7 +1828,7 @@ func _process(elapsed):
 					fx("thunder",m.p,VIOLET,.29)
 	if fields: update_fields(dt)
 	grove.tick(self)
-	advance_mobs(dt)
+	move_enemies(dt)
 	if screen!="": return
 	for s in shots.duplicate():
 		advance_shot(s,dt)
@@ -1796,6 +1840,8 @@ func _process(elapsed):
 		if f.kind in ["rush","spear"]: advance_rush(f,1.-f.t/f.life)
 		f.p += f.v*dt
 		if f.t<=0: effects.erase(f)
+	# Include projectile and rush contacts in the frame that draws them.
+	combat_visibility(dt)
 	for d in drops.duplicate(): advance_drop(d,dt)
 	potions.advance(self,dt)
 	mobs = mobs.filter(func(m): return m.hp>0)

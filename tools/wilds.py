@@ -759,7 +759,10 @@ def landscape(dark, data):
         (72, 507, 2),
         (173, 548, 2),
     ]:
-        add("oak" + str(k + 3 if dark and k < 2 else 8 if dark else k), x, y, 0.87)
+        # Step down from the tall western grove to two younger trees
+        # below the arrival mosaic, leaving the knight and potion clear.
+        scale = {507: .65, 548: .34}.get(y, .87)
+        add("oak" + str(k + 3 if dark and k < 2 else 8 if dark else k), x, y, scale)
     add(f"pillar{dark}_2", 293, 206)
     add(f"pillar{dark}_0", 252, 294)
     add(f"fire{dark}", 364, 234)
@@ -810,6 +813,11 @@ def landscape(dark, data):
         if over_span or covers_cache or (abs(x - gx) < 397 and -165 < y - gy < (537 if tree else 385)):
             occupied.append((x, y))
             continue
+        # Projected sightlines at Fern Hollow, Lion's Rest, Glassmere
+        # and Highwatch. The original spacing remains reserved for each.
+        if tree and not dark:
+            z = {(137, 1340): .43, (1378, 1242): .38, (1079, 1569): .58,
+                 (2496, 1774): .58, (2289, 387): .58}.get((x, y), z)
         add(key, x, y, z)
     for sign in (-1, 1):
         x, y = data["exit"]

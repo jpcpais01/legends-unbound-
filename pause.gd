@@ -166,8 +166,10 @@ func icon(a,p,kind,c):
 			stroke(a,p,[-3,-10,-3,7],c)
 			stroke(a,p,[4,-7,4,10],c)
 		"Gear":
-			stroke(a,p,[-9,-7,0,-10,9,-7,8,2,5,7,0,11,-5,7,-8,2,-9,-7],c)
-			a.diamond(p,4,c)
+			a.draw_arc(p+Vector2(0,-5),5,PI,TAU,10,c,1.8,true)
+			stroke(a,p,[-10,-5,10,-5,9,9,-9,9,-10,-5],c)
+			stroke(a,p,[-10,-2,0,2,10,-2],c)
+			a.diamond(p+Vector2(0,2),3,c)
 		"Controls":
 			a.ring(p,10.,c,1.7)
 			a.draw_circle(p+Vector2(3,-3),4.,c,true,-1,true)
@@ -218,7 +220,9 @@ func button(a,box,text,primary=false,with_icon=true):
 func journey(a):
 	var w = a.world
 	a.draw_texture_rect_region(REGIONS,Rect2(59,47,401,96),Rect2(0,136*a.area,680,136))
-	a.draw_rect(Rect2(59,47,401,96),Color("09101d26"))
+	# Keep long place names legible over the sunlit part of the painting.
+	a.draw_polygon(PackedVector2Array([Vector2(59,47),Vector2(460,47),Vector2(460,143),Vector2(59,143)]),
+		PackedColorArray([Color(BASE,.15),Color(BASE,.06),Color(BASE,.38),Color(BASE,.72)]))
 	for x in [84,90]: a.draw_rect(Rect2(x,70,3,13),ACTIVE)
 	left(a,103,76,"P A U S E D",13,ACTIVE)
 	left(a,82,111,w.location if w.location!="" else PLACES[a.area],28,PAPER,true,273)
@@ -281,9 +285,11 @@ func audio(a):
 		a.diamond(point,1.8,c)
 	var muted = a.gear.muted
 	var tint = Color("ffaf86") if muted else ACTIVE
-	icon(a,Vector2(500,371),"Unmute" if muted else "Mute",tint)
-	left(a,525,371,"Unmute all" if muted else "Mute all",16,tint)
-	a.label(RESET.get_center(),"Reset levels",15,SOFT)
+	a.draw_rect(MUTE,Color("3c302e") if muted else Color("1b2735"))
+	a.draw_rect(RESET,Color("1b2735"))
+	icon(a,Vector2(520,371),"Unmute" if muted else "Mute",tint)
+	left(a,545,371,"Unmute all" if muted else "Mute all",16,tint)
+	a.label(RESET.get_center(),"Reset levels",15,PAPER)
 
 func video(a):
 	for i in VIDEO.size():
@@ -316,9 +322,7 @@ func draw(a):
 		var box = tab_box(i)
 		var c = ACTIVE if tab==i else SOFT
 		var p = box.get_center()
-		if tab==i:
-			a.draw_rect(box,Color("202b37"))
-			a.draw_rect(Rect2(box.position.x,box.end.y-2,box.size.x,2),ACTIVE)
+		tab_face(a,box,tab==i)
 		icon(a,p-Vector2(57 if i else 43,0),TABS[i],c)
 		a.label(p+Vector2(16,0),TABS[i],19,c,true)
 	if tab==0: audio(a)
@@ -329,9 +333,19 @@ func draw(a):
 	button(a,GEAR,"Gear")
 	button(a,CONTROLS,"Controls")
 	button(a,RESUME,"Resume",true)
+	frame_rim(a,frame)
+
+func frame_rim(a,frame):
 	a.draw_rect(frame,Color("9e8058"),false,1.5)
 	for x in [-1,1]:
 		for y in [-1,1]:
 			var p = frame.get_center()+frame.size*.5*Vector2(x,y)
 			stroke(a,p,[-x*32,0,-x*8,0,0,-y*8,0,-y*28],ACTIVE,1.3)
 			a.diamond(p,3,ACTIVE)
+
+func tab_face(a,box,selected):
+	if selected:
+		a.draw_rect(box,Color("202e3d"))
+		a.draw_rect(Rect2(box.position.x,box.end.y-2,box.size.x,2),ACTIVE)
+	else:
+		a.draw_rect(Rect2(box.position.x,box.end.y-1,box.size.x,1),RULE)

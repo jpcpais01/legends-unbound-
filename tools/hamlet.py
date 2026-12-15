@@ -12,7 +12,8 @@ def shade(c, n):
 
 
 class Building:
-    def __init__(self):
+    def __init__(self,style=3):
+        self.style = style
         self.im = Image.new('RGBA',(480,780))
         self.pen = ImageDraw.Draw(self.im)
         self.rng = Random(935)
@@ -87,24 +88,145 @@ class Building:
         for n in range(0,21,2):
             self.stroke(INK,[outer[n],inner[n]])
         self.stroke('ffe4a0',outer[8:])
-        for u in range(1-r,r,6 if door else 5):
-            top=b+rise+int((r*r-u*u)**.5)
-            if door:
-                self.stroke(INK,[f(x+u,b),f(x+u,top)],2)
-                self.stroke(EDGE,[f(x+u+1,b),f(x+u+1,top)])
-            else:
-                self.stroke('cf7432',[f(x+u,b+2),f(x+u,top-3)],3)
-                self.stroke('ffdf80',[f(x+u,b+6),f(x+u,top-6)])
-        for h in [b+rise*.33,b+rise*.86]:
-            self.stroke(INK,[f(x-r,h),f(x+r,h)],5 if door else 2)
-            if door:
-                for u in range(-r+4,r,8):
-                    self.stroke(BRASS,[f(x+u,h+1),f(x+u+1,h+1)],2)
+        # Set the glass back inside a bevel. A fan of hammered lead
+        # sits over the transom, with smaller, uneven panes below it.
+        def line(c,u,y,v,z,w=1):
+            self.stroke(c,[f(x+u,b+y),f(x+v,b+z)],w)
+        lit = ['ffcb62','ffe7a0','e69349','fff3bc']
+        blue = ['517a80','8ba393','71b1ba','4b6076']
+        glass = lit if (self.style+int(x>0))%3 else blue
+        base = rise if door else rise-4
+        for a in range(8):
+            lo,hi=a*pi/8,(a+1)*pi/8
+            def pane(t):
+                return f(x+(r-2)*cos(t),b+rise+(r-2)*sin(t))
+            pts = [f(x,b+base)]+[pane(lo+(hi-lo)*q/4) for q in range(5)]
+            self.fill(glass[a%4],pts)
+            self.stroke(INK,pts[:2],2)
+        line(INK,-r,base,r,base,4)
+        line(BRASS,-r,base+1,r,base+1)
         if door:
-            a,d=f(x+16,b+45)
-            self.pen.ellipse((a-4,d-4,a+4,d+4),'#201827','#e7ac55',2)
-        self.stroke(INK,[f(x-r-9,b-2),f(x+r+9,b-2)],5)
-        self.stroke(GOLD,[f(x-r-9,b),f(x+r+9,b)],2)
+            for u in range(-r+2,r-2,5):
+                self.fill(OAK,[f(x+u,b+3),f(x+u+4,b+3),f(x+u+4,b+base-3),f(x+u,b+base-3)],self.rng.randint(-9,12))
+                line('a76740',u,4,u,base-3)
+            for h in (12,base-12):
+                line(INK,-r,h,r,h,6)
+                line('7d6855',-r,h+2,r,h+2)
+                for u in range(-r+4,r,8):
+                    line(BRASS,u,h,u+1,h,2)
+            line(INK,0,1,0,base,3)
+            for size,c in [(12,INK),(10,BRASS),(8,'452333'),(5,GOLD)]:
+                self.fill(c,[f(x+u,b+base*.53+v) for u,v in [(0,size),(size*.7,0),(0,-size),(-size*.7,0)]])
+            for s in (-1,1):
+                a,d=f(x+s*12,b+base*.52)
+                self.pen.ellipse((a-3,d-3,a+3,d+4),'#201827','#d1904e',2)
+                self.pen.point((a-1,d-3),'#ffedbf')
+        else:
+            for col in (-1,1):
+                u=col*(r-2)
+                for j in range(3):
+                    y=3+(base-5)*j/3
+                    z=3+(base-5)*(j+1)/3
+                    self.fill(glass[(j+col)%4],[f(x+v,b+w) for v,w in [(0,y),(u,y),(u,z),(0,z)]],-15*j)
+                    line('613a38',0,y,u,z)
+                    line('613a38',0,z,u,y)
+                    line(INK,0,y,u,y,2)
+            line(INK,0,0,0,base,3)
+            line(EDGE,-1,2,-1,base)
+        for u in (-r-5,r+5):
+            line(INK,u,1,u,rise,7)
+            line('9a6950',u,1,u,rise,5)
+            line('d3a877',u-1,2,u-1,rise)
+            for y in (5,rise-3):
+                line(INK,u-4,y,u+4,y,4)
+                line('edc180',u-4,y+1,u+4,y+1)
+        line(INK,-r-9,-3,r+9,-3,6)
+        line('bc8b59',-r-9,-2,r+9,-2,3)
+        line('ffe2a0',-r-9,0,r+9,0)
+
+    def eaves(self,r,b):
+        for side in range(2):
+            f=self.face(side,r)
+            for w,c in [(16,'553139'),(10,'342435'),(6,INK)]:
+                self.fill(c,[f(-r,b),f(r,b),f(r,b-w),f(-r,b-w)])
+            for u in range(-r+4,r,16):
+                for c,width in [(INK,8),(OAK,5),(EDGE,2)]:
+                    self.stroke(c,[f(u,b-14),f(u,b)],width)
+                self.stroke('e1af71',[f(u-2,b-10),f(u+2,b-10)])
+
+    def chimney(self,r,b,h):
+        # Paired clay pots on a ringed brick stack. The base follows
+        # the fall of the roof, with a folded lead apron on each side.
+        cx,cy = [(24,46),(-43,-9),(-36,-12)][self.style]
+        def p(u,v,z):
+            return self.xy(cx+u,cy+v,b+z)
+        def slate(u,v):
+            return h*(1-max(abs(cx+u),abs(cy+v))/r)
+        def course(t,z,depth,c):
+            for side in range(2):
+                def pt(u,v):
+                    return p(-t,u,v) if not side else p(u,t,v)
+                hi=[pt(-t,z),pt(t,z)]
+                self.fill(c,hi+[pt(t,z-depth),pt(-t,z-depth)],-42*side)
+                self.stroke('ddb28b' if not side else '916458',hi)
+            self.fill('a87e6b',[p(x,y,z) for x,y in [(-t,-t),(t,-t),(t,t),(-t,t)]])
+        for r0,tone in [(16,INK),(13,'56485a')]:
+            self.fill(tone,[p(x,y,slate(x,y)) for x,y in [(-r0,-r0),(r0,-r0),(r0,r0),(-r0,r0)]])
+        top=h+4
+        for side in range(2):
+            def wall(u,z):
+                return p(-10,u,z) if not side else p(u,10,z)
+            def floor(u):
+                return slate(-10,u) if not side else slate(u,10)
+            bottom=min(floor(10),floor(-10))
+            for j in range(top,int(bottom)-7,-6):
+                split=6 if ((top-j)//6)%2 else -5
+                for l,q in [(-10,split),(split,10)]:
+                    def stone(u,v):
+                        return wall(u,max(floor(u),v))
+                    pts=[stone(l,j),stone(q,j),stone(q,j-6),stone(l,j-6)]
+                    self.fill('b26d51' if not side else '643846',pts,self.rng.randint(-13,15))
+                    self.stroke('58333a',pts[:3])
+                    self.stroke('d99673' if not side else '97604a',[stone(l+1,j-1),stone(q-1,j-1)])
+        course(12,top-12,5,'85503f')
+        course(14,top,9,'ba8262')
+        course(15,top+3,4,'dfb685')
+        # Clay flues sit in a recessed stone cap. The warm rim faces west.
+        for r,tone in [(14,'ebbe84'),(12,'422b37'),(10,'805447')]:
+            self.fill(tone,[p(x,y,top+4) for x,y in [(-r,-r),(r,-r),(r,r),(-r,r)]])
+        for u in (6,-6):
+            x,y=p(u,0,top+4)
+            self.pen.ellipse((x-7,y-4,x+7,y+4),'#40232d')
+            self.pen.rectangle((x-5,y-17,x+5,y),'#7f3834','#261b26')
+            self.pen.line([(x-3,y-1),(x-3,y-17)],'#e09252',2)
+            self.pen.line([(x+3,y-1),(x+3,y-17)],'#512635',2)
+            for k,tone in [(4,'#402333'),(2,'#b26644'),(0,'#efb87a')]:
+                self.pen.ellipse((x-7,y-21+k,x+7,y-13+k),tone)
+            self.pen.ellipse((x-5,y-20,x+5,y-15),'#241d27','#8c4c39')
+
+    def dormer(self,r,b,h,side):
+        # The little gable rises on the slope opposite the chimney.
+        f=self.face(side,r-15)
+        u=0 if self.style else -5
+        level=b+round(15*h/r)
+        def p(x,y):
+            return f(u+x,level+y)
+        g=self.face(side,r-47)
+        ridge=g(u,level+62)
+        # Cheek and a swept copper roof, tucked into the main tiles.
+        end = 1 if not side else -1
+        self.fill('4e3133',[p(23*end,0),p(23*end,36),ridge])
+        self.fill(INK,[p(-23,0),p(23,0),p(23,35),p(0,63),p(-23,35)])
+        self.fill('b88761' if not side else '855052',[p(-20,2),p(20,2),p(20,34),p(0,59),p(-20,34)])
+        self.opening(f,u,level+5,21,8)
+        self.fill('344252',[p(27*end,32),ridge,p(0,66)])
+        for k in range(1,6):
+            self.stroke('506772',[p(4*k*end,62-5*k),ridge])
+        for w,c in [(8,INK),(5,'95613f'),(2,GOLD)]:
+            self.stroke(c,[p(-27,32),p(0,66),p(27,32)],w)
+        self.stroke(GOLD,[p(0,66),ridge])
+        self.stroke(INK,[p(-25,0),p(25,0)],6)
+        self.stroke('cc9965',[p(-25,2),p(25,2)],2)
 
     def garden(self,f,u,v,length):
         # Flowering ivy clings to the cool sides of the timber joints.
@@ -134,24 +256,41 @@ class Building:
             def tile(t,q):
                 return tuple(round((u*(1-q)+v*q)*(1-t)+w*t) for u,v,w in zip(a,c,peak))
             self.fill(INK,[a,c,peak])
-            count=max(5,h//8)
-            for i in range(count):
-                high,low=(i+1)/count,i/count
-                m=max(1,int(r*(1-low)/7))
-                for j in range(m):
-                    l,rr=j/m,(j+1)/m
-                    pts=[tile(low,l),tile(low,rr),tile(high,rr),tile(high,l)]
-                    self.fill(['405163','2c2a43'][side],pts,self.rng.randint(-12,13))
-                    self.stroke('1d1b2b',pts[:3])
-                    if not (i+j)%3:
-                        self.stroke('61757a' if not side else '494562',[tile(low+.35/count,l),tile(low+.35/count,(rr+l)*.5)])
-                    if (i+j)%4==2:
-                        self.stroke('222337',[tile(low+.6/count,l),tile(low+.66/count,rr)])
-                    self.stroke(['819593','52485e'][side],[tile(low+.14/count,l),tile(low+.14/count,rr)])
+            colors=[('a95136','58333a'),('397772','28374d'),('866056','473743'),('4b6176','2c2d48')]
+            base=colors[self.style][side]
+            # Project staggered scales onto a continuous hip. Clip each
+            # course against the hips so vertical joints never form rays.
+            count=max(5,h//9)
+            rng=Random(235+100*self.style+side)
+            for i in reversed(range(count)):
+                low,high=i/count,(i+1)/count
+                def scale(t,q):
+                    u=.5+(q-.5)/max(.0001,1-t)
+                    return tile(t,max(0.,min(1.,u)))
+                n=14
+                for j in range(-1,n):
+                    l=(j+(i%2)*.5)/n
+                    rr=l+1/n
+                    if rr<low*.5 or l>1-low*.5: continue
+                    v=low+.23/count
+                    edge=[scale(v,l),scale(low,l+.015),scale(low,rr-.015),scale(v,rr)]
+                    pts=edge+[scale(high,rr),scale(high,l)]
+                    color=rng.randrange(-11,14)+round(9*low)
+                    self.fill(base,pts,color)
+                    self.stroke('392330' if not side else '211d2b',edge)
+                    self.stroke('51303a' if not side else '2b2332',[pts[0],pts[-1]])
+                    self.pen.line([scale(low+.13/count,l+.014),scale(low+.13/count,rr-.014)],
+                                  shade(base,color+(31 if not side else 18)))
+                    if rng.randrange(4)==0:
+                        self.pen.line([scale(v,l+.017),scale(low+.41/count,l+.03)],shade(base,color+24))
             for p in (a,c):
-                self.stroke(INK,[p,peak],6)
-                self.stroke(BRASS,[p,peak],3)
-                self.stroke(GOLD,[p,peak])
+                for w,tone in [(7,INK),(5,'95613f'),(2,'e09c56'),(1,'ffe8a6')]:
+                    self.stroke(tone,[p,peak],w)
+            for w,tone in [(6,INK),(4,OAK),(1,'edbd71')]:
+                self.stroke(tone,[a,c],w)
+        if self.style<3:
+            if self.style!=1: self.dormer(r,b,h,0 if not self.style else 1)
+            self.chimney(r,b,h)
         for w,c in [(5,INK),(3,BRASS),(1,GOLD)]:
             self.stroke(c,[peak,self.xy(at,0,b+h+32)],w)
         x,y=peak
