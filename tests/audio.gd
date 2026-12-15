@@ -39,7 +39,7 @@ func run():
 		var digest = FileAccess.get_sha256(path)
 		if digest.is_empty(): valid = false
 		hashes[digest] = true
-	check(valid and hashes.size()==168,"168 distinct playable cues with only scores and ambience looping")
+	check(valid and hashes.size()==174,"174 distinct playable cues with only scores and ambience looping")
 	check(AudioServer.get_bus_effect(0,0) is AudioEffectHardLimiter and AudioServer.get_bus_effect(1,0) is AudioEffectReverb,"limiter and room enabled")
 	var initial_room = AudioServer.get_bus_effect(1,0).wet
 	for fps in [20,30,60,120]:
