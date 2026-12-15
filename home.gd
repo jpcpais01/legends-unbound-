@@ -80,6 +80,7 @@ func layer(texture, depth, shader=null):
 func _ready():
 	add_child(updates)
 	gear.restore()
+	gear.apply_settings()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sky = layer(preload("res://art/horizon.png"),-4,preload("res://art/dawn.gdshader"))
 	sky.material.set_shader_parameter("clouds",preload("res://art/clouds.png"))
@@ -354,7 +355,7 @@ func _process(elapsed):
 		if fade==0. and not fading_out and view in [View.PLAY,View.VAULT]:
 			arena.set_process_input(true)
 			arena.set_process(view==View.PLAY)
-		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(&"Score"),-fade*23.)
+		gear.apply_level(0,-fade*23.)
 	if view not in [View.PLAY,View.VAULT]:
 		# Reduced motion omits camera moves and flying particles. The
 		# landscape keeps breathing unless Still was explicitly selected.
@@ -446,13 +447,7 @@ func activate(index):
 			prologue.stream_paused = gear.muted
 			arena.sound.muted = gear.muted
 		elif index==1:
-			if gear.still_title:
-				gear.still_title = false
-				gear.reduced_motion = false
-			elif gear.reduced_motion:
-				gear.still_title = true
-			else:
-				gear.reduced_motion = true
+			gear.set_motion((gear.motion_mode()+1)%3)
 		elif index==2:
 			view = View.UPDATES
 			arena.sound.ui("open")

@@ -654,7 +654,7 @@ func run():
 	pos = a.hero
 	a._process(.05)
 	check(a.screen=="pause" and a.hero==pos,"pause")
-	touch(0,Vector2(480,335))
+	touch(0,a.pause_menu.RESUME.get_center())
 	a.reset()
 	for region in 4:
 		var w = a.world

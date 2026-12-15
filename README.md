@@ -10,6 +10,15 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore five regions with 74 named locations, 14 bridges, four meadow fords and 14 treasure chests.
 
+## Pause and settings in v0.19.4
+
+Tap **Pause** to see your objective, health, treasure count and remaining skill cooldowns. Open **Map** to set a route or **Gear** to change equipment. Closing either returns to pause. **Resume** continues the fight. **Home** keeps the encounter available while the app stays open.
+
+- **Audio** has four independent sliders. Music covers both the title and the journey. Sound effects covers combat and interface sounds. Ambience controls the landscape and wildlife. Steps & armor controls your boots, mail and grass rustle. Tap or drag a bar to hear the change, then release to save. **Mute all** keeps the levels you chose. **Reset levels** restores the original mix.
+- **Graphics** lets you cap the frame rate at 30 or 60 FPS and set camera shake to Off, Low or Full. Full world detail is the default. Light simplifies river lighting and skips small wildlife, drifting leaves and dust. Both modes retain combat warnings and water wakes. Reduced motion limits camera moves and ambient animation. Still also freezes the title landscape.
+- Preferences are shared between the campaign and temporary map tests. Test loot and progress remain separate.
+- On a keyboard use **P** or **Escape** to pause, **Tab** to change tabs, up and down to select a row, and left and right to adjust it. **Space** toggles mute in Audio. **M**, **I** and **H** open Map, Gear and Home. Press **Enter** to resume.
+
 ## Branches and treasure in v0.19.3
 
 Walk beside the river in the Sunmeads and watch the nearer boughs slide past the trunk. The outer leaves move in small groups while the roots stay planted. Meadow firs have individual tiers of sweeping branches. Along Starfall Strand, look for poppies beneath the cypresses.
@@ -146,7 +155,7 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 - The button left of Attack (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Step outside the red warning marks before the enemy strikes.
 - Flame Rush, Cyclone, Aftershock and Solar Flare can ignite dry grass. Flames spread to neighboring clumps and hurt grounded enemies. Tidal Heal extinguishes fires. Ice Cleave and Glacial Seed chill the grass and prevent immediate reignition.
 - Drops tumble to the ground, bounce and hover briefly before flying to the hero. Rarer finds fall from higher up, shine more brightly and hover longer. Epic and Legendary items show a small name banner. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Switch between Arsenal and Relic weapons to see all 12 weapons. Tap a locked item to read its ability. Duplicate drops improve its rank. Bosses drop two weapon ranks.
-- Use pause (P or Escape) for the equipped skill names, guard timing and sound. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Resume** returns to the current region’s entrance, last shrine, mirror, Saffron Pass or the final gate. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
+- Use pause (P or Escape) for your current objective, skill cooldowns, guard timing, audio and graphics. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Resume** returns to the current region’s entrance, last shrine, mirror, Saffron Pass or the final gate. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
 
 ![Routes across the Dawnwild](docs/routes.png)
 
@@ -332,6 +341,8 @@ for suite in tracks insects litter fauna shoal; do
     XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s "tests/$suite.gd" || exit 1
 done
 ```
+
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --audio-driver Dummy -s tests/pause.gd` with a graphical display to test the pause controls. It checks audio buses, multitouch, mouse and keyboard input, four viewport shapes, camera shake, light water rendering, save migration and nested menu navigation.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/chests.gd` to check the opening, range, light, reward, repeat visits and save recovery for every chest.
 

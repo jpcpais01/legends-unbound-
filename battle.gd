@@ -113,6 +113,7 @@ var look_ahead = Vector2.ZERO
 var gate_view = 0.
 var guardian = null
 var screen = ""
+var pause_menu = preload("res://pause.gd").new()
 var slot = 0
 var page = 0
 var inspected = -1
@@ -136,6 +137,7 @@ var bottom_left = Vector2.ZERO
 var bottom_right = Vector2.ZERO
 
 func update_layout():
+	pause_menu.finish(self)
 	var viewport = get_viewport_rect()
 	extra = (viewport.size-DESIGN_SIZE)*.5
 	position = extra-camera
@@ -159,6 +161,7 @@ func _ready():
 		hero_start[state] = hero_length
 		hero_length += int(frames.hero_clips[state])
 	gear.restore()
+	gear.apply_settings()
 	sound.muted = gear.muted
 	add_child(sound)
 	reset(true)
@@ -291,7 +294,7 @@ func follow(dt):
 	# Snap the world translation to display pixels, including at fractional
 	# screen scales. Nearest sampling then stays locked to the same texels.
 	var pixels = get_viewport().get_screen_transform().get_scale()
-	var pan = focus_point+Vector2(sin(clock*135),cos(clock*169))*shake
+	var pan = focus_point+Vector2(sin(clock*135),cos(clock*169))*shake*[0.,.35,1.][gear.camera_shake]
 	camera = (pan*pixels).round()/pixels
 	position = extra-camera
 
@@ -392,6 +395,11 @@ func dict_mob(p,k,health):
 	}
 
 func change_screen(s):
+	pause_menu.finish(self)
+	# Map and vault opened from pause return there, never into live combat.
+	if pause_menu.nested and s=="" and screen in ["map","bag"]: s = "pause"
+	pause_menu.nested = screen=="pause" and s in ["map","bag"] and not on_title
+	if s=="pause": pause_menu.cursor = -1
 	if on_title and screen=="bag" and s=="":
 		home_requested.emit()
 		return
@@ -418,6 +426,7 @@ func _notification(what):
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if screen in ["","bag","pause","map"]: change_screen("pause" if screen=="" else "")
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		pause_menu.finish(self)
 		if started and screen == "":
 			change_screen("pause")
 
@@ -465,25 +474,17 @@ func menu_click(p):
 				gear.save()
 			else: sound.ui("locked")
 		return
-	if screen=="pause" and Rect2(354,426,252,48).has_point(p) and home_requested.has_connections():
-		home_requested.emit()
+	if screen=="pause":
+		pause_menu.press(self,p)
 	elif Rect2(354,310,252,55).has_point(p):
-		if screen == "pause":
-			change_screen("")
-		else:
-			if screen == "won":
-				gear.cycle += 1
-				gear.journey.clear()
-				gear.save()
-				area = 0
-			reset()
-	elif Rect2(354,373,252,50).has_point(p):
-		if screen == "pause":
-			gear.muted = not gear.muted
-			sound.muted = gear.muted
-			sound.ui("select")
+		if screen == "won":
+			gear.cycle += 1
+			gear.journey.clear()
 			gear.save()
-		elif screen=="won":
+			area = 0
+		reset()
+	elif Rect2(354,373,252,50).has_point(p):
+		if screen=="won":
 			change_screen("")
 		elif screen=="lost":
 			reset()
@@ -492,6 +493,9 @@ func menu_click(p):
 
 func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
+		if screen=="pause":
+			pause_menu.key(self,e)
+			return
 		if e.keycode in [KEY_ESCAPE,KEY_P,KEY_I,KEY_B,KEY_M]:
 			if screen in ["","pause","bag","map"]:
 				change_screen(("map" if e.keycode==KEY_M else "bag" if e.keycode in [KEY_I,KEY_B] else "pause") if screen == "" else "")
@@ -505,6 +509,15 @@ func _input(e):
 	if not mouse and not (e is InputEventScreenTouch or e is InputEventScreenDrag): return
 	var id = -1 if mouse else e.index
 	var p = e.position-extra
+	if screen=="pause":
+		if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT: return
+		if e is InputEventScreenDrag or e is InputEventMouseMotion:
+			pause_menu.slide(self,id,p.x)
+		elif e.pressed:
+			pause_menu.press(self,p,id)
+		elif id==pause_menu.pointer:
+			pause_menu.finish(self,true)
+		return
 	if e is InputEventScreenDrag or e is InputEventMouseMotion:
 		if screen=="bag" and id==inspect_touch:
 			inspect_yaw = wrapf(inspect_yaw-e.relative.x*.024,-PI,PI)
@@ -1504,8 +1517,9 @@ func _process(elapsed):
 		dt -= stop
 		if dt<=0: return
 	clock += dt
-	fauna.advance(self,dt)
-	shoal.advance(self,dt)
+	if gear.detail:
+		fauna.advance(self,dt)
+		shoal.advance(self,dt)
 	arrival = maxf(0.,arrival-dt)
 	var v = Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized()
 	if stick.length()>.09: v = stick.normalized()*clampf((stick.length()-.09)*1.18,0.,1.)

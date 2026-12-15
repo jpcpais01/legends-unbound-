@@ -190,20 +190,21 @@ func _draw():
 	ground.material.set_shader_parameter("flare_at",flash_at)
 	ground.material.set_shader_parameter("origin",position)
 	ground.material.set_shader_parameter("phase",clock)
+	ground.material.set_shader_parameter("full_detail",gear.detail)
 	for shader in [ground.material,material]:
 		shader.set_shader_parameter("pulse",pulse)
 		shader.set_shader_parameter("flare_color",Vector3(flash_color.r,flash_color.g,flash_color.b))
 	tracks.draw(self,view,gear.reduced_motion)
-	shoal.draw(self,view)
+	if gear.detail: shoal.draw(self,view)
 	grove.crossings(self,view)
 	if area==world.PROLOGUE: strand.marker(self)
 	var actors = mobs.filter(func(m): return view.grow(160.).has_point(m.p))
 	magic.ground_pass(self,actors)
 	for m in actors:
 		if m.k>=0: monster(m,true)
-	fauna.gather(self,actors,view)
+	if gear.detail: fauna.gather(self,actors,view)
 	grove.gather(world,actors,view)
-	litter.gather(self,actors,view)
+	if gear.detail: litter.gather(self,actors,view)
 	if not started: feet.reset(hero,face)
 	var held = current_pose(gear.equipped[0])
 	draw_hero(true,held,actors)
@@ -266,7 +267,7 @@ func _draw():
 			draw_polyline(m.path,Color(Color.WHITE,m.fade),2.)
 		elif m.k==-4: grove.paint(self,m,foreground)
 		else: monster(m,false)
-	grove.insects.airborne(self)
+	if gear.detail: grove.insects.airborne(self)
 	# The active pose is shared with the river reflection. The shader
 	# clips it to shallow water and breaks it up with the current.
 	ground.material.set_shader_parameter("actor_sheet",stage3d.get_texture())
@@ -283,12 +284,12 @@ func _draw():
 	for d in drops: drop_banner(d,occupied)
 	for f in effects:
 		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
-	if not gear.reduced_motion: ambience()
-	preload("res://birds.gd").flight(self,view)
+	if gear.detail and not gear.reduced_motion: ambience()
+	if gear.detail: preload("res://birds.gd").flight(self,view)
 	drawing_ui = true
 	ui_offset = camera
 	draw_at(Vector2.ZERO)
-	if not overlooking or screen: hud()
+	if screen!="pause" and (not overlooking or screen!=""): hud()
 	if screen: menu()
 	elif area==world.PROLOGUE:
 		if arrival>0.:
@@ -852,6 +853,9 @@ func equipped_preview():
 	label(Vector2(130,429),str(hp)+" / "+str(gear.max_hp())+" HP",14,GOLD)
 
 func menu():
+	if screen=="pause":
+		pause_menu.draw(self)
+		return
 	draw_rect(Rect2(-extra,get_viewport_rect().size),Color(.02,.025,.09,.68))
 	if screen=="map":
 		overview()
@@ -915,38 +919,18 @@ func menu():
 					else Gear.SUPERS[inspected]+"  ·  "+Gear.SUPER_TEXT[inspected])
 		label(Vector2(437,463),tip,14,GOLD if inspected>=0 else CREAM)
 		return
-	var can_return = screen=="pause" and home_requested.has_connections()
-	var height = 416 if can_return else 369
-	panel(Rect2(216,79,528,height),Color("10131d"))
+	panel(Rect2(216,79,528,369),Color("10131d"))
 	draw_rect(Rect2(224,87,512,89),Color("171e29"))
-	var paused = screen=="pause"
 	var won = screen=="won"
-	var accent = GOLD if paused else (ICE if won else Color("f49e78"))
-	halo(Vector2(480,116),accent,118,.13)
-	var crest = Vector2(480,78)
-	seal(crest,33,0)
+	halo(Vector2(480,116),ICE if won else Color("f49e78"),118,.13)
+	seal(Vector2(480,78),33,0)
 	divider(Vector2(480,165),170)
-	label(Vector2(480,135),world.location if paused else ("First Light" if won else "Fallen"),29,CREAM,true)
-	if paused:
-		label(Vector2(480,192),"Perfect Guard",18,GOLD,true)
-		label(Vector2(480,217),"Tap a skill just before a hit to recover 35% of its cooldown.",15)
-		for i in 2:
-			var origin = Vector2(277+211*i,260)
-			var id = gear.equipped[i*2]
-			seal(origin,26,5)
-			emblem(origin,26,id if not i else id+12)
-			var ability = Gear.SUPERS[id] if i else Gear.SKILLS[id]
-			label(origin+Vector2(105,-8),ability,16,CREAM,true)
-			label(origin+Vector2(105,12),"Cape  ·  L" if i else "Weapon  ·  K",13,GOLD)
-	else:
-		var lines = ["Level %d    ·    %d foes slain" % [level,gear.kills],"Your relics are safe.",news]
-		if won:
-			lines = ["One by one, the windows of Aurelis kindle.","Far across the water, a fourth mirror answers.","Begin a new cycle or linger in the city."]
-		for i in 3: label(Vector2(480,200+i*34),lines[i],16)
+	label(Vector2(480,135),"First Light" if won else "Fallen",29,CREAM,true)
+	var lines = ["Level %d    ·    %d foes slain" % [level,gear.kills],"Your relics are safe.",news]
+	if won:
+		lines = ["One by one, the windows of Aurelis kindle.","Far across the water, a fourth mirror answers.","Begin a new cycle or linger in the city."]
+	for i in 3: label(Vector2(480,200+i*34),lines[i],16)
 	divider(Vector2(480,297),112)
 	panel(Rect2(354,310,252,55),Color("51402c"))
-	label(Vector2(480,337),"Resume" if paused else ("Next Cycle" if won else ("Revive" if world.lit else "Try Again")),20,CREAM,true)
-	label(Vector2(480,398),("Sound off" if gear.muted else "Sound on") if paused else ("Keep exploring" if won else "Equip Relics"),17,GOLD)
-	if can_return:
-		panel(Rect2(354,426,252,48),NAVY)
-		label(Vector2(480,450),"Home",18,CREAM,true)
+	label(Vector2(480,337),"Next Cycle" if won else ("Revive" if world.lit else "Try Again"),20,CREAM,true)
+	label(Vector2(480,398),"Keep exploring" if won else "Equip Relics",17,GOLD)

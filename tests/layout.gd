@@ -115,7 +115,7 @@ func run():
 		check(responsive and arena.screen=="","all five equipment slots work at width %d" % width)
 		tap(Vector2(width-39-margin.x,45+margin.y))
 		check(arena.screen=="pause","pause button at right edge")
-		tap(center+Vector2(480,335))
+		tap(center+arena.pause_menu.RESUME.get_center())
 		var stick = InputEventScreenTouch.new()
 		stick.index = 1
 		stick.position = Vector2(151+margin.x,434-margin.y)

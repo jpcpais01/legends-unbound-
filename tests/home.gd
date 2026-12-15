@@ -261,11 +261,15 @@ func run():
 		await process_frame
 		tap(Vector2(860+70,45)+a.extra+a.top_right)
 		check(a.screen=="pause","pause input reached arena")
+		tap(Vector2(696,157)+a.extra)
+		var score = AudioServer.get_bus_index(&"Score")
+		check(a.gear.volumes[0]==50,"music slider at half travel")
 		await shot("pause")
-		check(a.to_global(a.camera+Vector2(480,450)).is_equal_approx(a.extra+Vector2(480,450)), "drawn Home control aligns with its touch target")
+		check(a.to_global(a.camera+a.pause_menu.HOME.get_center()).is_equal_approx(a.extra+a.pause_menu.HOME.get_center()), "drawn Home control aligns with its touch target")
 		var before = [a.clock,a.hero,a.hp,a.mobs.size()]
-		tap(Vector2(480,450)+a.extra)
+		tap(a.pause_menu.HOME.get_center()+a.extra)
 		await wait_view(home.View.HOME)
+		check(is_equal_approx(AudioServer.get_bus_volume_linear(score),.25),"title crossfade retains the music slider")
 		check(home.returning and not a.can_process() and not home.music.stream_paused,"home suspends run and restores title score")
 		choose(1)
 		await wait_view(home.View.VAULT)
@@ -276,6 +280,7 @@ func run():
 		choose(0)
 		await wait_view(home.View.PLAY)
 		check(before==[a.clock,a.hero,a.hp,a.mobs.size()] and a.screen=="","resume preserves encounter, health, time and position")
+		check(is_equal_approx(AudioServer.get_bus_volume_linear(score),.25),"resume retains the music slider")
 		check(a.gear.equipped[0]==1 and not a.sound.music.stream_paused,"equipment and game score restored")
 		# Cross the pass, destroy the whole scene, then resume from a cold start.
 		a.area = a.world.MEADOW
@@ -296,6 +301,7 @@ func run():
 		choose(0)
 		await wait_view(home.View.PLAY)
 		a = home.arena
+		check(is_equal_approx(AudioServer.get_bus_volume_linear(score),.25),"music volume restored on cold launch")
 		check(a.hero==saved_at and a.area==a.world.MEADOW and a.loaded_area==a.area,"cold launch resumes on the road to Aurelis")
 		check(a.mobs.is_empty() and a.sound.track==4 and a.world.unlocked and a.world.lit.is_empty() and a.world.opened.is_empty(),"quiet meadow and open road after resume")
 		var saved = FileAccess.get_file_as_bytes("user://relics.cfg")

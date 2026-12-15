@@ -398,7 +398,7 @@ func paint(a,m,foreground=false):
 				a.draw_circle(pin,1.9,Color(a.GOLD,opacity))
 			a.draw_set_transform(Vector2.ZERO)
 		"grass":
-			if ("flight" in m or "startled" in m) and m.lit_at==-INF and m.blackened<t and m.ice<t and not a.gear.reduced_motion:
+			if a.gear.detail and ("flight" in m or "startled" in m) and m.lit_at==-INF and m.blackened<t and m.ice<t and not a.gear.reduced_motion:
 				if "flight" in m: insects.butterfly(a,m,distance,contact,dt,slant,height)
 				else: insects.disturb(a,m,distance,contact)
 			if m.lit_at>-INF:
@@ -442,7 +442,7 @@ func paint(a,m,foreground=false):
 				a.label(caption,"Light shrine",15,Color(a.CREAM,room*clearance))
 		"fire":
 			var q = socket(a,m,36.,0.)
-			if area==1 and not a.gear.reduced_motion: insects.moth(a,q)
+			if area==1 and a.gear.detail and not a.gear.reduced_motion: insects.moth(a,q)
 			a.halo(q,Color("ff801f"),96.,.41+.065*gust)
 			a.magic.stamp(a,"flame",q,t*20+p.x,Vector2(.55,.79))
 			# Short-lived sparks lift from the coals into the crosswind.

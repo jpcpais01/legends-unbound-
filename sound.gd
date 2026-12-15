@@ -58,7 +58,7 @@ func sample(id):
 
 func spatial():
 	var v = AudioStreamPlayer2D.new()
-	v.bus = &"World"
+	v.bus = &"Effects"
 	v.max_distance = 660.
 	v.attenuation = 1.45
 	v.panning_strength = 1.4
@@ -71,6 +71,7 @@ func _ready():
 		add_child(player)
 		player.bus = &"Score"
 	for i in POOL: voices.append(spatial())
+	for i in 2: voices[i].bus = &"Footsteps"
 	boots = voices[0]
 	for i in 5:
 		var player = AudioStreamPlayer.new()
@@ -80,6 +81,7 @@ func _ready():
 		add_child(player)
 	for id in BEDS:
 		var v = spatial()
+		v.bus = &"Ambience"
 		v.stream = sample(id)
 		v.volume_db = -80.
 		beds.append(v)
@@ -189,7 +191,7 @@ func country(a):
 	if a.screen!="": return
 	if age>=lark_at and a.world.threshold(a.hero)<.22:
 		var offset = Vector2(variation.randf_range(145.,290.)*(1 if variation.randi_range(0,1) else -1),-155.)
-		emit_at("lark"+str(variation.randi_range(0,2)),a.hero+offset,-11.)
+		emit_at("lark"+str(variation.randi_range(0,2)),a.hero+offset,-11.,1.,.045,1,"",&"Ambience")
 		lark_at = age+variation.randf_range(5.5,10.)
 	# Follow the four canvas sails through the low point of their arc.
 	# Switching mills or resuming after a pause never queues missed beats.
@@ -203,8 +205,8 @@ func country(a):
 	if nearest!=Vector2.INF:
 		var phase = floori((.42*a.clock+.087*sin(a.clock*1.6)+nearest.x*.023)/(PI*.5))
 		if nearest==mill and phase==sail_phase+1:
-			emit_at("move1",nearest-Vector2(115,76),-12.,.56,.5,0)
-			emit_at("move0",nearest,-18.,.53,.5,0)
+			emit_at("move1",nearest-Vector2(115,76),-12.,.56,.5,0,"",&"Ambience")
+			emit_at("move0",nearest,-18.,.53,.5,0,"",&"Ambience")
 		sail_phase = phase
 	mill = nearest
 
@@ -240,7 +242,7 @@ func environment(a):
 	if a.area==a.world.PROLOGUE and a.screen=="" and age>=lark_at and threat==0.:
 		var offshore = (river-a.hero).normalized() if river!=Vector2.INF else Vector2.DOWN
 		var offset = offshore.rotated(variation.randf_range(-.95,.95))*variation.randf_range(145.,280.)
-		emit_at("gull"+str(variation.randi_range(0,1)),a.hero+offset,-9.,1.,.4,0)
+		emit_at("gull"+str(variation.randi_range(0,1)),a.hero+offset,-9.,1.,.4,0,"",&"Ambience")
 		lark_at = age+variation.randf_range(9.,17.)
 
 func accent(amount,hold):
@@ -314,7 +316,7 @@ func _process(dt):
 		v.volume_db = linear_to_db(maxf(.0001,lerpf(current,target,1.-exp(-dt*rate))))
 
 # Reserve one voice per foot so the next plant never cuts a splash short.
-func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group=""):
+func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group="",bus=&"Effects"):
 	if muted or get_parent().on_title: return
 	if p.distance_squared_to(get_parent().hero)>660.*660.: return
 	# Reused samples have independent cooldowns. A guard must still
@@ -345,6 +347,7 @@ func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group=""):
 	next[cue] = age+gap
 	chosen.set_meta("priority",priority)
 	chosen.set_meta("start",age)
+	chosen.bus = bus
 	chosen.position = p
 	chosen.stream = sample(id)
 	chosen.volume_db = db+variation.randf_range(-1.,.6)
@@ -361,6 +364,16 @@ func ui(id,pitch=1.,db=-5.):
 	v.stream = sample(id)
 	v.volume_db = db
 	v.pitch_scale = pitch
+	v.play()
+
+func preview_step():
+	# Audition the movement channel without advancing the footstep sequence.
+	var a = get_parent()
+	var v = voices[0]
+	v.stream = sample("stone0" if a.area in [1,a.world.CITY] else "dirt0")
+	v.position = a.hero
+	v.volume_db = -15.
+	v.pitch_scale = 1.
 	v.play()
 
 func step(side,speed,wet):
@@ -387,7 +400,7 @@ func step(side,speed,wet):
 	if speed>=118. and not wet and age>=next.get("mail",0.):
 		var armor = a.gear.equipped[1]
 		var level = [-32.,-28.,-29.,-29.,-27.][armor]+force-pressure*3.
-		emit_at("mail",contact,level,1.-.055*armor,variation.randf_range(1.05,1.86),0)
+		emit_at("mail",contact,level,1.-.055*armor,variation.randf_range(1.05,1.86),0,"",&"Footsteps")
 	# Brush the same standing stalks the foot bends. Charred grass
 	# remains quiet. Use the existing short foliage foley from move2.
 	if surface!=0 or age<next.get("rustle",0.): return
@@ -398,7 +411,7 @@ func step(side,speed,wet):
 			for stalk in a.grove.fuel.get(Vector2i(x,y),[]):
 				if stalk.lit_at>-INF or stalk.blackened>a.clock: continue
 				if ((stalk.p-contact)*Vector2(1.,1.43)).length_squared()<34.*34.:
-					emit_at("move2",contact,-25.+force*2.-pressure*2.,.8+force*.14,.38,0,"rustle")
+					emit_at("move2",contact,-25.+force*2.-pressure*2.,.8+force*.14,.38,0,"rustle",&"Footsteps")
 					return
 
 func windup(item,action,cape,span):

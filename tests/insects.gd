@@ -7,7 +7,7 @@ class Recorder:
 	const HARVEST = null
 	var world = preload("res://exploration.gd").new()
 	var area = 0
-	var gear = {"reduced_motion":false}
+	var gear = {"reduced_motion":false,"detail":true}
 	var velocity = Vector2.RIGHT*145.
 	var hero = Vector2.ZERO
 	var clock = 1.

@@ -3,6 +3,7 @@ shader_type canvas_item;
 #include "res://art/skylight.gdshaderinc"
 uniform float dungeon = 0.0;
 uniform float phase;
+uniform bool full_detail = true;
 uniform sampler2D actor_sheet : filter_nearest, repeat_disable;
 uniform vec2 actor_at;
 uniform vec3 wade;
@@ -101,19 +102,25 @@ void fragment() {
 			wake += curl*mask*(.46+speed);
 			displacement += bow/max(length(bow),1.)*curl*mask*3.;
 		}
-		vec2 bend = vec2(swell*1.95-eddy,eddy*1.52)*(1.+.21*depth)+displacement;
-		// The displacement is continuous but each sample retains a
-		// painted pixel core. The combined offset fits the 12px gutter.
-		vec2 drift = clamp(offset+bend,vec2(-10.),vec2(10.));
-		vec4 floor_tex = texture(TEXTURE,uv+drift*TEXTURE_PIXEL_SIZE);
-		if (floor_tex.a<.99) c = floor_tex.rgb;
-		// Two refracted families of wavefronts fold into patches of
-		// light over submerged stones, fading out in deep water.
-		float bands = sin(river.x*.094+swell+t*.7) + .77*cos(current*.116+eddy*.24+surge);
-		float caustic = 1.-smoothstep(.015,.23,abs(bands));
+		// Light mode keeps surface motion, shoreline, wakes and shadows.
+		// Skip the second texture read and the submerged light patterns.
 		float focus = smoothstep(.16,.88,surface.a);
-		float ridge = abs(sin(q.x*.046 + swell + t*.6) + .73*cos(q.y*.076+t+eddy*.12));
-		float shine = 1.-smoothstep(.02,.14,ridge);
+		float caustic = 0.;
+		float shine = 0.;
+		if (full_detail) {
+			vec2 bend = vec2(swell*1.95-eddy,eddy*1.52)*(1.+.21*depth)+displacement;
+			// The displacement is continuous but each sample retains a
+			// painted pixel core. The combined offset fits the 12px gutter.
+			vec2 drift = clamp(offset+bend,vec2(-10.),vec2(10.));
+			vec4 floor_tex = texture(TEXTURE,uv+drift*TEXTURE_PIXEL_SIZE);
+			if (floor_tex.a<.99) c = floor_tex.rgb;
+			// Two refracted families of wavefronts fold into patches of
+			// light over submerged stones, fading out in deep water.
+			float bands = sin(river.x*.094+swell+t*.7) + .77*cos(current*.116+eddy*.24+surge);
+			caustic = 1.-smoothstep(.015,.23,abs(bands));
+			float ridge = abs(sin(q.x*.046 + swell + t*.6) + .73*cos(q.y*.076+t+eddy*.12));
+			shine = 1.-smoothstep(.02,.14,ridge);
+		}
 		float crestline = smoothstep(1.34,1.98,eddy+swell*.68+broken*.44);
 		// Thin scallops travel up and down the shallow edge. Keep
 		// patches of pale gravel visible through the foam at fords.

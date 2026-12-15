@@ -53,6 +53,43 @@ var kills = 0
 var muted = false
 var reduced_motion = false
 var still_title = false
+# The original mix is unity. Keep it intact for returning players.
+const CHANNELS = [&"Score",&"Effects",&"Ambience",&"Footsteps"]
+var volumes = [100,100,100,100]
+var frame_cap = 60
+var detail = true
+var camera_shake = 2
+
+func apply_level(index,fade_db=0.):
+	var bus = AudioServer.get_bus_index(CHANNELS[index])
+	var gain = volumes[index]*.01
+	var db = linear_to_db(maxf(.0001,gain*gain))+fade_db
+	AudioServer.set_bus_volume_db(bus,db)
+	AudioServer.set_bus_mute(bus,gain==0.)
+	if index==1:
+		var ui = AudioServer.get_bus_index(&"Interface")
+		AudioServer.set_bus_volume_db(ui,db)
+		AudioServer.set_bus_mute(ui,gain==0.)
+
+func apply_settings():
+	for index in CHANNELS.size(): apply_level(index)
+	Engine.max_fps = frame_cap
+
+func motion_mode():
+	return 2 if still_title else int(reduced_motion)
+
+func set_motion(mode):
+	reduced_motion = mode!=0
+	still_title = mode==2
+
+func copy_settings(target):
+	target.muted = muted
+	target.set_motion(motion_mode())
+	target.volumes = volumes.duplicate()
+	target.frame_cap = frame_cap
+	target.detail = detail
+	target.camera_shake = camera_shake
+
 
 func _init():
 	for items in NAMES:
@@ -69,9 +106,7 @@ func practice_copy():
 	copy.equipped = equipped.duplicate()
 	copy.kills = kills
 	copy.cycle = cycle
-	copy.muted = muted
-	copy.reduced_motion = reduced_motion
-	copy.still_title = still_title
+	copy_settings(copy)
 	return copy
 
 func restore():
@@ -96,12 +131,18 @@ func restore():
 		reduced_motion = file.get_value("hero","reduced_motion",false)
 		still_title = reduced_motion and file.get_value("hero","still_title",false)
 
+		for index in CHANNELS.size():
+			volumes[index] = clampi(file.get_value("audio",CHANNELS[index],100),0,100)
+		frame_cap = 30 if file.get_value("graphics","fps",60)==30 else 60
+		detail = file.get_value("graphics","detail",true)
+		camera_shake = clampi(file.get_value("graphics","shake",2),0,2)
+
 func save():
 	if campaign:
-		if campaign.muted!=muted or campaign.reduced_motion!=reduced_motion or campaign.still_title!=still_title:
-			campaign.muted = muted
-			campaign.reduced_motion = reduced_motion
-			campaign.still_title = still_title
+		if (campaign.muted!=muted or campaign.motion_mode()!=motion_mode()
+				or campaign.volumes!=volumes or campaign.detail!=detail
+				or campaign.frame_cap!=frame_cap or campaign.camera_shake!=camera_shake):
+			copy_settings(campaign)
 			campaign.save()
 		return
 	var file = ConfigFile.new()
@@ -113,6 +154,10 @@ func save():
 	file.set_value("hero","muted",muted)
 	file.set_value("hero","reduced_motion",reduced_motion)
 	file.set_value("hero","still_title",still_title)
+	for index in CHANNELS.size(): file.set_value("audio",CHANNELS[index],volumes[index])
+	file.set_value("graphics","fps",frame_cap)
+	file.set_value("graphics","detail",detail)
+	file.set_value("graphics","shake",camera_shake)
 	file.save(PATH)
 
 func rank_at(s):
