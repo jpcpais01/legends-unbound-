@@ -8,6 +8,9 @@ var bag_time = 0
 var ending = 0
 
 func _initialize():
+	begin.call_deferred()
+
+func begin():
 	if not OS.has_environment("XDG_DATA_HOME") or FileAccess.file_exists("user://relics.cfg"):
 		quit(2)
 		return
@@ -20,7 +23,7 @@ func _initialize():
 	a.remember_journey()
 
 func _process(_delta):
-	if not a: return true
+	if not a: return false
 	ticks += 1
 	if ticks>4500 or a.screen=="lost":
 		quit(1)
@@ -30,7 +33,11 @@ func _process(_delta):
 	if a.area!=w.PROLOGUE:
 		a.stick = Vector2.ZERO
 		ending += 1
-		return ending>93
+		if ending==88:
+			a.sound.suspend(true)
+			a.sound.music.stop()
+			a.sound.outgoing.stop()
+		return ending>96
 	if w.lesson==3 and map_time<111:
 		map_time += 1
 		if map_time==28: a.change_screen("map")
