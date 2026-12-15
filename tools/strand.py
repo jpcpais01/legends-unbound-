@@ -216,11 +216,17 @@ def terrain(edge,cliff):
     paving=np.maximum(court,track)*blend((cliff*1.2+edge*.0017-.3)*2.6)
     field=mix(field,'d7b27c',paving)
     # Fractured limestone with sand in the joints of the lower lanes.
-    dx=(x+26*(np.floor(y/29)%2))%55
+    row=np.floor(y/29)
+    course=x+26*(row%2)
+    dx=course%55
     dy=y%29
     joint=np.minimum(np.minimum(dx,55-dx),np.minimum(dy,29-dy))
     cobble=blend((paving+roll*.71+patch*.47+grit*.28-.52)*3)
-    blocks=mix('aa8061','e9d8b8',blend(.5+roll*.86+patch*.23+.22*np.cos(np.floor(dx)+y*.32)))
+    # One cut of warm or cool limestone per slab. The cloud of fine
+    # sediment runs across the lane, with no regular marks in the stone.
+    tint=rng.uniform(-.135,.135,(96,78)).astype('f')
+    slab=tint[row.astype(int),(course//55).astype(int)]
+    blocks=mix('aa8061','e9d8b8',blend(.5+roll*.86+patch*.23+slab))
     blocks*= (1.-.39*(joint<1.3)+.18*((dy==2)|(dx==2))-.112*((dx>=52)|(dy>=26)))[...,None]
     field=mix(field,blocks,cobble)
     field*=(1.+.16*roll+.18*patch+.11*grit)[...,None]
@@ -229,7 +235,7 @@ def terrain(edge,cliff):
     # and keep the exposed lip of the beach clear of the water.
     sample=np.s_[8::16,8::16]
     sand=(dune[sample]<.52)&(paving[sample]<.32)&(edge[sample]>11)
-    del field,shell,blocks,cobble,dx,dy,joint,meadow,patch,grit,roll
+    del field,shell,blocks,cobble,dx,dy,joint,meadow,patch,grit,roll,course,slab
     return Image.fromarray(np.uint8(np.clip(sea,0,255))),alpha,road,dune,cloud,court,sand
 
 
@@ -349,17 +355,19 @@ def flecks(im,edge,alpha,road,dune,court):
             if dune[j,i]<.43 or road[j,i]<69 or court[j,i]>.25:
                 brush.line([(i,j),(i+ri(1,6),j+1)],pick(['#74503469','#fff9bdad','#57432769']),ri(1,2))
                 continue
-            for _ in range(4):
+            # Keep the low mat under the upright, moving dune grass.
+            lean=ri(-4,5)
+            for _ in range(ri(1,3)):
                 a,b=i+ri(-8,8),j+ri(-4,4)
-                tip=(a+ri(1,8),b-ri(3,12))
-                brush.line([(a,b),tip],'#1832218b',3)
-                brush.line([(a+2,b),(tip[0]+1,tip[1])],pick(['#d5d860d9','#b1ca68bf','#e3c36dac']))
+                tip=(a+lean+ri(-2,2),b-ri(3,8))
+                brush.line([(a,b),tip],'#18322153',3)
+                brush.line([(a+2,b),(tip[0]+1,tip[1])],pick(['#d5d86076','#b1ca6865','#e3c36d5f']))
     for _ in range(2050):
         u,v=ri(100,3430),ri(100,1900)
         i,j=offset((u,v))
         if edge[j,i]<38 or dune[j,i]<.63 or road[j,i]<81 or court[j,i]>.08: continue
         petal=pick(['#ec3422','#c72521','#dc3720','#f4e1b5','#a893ed'])
-        for _ in range(ri(8,26)):
+        for _ in range(ri(5,16)):
             a,b=i+ri(-28,28),j+ri(-13,13)
             brush.line([(a-3,b+6),(a,b)],'#424b24',2)
             brush.ellipse((a-3,b-2,a+3,b+2),'#612728')

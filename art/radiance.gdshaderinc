@@ -39,3 +39,25 @@ vec3 radiance(vec2 point, float elevation, vec2 normal) {
 	}
 	return min(light, vec3(2.1));
 }
+
+// Architectural emitters have their own budget, independent of spells.
+// Broad pools spread with height. A lamp grazes raised surfaces at its
+// projected centre and catches the edge facing it on a passing figure.
+uniform vec4 fixtures[12];
+uniform vec4 tints[12];
+uniform int fixture_count = 0;
+vec3 fixture_light(vec2 point, float elevation, vec2 normal) {
+	vec3 sum = vec3(0.);
+	for (int i=0;i<fixture_count;i++) {
+		vec4 source = fixtures[i];
+		vec2 d = point-source.xy;
+		d.y = (d.y+source.w*elevation)*(1.43-.52*elevation);
+		float h = source.w*source.z*(1.-elevation);
+		float r2 = dot(d,d);
+		float falloff = 1.-r2*source.z*source.z/(1.+h*h);
+		if (falloff<=0.) continue;
+		float facet = max(0.,dot(-d,normal)*inversesqrt(r2+81.));
+		sum += tints[i].rgb*(tints[i].a*falloff*falloff*(1.+facet*1.52)/(1.+h*h));
+	}
+	return min(sum,vec3(1.15));
+}

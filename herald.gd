@@ -8,9 +8,11 @@ const GOLD = Color("ffb735")
 const SILK = Color("ffe6a0")
 const LIGHT = Color("ffffe6")
 const SEAGLASS = Color("3ecbc2")
+var retreat = 0.
 var _empty_uv = PackedVector2Array()
 
 func paint(a, at:Vector2, direction:Vector2, glow:float):
+	if retreat>=.98: return
 	var still = a.gear.reduced_motion
 	var t:float = 0. if still else a.clock
 	var fire = clampf(glow,0.,1.)
@@ -26,13 +28,13 @@ func paint(a, at:Vector2, direction:Vector2, glow:float):
 	var forward = Vector2(f.x,.78*f.y)
 	var side = Vector2(-f.y,.78*f.x)
 	var spread = 1.-.2*absf(stroke)
-	a.draw_set_transform(at+Vector2(3,1),0.,Vector2(1.,.51))
+	a.draw_set_transform(at+Vector2(3,1),0.,Vector2(1.,.51)*(1.-retreat))
 	a.halo(Vector2.ZERO,Color("1e1634"),19.,.51)
 	for s in [-1,1]:
 		a.halo(Vector2(side.x,side.y*1.68)*10.*s*spread,Color("251839"),13.*spread,.25)
-	a.draw_set_transform(at-Vector2(0,rise))
-	a.halo(Vector2.ZERO,Color("ffbb39"),41.+15.*fire,.48+.24*fire)
-	a.halo(Vector2.ZERO,SILK,21.,.59)
+	a.draw_set_transform(at-Vector2(0,rise+retreat*75.),0.,Vector2.ONE*(1.-retreat))
+	a.halo(Vector2.ZERO,Color("ffbb39"),41.+15.*fire,.32+.24*fire)
+	a.halo(Vector2.ZERO,Color("2c1722"),32.,.74)
 	# Sparks drop behind the two trailing streamers.
 	for i in 7:
 		var u = fposmod(.88*t+i*.38197,1.)
@@ -102,8 +104,8 @@ func _wing(a,x:Vector2,y:Vector2,beat:float,strength:float,bank:float,near_wing:
 	var back = PackedVector2Array([base-x*4.,elbow-x*4.8,joint-x*3.,joint+axis*5.-x*5.4,tip])
 	var lit = LIGHT if near_wing else SILK
 	# Quads stay drawable even while seen edge-on during a wingbeat.
-	a.draw_polyline(front,INK,2.4)
-	a.draw_polyline(back,INK,2.1)
+	a.draw_polyline(front,INK,3.2)
+	a.draw_polyline(back,INK,3.)
 	for j in 4:
 		var fills = PackedVector2Array([front[j],front[j+1],back[j+1],back[j]])
 		a.draw_primitive(fills,PackedColorArray([lit,lit,GOLD,GOLD]),_empty_uv,null)

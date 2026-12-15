@@ -22,7 +22,7 @@ CROSSINGS = [(990,1290,630),(990,1290,1580),(2190,2490,1580),(2190,2490,630)]
 REGENT = (2960,695)
 GATE = (2960,198)
 CAMP = [(854,742),(330,1164),(674,1570),(317,1930),
-        (1470,625),(2080,435),(1770,1065),(1510,1470),(2030,1820),
+        (1470,625),(2053,542),(1770,1065),(1510,1470),(2030,1820),
         (2630,1620),(3140,1660),(2820,1130),(3240,957),(2590,475)]
 # The central processional route and two lateral walks form two loops.
 NODES = [
@@ -116,7 +116,10 @@ def layout(data):
     for sign in (-1,1):
         prop('watchman0',2960+sign*184,308,.98,55)
         prop('fire0',2960+sign*122,385,1.,17)
-        prop('watchman0',1620+sign*275,414,.94,54)
+        # Leave an uninterrupted sightline from the reliquary to the
+        # east walk. A matching pair on the entrance axis would put the
+        # eastern halo directly around the chest in projected space.
+        prop('watchman0',1345 if sign<0 else 2075,414,.94,54)
         prop('fire0',1620+sign*154,462,1.,18)
         for v in [914,1050]:
             prop('pillar0_2',2960+sign*181,v,.93,34)
@@ -141,6 +144,9 @@ def layout(data):
         # Keep the fountain's front and the walk up to its lip visible.
         if any(abs(u-x+.8125*(v-y))<82 and 0<.75*(v-y)-.625*(u-x)<230*z+68
                for x,y in BASINS): continue
+        # Do not place the crown across the cache or the rising reward.
+        if any(abs(u-x+.8125*(v-y))<140 and 0<.75*(v-y)-.625*(u-x)<320*z+55
+               for x,y in TREASURE): continue
         prop(kind,u,v,z,round(46*z))
     zones,_=label(cells)
     def zone(p):
@@ -189,21 +195,28 @@ def wheel(pen,p,r,petals=12,solar=True):
 
 def avenues(im):
     pen=ImageDraw.Draw(im)
+    # Draw the entire procession as one stroke per inlay. Separate
+    # segments cut the outer fillets short at each right-angle turn.
+    bands=[(0,'594743'),(2,'e6cb9e'),(6,'534340'),(8,'796461'),
+           (13,'f2cb8c'),(15,'4e4442'),(17,'bbaa8c')]
     for a,b,w in reversed(LINKS):
-        p,q=offset(NODES[a][1]),offset(NODES[b][1])
-        # Body of each road is cut from pale travertine. Smaller alleys have
-        # only a single stringcourse. The main road has paired gold fillets.
-        for inset,ink in [(0,'594743'),(2,'e6cb9e'),(6,'534340'),(8,'796461'),
-                          (13,'f2cb8c'),(15,'4e4442'),(17,'bbaa8c')]:
-            if w<=56 and inset>6: break
-            pen.line([p,q],'#'+ink,2*(w-inset))
-        if w<92: continue
-        dist=np.hypot(q[0]-p[0],q[1]-p[1])
-        ux,uy=(q[0]-p[0])/dist,(q[1]-p[1])/dist
+        if w==92: continue
+        path=[offset(NODES[i][1]) for i in (a,b)]
+        for inset,ink in bands[:3]:
+            pen.line(path,'#'+ink,2*(w-inset))
+    path=[offset(START)]+[offset(NODES[b][1]) for a,b,w in LINKS if w==92]
+    for inset,ink in bands:
+        pen.line(path,'#'+ink,2*(92-inset),joint='curve')
+    marble=tuple(bytes.fromhex(bands[3][1]))
+    for p,q in zip(path,path[1:]):
+        dist=int(np.hypot(q[0]-p[0],q[1]-p[1]))
+        ux,uy=(q[0]-p[0])//dist,(q[1]-p[1])//dist
         for sign in (-1,1):
-            for t in range(22,int(dist),46):
-                i=p[0]+t*ux-sign*uy*(w-10)
-                j=p[1]+t*uy+sign*ux*(w-10)
+            for t in range(22,dist,46):
+                i=p[0]+t*ux-sign*uy*82
+                j=p[1]+t*uy+sign*ux*82
+                # The inside corner has already turned into the next road.
+                if im.getpixel((i,j))!=marble: continue
                 pen.polygon([(i-6,j),(i,j-6),(i+6,j),(i,j+6)],'#266267','#f6cc73')
     # Bond the stone around crossing approaches and recess the centre into
     # a well-worn strip of dark blue marble with a brass guilloche.
@@ -233,7 +246,7 @@ def avenues(im):
                 pen.line((i,j-10,i,j),'#867266')
             pen.line((x-w-5*k,j-2,x+w+5*k,j-2),'#796158',2)
     for p,r in [(START,114),(REGENT,273),((1720,630),121),((480,1580),113),
-                ((480,630),74)]+[(p,128) for p in MIRRORS]+[(p,106) for p in BASINS]:
+                ((480,630),68)]+[(p,128) for p in MIRRORS]+[(p,106) for p in BASINS]:
         wheel(pen,offset(p),r,16 if r>200 else 12,p not in BASINS)
 
 def terrain(data,edge,art):

@@ -283,6 +283,91 @@ def atlas():
             book.paste(canvas,(0,k*840))
     book.save('art/charts.png')
 
+def controls():
+    """Cache concentric HUD strokes at 2x. Keep glyphs and cooldowns live."""
+    sheet = Image.new('RGBA',(960,720))
+    ivory, ink, gold, honey = 'f6ead1','101216','dbb578','ffda91'
+    y,x=(np.mgrid[:240,:240]+.5)/2-60
+    r=np.hypot(x,y)
+    def plate(index,radius,fill,rim,width=1,under=0,marks=0,knob=0):
+        target=Image.new('RGBA',(240,240))
+        def layer(dist,color,alpha):
+            shape=Image.new('RGBA',target.size,'#'+color)
+            shape.putalpha(raster(np.clip(.5-dist,0,1)*255*alpha+.5))
+            target.alpha_composite(shape)
+        if fill: layer(r-radius,ink,fill)
+        if under: layer(abs(r-radius)-under/2,ink,.68)
+        layer(abs(r-radius)-width/2,*rim)
+        if marks:
+            d=np.minimum(abs(abs(x)-radius)+abs(y),abs(x)+abs(abs(y)-radius))
+            layer(d-marks,ivory if index<2 else gold,1)
+        if knob: layer(r-12,ivory,knob)
+        sheet.paste(target,(index%4*240,index//4*240))
+    plate(0,40,.23,(ivory,.83),under=2.6,marks=3)
+    plate(1,56,.23,(ivory,.83),under=2.6,marks=3)
+    plate(2,16,.50,(ivory,.93),2,knob=.46)
+    plate(3,16,.50,(ivory,.93),2,knob=.63)
+    plate(4,19,.78,(gold,.70))
+    plate(5,15,1.,(gold,1.),marks=1.7)
+    for i,radius in enumerate((35,26)):
+        plate(6+i,radius,.67,(gold,.86),under=3)
+        plate(8+i,radius,.90,(honey,1.),2,under=3)
+    sheet.save('art/controls.png')
+
+def clerestory():
+    """World-space skylight, openings and river bounce, at eight units per texel."""
+    from scipy.ndimage import gaussian_filter
+    # In plan coordinates. Broad pools frame clearings. Only a few have a
+    # narrow aperture casting visible light through dust or woodland mist.
+    clearings = [
+        [(410,646,220,1),(546,1550,180,0),(1180,1660,210,0),(1560,328,255,1),
+         (1950,1420,175,0),(2830,1030,260,1),(2810,286,220,0)],
+        [(472,308,175,1),(443,1453,128,0),(1180,990,120,0),(1590,480,124,0),
+         (1610,1650,172,1),(2720,447,159,1),(2960,1540,218,0)],
+        [],
+        [(480,290,215,0),(770,615,248,1),(1710,600,230,0),(1710,1540,250,0),
+         (2940,1520,250,0),(2960,700,252,1),(2020,255,163,0),(540,1460,164,0)],
+        [(485,295,226,0),(534,1148,181,0),(842,1034,216,1),(1465,926,152,0),
+         (2280,1430,180,0),(2915,843,240,1),(3080,375,206,0)]]
+    yy,xx=np.mgrid[:336,:512]*8+4
+    x,y=xx-416,yy-336
+    atlas=Image.new("RGB",(512,336*5))
+    for k,name in enumerate(('reach','vault','sunmeads','aurelis','strand')):
+        rng=np.random.default_rng(4118+k)
+        def noise(sigma):
+            a=gaussian_filter(rng.standard_normal(x.shape),sigma)
+            return a/a.std()
+        clouds=noise(23)*.59+noise(10)*.29+noise(4)*.12
+        gaps=noise(3)*.65+noise(1)*.35
+        base=[.28,.116,.61,.41,.39][k]
+        cover=base+clouds*[.21,.058,.19,.15,.19][k]
+        beam=np.zeros_like(cover)
+        for cx,cy,r,aperture in clearings[k]:
+            # Align apertures with the cast direction in tools/wilds.py.
+            u=(x-cx)+.8125*(y-cy)
+            v=(y-cy)*.75-(x-cx)*.625
+            along=(.38*u+1.38*v)/1.431
+            across=(1.38*u-.38*v)/1.431
+            d=(across/r)**2+(along/(r*1.25))**2
+            window=np.clip(1.-d+gaps*.12,0.,1.)
+            window=window*window*(3.-2.*window)
+            cover=np.maximum(cover,(.82 if k==1 else .89)*window)
+            if aperture:
+                # A tall lancet and a much narrower return through the jamb.
+                lane=np.exp(-((across+.07*r)/(.20*r))**2)
+                lane+=.65*np.exp(-((across-.29*r)/(.068*r))**2)
+                beam=np.maximum(beam,lane*np.clip(1.-d*.58,0.,1.)**2)
+        if k==0: cover+=.092*gaps
+        if k==1: cover=np.maximum(cover,.053)
+        # Diffuse turquoise light near water is strongest on the bank.
+        with Image.open('art/'+name+'.png') as terrain:
+            water=1.-np.asarray(terrain.getchannel('A').resize((512,336),Image.Resampling.BOX))/255.
+        bounce=np.minimum(1.,gaussian_filter(water,11)*1.8)
+        atlas.paste(raster(255*np.stack((np.clip(cover,.045,.94),beam,bounce),axis=2)),(0,336*k))
+    atlas.save('art/clerestory.png')
+
 if __name__=='__main__':
+    clerestory()
+    controls()
     ornaments()
     atlas()

@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from random import Random
+from math import sin
 import random
 
 import numpy as np
@@ -72,9 +73,13 @@ def grasses():
         tall = i<6
         for j in range(92):
             u = ri(-31,31)
-            x,y = 50+u,72+ri(-4,3)
-            h = ru(12,53 if tall else 32)*(1-.32*abs(u)/31)
-            v = u*.27+ru(-6,11)
+            # Several fans of stems share each root. Shorter sprays on
+            # the flanks follow the irregular contour of the tussock.
+            fan = round(u/9)*7
+            x = 50+fan+ri(-4,3)*.65
+            y = 72+sin(i+fan*.26)*3.5+sin(j*3.1)*2.-abs(fan)*.18
+            h = ru(12,53 if tall else 32)*(1-.36*abs(u)/31)
+            v = u*.43+ru(-6,11)
             tip = (x+v,y-h)
             m = (x+v*.34,y-h*.7)
             k = ri(0,2)
@@ -91,6 +96,13 @@ def grasses():
                 oval('593023',a,b+2,3,2)
                 oval(color,a,b,3,2)
                 oval('ffd34d',a,b,1,1)
+        # Blend the lowest shoots into the painted field. Bake the
+        # edge into the atlas once for every level of world detail.
+        row,col=np.ogrid[:84,:100]
+        toe=75-9*((col-50)/27)**2+2.5*np.sin(col*.47+i*3)
+        mask=np.clip((toe-row)/12,0,1)
+        alpha=np.asarray(im.getchannel('A'))*mask
+        im.putalpha(Image.fromarray(alpha.astype('u1')))
         finish('grass2_'+str(i),50,72)
 
 

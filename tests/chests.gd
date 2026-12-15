@@ -36,6 +36,15 @@ func run():
 			check(w.opened.is_empty() and a.chest_openings.is_empty(),"the story lid stays shut before lesson five")
 			w.seek_lesson(4,a.hero)
 		for p in w.data.caches:
+			var start = p+Vector2(0,42)
+			a.hero = start
+			var nearest = INF
+			for i in 42:
+				start = a.hero
+				a.hero = w.move(start,Vector2(0,-4))
+				a.skirt_caches(start)
+				nearest = minf(nearest,a.hero.distance_to(p))
+			check(nearest>33. and a.hero.y<p.y-15 and w.walkable(a.hero),"boots slide past the case at "+str(p))
 			var before = a.gear.ranks.duplicate(true)
 			a.hero = p+Vector2.RIGHT*54.
 			a.travel()
@@ -59,6 +68,9 @@ func run():
 			lid.illuminate(a,a.magic)
 			check(a.magic.count==0,"the pool of light fades as the lid settles")
 			count+=1
+		if region==w.PROLOGUE:
+			w.seek_lesson(5,a.hero)
+			check(w.walkable(w.checkpoint) and w.checkpoint.distance_to(w.data.caches[0])>45.,"the cache checkpoint clears the open lid")
 		var ranks = a.gear.ranks.duplicate(true)
 		a.gear.restore()
 		a.resume_journey()

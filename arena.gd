@@ -16,12 +16,14 @@ const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/va
 var ui_offset = Vector2.ZERO
 var drawing_ui = false
 var loaded_area = -1
+var lamplight = preload("res://lamplight.gd").new()
 var stage3d = preload("res://cast.gd").new()
 var knight_tile: Rect2
 var landscape
 var vault
 var magic = preload("res://magic.gd").new()
 var falloff = GradientTexture2D.new()
+const CONTROLS = preload("res://art/controls.png")
 const ENAMEL = preload("res://art/enamel.png")
 const CHARTS = preload("res://art/charts.png")
 const SEALS = preload("res://art/seals.png")
@@ -89,6 +91,7 @@ func draw_floor():
 
 func update_map():
 	loaded_area = area
+	lamplight.build(self)
 	material.set_shader_parameter("grove_sheet",HARVEST if area==world.MEADOW else GROVE)
 	for shader in [ground.material,material]:
 		shader.set_shader_parameter("meadow",area==world.MEADOW)
@@ -113,9 +116,14 @@ func update_map():
 	ground.material.set_shader_parameter("span_count",spans.size())
 	spans.resize(5)
 	ground.material.set_shader_parameter("spans",spans)
-	material.set_shader_parameter("light_field",LIGHT_FIELDS[area])
-	material.set_shader_parameter("map_origin",world.ORIGIN)
-	material.set_shader_parameter("map_span",span)
+	for shader in [ground.material,material]:
+		shader.set_shader_parameter("light_field",LIGHT_FIELDS[area])
+		shader.set_shader_parameter("map_origin",world.ORIGIN)
+		shader.set_shader_parameter("map_span",span)
+		shader.set_shader_parameter("clerestory",preload("res://art/clerestory.png"))
+		shader.set_shader_parameter("sky_row",float(area))
+		shader.set_shader_parameter("vault_night",area==1)
+		shader.set_shader_parameter("coast",area==world.PROLOGUE)
 	ground.transform = world.PLANE*Transform2D(0.,world.ORIGIN+span*.5)
 	ground.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var inv = world.inverse
@@ -180,9 +188,15 @@ func _draw():
 	if loaded_area!=area: update_map()
 	var view = Rect2(camera-extra,get_viewport_rect().size)
 	var gate = world.pass_at if area==world.MEADOW else world.data.exit
+	lamplight.gather(self,view)
 	var gate_lit = world.unlocked and area!=world.MEADOW and view.grow(185.).has_point(gate)
 	var threshold = Vector3(.55,.32,1.) if area==1 else (Vector3(1.,.51,.19) if area==world.CITY else Vector3(.19,.73,.83))
 	for shader in [ground.material,material]:
+		shader.set_shader_parameter("wind_light",not gear.reduced_motion)
+		shader.set_shader_parameter("fixture_count",lamplight.count)
+		if lamplight.count:
+			shader.set_shader_parameter("fixtures",lamplight.lamps)
+			shader.set_shader_parameter("tints",lamplight.hues)
 		shader.set_shader_parameter("gate",Vector3(gate.x,gate.y,float(gate_lit)))
 		shader.set_shader_parameter("threshold_hue",threshold)
 	material.set_shader_parameter("origin",position)
@@ -279,6 +293,8 @@ func _draw():
 	if gear.detail: grove.insects.airborne(self)
 	# The active pose is shared with the river reflection. The shader
 	# clips it to shallow water and breaks it up with the current.
+	material.set_shader_parameter("hero_pose",stage3d.get_texture())
+	material.set_shader_parameter("hero_pivot",knight_tile.position+stage3d.PIVOT)
 	ground.material.set_shader_parameter("actor_sheet",stage3d.get_texture())
 	ground.material.set_shader_parameter("actor_pivot",knight_tile.position+stage3d.PIVOT)
 	ground.material.set_shader_parameter("actor_at",hero)
@@ -348,15 +364,9 @@ func shadow_plane(feet):
 	var from_fire = feet-flash_at
 	var weight = pulse*maxf(0.,1.-from_fire.length()/215.)
 	var cast = from_fire/maxf(49.,from_fire.length())*weight*.76
-	# These static fires have baked pools. Leave the four dynamic light
-	# slots available for attacks, even at a shrine.
-	for point in grove.braziers:
-		var offset = feet-point
-		if offset.length_squared()>19600.: continue
-		var dist = (offset*Vector2(1.,1.45)).length()
-		var strength = 1.18*(1.-smoothstep(25.,140.,dist))
-		cast += offset/maxf(40.,dist)*strength
-		weight += strength
+	var local = lamplight.influence(feet)
+	cast += Vector2(local.x,local.y)
+	weight += local.z
 	if world.unlocked and area!=world.MEADOW:
 		var offset = feet-world.data.exit
 		var strength = .87*(1.-smoothstep(19.,172.,offset.length()))
@@ -388,6 +398,8 @@ func monster(m,shadow_pass):
 	var lift = [0,20+sin(t*TAU*2.35)*4,8+sin(t*3)*4,0][k]
 	if k==1: lift += m.patrol.attention*(5.*sin(t*2.08)+2.5*sin(t*3.1))
 	var col = (Color(.76,1.27,.85) if m.get("bound",false) else Color(.54,1.3,1.57)) if m.slow>0 else Color.WHITE
+	if m.get("variant",false) and m.slow<=0.:
+		col *= [Color(1.18,1.04,.81),Color(1.22,.93,1.27),Color(.82,.93,1.33)][k]
 	if area==1 and k==3: col *= Color(1.35,.76,1.17)
 	if area==world.CITY and k==3: col *= Color(1.36,1.15,.84)
 	var point = m.p-Vector2(0,lift)
@@ -661,9 +673,9 @@ func panel(rect,c=INK):
 func seal(p,r,k):
 	draw_texture_rect_region(SEALS,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2),Rect2(160*k,0,160,160))
 
-func emblem(p,r,index):
+func emblem(p,r,index,tint=Color.WHITE):
 	var origin = Vector2(index%5,int(index/5))*160.
-	draw_texture_rect_region(ENAMEL,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2.),Rect2(origin,Vector2(160,160)))
+	draw_texture_rect_region(ENAMEL,Rect2(p-Vector2.ONE*r,Vector2.ONE*r*2.),Rect2(origin,Vector2(160,160)),tint)
 
 func divider(p,half):
 	for side in [-1,1]:
@@ -672,82 +684,87 @@ func divider(p,half):
 	diamond(p,4,GOLD)
 	diamond(p,2,INK)
 
-var hud_portrait = PackedVector2Array()
-var hud_portrait_uv = PackedVector2Array()
+const MENU_Y = 29
+const HONEY = Color("ffda91")
 
 func draw_vitals():
-	draw_at(top_left)
-	# Clip the portrait inside the engraved rim of the inventory seal.
-	if hud_portrait.is_empty():
-		for i in 48:
-			var dir = Vector2.from_angle(i*TAU/48.)
-			hud_portrait.append(Vector2(43,43)+dir*25.)
-			hud_portrait_uv.append((Vector2(80,80)+dir*59.)/SEALS.get_size())
-	draw_polygon(hud_portrait,PackedColorArray([Color.WHITE]),hud_portrait_uv,SEALS)
+	# One small enamel gauge. A gilded point caps the health bar, and a
+	# second, finer line tracks progress to the next level.
+	# Ease aside for the gate statues at the left edge. Ignore camera shake
+	# and keep this passive display anchored when motion is reduced.
+	var inset = 0.
+	if not gear.reduced_motion:
+		for mask in grove.watch_faces:
+			var offset = mask-focus_point-top_left-Vector2(28,28)
+			inset = maxf(inset,72.*(1.-smoothstep(42.,172.,offset.length())))
+	draw_at(top_left+Vector2(26+roundf(inset),9))
 	var health = "%d / %d" % [hp,gear.max_hp()]
 	var rank = "Lv. %d"%level
-	draw_texture_rect(falloff,Rect2(32,8,226,56),false,Color(INK,.64))
-	label(Vector2(78+font.get_string_size(rank,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x*.5,33),rank,14,GOLD)
-	label(Vector2(220-font.get_string_size(health,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x*.5,33),health,14)
-	draw_rect(Rect2(76,44,146,17),Color(INK,.84))
-	draw_rect(Rect2(78,46,142,8),Color("462227"))
-	draw_rect(Rect2(78,46,142.*clampf(float(hp)/gear.max_hp(),0.,1.),8),Color("ea504b"))
-	draw_rect(Rect2(78,56,142,3),Color("41404a"))
-	draw_rect(Rect2(78,56,142*(gear.kills%12)/12.,3),GOLD)
-
-func hud():
-	draw_vitals()
-	draw_at(Vector2(0,top_left.y-round(80.*smoothstep(.65,.97,gate_view))))
-	var mantle = PackedVector2Array([Vector2(349,0),Vector2(611,0),Vector2(591,39),Vector2(554,43),Vector2(547,54),Vector2(413,54),Vector2(406,43),Vector2(369,39)])
-	if area==world.MEADOW: mantle = PackedVector2Array([Vector2(365,0),Vector2(595,0),Vector2(575,39),Vector2(385,39)])
-	draw_colored_polygon(mantle,Color(INK,.87))
-	draw_polyline(mantle,BRASS,2,true)
-	if guardian!=null and guardian.hp>0 and hero.distance_to(guardian.p)<470.:
-		label(Vector2(480,16),"The Sun Regent" if area==world.CITY else ("Hollow King" if area else "Briar King"),20,CREAM,true)
-		for m in mobs:
-			if m.k!=3: continue
-			panel(Rect2(382,31,196,14))
-			draw_rect(Rect2(386,35,188.*m.hp/m.max,6),Color("c42639"))
-	elif area==world.MEADOW:
-		label(Vector2(480,19),world.location,21,CREAM,true)
-	else:
-		label(Vector2(480,21),world.location,22,CREAM,true)
-		var task = "TO TREASURE" if world.pinned in world.data.caches else world.task()
-		label(Vector2(480,44),task,12,GOLD)
-		for s in [-1,1]:
-			var p=Vector2(480+s*56,44)
-			diamond(p,4,GOLD)
-			draw_line(p,p+Vector2(s*52,0),GOLD)
-	draw_at(top_right)
-	for x in [798,860,921]: draw_circle(Vector2(x,45),22,Color(INK,.78),true,-1.,true)
-	diamond(Vector2(798,45),14,GOLD)
-	diamond(Vector2(798,45),12,INK)
-	draw_colored_polygon(PackedVector2Array([Vector2(806,37),Vector2(795,44),Vector2(790,53),Vector2(801,46)]),CREAM)
-	for x in [915,924]: draw_rect(Rect2(x,37,4,16),CREAM)
-	draw_arc(Vector2(860,41),6,PI,TAU,12,GOLD,2)
-	draw_rect(Rect2(850,40,20,16),BRASS)
-	draw_rect(Rect2(850,40,20,16),GOLD,false,1)
-	draw_line(Vector2(850,46),Vector2(870,46),GOLD,1)
-	diamond(Vector2(860,47),3,CREAM)
-	if unread:
-		draw_circle(Vector2(878,26),8,RED)
-		label(Vector2(878,26),"!",12)
-	draw_at(bottom_left)
-	draw_circle(STICK,60,Color(INK,.35),true,-1.,true)
-	ring(STICK,60,Color(CREAM,.53),1.25)
-	var knob = STICK+stick*43
-	draw_circle(knob,22,Color(INK,.46),true,-1.,true)
-	draw_circle(knob,20,Color(CREAM,.75),true,-1.,true)
+	var gauge = PackedVector2Array([Vector2(0,0),Vector2(161,0),Vector2(171,19),Vector2(161,38),Vector2(0,38),Vector2(-9,19),Vector2(0,0)])
+	draw_colored_polygon(gauge,Color(INK,.84))
+	draw_polyline(gauge,Color(GOLD,.73),1.,true)
+	label(Vector2(5+font.get_string_size(rank,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x*.5,11),rank,15,HONEY)
+	label(Vector2(156-font.get_string_size(health,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x*.5,11),health,15)
+	var fill = 152.*clampf(float(hp)/gear.max_hp(),0.,1.)
+	draw_rect(Rect2(5,22,152,8),Color("54232e"))
+	draw_rect(Rect2(5,22,fill,8),Color("da4040"))
+	draw_rect(Rect2(5,22,fill,2),Color("ff8368"))
+	draw_rect(Rect2(5,32,152,2),Color("454047"))
+	draw_rect(Rect2(5,32,152*(gear.kills%12)/12.,2),HONEY)
+	diamond(Vector2(166,19),3.,GOLD)
 	draw_at(Vector2.ZERO)
+
+# Keep each rim, underpainting and fill in one atlas quad. Crop transparent
+# margins so the thumb stick and small controls share a single sheet.
+func plate(p,index,radius,opacity=1.):
+	var extent = Vector2.ONE*(radius+4.)
+	var center = Vector2(index%4,int(index/4))*240.+Vector2(120,120)
+	draw_texture_rect_region(CONTROLS,Rect2(p-extent,extent*2.),Rect2(center-extent*2.,extent*4.),Color(Color.WHITE,opacity))
+
+func draw_shortcuts():
+	draw_at(top_right+Vector2(0,MENU_Y))
+	for x in [798,860,921]:
+		plate(Vector2(x,0),4,19)
+	diamond(Vector2(798,0),12,GOLD)
+	diamond(Vector2(798,0),10,INK)
+	draw_colored_polygon(PackedVector2Array([Vector2(806,-8),Vector2(795,-1),Vector2(790,8),Vector2(801,1)]),CREAM)
+	for x in [915,924]: draw_rect(Rect2(x,-7,4,14),CREAM)
+	draw_arc(Vector2(860,-4),6,PI,TAU,12,GOLD,2)
+	draw_rect(Rect2(851,-5,18,14),BRASS)
+	draw_rect(Rect2(851,-5,18,14),GOLD,false,1)
+	draw_line(Vector2(851,0),Vector2(869,0),GOLD,1)
+	diamond(Vector2(860,1),3,CREAM)
+	if unread:
+		draw_circle(Vector2(877,-16),8,RED)
+		label(Vector2(877,-16),"!",12)
+	draw_at(Vector2.ZERO)
+
+func control_radius(i):
+	# Drawing size is independent of the larger thumb targets in battle.gd.
+	return RADII[i]-(11. if i==0 else 8.)
+
+func draw_controls():
+	var active = stick_id!=-10
+	var center = STICK+bottom_left
+	var radius = 56. if active else 40.
+	var alpha = 1. if active else .61
+	plate(center,1 if active else 0,radius,alpha)
+	plate(center+stick*43,3 if active else 2,16,alpha)
 	var e = gear.equipped
 	var held = touches.values()
 	for i in 3:
 		var p = BUTTONS[i]+bottom_right
-		var r = RADII[i]-3.
+		var r = control_radius(i)
 		var pressed = held.has(i) or Input.is_key_pressed(KEYS[i])
-		draw_circle(p,r,Color(INK,.87 if pressed else .67),true,-1.,true)
-		if i==0: weapon_icon(p,e[0],68.)
-		else: emblem(p,r+10.,e[0] if i==1 else 12+e[2])
+		# Make room for the gate and its figures at the edge of the view.
+		var gate = world.data.exit-camera
+		var distance = p.distance_to(Geometry2D.get_closest_point_to_segment(p,gate,gate-Vector2(0,307)))
+		var opacity = 1. if pressed or area==world.MEADOW else lerpf(.46,1.,smoothstep(133.,212.,distance))
+		plate(p,(8 if pressed else 6)+(0 if i==0 else 1),r,opacity)
+		if i==0: weapon_icon(p,e[0],56.)
+		else:
+			var tint = Color.WHITE if pressed else Color(.88,.86,.81,.82*opacity)
+			emblem(p,r*1.24,e[0] if i==1 else 12+e[2],tint)
 		if cooldown[i]>0 and delay[i]>0.:
 			var recharge = clampf(1.-cooldown[i]/delay[i],0.,1.)
 			draw_circle(p,r,Color(INK,.58 if i else .29),true,-1.,true)
@@ -758,20 +775,82 @@ func hud():
 		if i==guard_button and guard_flash>0.:
 			var light = guard_flash/.55
 			ring(p,r+4.+(1.-light)*10.,Color(GOLD,light),2.)
-	if notice>0:
-		var half = maxf(119,ceilf(font.get_string_size(news,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x*.5)+19)
-		panel(Rect2(480-half,478,half*2.,34),Color(INK,.89))
-		label(Vector2(480,495),news,16,GOLD)
-	if area not in [world.MEADOW,world.PROLOGUE] and hero.distance_to(world.destination)>265. and screen=="":
-		var dir = hero.direction_to(world.waypoint(hero,world.route,13))
-		var p = hero-camera+dir*Vector2(273,171)
-		var side = dir.orthogonal()*7.
-		if world.pinned!=Vector2.INF:
-			diamond(p-dir*17,6,INK)
-			diamond(p-dir*17,4,Color("ffae59"))
-		var arrow = PackedVector2Array([p-dir*8+side,p+dir*5,p-dir*8-side])
-		draw_polyline(arrow,INK,7.)
-		draw_polyline(arrow,GOLD,3.)
+
+func route_caption():
+	if world.pinned in world.data.caches: return "Treasure"
+	if world.unlocked: return "Enter the gate"
+	var city = area==world.CITY
+	var progress = world.lit.size()
+	var total = world.data.shrines.size()
+	var goal = "Defeat the Regent" if city else "Defeat the king"
+	if progress<total:
+		goal = ("Mirrors" if city else "Shrines")+"  %d/%d"%[progress,total]
+	var gate = world.data.exit-camera
+	if Rect2(-extra,get_viewport_rect().size).has_point(gate-Vector2(0,128)):
+		return "Gate sealed  ·  "+goal
+	return goal
+
+func draw_bearing(p,direction):
+	# Keep the compass needle in the HUD. A turn at the water's edge can
+	# never be mistaken for permission to step onto a patch of deep water.
+	plate(p,5,16)
+	var side = direction.orthogonal()*6.
+	var tip = p+direction*11.
+	var notch = p-direction*4.
+	draw_colored_polygon(PackedVector2Array([p+side-direction*8.,tip,notch]),CREAM)
+	draw_colored_polygon(PackedVector2Array([p-side-direction*8.,tip,notch]),HONEY)
+
+func draw_objective(title,detail="",bearing=Vector2.ZERO,life=-1.):
+	# Leave the centre of the playfield clear all the way up to the skyline.
+	# At the gate use one short line below the knight's boots.
+	var y = 494.+bottom_left.y
+	if gate_view>.55:
+		if detail!="": title = ""
+		y += 29.
+	var title_width = TITLE.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+	var size = 16
+	var width = font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	while width>395. and size>12:
+		size -= 1
+		width = font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	var compass = bearing!=Vector2.ZERO
+	var half = ceilf(maxf(width,title_width)*.5)+(23. if compass else 0.)
+	var two_lines = (title!="" and detail!="") or life>=0.
+	var h = 23. if two_lines else 17.
+	draw_at(Vector2(480,y))
+	var backing = PackedVector2Array([Vector2(-half-20.,0),Vector2(-half-8.,-h),Vector2(half+8.,-h),Vector2(half+20.,0),Vector2(half+8.,h),Vector2(-half-8.,h),Vector2(-half-20.,0)])
+	draw_colored_polygon(backing,Color(INK,.86))
+	draw_polyline(backing,Color(GOLD,.72),1.,true)
+	for side in [-1,1]:
+		var point = Vector2(side*(half+20.),0)
+		diamond(point,3.,INK)
+		diamond(point,2.,GOLD)
+	if compass: draw_bearing(Vector2(-half+13.,0),bearing)
+	var x = 21. if compass else 0.
+	if title!="": label(Vector2(x,-9 if two_lines else 0),title,18,CREAM,true)
+	if detail!="": label(Vector2(x,10 if two_lines else 0),detail,size,HONEY)
+	if life>=0.:
+		draw_rect(Rect2(-half,7.,half*2.,7.),Color("552631"))
+		draw_rect(Rect2(-half,7.,half*2.*life,7.),RED)
+	draw_at(Vector2.ZERO)
+
+func hud():
+	if screen!="": return
+	draw_vitals()
+	draw_shortcuts()
+	draw_controls()
+	if guardian!=null and guardian.hp>0 and hero.distance_to(guardian.p)<470.:
+		var title = "The Sun Regent" if area==world.CITY else ("Hollow King" if area else "Briar King")
+		draw_objective(title,"",Vector2.ZERO,float(guardian.hp)/guardian.max)
+	elif notice>0.:
+		draw_objective("",news)
+	elif area==world.MEADOW:
+		draw_objective(world.location)
+	elif area!=world.PROLOGUE:
+		var direction = Vector2.ZERO
+		if hero.distance_to(world.destination)>75.:
+			direction = hero.direction_to(world.waypoint(hero,world.route,9))
+		draw_objective(world.location,route_caption(),direction)
 
 func overview():
 	panel(Rect2(156,21,648,498))
@@ -887,7 +966,7 @@ func menu():
 			for i in 2:
 				var p = Vector2(442+i*177,114)
 				panel(Rect2(p,Vector2(174,35)),Color("53402e") if page==i else NAVY)
-				label(p+Vector2(87,17),["Arsenal","Relic weapons"][i],15,GOLD if page==i else CREAM,true)
+				label(p+Vector2(87,17),["Arsenal","Relic weapons"][i],16,CREAM if page==i else Color("c2c8ce"))
 		else:
 			label(Vector2(620,135),"Choose "+Gear.SLOTS[slot],18,GOLD,true)
 		for s in 5:
@@ -935,11 +1014,11 @@ func menu():
 	seal(Vector2(480,78),33,0)
 	divider(Vector2(480,165),170)
 	label(Vector2(480,135),"First Light" if won else "Fallen",29,CREAM,true)
-	var lines = ["Level %d    ·    %d foes slain" % [level,gear.kills],"Your relics are safe.",news]
+	var lines = ["Level %d    ·    %d foes slain" % [level,gear.kills],"Your relics are safe.","Return to the last checkpoint." if world.checkpoint!=world.START else "Return to the start of the area."]
 	if won:
 		lines = ["One by one, the windows of Aurelis kindle.","Far across the water, a fourth mirror answers.","Begin a new cycle or linger in the city."]
 	for i in 3: label(Vector2(480,200+i*34),lines[i],16)
 	divider(Vector2(480,297),112)
-	panel(Rect2(354,310,252,55),Color("51402c"))
-	label(Vector2(480,337),"Next Cycle" if won else ("Revive" if world.lit else "Try Again"),20,CREAM,true)
+	var action_label = "Next Cycle" if won else ("Revive" if world.checkpoint!=world.START else "Try Again")
+	pause_menu.button(self,Rect2(354,310,252,55),action_label,true,false)
 	label(Vector2(480,398),"Keep exploring" if won else "Equip Relics",17,GOLD)

@@ -9,9 +9,9 @@ const Gear = preload("res://gear.gd")
 const DESIGN_SIZE = Vector2(960,540)
 const CENTER = Vector2(480,293)
 const BAG_OFFSET = Vector2(44,0)
-const STICK = Vector2(106,434)
+const STICK = Vector2(63,476)
 const KEYS = [KEY_J,KEY_K,KEY_L]
-const BUTTONS = [Vector2(863,446),Vector2(762,463),Vector2(855,347)]
+const BUTTONS = [Vector2(890,469),Vector2(786,477),Vector2(880,365)]
 const RADII = [46,34,34]
 # Combo is 1, 2, 0. Heavy finishes commit to a downward blow.
 const BASIC_CLIPS = [
@@ -93,12 +93,14 @@ var delay = [.32,3.,10.]
 var frozen = 0.
 var invul = 0.
 var shake = 0.
+var formation = preload("res://formation.gd").new()
 var mobs = []
 var drops = []
 var chest_openings = {}
 var shots = []
 var effects = []
 var touches = {}
+var keyboard_hints = OS.has_feature("pc")
 var stick_id = -10
 var stick = Vector2.ZERO
 var area = 0
@@ -220,6 +222,7 @@ func reset(prepared=false):
 	if not prepared:
 		world.begin(area,screen=="lost")
 		grove.load_region(world)
+	formation.build(grove)
 	cut_path.clear()
 	touched.clear()
 	entry_pose = null
@@ -272,13 +275,23 @@ func follow(dt):
 	var lead = (velocity*.11).limit_length(18.)
 	look_ahead = look_ahead.lerp(lead,1.-exp(-dt*5.) if dt else 1.)
 	var aim = (hero-CENTER+look_ahead)
-	# Leave room between the Regent's crown and the health plaque when
-	# approaching from below. Ease back to the knight outside the court.
-	if area==world.CITY and guardian!=null and guardian.hp>0:
+	# Frame the guardian's crown from below. Keep close combat centered.
+	if guardian!=null and guardian.hp>0 and not gear.reduced_motion:
 		var offset = guardian.p-hero
 		var share = 1.-smoothstep(256.,417.,offset.length())
-		aim.y -= clampf(43.-offset.y*.55,0.,139.)*share
-		aim.x += clampf(offset.x*.24,-57.,57.)*share
+		aim.y -= clampf((-offset.y-65.)*.78,0.,125.)*share
+		aim.x += clampf(offset.x*.2,-54.,54.)*share
+	# Keep tall shrine crowns in frame as the player approaches from below.
+	# Blend by position, never by active quest (which changes on contact).
+	elif not gear.reduced_motion and area in [world.CITY,world.PROLOGUE]:
+		for shrine in world.data.shrines:
+			var distance = hero.distance_to(shrine)
+			if distance>380.: continue
+			var offset = hero.y-shrine.y
+			# Mirrors have a high crown and offerings spread across the dais.
+			# Frame that whole circle as we close the last stretch of road.
+			var rise = clampf(offset*.79,0.,80.) if area==world.CITY else clampf((offset-65.)*.55,0.,54.)
+			aim.y -= rise*(1.-smoothstep(196.,380.,distance))
 	# Reveal the high spire on approach. Never pull the camera away from a fight.
 	var reveal = 1.-smoothstep(115.,322.,hero.distance_to(world.data.exit))
 	if area==world.MEADOW or (guardian!=null and guardian.hp>0): reveal = 0.
@@ -312,9 +325,9 @@ func populate():
 		world.visited[i] = true
 		for j in (3+i%3):
 			var k = (j+i)%3
-			var p = world.move(point,Vector2.from_angle(j*2.4+i)*Vector2(70,40))
+			var offset = Vector2.from_angle(j*2.4+i)*Vector2(70,40)
 			var health = int([35,28,44][k]*health_scale)
-			mobs.append(dict_mob(p,k,health))
+			camp_member(point,offset,k,health,j)
 	if world.lit.size()==world.data.shrines.size() and guardian==null and not world.unlocked:
 		guardian = dict_mob(world.data.boss,3,int(380*health_scale))
 		mobs.append(guardian)
@@ -387,10 +400,23 @@ func travel():
 	populate()
 	world.guide(hero)
 
+func camp_member(point,offset,k,health,index):
+	var m = dict_mob(formation.spawn(self,point,offset,k,index==0),k,health)
+	# Opposite lead feet and wingbeats. Keep seed and stride in sync with
+	# the sound bank, and leave the global encounter RNG untouched.
+	for i in index:
+		var other = mobs[mobs.size()-1-i]
+		if other.k!=k: continue
+		m.variant = true
+		m.stride = other.stride+.46
+		if k==1: m.seed = other.seed+.5/2.35
+		break
+	mobs.append(m)
+
 func dict_mob(p,k,health):
 	var offset = randf()*5.
 	return {
-		"patrol":Patrol.new(p,k,offset),"home":p,"awake":false,"repath":0.,"via":p,
+		"patrol":Patrol.new(p,k,offset),"home":p,"awake":false,"repath":0.,"via":p,"slot":Vector2.ZERO,
 		"p":p,"k":k,"hp":health,"max":health,"seed":offset,"wait":.6+randf(),
 		"wind":0.,"aim":hero,"flash":0.,"slow":0.,"push":Vector2.ZERO,"reaction":Vector2.ZERO,
 		"phase":0,"surge":0.,"surge_angle":0.,"rays":0,"turn":1,"rest_until":0.,"dir":wrapf(offset*TAU,-PI,PI),"stride":0.,"running":false,"recover":0.
@@ -495,6 +521,8 @@ func menu_click(p):
 
 func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode in KEYS or e.keycode in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_M,KEY_I,KEY_B]:
+			keyboard_hints = true
 		if screen=="pause":
 			pause_menu.key(self,e)
 			return
@@ -539,6 +567,7 @@ func _input(e):
 	if screen != "":
 		menu_click(p-BAG_OFFSET if screen=="bag" else p)
 		return
+	keyboard_hints = false
 	var corner = p-top_right
 	if corner.y < 86 and corner.x > 765:
 		change_screen("pause" if corner.x > 894 else "bag" if corner.x > 827 else "map")
@@ -1124,7 +1153,7 @@ func illuminate(at,hue,intensity):
 func close_quarters(start,dt):
 	for m in mobs:
 		if m.hp<=0: continue
-		var radius = [36.,31.,36.,55.][m.k]
+		var radius = [51.,57.,48.,65.][m.k]
 		var delta = hero-m.p
 		if delta.length_squared()>=radius*radius: continue
 		var previous = start-m.p
@@ -1139,6 +1168,27 @@ func close_quarters(start,dt):
 			delta = hero-m.p
 		var overlap = minf(approach,maxf(0.,radius-delta.length()))
 		hero = world.move(hero,normal*overlap)
+
+# Keep boots outside the oak case, even after the lid settles. A rounded
+# footprint lets a straight joystick input carry the hero past either end.
+# Never pull an old save back into a box or move an idle character.
+func skirt_caches(start):
+	if start==hero: return
+	var axis = world.EAST*12.
+	for p in world.data.caches:
+		if hero.distance_squared_to(p)>2500.: continue
+		var foot = Geometry2D.get_closest_point_to_segment(hero,p-axis,p+axis)
+		var offset = hero-foot
+		if offset.length_squared()>=35.*35.: continue
+		var old = start-Geometry2D.get_closest_point_to_segment(start,p-axis,p+axis)
+		var normal = old.normalized()
+		var inward = (start-hero).dot(normal)
+		if inward<=0.: continue
+		var tangent = normal.orthogonal()
+		if tangent.dot(hero-start)<0.: tangent = -tangent
+		var slide = maxf(0.,inward*.6-absf(tangent.dot(hero-start)))
+		var lift = minf(inward,35.-offset.length())
+		hero = world.move(start,(hero-start)+normal*lift+tangent*slide)
 
 func advance_hero(input,dt):
 	var speed = (162+gear.bonus(3,gear.equipped[3]))*(1.-.19*wading.depth/wading.MAX_DEPTH)
@@ -1166,6 +1216,7 @@ func advance_hero(input,dt):
 			var move = smoothstep(0.,release_phase,phase)-smoothstep(0.,release_phase,phase-dt/duration)
 			hero = world.move(hero,step*move)
 		close_quarters(start,dt)
+		skirt_caches(start)
 	var repeating = (touches.values().has(0) or Input.is_key_pressed(KEY_J) or buffered==0) and cooldown[0]<.16
 	var distance = start.distance_to(hero)
 	moving = distance>.02
@@ -1402,36 +1453,60 @@ func enemy_turn(m,dt):
 	if m.k==3 and area in [1,world.CITY] and surge_turn(m,dt): return
 	if m.k==2 and patrol.sidestep(self,m,dt): return
 	var delta = hero-m.p
+	distance = delta.length()
+	var visible = distance<285. and world.clear_line(m.p,hero)
 	if m.repath<=0 or m.p.distance_to(m.via)<7:
 		m.repath = .32
-		m.via = hero if world.clear_line(m.p,hero) else world.waypoint(m.p,world.path(m.p,hero),6)
-	if delta.length() < [39,38,274,90][m.k] and world.clear_line(m.p,hero):
+		m.via = hero if visible or world.clear_line(m.p,hero) else world.waypoint(m.p,world.path(m.p,hero),6)
+		m.slot = formation.flank(self,m) if m.k<2 and visible and distance<176. else Vector2.ZERO
+	var reach = formation.REACH[m.k]
+	var ready = distance<=reach and visible
+	if m.k<2 and m.slot!=Vector2.ZERO:
+		# A foe already in contact can commit immediately. Give arrivals
+		# a beat to finish moving around the knight to their chosen side.
+		var aligned = m.p.distance_to(hero+m.slot)<22. or (m.wait<-.55 and absf(delta.x)>42.)
+		ready = ready and (aligned or (distance<39. and m.wait<=0.))
+	if ready:
 		if m.wait <= 0 and can_telegraph(m):
 			m.aim = hero
 			m.dir = m.p.angle_to_point(m.aim)
 			m.wind = .74 if m.k==3 else .51
 			sound.emit_at("warn"+str(m.k),m.p,-5.,1.,.12)
-	else:
-		var speed = [45,79,38,56][m.k]*(.28 if m.slow>0 else 1.)
-		var v = m.p.direction_to(m.via)*speed
-		# Nightwings bank around the outside of an open approach. Collapse
-		# to the navigation route on a bridge or around a blind corner.
-		if m.k==1 and distance>65. and world.clear_line(m.p,hero):
-			var bend = smoothstep(65.,185.,distance)*.48*(1. if m.seed>2.5 else -1.)
-			var curved = v.rotated(bend)
-			if world.clear_line(m.p,m.p+curved*.36): v = curved
-		for other in mobs:
-			if is_same(other,m) or other.hp<=0: continue
-			var diff = m.p-other.p
-			var gap = 54. if m.k==3 or other.k==3 else 40.
-			if diff.length_squared()<gap*gap:
-				v += diff.normalized()*54.*(1.-smoothstep(gap*.54,gap,diff.length()))
-		var next = world.move(m.p,v*dt)
-		m.running = next.distance_to(m.p)>.01
-		var ground_delta = (next-m.p)/Vector2(1.,.5)
-		var scale_factor = Patrol.SCALE[m.k]
-		m.stride += ground_delta.length()/(56.*scale_factor)
-		m.p = next
+		return
+	var speed = [45,79,38,56][m.k]*(.28 if m.slow>0 else 1.)
+	var destination = hero+m.slot if visible else m.via
+	var heading = formation.course(m,hero) if visible else m.p.direction_to(destination)
+	var v = heading*speed
+	# Nightwings bank around the outside of an open approach. Collapse
+	# to the navigation route on a bridge or around a blind corner.
+	if m.k==1 and distance>95. and visible:
+		var bend = smoothstep(95.,185.,distance)*.48*(1. if m.seed>2.5 else -1.)
+		var curved = v.rotated(bend)
+		if world.clear_line(m.p,m.p+curved*.36): v = curved
+	for other in mobs:
+		if is_same(other,m) or other.hp<=0: continue
+		var diff = m.p-other.p
+		var gap = formation.SIZE[m.k].x+formation.SIZE[other.k].x
+		if diff.length_squared()<gap*gap:
+			# Deflect a head-on approach along the open shoulder instead of
+			# cancelling all forward motion behind a stationary ally.
+			var away = diff.normalized()
+			if away.dot(heading)<-.9:
+				away = away.rotated(.68 if away.cross(heading)>0. else -.68)
+			v += away*speed*(1.-smoothstep(gap*.42,gap,diff.length()))
+	# Keep some forward travel when more than one ally is in the way.
+	v += heading*maxf(0.,speed*.42-v.dot(heading))
+	var travel = (v*dt).limit_length(m.p.distance_to(destination))
+	if visible and m.slot!=Vector2.ZERO and distance<reach+8.:
+		# A second foe may deflect the tangent. Remove just the inward
+		# motion at contact, keeping the lateral step around the knight.
+		var inward = delta.normalized()
+		travel -= inward*maxf(0.,travel.dot(inward)-maxf(0.,distance-(reach-10.)))
+	var next = world.move(m.p,travel)
+	m.running = next.distance_to(m.p)>.01
+	var ground_delta = (next-m.p)/Patrol.PLANE
+	m.stride += ground_delta.length()/(56.*Patrol.SCALE[m.k])
+	m.p = next
 
 func advance_mobs(dt):
 	for m in mobs:

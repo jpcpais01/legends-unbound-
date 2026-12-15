@@ -194,7 +194,7 @@ func icon(a,p,kind,c):
 			else:
 				for r in [5,10]: a.draw_arc(p,r,-.81,.81,12,c,1.7,true)
 
-func button(a,box,text,primary=false):
+func button(a,box,text,primary=false,with_icon=true):
 	var c = Color("201810") if primary else PAPER
 	var p = box.get_center()
 	a.draw_rect(box,Color("deaf6a") if primary else Color("1b2735"))
@@ -204,8 +204,8 @@ func button(a,box,text,primary=false):
 		a.draw_rect(Rect2(box.position+Vector2(5,5),Vector2(box.size.x-10,box.size.y*.48-5)),Color("ffdf922d"))
 	var size = 21 if primary else 17
 	var width = a.TITLE.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
-	icon(a,p-Vector2(width*.5+7,0),text,c if primary else ACTIVE)
-	var at = (p+Vector2(16-width*.5,(a.TITLE.get_ascent(size)-a.TITLE.get_descent(size))*.5)).round()
+	if with_icon: icon(a,p-Vector2(width*.5+7,0),text,c if primary else ACTIVE)
+	var at = (p+Vector2((16 if with_icon else 0)-width*.5,(a.TITLE.get_ascent(size)-a.TITLE.get_descent(size))*.5)).round()
 	a.draw_string(a.TITLE,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,size,c)
 
 func journey(a):

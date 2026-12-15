@@ -5,6 +5,15 @@ class Probe extends "res://arena.gd":
 	var mode = "hero"
 	var blank = ImageTexture.new()
 
+	# Compare the same cut stone with and without a knight behind it.
+	# Suppress every other draw so the difference is the actual shader mask.
+	func wall():
+		var at = hero+Vector2(0,128)
+		draw_set_transform_matrix(Transform2D(world.EAST,Vector2.DOWN,at))
+		var opacity = .035 if mode=="covered" else 1.
+		draw_mesh(scenery["gate1"],RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
+		draw_set_transform(Vector2.ZERO)
+
 	func _ready():
 		super()
 		var field = Image.create(1,1,false,Image.FORMAT_RGB8)
@@ -13,11 +22,14 @@ class Probe extends "res://arena.gd":
 
 	func _draw():
 		super()
+		if mode=="fixtures_off": material.set_shader_parameter("fixture_count",0)
 		var ground_pass = mode=="shadow"
 		var backdrop = Color.WHITE if ground_pass else Color.BLACK
 		draw_rect(Rect2(camera-extra,get_viewport_rect().size),backdrop)
 		material.set_shader_parameter("light_field",blank if mode=="clear" else LIGHT_FIELDS[area])
-		if mode=="inventory":
+		if mode in ["covered","wall"]:
+			wall()
+		elif mode=="inventory":
 			drawing_ui = true
 			ui_offset = camera
 			weapon_icon(CENTER,0,66.)
@@ -59,6 +71,30 @@ func sample(point,mode="hero",pan=Vector2.ZERO):
 			total += Vector3(c.r,c.g,c.b)
 	if mode=="shadow": total = Vector3.ONE*crop.get_width()*crop.get_height()-total
 	return total
+
+func stone_frame(mode):
+	await sample(Vector2(447,293),mode)
+	var at = Vector2i(a.hero-a.camera)
+	return root.get_texture().get_image().get_region(Rect2i(at-Vector2i(154,200),Vector2i(308,308)))
+
+func contour():
+	var wall = await stone_frame("wall")
+	var front = await stone_frame("covered")
+	a.face += PI*.5
+	var side = await stone_frame("covered")
+	var outlined = 0
+	var outside = 0
+	var changed = 0
+	for y in 308:
+		for x in 308:
+			var c = front.get_pixel(x,y)
+			if c!=side.get_pixel(x,y): changed += 1
+			if c==wall.get_pixel(x,y): continue
+			if c.r>.94 and c.g>.76 and c.b<.57: outlined+=1
+			if abs(x-154)>119 or y<40 or y>233: outside+=1
+	print("Contour, outside, pose difference: ",[outlined,outside,changed])
+	check(outlined>35 and changed>160,"the contour behind stone follows the live pose")
+	check(outside==0,"stone beyond the knight stays intact")
 
 func _initialize():
 	run.call_deferred()
@@ -105,6 +141,25 @@ func run():
 	var vault_shade = await sample(Vector2(788,293))
 	print("Moon, vault shade: ",[moon,vault_shade])
 	check(moon.z>moon.x and moon.z>vault_shade.z*1.2,"silver moonlight reaches the knight in Nightfall")
+	await contour()
+	a.area = a.world.CITY
+	a.reset()
+	a.face = PI*.5
+	var source = a.world.data.shrines[0]
+	var pilgrim = source+Vector2(42.,29.)
+	var iris = await sample(pilgrim)
+	var plain = await sample(pilgrim,"fixtures_off")
+	var cast = a.shadow_plane(pilgrim).y
+	var active = a.lamplight.count
+	a.lamplight.count = 0
+	var passive = a.shadow_plane(pilgrim).y
+	a.lamplight.count = active
+	a.world.lit.append(source)
+	var awakened = await sample(pilgrim)
+	print("Mirror sleeping, masked, awake: ",[iris,plain,awakened])
+	check(iris.z>plain.z*1.03,"blue glass reaches armor before activation")
+	check(awakened.x>iris.x*1.03,"awakening the mirror turns reflected light to gold")
+	check(cast.distance_to(passive)>.03,"a nearby mirror redirects the projected shadow")
 	a.sound.music.stop()
 	a.queue_free()
 	await create_timer(.2).timeout

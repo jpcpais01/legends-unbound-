@@ -116,9 +116,65 @@ func run():
 	check(visited.size()==9 and distance>3000.,"walk all nine stages using normal input")
 	check(spent==[true,true,true],"real attacks, weapon arts and cape powers")
 	check(a.area==0 and w.area==0 and a.gear.journey.area==0 and a.gear.equipped[0]==1,"enter the Dawnwild with the saved loadout")
+	check_guidance(w)
 	a.sound.suspend(true)
 	a.sound.music.stop()
 	a.sound.outgoing.stop()
 	a.queue_free()
 	await create_timer(.4).timeout
 	quit(1 if failures else 0)
+
+func check_guidance(w):
+	a.area = w.PROLOGUE
+	a.reset()
+	w.seek_lesson(1,a.hero)
+	var key = InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_W
+	a._input(key)
+	check(a.keyboard_hints and "hold J" in a.strand.cue(a)[1],"keyboard guidance names the attack key")
+	var touch = InputEventScreenTouch.new()
+	touch.position = a.STICK+a.bottom_left+a.extra
+	touch.pressed = true
+	a._input(touch)
+	check(not a.keyboard_hints and "Attack" in a.strand.cue(a)[1],"touch guidance names the highlighted control")
+	touch.pressed = false
+	a._input(touch)
+	a.mobs = [a.dict_mob(a.hero+Vector2.RIGHT*120.,0,30)]
+	a.strand.fly(a,.016)
+	check(a.strand.herald.retreat==1.,"the guide leaves the first opponent clear")
+	a.mobs.clear()
+	var altar = w.data.shrines[0]
+	a.hero = altar+Vector2(0,177)
+	w.seek_lesson(2,a.hero)
+	a.follow(0.)
+	var framing = (altar-a.focus_point).y
+	check(framing>155. and framing<175.,"the approach leaves room for the shrine crown")
+	a.gear.reduced_motion = true
+	a.follow(0.)
+	check((a.hero-a.focus_point).distance_to(a.CENTER)<1.,"reduced motion keeps the standard framing")
+	check("checkpoint" in a.strand.cue(a)[1],"the shrine is worth reaching even at full health")
+	a.hp -= 1
+	check("heal" in a.strand.cue(a)[1],"wounded players learn about healing")
+	a.area = 1
+	a.reset()
+	a.hero = w.data.exit+Vector2(0,65)
+	a.follow(0.)
+	check("Gate sealed" in a.route_caption() and "Shrines  0/2" in a.route_caption(),"gate hint includes the missing shrines")
+	w.unlocked = true
+	check(a.route_caption()=="Enter the gate","open gate replaces the seal hint")
+	a.gear.reduced_motion = false
+	a.area = w.CITY
+	a.reset()
+	a.hero = w.data.shrines[0]+Vector2(0,102)
+	a.follow(0.)
+	var still = a.focus_point
+	check((w.data.shrines[0]-still).y>250. and (a.hero-still).y<380.,"the mirror and offerings share the view with the knight")
+	a.velocity = Vector2.RIGHT*208.
+	a.follow(0.)
+	var before = a.focus_point
+	a.velocity = -a.velocity
+	a.follow(1./60.)
+	check(before.distance_to(a.focus_point)<1.,"a reversal beside the mirror does not snap the camera")
+	for i in 60: a.follow(1./60.)
+	check(still.distance_to(a.focus_point)<=18.01 and a.focus_point.x<still.x,"the lead stays within 18 pixels of the framed view")

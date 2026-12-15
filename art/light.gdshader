@@ -52,7 +52,11 @@ void fragment() {
 	vec3 c = surface.rgb;
 	vec3 reflected = vec3(0.);
 	float shelter = 0.;
-	vec3 sun_path = vec3(0.);
+	float pier_shadow = 0.;
+	vec3 sky_map = sky_sample(point,phase);
+	vec2 sky = vec2(sky_map.r+.18*sky_map.g,sky_map.g*.065);
+	vec2 field = texture(light_field,(plan(point)-map_origin)/map_span).rb;
+	vec3 fixtures_here = fixture_light(point,0.,vec2(0.));
 	// Alpha stores the depth of the river bed. Sample refracted strata beneath
 	// the surface, then add narrow ridges of reflected sky and shoreline foam.
 	if (surface.a < .99) {
@@ -125,26 +129,23 @@ void fragment() {
 		// Thin scallops travel up and down the shallow edge. Keep
 		// patches of pale gravel visible through the foam at fords.
 		float shore = smoothstep(.82,.96,surface.a+.034*swell);
-		float foam = shore*(.08+.31*smoothstep(.22,1.18,eddy+.49*broken+surge*.53));
+		float foam = shore*(.046+.17*smoothstep(.22,1.18,eddy+.49*broken+surge*.53));
 		vec3 water_light = mix(vec3(.44,.94,.96),vec3(.49,.65,1.),dungeon);
+		// The paint already carries the bank shadow. Use coverage only
+		// to shelter new caustics and glints from the direct sky.
+		float open_sky = (1.-field.x)*clamp(sky.x*1.25,0.,1.);
 		c *= 1.+(.05*surge-.04*eddy)*focus;
-		c += water_light*(foam+caustic*focus*(.095+.14*shine)+.075*shine+.21*crestline);
-		// Sky glints ride broad bands instead of blinking at random.
-		float sheen = smoothstep(.22,.96,sin(q.x*.013-q.y*.003+t*.26)+.27*surge);
-		float sparkle = smoothstep(1.1,1.85,broken+.62*eddy);
-		reflected += mix(vec3(1.,.94,.72),vec3(.64,.83,1.),dungeon)*sheen*
-			(.21*shine*crestline+sparkle*(.12+.40*shine+.23*crestline));
-		if (city) {
-			// A sheltered canal, with dark green depths. The afternoon
-			// reflection stretches toward the camera, broken horizontally
-			// by the same ripples refracting the cobbles beneath.
-			c = c*vec3(.87,1.06,.93)+vec3(.003,.051,.035)*depth;
-			float line = q.x+eddy*8.+swell*6.+displacement.x*2.;
-			float path = smoothstep(.47,1.,sin(line*.012+q.y*.0019+.12*surge));
-			float ripples = smoothstep(.39,1.24,eddy+.39*broken+.22*swell);
-			float gold = path*(.065+.18*ripples+.62*ripples*shine+.32*crestline);
-			sun_path = vec3(1.,.693,.301)*gold;
-		}
+		c += water_light*(foam+open_sky*(caustic*focus*(.087+.11*shine)+.061*shine));
+		if (city) c = c*vec3(.87,1.06,.93)+vec3(.003,.051,.035)*depth;
+		// Long facets reflect the blue sky. A much smaller group faces
+		// the sun or moon at the right angle to catch its bright core.
+		float sheen = smoothstep(-.4,.91,sin(q.x*.013-q.y*.003+t*.26)+.33*surge);
+		float sparkle = smoothstep(1.13,1.96,broken+.62*eddy);
+		float facets = smoothstep(.49,1.34,eddy+.42*broken+.28*swell);
+		float glint = sheen*(sparkle*(.12+.27*shine)+facets*(.12+.34*crestline));
+		vec3 cool = mix(vec3(.25,.57,.83),vec3(.27,.44,.84),dungeon);
+		reflected += cool*(.021+.075*facets+.084*crestline)*(.39+.61*depth)*(.4+.6*open_sky);
+		reflected += sky_key(dungeon)*open_sky*glint*(city ? 1.14 : .81);
 		reflected += water_light*min(wake,1.)*.48;
 		// Read the actual rendered pose around the boots. Horizontal
 		// bands shear with the current and ring waves break the outline.
@@ -159,56 +160,76 @@ void fragment() {
 			vec3 ink = mix(vec3(.022,.082,.14),water_light*.8,pose.g*pose.g);
 			c = mix(c,ink,presence);
 		}
-		// Mirror each source beneath its anchor. Short horizontal streaks
-		// break at the same ripples that displace the river bed.
+		// Break both reflected spells and stationary lights on the same
+		// horizontal ripples. The brightest slivers turn towards the eye.
+		vec2 mirror = point+vec2(eddy*8.+swell*5.,swell*4.+broken*2.)+displacement;
+		float fleck = smoothstep(.50,1.43,eddy+broken*.4+crestline);
 		for (int i=0; i<lamp_count; i++) {
-			vec2 delta = point-lamps[i].xy;
+			vec2 delta = mirror-lamps[i].xy;
 			delta.y -= lamps[i].w;
-			delta.x += eddy*9.+swell*4.;
 			float mask = pool(delta*vec2(2.25,1.),62.+lamps[i].w*.54);
-			float glint = smoothstep(.48,1.42,eddy+broken*.4+crestline);
-			reflected += hues[i].rgb*hues[i].w*mask*mask*(.13+glint*1.35);
+			reflected += hues[i].rgb*hues[i].w*mask*mask*(.11+fleck*.88);
 		}
-		// Barrel vaults exclude overhead light. At either mouth, small
-		// wavelets catch the gold of the braziers against the dark stone.
+		if (full_detail) {
+			// A light above a quay can be two bank heights farther down
+			// the image than one at the water's edge. Let scattered
+			// highlights trail below the reflected flame through this range.
+			for (int i=0; i<fixture_count; i++) {
+				vec2 delta = mirror-fixtures[i].xy;
+				if (abs(delta.x)>48. || delta.y<0.) continue;
+				float drop = delta.y-fixtures[i].w;
+				float width = 17.+.08*clamp(drop,0.,240.);
+				float mask = 1.-smoothstep(.0,width,abs(delta.x));
+				mask *= smoothstep(-70.,0.,drop)*(1.-smoothstep(122.,330.,drop));
+				reflected += tints[i].rgb*tints[i].w*mask*(.075+fleck*(.53+.68*shine));
+			}
+		}
+		// Barrel vaults exclude overhead light and darken the reflections.
 		for (int i=0; i<span_count; i++) {
 			vec4 span = spans[i];
 			vec2 local = river-span.xy;
 			if (local.y< -215. || local.y>332. || local.x< -198. || local.x>span.z+64.) continue;
 			float pitch = span.z/span.w;
 			float opening = smoothstep(-16.,20.,min(local.x,span.z-local.x));
-			float vault = 1.-smoothstep(83.,164.,abs(local.y-8.)+eddy*2.);
+			float vault = 1.-smoothstep(102.,182.,abs(local.y-8.)+eddy*2.);
 			shelter = max(shelter,opening*vault);
-			// Project each pixel vertically onto the bridge's front
-			// edge, then mirror the cut arch from its spring line.
+			// Intersect the eye ray with the front plane of the arches.
 			vec2 down = to_plan.zw;
 			float drop = (local.y-72.)/down.y;
 			float axis = local.x-down.x*drop;
-			if (axis< -43. || axis>span.z+43. || drop<88.) continue;
-			vec2 ripple = vec2(eddy*5.+swell*4.,swell*4.+broken*1.7);
-			float u = axis+ripple.x;
-			float h = drop-115.+ripple.y;
+			if (axis< -43. || axis>span.z+43. || drop<32.) continue;
+			// Each cutwater projects five units past the face and rests
+			// 115 below the road. Cast its shadow west along the return.
+			float foot = drop-115.-5./down.y;
+			float toe_x = axis+5.*down.x/down.y;
+			float distance_x = toe_x-clamp(round(toe_x/pitch),0.,span.w)*pitch;
+			vec2 toe = vec2(distance_x,foot);
+			vec2 heel = vec2(-19.,-29.);
+			vec2 side = toe-heel*clamp(dot(toe,heel)/dot(heel,heel),0.,1.);
+			float r = length(side*vec2(.91,1.56));
+			float contact = 1.-smoothstep(14.,42.,r+eddy*1.7);
+			pier_shadow = max(pier_shadow,contact);
+			// The reflection is still at the mortar seam and breaks
+			// into longer horizontal streaks farther down the current.
+			float spread = smoothstep(-8.,89.,foot);
+			float u = axis+(eddy*10.+swell*6.)*spread;
+			float h = foot+(swell*6.+broken*3.)*spread;
 			float pier = abs(u-clamp(round(u/pitch),0.,span.w)*pitch);
 			float arch_x = clamp((pitch*.5-pier)/(pitch*.5-17.),0.,1.);
-			float rim = 22.+51.*sqrt(1.-arch_x*arch_x);
-			float thickness = mix(5.,15.,smoothstep(0.,85.,h));
+			float rim = 27.+51.*sqrt(1.-arch_x*arch_x);
+			float thickness = mix(4.,15.,spread);
 			float reflected_stone = smoothstep(rim-thickness,rim+thickness,h);
-			float stem = 1.-smoothstep(10.,17.,pier);
-			float envelope = smoothstep(-16.,5.,h)*(1.-smoothstep(37.,107.,h));
+			float stem = 1.-smoothstep(10.,19.,pier);
+			float envelope = smoothstep(-16.,4.,h)*(1.-smoothstep(46.,138.,h));
 			envelope *= smoothstep(-36.,-11.,min(axis,span.z-axis));
 			float masonry = max(reflected_stone,stem)*envelope;
-			shelter = max(shelter,masonry*(.66+.21*eddy));
-			reflected += water_light*envelope*(1.-smoothstep(0.,8.,abs(h-rim)))*(.08+.06*eddy);
-			// The bow wave splits around the foot of the pier, leaving
-			// short streaks of aerated water in its lee.
-			float radius = length(vec2(pier,(drop-115.)*2.35));
-			float rim_wave = smoothstep(.56,1.,sin(radius*.51-t*3.1+swell));
-			float froth = (1.-smoothstep(15.,35.,radius))*rim_wave*smoothstep(-.4,.74,broken);
-			reflected += water_light*froth*.65;
-			float bank = min(abs(u-7.),abs(u-span.z+7.));
-			float flame = pool(vec2(bank*2.62,h-43.),80.)*smoothstep(-25.,-5.,h);
-			float fleck = smoothstep(.22,1.42,eddy+broken*.64+crestline);
-			if (!meadow) reflected += vec3(1.,.51,.12)*flame*flame*(.12+.85*fleck);
+			shelter = max(shelter,masonry*(.79+.14*eddy));
+			c = mix(c,vec3(.057,.111,.16),.49*masonry);
+			reflected += water_light*envelope*(1.-smoothstep(0.,8.,abs(h-rim)))*(.082+.057*eddy);
+			// Leave just a few broken beads of foam beyond the shadow.
+			float rim_wave = smoothstep(.60,1.,sin(r*.66-t*2.7+swell));
+			float froth = (1.-smoothstep(26.,44.,r))*rim_wave*smoothstep(-.16,.85,broken);
+			reflected += water_light*froth*.47;
 		}
 	}
 	if (meadow && surface.a>.99) {
@@ -217,8 +238,16 @@ void fragment() {
 		float grain = smoothstep(.10,.32,c.g-c.b);
 		c *= 1.+grain*(.081*wavefront+.048*sin(point.x*.018+point.y*.04+phase*4.3));
 	}
+	// The blue channel locates the baked fire pools. Only take back
+	// excess amber. On the Strand this mask lights the actors alone.
+	float amber = max(0.,c.r-c.b-.095);
+	float wash = min(.57*amber,(city ? .12 : .43)*field.y);
+	c -= min(c*.55,vec3(1.,.41,.069)*wash);
 	float stone = dot(c,vec3(.28,.59,.13));
-	c = skylight(c,point,phase,dungeon);
+	c = sky_color(c,sky,dungeon);
+	// A little cool bounce keeps joints visible in deep cast shadows.
+	c += vec3(.012,.024,.042)*field.x*(1.-stone);
+	c += vec3(.006,.060,.078)*sky_map.b*(.24+stone)*surface.a;
 	if (gate.z>0.) {
 		// The threshold runs east. Light fans south down the steps,
 		// broken by the raised edges of the individual courses.
@@ -239,8 +268,16 @@ void fragment() {
 	float ridge = min(.22,abs(dFdx(stone))+abs(dFdy(stone)));
 	float catch_light = (.13+.48*stone+ridge+.14*surface.a*stone);
 	c += spill*catch_light/(1.+spill*.32) - c*(vec3(1.)-min(spill,vec3(1.)))*.19*max(spill.r,max(spill.g,spill.b));
-	c *= mix(vec3(1.),vec3(.19,.35,.48),shelter);
-	c += reflected+sun_path*(1.-shelter);
+	// Polished edges pick up a little more lamplight than mortar.
+	// Keep the diffuse pool low on water, where the mirror is dominant.
+	float gain = surface.a<.99 ? .094 : .16+.42*stone+.69*ridge;
+	c += fixtures_here*gain/(1.+.51*fixtures_here);
+	vec3 high = max(c-.82,vec3(0.));
+	c = min(c,vec3(.82))+high/(1.+high*3.);
+	c *= mix(vec3(1.),vec3(.24,.39,.51),shelter);
+	reflected *= 1.-.86*shelter;
+	c += reflected/(1.+1.14*reflected);
+	c = mix(c,vec3(.024,.068,.108),.76*pier_shadow);
 	c *= 1.06-.66*dot(SCREEN_UV-.5,SCREEN_UV-.5);
 	COLOR=vec4(c,1.);
 }

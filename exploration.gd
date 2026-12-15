@@ -94,6 +94,7 @@ func seek_lesson(index,here):
 	# Use authored, reachable points. Never write the player's mid-fight
 	# position, or place a returning player on the far side of the gate.
 	checkpoint = START if lesson==0 else milestones()[lesson-1]
+	if checkpoint in data.caches: checkpoint = move(checkpoint,Vector2(0,51))
 	if checkpoint in data.shrines: checkpoint = move(checkpoint,Vector2(0,39))
 	last_cell = Vector2i(-1,-1)
 	pinned = Vector2.INF

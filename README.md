@@ -10,6 +10,18 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore five regions with 74 named locations, 14 bridges, four meadow fords and 14 treasure chests.
 
+## Light, encounters and landmarks in v0.20.0
+
+Sunlight breaks through selected openings in the canopy and the roofs of Aurelis. In the Sunmeads, broad cloud shadows drift over the fields. In Nightfall, cool pools of moonlight give way to firelight at the foot of the shrines. Try standing beside a mirror in Aurelis as it awakens. The blue reflection on your armor turns gold.
+
+The five regions have 112 local light sources. Up to 12 nearby fixtures influence the scene at a time, independently of the four combat lights. These sources light stone and armor, steer character shadows and glimmer on water in Full detail. Static shadows on the ground are baked into the landscape.
+
+Follow the compass beside your objective at the foot of the screen. Near a sealed gate it shows what still needs lighting. In Aurelis, the view eases up as you approach a mirror. A gold outline traces the hidden part of the knight behind stonework.
+
+Enemies spread around the knight and steer clear of chests, lamps and pillars. Husks and Nightwings start their attack warnings from farther away. Their damage and hit areas stay the same. Walk up to a chest to open it and keep moving to slide past its side.
+
+Look for nets along the Strand, offerings around the mirrors, grass growing through cracks in the Vault and the changing profiles of the stone guardians. Bridge ends meet the bank on inset sills and piers cast deeper shadows on the water.
+
 ## Wildlife and grass in v0.19.5
 
 At First Light in Aurelis, watch the doves feeding beside the mirror. Walk towards them and follow them up into the branches. Give them a little space after a fight and they’ll come back down. Each mirror you awaken lights the candles among the offerings at its foot.
@@ -269,6 +281,7 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 - `strand.gd` advances the nine opening milestones, handles the four encounters and the two optional treasures, and points the swallow along the navigation route. `herald.gd` draws its wings, tail, wake and shadow.
 - grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground canopies fade around the hero. A separate grid tracks grass roots. Fire stops at water and blocked terrain. Up to 64 clumps can burn at once and scorched grass recovers after 26 seconds.
 - patrol.gd gives each creature a local random stream, a home radius, a route and a rest schedule. Only walkable routes qualify. The same stride phase drives the 3D walk and its footstep cues.
+- formation.gd scores enemy positions against nearby scenery, other enemies and the hero's silhouette. Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/formation.gd` to check spawn spacing and sustained engagements.
 - battle.gd owns the simulation, follow camera, encounters, targeting and input. Melee collision and blade trails sample the same wrist position, angle and projected length as the rendered weapon. Each strike can hit a given enemy once. Camera look-ahead eases toward the direction of travel and is capped at 18 world pixels. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
 - footwork.gd keeps each supporting foot at its planted position, predicts the other foot’s landing and solves each knee in 3D before projecting it onto the sprite. The walk, jog and run share a continuous step phase. At running speed the trailing foot pushes off before the lead foot lands. The pelvis compresses on landing and the heel rises into recovery. The heel lifts first during a stride and the boot settles flat on contact, triggering a footstep sound. The shoulders turn opposite the hips. Acceleration and braking shift the torso over the planted foot. The trailing boot folds higher and later as speed rises.
 - magic.gd draws effects grounded in the world. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. Curved attacks sort in narrow strips around the hero. Four moving lights guide rim highlights, cast shadows and broken reflections on the water. A traveling wave refracts the floor and pushes aside grass.
@@ -360,7 +373,9 @@ done
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --audio-driver Dummy -s tests/pause.gd` with a graphical display to test the pause controls. It checks audio buses, multitouch, mouse and keyboard input, four viewport shapes, camera shake, light water rendering, save migration and nested menu navigation.
 
-Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/chests.gd` to check the opening, range, light, reward, repeat visits and save recovery for every chest.
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/chests.gd` to check the opening, range, movement around the case, light, reward, repeat visits and save recovery for every chest.
+
+Run `godot --headless -s tests/lamplight.gd` to check regional light coverage, fixture selection, range and activation. Use `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/lighting.gd` to measure the rendered light and shadows on the knight.
 
 Run `godot --headless -s tests/depth.gd` to check both sides of the walls, overlap order, bridge rails, shared gate steps and camera culling on all five maps.
 

@@ -5,9 +5,9 @@ const World = preload("res://exploration.gd")
 const E = World.EAST
 const S = World.SOUTH
 const INK = Color("211424")
-const BRONZE = Color("855030")
-const GOLD = Color("e6a845")
-const SUN = Color("fff3a1")
+const BRONZE = Color("7e5236")
+const GOLD = Color("c69b58")
+const SUN = Color("f6dc99")
 const REST = 106.
 const DURATION = 1.52
 var front
@@ -22,13 +22,19 @@ func oak(width,height,roof=false):
 	var img = Image.create_empty(width,height,false,Image.FORMAT_RGBA8)
 	img.fill(INK)
 	for y in range(0,height,6):
-		var grain = Color("934429") if y%12 else Color("af5830")
+		var grain = Color("743e2c") if y%12 else Color("874e37")
 		img.fill_rect(Rect2i(1,y,width-2,5),grain)
-		img.fill_rect(Rect2i(1,y,width-2,1),Color("e58745"))
-		img.fill_rect(Rect2i(1,y+4,width-2,1),Color("602637"))
+		img.fill_rect(Rect2i(1,y,width-2,1),Color("bc7e4c"))
+		img.fill_rect(Rect2i(1,y+4,width-2,1),Color("462539"))
 		for i in 5:
 			var x = 1+(y*3+13*i)%(width-7)
 			img.fill_rect(Rect2i(x,y+1+i%3,2+i,1),grain.darkened(.24))
+	# End-grain checks, knots and pale nicks stop at the iron bands.
+		for i in 3:
+			var start = 2+(i*19+y*13)%(width-12)
+			var line = 1+(i+y)%3
+			img.fill_rect(Rect2i(start,y+line,3+((y+3*i)%7),1),grain.lightened(.12) if i==0 else grain.darkened(.37))
+			img.set_pixel(start-1,y+line+1,grain.darkened(.19))
 	var straps = [0,width-6] if width==32 else [0,10,40,50]
 	for x in straps:
 		for i in 6:
@@ -36,6 +42,8 @@ func oak(width,height,roof=false):
 		for y in range(2,height,10):
 			img.fill_rect(Rect2i(x+2,y,2,2),GOLD)
 			img.set_pixel(x+2,y,SUN)
+			img.set_pixel(x+3,y+1,BRONZE)
+			if y+4<height: img.set_pixel(x+1,y+4,Color("79837a"))
 	if not roof:
 		for i in 4:
 			img.fill_rect(Rect2i(0,i,width,1),[SUN,GOLD,BRONZE,INK][i])
@@ -75,23 +83,19 @@ func angle(age,reduced):
 func brightness(age):
 	return smoothstep(.13,.39,age)*(1.-smoothstep(.46,1.14,age))
 
-# The foreground cutaway follows the whole opening even if the hero
-# runs on. Once the prize settles only the nearby box stays visible.
+# Closed lock spill is local to the threshold. Only the opening flare
+# spends a combat light slot, and only while the prize is in motion.
 func illuminate(a,lights):
-	var window = Vector4.ZERO
 	for p in a.world.data.caches:
 		var reveal = a.chest_openings.get(p)
-		var age = a.clock-reveal.start if reveal else DURATION
-		var strength = 1.-smoothstep(74.,188.,a.hero.distance_to(p))
-		var rise = smoothstep(.16,.61,age)*(1.-smoothstep(1.23,DURATION,age))
-		strength = maxf(strength,1.-smoothstep(1.18,DURATION,age))
-		if strength>window.z: window = Vector4(p.x,p.y,strength,rise)
+		if not reveal: continue
+		var age = a.clock-reveal.start
 		if age>=DURATION: continue
+		var rise = smoothstep(.16,.61,age)*(1.-smoothstep(1.23,DURATION,age))
 		var tier = a.Gear.TIERS[reveal.slot][reveal.item]
 		var hue = GOLD.lerp(a.Gear.COLORS[tier],.34*rise)
 		var intensity = .26 if a.gear.reduced_motion else .93
 		lights.light(p,hue,129.+27.*rise,29.+38.*rise,brightness(age)*intensity)
-	a.material.set_shader_parameter("cache_focus",window)
 
 func paint(a,m):
 	if front==null:
@@ -105,12 +109,18 @@ func paint(a,m):
 	var age = a.clock-reveal.start if reveal else DURATION
 	var reduced = a.gear.reduced_motion
 	var theta = deg_to_rad(angle(age,reduced)) if opened else 0.
-	var light = Color(.72,.76,.98) if a.area==1 else Color.WHITE
+	var light = Color(.79,.84,1.08) if a.area==1 else Color(1.,.98,.97)
 	var base = Transform2D(0.,m.p).scaled_local(Vector2.ONE*m.scale)
 	var hinge = S*-16.+Vector2.UP*24.
 	var lip = hinge+S*32.
 	a.draw_set_transform_matrix(base*Transform2D(E*1.35,S,Vector2(3,4)))
 	a.halo(Vector2.ZERO,INK,43.,.87)
+	if not opened:
+		var ember = 0. if reduced else .04*sin(a.clock*2.7+m.p.y)
+		a.halo(Vector2(0,27),Color("f79235"),43.,.32+ember)
+		a.halo(Vector2(0,23),Color("ffd890"),21.,.19+ember)
+	a.draw_set_transform_matrix(base*Transform2D(E,S,Vector2(1,2)))
+	a.draw_rect(Rect2(-29,-16,58,33),Color("1b1024",.66))
 	a.draw_set_transform_matrix(base*Transform2D(S,Vector2.DOWN,hinge-E*28.))
 	a.draw_texture(end,Vector2.ZERO,light.darkened(.18))
 	# Drop handle, hanging from two escutcheons on the west end.

@@ -102,7 +102,7 @@ func run():
 	gallery.ground.hide()
 	gallery.sound.music.stop()
 	gallery.sound.suspend(true)
-	check(gallery.scenery.size()==50+2*(gallery.world.regions[0].bridges.size()+gallery.world.regions[1].bridges.size()),"all scenery meshes loaded")
+	check(gallery.scenery.size()==66+2*(gallery.world.regions[0].bridges.size()+gallery.world.regions[1].bridges.size()),"all scenery meshes loaded")
 	var world = gallery.world
 	await forest(world)
 	check(world.atlas.mill[3]>600 and world.atlas.sail[2]>210,"mill, gallery and sails at actor scale")
@@ -127,7 +127,26 @@ func run():
 			var box = gallery.scenery[key].get_aabb().merge(gallery.scenery["far"+key].get_aabb()).merge(gallery.scenery["near"+key].get_aabb())
 			var end = world.EAST*(bridge[1]-bridge[0])
 			var edge = world.SOUTH*72
-			check(box.position.x<=-edge.x and box.end.x>=end.x+edge.x and box.position.y<=end.y-edge.y and box.end.y>edge.y+95,"diagonal deck and piers span the channel "+key)
+			check(box.position.x<=-edge.x and box.end.x>=end.x+edge.x and box.position.y<=end.y-edge.y,"diagonal deck spans the channel "+key)
+			# The west bank masks the near end. A tall panel hanging over
+			# dry paving used to be the lowest point of this bounding box.
+			var arrays = gallery.scenery[key].surface_get_arrays(0)
+			var vertices = arrays[Mesh.ARRAY_VERTEX]
+			var clear_bank = true
+			var piers = []
+			for j in vertices.size():
+				var kind = arrays[Mesh.ARRAY_COLOR][j].b8>>5
+				if kind not in [6,7]: continue # inner vault or face
+				var v = Vector2(vertices[j].x,vertices[j].y)
+				if world.inverse.basis_xform(v).x<-.01: clear_bank = false
+				if kind==7: piers.append(v)
+			check(clear_bank,"no masonry projecting through the west bank "+key)
+			var count = roundi(end.x/150.)
+			for j in range(1,count+1):
+				var toe = world.EAST*roundf(end.x*j/count)+world.SOUTH*77.+Vector2.DOWN*115.
+				var touches = piers.filter(func(p): return absf((p-toe).cross(world.EAST))<.1 and absf(p.x-toe.x)<22.)
+				check(touches.any(func(p): return p.x<toe.x-10.) and touches.any(func(p): return p.x>toe.x+6.),
+					"pier %d reaches the reflected waterline on "%j+key)
 		gallery.subject = "pillar%d_2"%area
 		var center = await capture(0.,2.)
 		var left = await capture(525.,2.)

@@ -12,6 +12,7 @@ var fuel = {}
 var insects = preload("res://insects.gd").new()
 var chests = preload("res://chests.gd").new()
 var braziers = PackedVector2Array()
+var watch_faces = PackedVector2Array()
 var burning = []
 var next_heat = 0.
 const PATCH = 56.
@@ -19,6 +20,7 @@ const FIRE_LIMIT = 64
 var area = -1
 var spans = []
 var trees = []
+var foundations = []
 var depth = preload("res://depth.gd").new()
 var ripples = PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
 var fittings = {}
@@ -29,6 +31,7 @@ func load_region(world):
 	area = world.area
 	spans.clear()
 	trees.clear()
+	foundations.clear()
 	fittings.clear()
 	var tuft = world.atlas["grass2_7" if area==World.MEADOW else ("grass1_2" if area==1 else "grass0_2")]
 	fittings.tuft = Rect2(tuft[0],tuft[1],tuft[2],tuft[3])
@@ -49,10 +52,12 @@ func load_region(world):
 	window = Rect2()
 	fuel.clear()
 	braziers.clear()
+	watch_faces.clear()
 	burning.clear()
 	next_heat = 0.
 	insects.reset()
 	var items = []
+	var carvings = []
 	var covered = {}
 	for index in spans.size():
 		var span = spans[index]
@@ -81,13 +86,18 @@ func load_region(world):
 		item.height = -dest.position.y
 		items.append(item)
 		if item.name in ["oak","fir","cypress"]: trees.append(item)
+		if item.name in ["minster","priory","chapel","lantern"]: foundations.append(item)
 		if item.name=="mill": item.bounds = item.bounds.grow(64)
 		if item.name=="fire": braziers.append(point)
+		if item.name in ["watchman","rock","pillar"]: carvings.append(item)
 		if item.name=="grass":
 			# A patch mixes short new growth and older seed heads.
 			item.vigor = sin(point.x*.26+point.y*.13)
-			item.rect.position.y *= 1.+.18*item.vigor
-			item.rect.size.y *= 1.+.18*item.vigor
+			# The vault's narrow roots run along a mortar joint. Keep
+			# the eastward slope baked into these sprites at every scale.
+			if area!=1:
+				item.rect.position.y *= 1.+.18*item.vigor
+				item.rect.size.y *= 1.+.18*item.vigor
 			# The bend is a shear, so only the tips need lateral headroom.
 			# Include the worst contact impulse, plus any airborne host.
 			var pad = ceilf(item.rect.size.y*.91)+3.
@@ -110,6 +120,7 @@ func load_region(world):
 			var patch = Vector2i((point/PATCH).floor())
 			if not patch in fuel: fuel[patch] = []
 			fuel[patch].append(item)
+	arrange(carvings,world)
 	depth.build(items)
 	# Keep scenery in permanent projection order. Each row owns an ordered
 	# slice of that list. Even a tall facade can be culled by its row bounds.
@@ -120,6 +131,49 @@ func load_region(world):
 		var row = rows[y]
 		row.bounds = row.bounds.merge(item.bounds)
 		row.items.append(item)
+
+# Choose the least repeated nearby carving once, before the camera
+# culls anything. Keep the original foot, obstacle and shadow anchors.
+func arrange(carvings,world):
+	var used = {}
+	var palette = "1" if area==1 else "0"
+	var standard = "pillar"+palette+"_2"
+	var ruin = "pillar"+palette+"_0"
+	var guards = carvings.filter(func(m): return m.name=="watchman")
+	for item in carvings:
+		var choices
+		if item.name=="rock":
+			var stone = "rock"+palette+"_"
+			choices = [stone+"0",stone+"1",stone+"2",stone+"3",stone+"4"]
+		elif item.name=="watchman":
+			# Paired guards at a gate or minster turn toward each other.
+			var folded = false
+			for other in guards:
+				var offset = world.inverse.basis_xform(other.p-item.p)
+				if absf(offset.y)<1. and offset.x<0.: folded = true
+			if folded: item.key += "_1"
+			# Project the eyes from the two poses in tools/relief.py.
+			var turn = 1.19 if folded else .26
+			var size = .93 if folded else 1.
+			var face = World.SOUTH*cos(turn)-World.EAST*sin(turn)
+			item.eyes = item.p+(face*52.*size-Vector2(0,55.+171.*size))*item.scale
+			watch_faces.append(item.eyes)
+			continue
+		elif item.key.ends_with("_1"):
+			choices = [item.key,item.key+"_1",item.key+"_2"]
+		else:
+			if item.key==standard: continue
+			choices = [ruin,ruin+"_1",ruin+"_2",ruin+"_3"]
+		var best = -1.
+		for key in choices:
+			var distance = INF
+			for p in used.get(key,[]):
+				distance = minf(distance,item.p.distance_squared_to(p))
+			if distance>best:
+				best = distance
+				item.key = key
+		if not used.has(item.key): used[item.key] = []
+		used[item.key].append(item.p)
 
 # Fire lives in simulation time, independent of visibility or frame rate.
 # Only real grass roots can propagate it. The same collision grid used by
@@ -216,7 +270,7 @@ func root_shadows(a,view):
 	for m in trees:
 		if not fringe.has_point(m.p): continue
 		var radius = 62. if m.name=="oak" else (30. if m.name=="fir" else 23.)
-		if area==World.CITY: radius = 42.
+		if area==World.CITY: radius = 30.
 		var r = radius*m.scale
 		a.draw_set_transform(m.p,0.,Vector2(1.,.42))
 		a.halo(Vector2(3,5),Color("130f1d"),r*1.72,.66)
@@ -235,6 +289,10 @@ func crossings(a,view):
 	if count>0: a.ground.material.set_shader_parameter("footprints",ripples)
 	if area!=a.area: load_region(a.world)
 	root_shadows(a,view)
+	for m in foundations:
+		if view.intersects(m.bounds):
+			a.draw_set_transform_matrix(masonry(m))
+			a.draw_mesh(a.scenery[m.key+"_sill"],a.RELIEF)
 	for span in spans:
 		if view.intersects(span.bounds):
 			a.draw_set_transform(span.p)
@@ -244,7 +302,7 @@ func crossings(a,view):
 
 # Carvings span the east axis. Depth advances south and height stays vertical.
 func facade(m):
-	return m.name in ["gate","chest","altar","pillar","watchman","fire"]
+	return m.name in ["gate","chest","altar","pillar","watchman","fire","rock"]
 
 func masonry(m):
 	return Transform2D(World.EAST,Vector2.DOWN,m.p).scaled_local(Vector2.ONE*m.scale)
@@ -255,12 +313,15 @@ func socket(a,m,lift,depth):
 func roots(a,m,gust,opacity):
 	# Small sprays grow through the exposed ends of the roots. They
 	# belong to the tree, with no separate collision or fuel patch.
-	var span = (44. if area==World.CITY else 66.) if m.name=="oak" else 19.
+	var span = (23. if area==World.CITY else 66.) if m.name=="oak" else 19.
 	for side in [-1,1]:
 		var phase = sin(m.p.x*.31+side)
 		var base = m.p+Vector2(side*span*(.87+.28*phase),span*.18)*m.scale
 		var size = Vector2(32.,17.)*(1.+.25*phase)*m.scale
-		if m.name!="oak":
+		if area==World.CITY:
+			base.y += 6.*m.scale
+			size *= .92
+		elif m.name!="oak":
 			# Short, staggered fans leave some roots exposed on the bank.
 			base += Vector2(phase*6.,side*3.)*m.scale
 			size *= Vector2(.78,.93+.20*side)
@@ -342,7 +403,7 @@ func paint(a,m,foreground=false):
 		chests.paint(a,m)
 		return
 	if m.name=="watchman":
-		a.halo(socket(a,m,245.,38.)-Vector2(16,12),a.ICE if a.area==1 else a.GOLD,130.,.21+.023*gust)
+		a.halo(m.eyes-Vector2(0,38)*m.scale,a.ICE if a.area==1 else a.GOLD,130.,.21+.023*gust)
 	if m.name=="gate":
 		a.halo(socket(a,m,283.,0.),a.RED if a.area==1 else a.ICE,100.,.27+.05*gust)
 		a.draw_set_transform_matrix(masonry(m))
@@ -372,7 +433,10 @@ func paint(a,m,foreground=false):
 					var glint = Color(a.CREAM,sin(u*PI)*opacity)
 					a.draw_rect(Rect2(roundf(dx),-lift,1.4,2.+i%4),glint)
 	else:
-		a.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(-slant,height),p))
+		# Bend and squash above the joint without moving either end.
+		var stem = Vector2(-slant,height)
+		var base = World.EAST-stem*World.EAST.y if area==1 and m.name=="grass" else Vector2.RIGHT
+		a.draw_set_transform_matrix(Transform2D(base,stem,p))
 		a.draw_texture_rect_region(a.HARVEST if area==a.world.MEADOW else a.GROVE,m.rect,m.source,Color(tint,opacity))
 	a.draw_set_transform(Vector2.ZERO)
 	match m.name:
@@ -404,7 +468,10 @@ func paint(a,m,foreground=false):
 			for socket_at in [Vector2(-50,-54),Vector2(50,-116)]:
 				a.halo(p+socket_at*m.scale,a.GOLD,47.*m.scale,.35+.06*gust)
 		"mirror","basin","lamp":
-			Helio.light(a,m,lerpf(1.,opacity,1.-smoothstep(70.,180.,hero_offset.length())))
+			# Only dim a luminous face when it actually crosses the figure.
+			var focus = p-Vector2(0.,99. if m.name!="basin" else 42.)*m.scale
+			var overlap = 1.-smoothstep(24.,67.,focus.distance_to(a.hero-Vector2(0,55)))
+			Helio.light(a,m,lerpf(1.,.31,overlap) if foreground else 1.)
 		"minster","chapel","lantern":
 			var big = m.name=="minster"
 			var h = 294. if big else (170. if m.name=="chapel" else 185.)
@@ -499,8 +566,5 @@ func paint(a,m,foreground=false):
 				var heat = (1.-life)*(1.-life)
 				var col = Color("ff6726").lerp(a.CREAM,heat)
 				a.draw_line(spark,spark+Vector2(-gust,2.+heat),Color(col,1.-life),1.+heat)
-		"gate":
-			if (p-a.camera).y>163.:
-				a.label(p-Vector2(0,56),"Enter" if a.world.unlocked else "Sealed",16,a.CREAM,true)
 		"watchman":
-			a.halo(socket(a,m,224.,42.)-Vector2(18,12)+Vector2(4,0),a.RED if a.area==1 else a.ICE,28.,.34+.055*gust)
+			a.halo(m.eyes,a.RED if a.area==1 else a.ICE,28.,.34+.055*gust)

@@ -8,6 +8,33 @@ func check(ok,msg):
 		printerr("FAIL: ",msg)
 		failures += 1
 
+func carvings(w,grove,items):
+	var standards = {}
+	var seen = {}
+	var varied = true
+	var aligned = true
+	for item in items:
+		if item.name not in ["rock","pillar","watchman"]: continue
+		var point = Vector2i((w.inverse*item.p).round())
+		if item.name=="pillar" and item.key in ["pillar0_2","pillar1_2"]:
+			standards[point] = true
+			continue
+		if item.name=="watchman":
+			aligned = aligned and item.eyes in grove.watch_faces and item.bounds.has_point(item.eyes)
+		if not seen.has(item.key): seen[item.key] = []
+		for p in seen[item.key]:
+			if p.distance_to(item.p)<140.: varied = false
+		seen[item.key].append(item.p)
+	check(varied and aligned,"nearby stones have distinct silhouettes and guards keep their eye lights in region %d"%w.area)
+	if w.area not in [0,1,w.PROLOGUE]: return
+	var complete = true
+	for span in w.data.bridges:
+		var inset = -22 if w.area==w.PROLOGUE else 7
+		var row = span[2]-(91 if w.area==w.PROLOGUE else 70)
+		for x in [span[0]+inset,span[1]-inset]:
+			if Vector2i(x,row) not in standards: complete = false
+	check(complete,"bridge standards keep both pennants in region %d"%w.area)
+
 func _initialize():
 	var w = preload("res://exploration.gd").new()
 	var grove = preload("res://grove.gd").new()
@@ -18,6 +45,7 @@ func _initialize():
 		var all = []
 		grove.gather(w,all,Rect2(-6000,-6000,12000,12000))
 		stage.sort_visible(all)
+		carvings(w,grove,all)
 		check(all.size()==w.data.props.size()+w.data.bridges.size()*2,"all props and both rails in region %d"%area)
 		var architectural = all.filter(func(m):return m.has("foot"))
 		var valid = true

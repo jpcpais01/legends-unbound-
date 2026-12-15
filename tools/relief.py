@@ -318,15 +318,40 @@ def sculpture(k,m,tex,x,y,trim,lid,side):
                      (px+4*sign,h-13,52,1,3)],[2,6,7,4,2])
         carving([(sign*26,155,52,1,2),(sign*24,151,54,4,6),
                  (sign*22,144,55,4,6),(sign*20,139,51,3,3)],[2,5,7,5,2])
-    turn(statue,.43)
-    return faces[statue:]
+    # Keep one local casting so each guardian can face its own approach.
+    body=faces[statue:]
+    del faces[statue:]
+    return body
 
 
-def replica(body,x,height,scale):
-    # The smaller gate guardians are cast from the same sculpture.
-    # Their carved hems sit right on their own square capitals.
+def guardian(body,height,scale,angle,spread=1.,sweep=0):
+    # Fold the flight feathers from the shoulder sockets. The innermost
+    # row stays buried in the robe, even when the tips drop to the hem.
     for tex,pts,uv,light,kind,flex in body:
-        quad(tex,[(x+u*scale,-height+(v+55)*scale,z*scale) for u,v,z in pts],light,kind,uv,flex)
+        wing=tex.startswith("quill")
+        def bend(x,y,z):
+            if wing:
+                reach=max(0,abs(x)-30)
+                x+=(1 if x>0 else -1)*(spread-1)*reach
+                y+=sweep*reach
+                z-=.46*(1-spread)*reach
+            return ((x*cos(angle)-z*sin(angle))*scale,-height+(y+55)*scale,
+                    (x*sin(angle)+z*cos(angle))*scale)
+        quad(tex,[bend(*p) for p in pts],light,kind,uv,flex)
+
+
+def lantern(k,x):
+    # An octagonal lantern fills each vacant capital beside the gate.
+    # Limit their height to leave clear sky either side of the keystone.
+    def ring(i,h,r):
+        a=i*pi/4
+        return x+r*cos(a),-h,r*sin(a)
+    for h,v,r,d,tex in [(184,190,17,13,'molding'),(190,201,12,16,'nimbus'),
+                        (201,213,16,10,'nimbus'),(213,217,14,15,'molding'),
+                        (217,238,15,0,'flank')]:
+        for i in range(-1,4):
+            quad(tex+str(k),[ring(i,v,d),ring(i+1,v,d),ring(i+1,h,r),ring(i,h,r)],
+                 [.55,.74,1.06,1.19,.82][i+1])
 
 
 def architecture(k):
@@ -337,6 +362,11 @@ def architecture(k):
     model(key)
     im,x,y = wilds.sprites[key]
     body = sculpture(k,m,material(key,im),x,y,trim,lid,side)
+    base = faces.copy()
+    guardian(body,55,1.,.26)
+    model(key+"_1")
+    faces.extend(base)
+    guardian(body,55,.93,1.19,.65,.82)
     bed = Image.new("RGBA",(57,13))
     brush = ImageDraw.Draw(bed)
     for r in range(5):
@@ -364,21 +394,33 @@ def architecture(k):
         def block(r,top,bottom,wall,front_tex,uv=None):
             prism(0,top,bottom,r,2*r,wall,lid)
             quad(front_tex,[(-r,top,r),(r,top,r),(r,bottom,r),(-r,bottom,r)],.87,uv=uv)
-        for j,r in enumerate([34,30,26]):
-            block(r,-8*(j+1),-8*j,trim,trim)
-        block(22,24-h,-24,side,tex,[(27,cap-h+24),(71,cap-h+24),(71,cap-24),(27,cap-24)])
+        def shaft(height):
+            for j,r in enumerate([34,30,26]):
+                block(r,-8*(j+1),-8*j,trim,trim)
+            block(22,-height,-24,side,tex,[(27,cap-height),(71,cap-height),(71,cap-24),(27,cap-24)])
+        shaft(h-24)
         for j,r in enumerate([25,29,34]):
             block(r,16-h-8*j,24-h-8*j,trim,trim)
         # Bed the carving in a contact shadow on top of the capital.
         quad(bed_tex,[(-28,-h-9,-14),(28,-h-9,-14),(28,-h-9,14),(-28,-h-9,14)])
-        # The sculpted upper section sits behind the projecting cornice.
+        if i==0:
+            # Expose different lengths of shaft below the break. The
+            # fracture itself uses the same surfaces as the fallen blocks.
+            for j,height in enumerate([56,85,36],1):
+                model(key+'_%d'%j)
+                shaft(height)
+            continue
         if i==1:
-            replica(body,0,h+7,.345)
+            courses=faces.copy()
+            guardian(body,h+7,.345,.43)
+            for index,angle,spread,sweep in [(1,1.23,.94,.87),(2,.07,.63,-.25)]:
+                model(key+"_%d"%index)
+                faces.extend(courses)
+                guardian(body,h+7,.34,angle,spread,sweep)
             continue
         cut = cap-h-2
-        # Shape the obelisk and the broken stone around the capital.
         xs = [-49,-27,-14,-6,6,14,27,50]
-        depths = [0,2,7,10,9,8,2,0] if i==0 else [-5,-4,1,11,11,1,-4,-5]
+        depths = [-5,-4,1,11,11,1,-4,-5]
         for j,(a,b) in enumerate(zip(xs,xs[1:])):
             u,v = depths[j:j+2]
             quad(tex,[(a,-cap-4,u),(b,-cap-4,v),(b,-h-6,v),(a,-h-6,u)],
@@ -438,7 +480,7 @@ def architecture(k):
                 prism(sign*96,-184,-173,28,44,trim,lid,19)
                 quad(trim,[(sign*96+u,v,19) for u,v in
                      [(-28,-184),(28,-184),(28,-173),(-28,-173)]])
-                replica(body,sign*96,184,.306)
+                lantern(k,sign*96)
         elif name=='altar':
             # Carved plinth and stepped foot, capped by the solar wheel.
             for j,r in enumerate([45,39,33]):
@@ -636,8 +678,7 @@ def oaks():
 
 
 def outcrops(k):
-    # A cluster has the same root and footprint as its navigation blocker.
-    # Split each boulder into a crown and three chipped, pitched facets.
+    global faces
     c = Cathedral(k).stone
     rng = Random(231+k)
     def face():
@@ -650,7 +691,7 @@ def outcrops(k):
         s.path(c[2],0,23,31,23)
         s.path(c[2],8,0,9,6,14,9,12,16)
         s.path(c[5],9,1,10,5,15,9)
-    rock = capture('stone%d'%k,face,(0,0,32,24))
+    capture('stone%d'%k,face,(0,0,32,24))
     def moss():
         s.box(0,0,32,18,c[5])
         colors = (['294238','4d643e','7b8843','b7a256'] if k==0 else
@@ -660,31 +701,108 @@ def outcrops(k):
             s.box(x,y,rng.randrange(2,7),rng.randrange(2,6),rng.choice(colors[0:3]))
             s.box(x,y,2,1,rng.choice(colors[2:]))
         s.path(c[7],0,17,31,17)
-    top = capture('lichen%d'%k,moss,(0,0,32,18))
-    for j in range(5):
-        key = 'rock%d_%d'%(k,j)
-        model(key)
-        im,dx,dy = wilds.sprites[key]
-        for x,y,r,h,z in [(-.44,-.16,.38,.76,-10),(.32,-.24,.47,.86,-7),
-                          (-.13,-.04,.60,1.,2),(.56,.08,.33,.62,9),(-.58,.13,.29,.45,14)]:
-            x = dx+im.width*(x*.5+.5)
-            y = y*im.height
-            r *= im.width*.49
-            h *= -dy*rng.uniform(.78,1.)
-            def pt(u,v,depth):
-                return x+u*r, y-v*h+depth*.23,z+depth
-            a = pt(-.76,.94,-6)
-            b = pt(.39,1.,-9)
-            d = pt(-.38,.79,7)
-            e = pt(.62,.72,4)
-            l = pt(-1,.03,-2)
-            f = pt(-.52,0,10)
-            g = pt(.95,.12,-1)
-            q = pt(.41,.04,10)
-            quad(rock,[b,e,q,g],.48)
-            quad(rock,[a,d,f,l],.94)
-            quad(rock,[d,e,q,f],.75)
-            quad(top,[a,b,e,d],1.09)
+    capture('lichen%d'%k,moss,(0,0,32,18))
+    # Plan coordinates, with the same central obstruction as the baked grid.
+    # A fallen lintel, fractured bedrock, a tall split wedge and lower scree.
+    groups = [
+        [(-22,-7,14,10,16), (4,1,29,13,22), (-33,9,10,8,7)],
+        [(20,-2,16,13,34), (-14,1,17,14,42), (1,12,10,7,10)],
+        [(-21,-6,16,11,11), (11,0,21,15,43), (-8,7,13,9,21), (-31,9,8,6,6)],
+        [(17,-5,18,8,11), (-14,0,23,14,27), (24,9,14,9,17)],
+        [(-30,-4,9,9,20), (0,-2,19,15,30), (26,9,11,8,12), (-16,13,14,7,8)],
+    ]
+    for j,group in enumerate(groups):
+        model('rock%d_%d'%(k,j))
+        for x,z,r,d,h in sorted(group,key=lambda p:.75*p[1]-.625*p[0]):
+            shard(rng,k,x,z,r,d,h,rng.uniform(-.57,.57),mossy=h>13)
+        for i in range(13):
+            t=rng.random()*pi*2
+            x=cos(t)*rng.uniform(34,54)
+            z=sin(t)*rng.uniform(16,26)
+            chip(rng,k,x,z,rng.uniform(1,5))
+
+    # Fractures run across the entire shaft. Split off a second
+    # tilted wedge on two variants and leave spalls around the break.
+    key='pillar%d_0'%k
+    for i,cap in enumerate([97,56,85,36]):
+        faces=models[key+('_%d'%i if i else '')]
+        if i in (0,2):
+            shard(rng,k,7,-4,12,16,24,-.41,cap,True)
+            shard(rng,k,-10,5,10,13,11,.34,cap)
+        else:
+            shard(rng,k,0,0,21,21,[0,28,0,10][i],.01,cap,i==3)
+        for j in range(3+i):
+            shard(rng,k,rng.uniform(-17,17),rng.uniform(10,17),rng.uniform(3,6),
+                  rng.uniform(2,6),rng.uniform(3,8),j,cap)
+        for j in range(10):
+            chip(rng,k,rng.uniform(-33,33),rng.uniform(35,46),rng.uniform(1,5))
+
+
+def contact(k,x,z,r,d,h=0):
+    quad('contact%d'%k,[(x-r,-h,z-d),(x+r,-h,z-d),(x+r,-h,z+d),(x-r,-h,z+d)])
+
+
+def chip(rng,k,x,z,r):
+    # A sliver along the ground with one exposed edge.
+    d=r*rng.uniform(.36,1.)
+    contact(k,x,z,1.9*r,2*d)
+    quad('stone%d'%k,[(x-r,-d,z),(x,-d,z-d),(x+r,-d,z),(x+.4*r,-d,z+.6*d)],
+         rng.uniform(.73,1.21))
+    quad('stone%d'%k,[(x-r,-d,z),(x+.4*r,-d,z+.6*d),(x+.4*r,0,z+.6*d),(x-r,0,z)],.53)
+
+
+def shard(rng,k,x,z,r,d,h,angle,floor=0,mossy=False):
+    # Cut a different amount from each corner. Splay the sides up from
+    # the footing to a tilted fracture plane with a freshly exposed lip.
+    contact(k,x,z,r*1.6,d*1.8,floor)
+    corners=[]
+    for i in range(4):
+        for u,v in [(1,rng.uniform(.1,.8)),(rng.uniform(.1,.8),1)]:
+            for j in range(i):
+                u,v=-v,u
+            corners.append((u,v))
+    def point(u,v,lift):
+        return (x+u*r*cos(angle)-v*d*sin(angle),-floor-lift,
+                z+u*r*sin(angle)+v*d*cos(angle))
+    slope=rng.uniform(-.43,.43)
+    pitch=rng.uniform(-.23,.23)
+    rim=[]
+    for u,v in corners:
+        t=h*(.85+u*slope+v*pitch)
+        w=rng.uniform(.73,.97)
+        rim.append((point(u,v,0),point(u*w,v*w,t*.82),point(u*w*.82,v*w*.82,t)))
+    tex='stone%d'%k
+    for a,b in zip(rim,rim[1:]+rim[:1]):
+        dx,dz=b[0][0]-a[0][0],b[0][2]-a[0][2]
+        if dx+.8125*dz>0: continue
+        shade=.78+.22*(dx-dz)/(dx*dx+dz*dz)**.5
+        quad(tex,[a[1],b[1],b[0],a[0]],shade)
+        quad(tex,[a[2],b[2],b[1],a[1]],shade+.33,uv=[(0,0),(32,0),(32,4),(0,4)])
+    top='lichen%d'%k if mossy else tex
+    uv=[(16+15*u,9+8*v) for u,v in corners]
+    for j in range(0,8,2):
+        run=[j,j+1,(j+2)%8]
+        quad(top,[rim[i][2] for i in run]+[point(0,0,h*.89)],rng.uniform(.91,1.21),
+             uv=[uv[i] for i in run]+[(16,9)])
+
+
+def foundations():
+    # Draw beneath the walls. Loose grit accumulates at the projecting
+    # buttresses and along the darker west return, off the doorsteps.
+    rng=Random(1703)
+    for name,r in [('priory',150),('chapel',94),('minster',214),('lantern',50)]:
+        model(name+'_sill')
+        for x in range(-r,r,32):
+            contact(0,x+12,1,39,rng.randint(9,17))
+        for z in range(-75,1,23):
+            contact(0,-r,z,13,34)
+        for i in range(8 if r>100 else 4):
+            u=rng.choice([-1,1])*rng.uniform(r*.51,r)
+            for j in range(rng.randint(4,9)):
+                x=u+rng.uniform(-15,15)
+                chip(rng,0,x,rng.uniform(3,18),rng.uniform(.8,2.9))
+        for i in range(12):
+            chip(rng,0,-r-rng.uniform(2,14),rng.uniform(-63,6),rng.uniform(1,2.6))
 
 
 def viaducts(k):
@@ -758,32 +876,73 @@ def viaducts(k):
         def vertical(texture,a,b,y,h,base,light=1.,kind=STONE):
             quad(texture,[point(a,y,h),point(b,y,h),point(b,y,base),point(a,y,base)],light,kind)
         n = round(width/150)
+        trim, slab = 'molding%d'%k, 'lid%d'%k
+        gilt, shadow = 'nimbus%d'%k, 'contact%d'%k
+        # The near bank hides everything below street level on its west
+        # side. Invert the projection at that curb, including the soffit:
+        # dropping one unit vertically shifts plan x west by 104/161.
+        bank = .8125/(.75+.8125*.625)
         for j in range(n):
             a,b = round(j*width/n),round((j+1)*width/n)
             cx = (a+b)*.5
             def inner(t,z):
-                return point(cx+cos(t)*((b-a)*.5-17),z,(sin(t)*40-71)*1.32)
+                x = cx+cos(t)*((b-a)*.5-17)
+                drop = min((71-sin(t)*40)*1.32,x/bank)
+                return point(x,z,-drop)
             for u in range(20):
                 lo,hi = u*pi/20,(u+1)*pi/20
                 quad(arch,[inner(lo,72),inner(hi,72),inner(hi,19),inner(lo,19)],
                      .86-.29*sin(lo),UNDER)
-            for x in (a,b):
-                if x==a and j: continue
-                quad(arch,[point(x-12,31,-12),point(x-12,72,-12),
-                           point(x-12,72,-108),point(x-12,31,-108)],.68)
-        # Splayed retaining walls descend into the channel from the road.
-        # Stair each wing down into the bank in three courses.
-        for anchor,sign in [(0,-1),(width,1)]:
-            for j in range(3):
-                u=anchor+sign*(j*16)
-                v=u+sign*16
-                y=72+j*9
-                bottom=-102+j*28
-                quad(arch,[point(u,y,0),point(v,y+9,0),point(v,y+9,bottom),point(u,y,bottom)],.83,SPANDREL)
-                quad('molding%d'%k,[point(u,y,5),point(v,y+9,5),point(v,y+9,-6),point(u,y,-6)])
-                quad('lid%d'%k,[point(u,y-12,5),point(v,y-3,5),point(v,y+9,5),point(u,y,5)])
+            # Continue the masonry onto the visible return. The pier at
+            # the west bank is buried. The opposite one keys into the quay.
+            quad(arch,[point(b-12,31,-12),point(b-12,72,-12),
+                       point(b-12,72,-108),point(b-12,31,-108)],.68,UNDER)
+        # Keep the carved arch at its original scale. Slice it obliquely
+        # where it meets the bank, closing the far end flush to the wall.
+        lip = 122*bank
+        quad(face,[point(0,72,1),point(width+9,72,1),
+                   point(width+9,72,-122),point(lip,72,-122)],.98,SPANDREL,
+             [(16,0),(width+25,0),(width+25,93),(16+lip,93)])
         horizontal(deck,0,width,-72,72)
-        vertical(face,-16,width+17,72,1,-122,.93,SPANDREL)
+        # The stone sill runs across the avenue and flares into a wing
+        # under each lantern. A narrow fillet of bronze seats the last
+        # course of deck flags. Keep the centre traversable at grade.
+        for anchor,sign in [(0,-1),(width,1)]:
+            def u(distance):
+                return anchor+sign*distance
+            for y in (-64,0):
+                quad(slab,[point(u(-2),y,0),point(u(-2),y+64,0),
+                           point(u(20),y+64,0),point(u(20),y,0)],1.12)
+            for x in (1,15):
+                # Lay each strip lengthwise along the sill.
+                quad(gilt,[point(u(x),-64,0),point(u(x),64,0),
+                           point(u(x+3),64,0),point(u(x+3),-64,0)],.94)
+            # A matching enamel stud covers the joint between slabs.
+            stud = round(width/n)
+            quad(deck,[point(u(0),-6,0),point(u(19),-6,0),
+                       point(u(19),6,0),point(u(0),6,0)],1.26,
+                 uv=[(stud-20,56),(stud+20,56),(stud+20,80),(stud-20,80)])
+            horizontal(shadow,u(-21),u(67),48,118,0)
+            for d,front,h,light in [(48,99,3,1.),(41,95,6,1.11)]:
+                x0,x1 = sorted([u(0),u(d)])
+                vertical(trim,x0,x1,front,h,h-4,.83)
+                quad(trim,[point(x0,62,h),point(x0,front,h),
+                           point(x0,front,h-4),point(x0,62,h-4)],.76)
+                horizontal(slab,x0,x1,62,front,h,light)
+            horizontal(gilt,u(4),u(37),64,67,6)
+            horizontal(shadow,u(-16),u(49),-86,-45,0)
+        # Seat the exposed piers on broad cutwater blocks. The toe
+        # and its broken reflection share a waterline in light.gdshader.
+        for j in range(1,n+1):
+            x = round(j*width/n)
+            for d,y,h,base in [(19,77,-103,-115),(16,75,-99,-104)]:
+                # The last block is bonded to the far bank on the right.
+                east = min(x+d,width+9)
+                quad(trim,[point(x-d,48,h),point(x-d,y,h),
+                           point(x-d,y,base),point(x-d,48,base)],.85,UNDER)
+                vertical(trim,x-d,east,y,h,base,.86,SPANDREL)
+                horizontal(slab,x-d,east,72,y,h,.86)
+                horizontal(slab,x-d,x-12,48,72,h,.74)
         # The deck receives shadows before the actors. Both rails need
         # their own depth in the same pass as characters and vegetation.
         for y,h,layer in [(-69,44,'far'),(68,17,'near')]:
@@ -853,4 +1012,5 @@ if __name__=='__main__':
         architecture(area)
         viaducts(area)
         outcrops(area)
+    foundations()
     pack()

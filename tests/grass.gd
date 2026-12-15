@@ -12,6 +12,25 @@ func _initialize():
 	for area in range(5):
 		w.begin(area,false)
 		grove.load_region(w)
+		if area in [0,1]:
+			var circles = {w.START:115., w.data.boss:246.}
+			for shrine in w.data.shrines: circles[shrine]=164.
+			var clear = true
+			var aligned = true
+			var roots = {}
+			for patch in grove.fuel.values():
+				for m in patch:
+					var root = w.inverse*m.p
+					for center in circles:
+						if root.distance_to(w.inverse*center)<circles[center]+25.: clear=false
+					if area!=1: continue
+					# Compare the actual pivot to the nearest paving joint
+					# in the terrain image. One plant per opening.
+					var row = (root.y-w.ORIGIN.y-6.)/29.
+					if absf(row-roundf(row))>.001 or m.p in roots: aligned=false
+					roots[m.p]=true
+			check(clear,"carved circles remain clear in area %d"%area)
+			if area==1: check(aligned and roots.size()>500,"vault roots follow separate mortar openings")
 		var consistent = true
 		var light = true
 		var edges = true

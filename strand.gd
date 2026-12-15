@@ -23,6 +23,7 @@ func reset():
 	read_map = false
 	tried.fill(false)
 	flourish = 0.
+	herald.retreat = 0.
 
 func travel(a):
 	var w = a.world
@@ -41,9 +42,9 @@ func travel(a):
 		if not w.visited.has(i):
 			if distance<395.:
 				w.visited[i] = true
-				for e in ENCOUNTERS[i]:
-					var at = w.move(goal,Vector2(e[2],e[3]))
-					a.mobs.append(a.dict_mob(at,e[0],e[1]))
+				for j in ENCOUNTERS[i].size():
+					var e = ENCOUNTERS[i][j]
+					a.camp_member(goal,Vector2(e[2],e[3]),e[0],e[1],j)
 		elif a.mobs.is_empty():
 			if i==7:
 				a.sound.emit_at("gate",goal)
@@ -54,9 +55,11 @@ func travel(a):
 		advance(a,goal)
 	elif i in [2,6] and distance<65.:
 		w.lit.append(goal)
+		var wounded = a.hp<a.gear.max_hp()
 		a.hp = a.gear.max_hp()
 		a.sound.emit_at("shrine",goal,0.,1. if i==2 else 1.12)
-		a.news = "Health restored  ·  Journey saved" if i==2 else "The beacon burns again"
+		a.news = "Health restored  ·  Checkpoint reached" if wounded else "Checkpoint reached"
+		if i==6: a.news = "The beacon burns again"
 		a.notice = 2.
 		advance(a,goal)
 	elif i==8 and distance<56.:
@@ -92,9 +95,15 @@ func fly(a,dt):
 	var point = w.waypoint(a.hero,w.route,10)
 	var aim = a.hero.direction_to(point)
 	var goal = a.hero.move_toward(point,129.)
-	if threat_distance(a)<220. and w.pinned==Vector2.INF:
-		# Leave the player's attack silhouette clear during the fight.
-		goal = a.hero+Vector2(-94,-58)
+	# Yield the focus to nearby enemies. Ease the swallow out of sight before
+	# the player closes to striking distance, even on a treasure detour.
+	var retreat = 1.-smoothstep(215.,305.,threat_distance(a))
+	herald.retreat = retreat if bird==Vector2.INF or a.gear.reduced_motion else move_toward(herald.retreat,retreat,4.*dt)
+	if w.destination in w.data.shrines and w.destination.distance_to(a.hero)<216.:
+		# Fly beside the sun disc, pointing at it instead of crossing the gold.
+		var side = -1. if a.hero.x<w.destination.x else 1.
+		goal = w.destination+Vector2(79.*side,-59.)
+		aim = Vector2(-side,0.)
 	elif w.unlocked and w.pinned==Vector2.INF and a.hero.distance_to(w.data.exit)<192.:
 		goal = w.data.exit+Vector2(94.,-79.)
 	elif goal.distance_to(a.hero)<52.:
@@ -129,14 +138,17 @@ func marker(a):
 func cue(a):
 	var w = a.world
 	var near = threat_distance(a)<185.
-	var pc = OS.has_feature("pc")
-	if w.pinned!=Vector2.INF: return [-1,"Follow the swallow to the hidden chest"]
+	var pc = a.keyboard_hints
+	if w.pinned!=Vector2.INF:
+		return [-1,"The swallow returns after combat"] if threat_distance(a)<250. else [-1,"Follow the swallow to the hidden chest"]
 	match w.lesson:
 		0:
 			if a.started: return [-1,"Follow the golden swallow to the rise"]
-			return [3,"Move with WASD or drag the stick" if pc else "Drag the left stick to follow the swallow"]
-		1: return [0,"Hold J to strike up close" if pc else "Move close and hold Attack"]
-		2: return [-1,"Walk to the shrine to restore health"]
+			return [3,"Use WASD to follow the swallow" if pc else "Drag the left stick to follow the swallow"]
+		1: return [0,"Move close and hold J to strike" if pc else "Move close and hold Attack"]
+		2:
+			if a.hp<a.gear.max_hp(): return [-1,"Approach the shrine to heal"]
+			return [-1,"Reach the shrine to set a checkpoint"]
 		3:
 			if not near and not read_map:
 				return [4,"Press M to find hidden chests" if pc else "Tap the map to find hidden chests"]
@@ -157,41 +169,28 @@ func cue(a):
 	return [-1,"Walk through Dawn Gate to the Dawnwild"]
 
 func ribbon(a):
-	var t = 0. if a.gear.reduced_motion else a.clock
+	# Text and touch hints refer to the same input device. The tutorial takes
+	# the place of the normal objective, keeping the shrine and path clear.
+	if a.notice>0.: return
 	var info = cue(a)
+	a.draw_objective("%s   ·   %d/%d"%[a.world.location,a.world.lesson+1,a.world.STEPS.size()],info[1])
 	var id = info[0]
-	var at = Vector2(480,a.top_left.y+84.-roundf(57.*smoothstep(.65,.97,a.gate_view)))
-	var half = maxf(134.,a.font.get_string_size(info[1],HORIZONTAL_ALIGNMENT_LEFT,-1,16).x*.5+24.)
-	var shape = PackedVector2Array([Vector2(-half,0),Vector2(-half+13,-17),Vector2(half-13,-17),
-		Vector2(half,0),Vector2(half-13,17),Vector2(-half+13,17),Vector2(-half,0)])
-	a.draw_at(at)
-	a.draw_colored_polygon(shape,Color("101c24ed"))
-	a.draw_polyline(shape,Color(a.GOLD,.88),1.25,true)
-	a.label(Vector2.ZERO,info[1],16,a.CREAM)
-	for side in [-1,1]: a.diamond(Vector2(side*half,0),3.,SUN)
-	for i in a.world.STEPS.size():
-		var p = Vector2((i-4)*14,17)
-		a.diamond(p,6.,a.INK)
-		a.diamond(p,4. if i!=a.world.lesson else 5.,SEA if i<a.world.lesson else SUN)
-		if i>a.world.lesson: a.diamond(p,3.,a.NAVY)
-	a.draw_at(Vector2.ZERO)
-	if id<0: return
+	if id<0 or a.keyboard_hints: return
 	var pos
 	var radius
 	if id<3:
 		pos = a.BUTTONS[id]+a.bottom_right
-		radius = a.RADII[id]+10.
+		radius = a.control_radius(id)+5.
 	elif id==3:
 		pos = a.STICK+a.bottom_left
-		radius = 72.
+		radius = 48.
 	else:
-		pos = Vector2(798+62*(id-4),45)+a.top_right
-		radius = 32.
-	a.ring(pos,radius,Color(SUN,.78+.19*sin(4*t)),2.)
-	for j in 4:
-		var angle = j*PI*.5+t*.54
-		a.draw_arc(pos,radius+4.,angle-.22,angle+.22,9,SUN,1.3,true)
-		a.diamond(pos+Vector2.from_angle(angle)*(radius+4.),3.,a.CREAM)
+		pos = Vector2(798+62*(id-4),a.MENU_Y)+a.top_right
+		radius = 25.
+	var t = 0. if a.gear.reduced_motion else a.clock
+	a.ring(pos,radius,a.INK,3.)
+	a.ring(pos,radius,Color(SUN,.81+.18*cos(4*t)),1.6)
+	a.diamond(pos-Vector2(0,radius),4.,a.CREAM)
 
 func chart(a):
 	var w = a.world

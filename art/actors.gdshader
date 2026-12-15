@@ -10,7 +10,8 @@ varying vec3 relief;
 varying float canopy_depth;
 uniform vec2 origin;
 uniform vec2 hero_at;
-uniform vec4 cache_focus;
+uniform sampler2D hero_pose : filter_nearest, repeat_disable;
+uniform vec2 hero_pivot;
 uniform float waterline;
 uniform float water_time;
 uniform float time_of_day;
@@ -24,9 +25,6 @@ varying vec2 world;
 
 // The same silhouettes used to shade the path, stored at quarter scale.
 // Red is coverage, green is premultiplied blocker height, blue is brazier spill.
-uniform sampler2D light_field : filter_linear, repeat_disable;
-uniform vec2 map_origin;
-uniform vec2 map_span;
 varying float pivot_y;
 varying vec3 blade_gain;
 varying vec3 blade_fill;
@@ -43,9 +41,14 @@ vec2 environment_at(vec2 point, float height) {
 }
 
 vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
-	vec2 sky = sky_field(world,time_of_day);
+	vec3 field = sky_sample(world+height*vec2(.38,1.38),time_of_day);
+	vec2 sky = vec2(field.r+.18*field.g,field.g*.065);
 	vec2 env = environment_at(world,height);
+	// Preserve the separation between a sunlit plane and reflected fill.
 	float direct = sky.x*env.x;
+	if (!vault_night && !city && !coast && !meadow) {
+		direct *= .78+.27*smoothstep(.22,.80,direct);
+	}
 	float glint = smoothstep(.60,1.05,direct);
 	vec3 key = sky_key(dungeon);
 	vec3 ambient = mix(vec3(.58,.68,.86),vec3(.46,.57,.84),dungeon);
@@ -59,6 +62,14 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 	float facing = .58+.58*face+.29*lit_edge;
 	float reflection = polish*smoothstep(.28,.86,face);
 	vec3 col = base*(ambient+key*direct*facing);
+	// A strip of cool sky catches upward edges in canopy shadow. Warm
+	// sandstone bounce keeps the sunless folds of the cloak distinct.
+	bool knight = tint.a>.79 && tint.a<.91;
+	float shadow_fill = (1.-smoothstep(.0,.73,direct))*(knight ? 1. : .45);
+	float hem = clamp(abs(normal.x)*.69+max(-normal.y,0.),0.,1.);
+	col += shadow_fill*(base*vec3(.31,.22,.15)*(.53+.47*face)
+		+ vec3(.23,.29,.39)*hem*(.37+.53*polish));
+	if (knight) col += vec3(.078,.06,.035)*reflection*face;
 	if (city) col += vec3(.013,.079,.084)*max(0.,normal.y)*(.24+polish);
 	col += vec3(.057,.12,.20)*bounce*(.48+polish);
 	col += key*(direct*lit_edge*(.23+.46*polish) + reflection*(.13*direct+.43*glint));
@@ -73,7 +84,7 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 		vec2 slope = vec2(texture(light_field,fire_uv+to_plan.xy*step_uv).b,
 			texture(light_field,fire_uv+to_plan.zw*step_uv).b)-env.y;
 		float fire_edge = max(0.,dot(normal,slope)*inversesqrt(.0005+dot(slope,slope)));
-		float fire = env.y*(.95+.05*sin(time_of_day*6.));
+		float fire = env.y*(wind_light ? .95+.05*sin(time_of_day*6.) : .95);
 		col += vec3(1.,.41,.10)*fire*(.29+.68*face+.93*fire_edge);
 	}
 	// Local light stays visible under tree cover, including on the dark rim.
@@ -81,6 +92,11 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 	// A polished facet responds with a narrow specular lobe to passing
 	// projectiles. Cloth absorbs more of the spill and holds its dye.
 	vec3 local_light = radiance(world,1.,normal);
+	// A pool at boot level reaches the lower cape while high trim
+	// catches the actual lantern. Cool bank light lifts downward faces.
+	vec3 near_light = fixture_light(world,1.,normal);
+	col += near_light*(.23+base*.61+.18*reflection);
+	col += vec3(.018,.119,.162)*field.b*(.25+polish)*(.35+max(normal.y,0.));
 	vec3 emission = flare_color*flare*.84 + local_light*(.56+.22*face);
 	col += min(vec3(.30),local_light*local_light*reflection*.15);
 	col += emission*(.23+dot(base,vec3(.27,.58,.15)));
@@ -152,6 +168,12 @@ void vertex() {
 				VERTEX.x += motion*(gust+ripple)*(needle ? .66 : 1.53);
 				VERTEX.y += motion*(.82*ripple+gust*VERTEX.x*.0054);
 			}
+			// Turn lateral roots down into the small, stone-lined tree
+			// beds in Aurelis. Keep the trunk and all forks above intact.
+			if (city && kind==5.) {
+				float reach_x = VERTEX.x / 39.;
+				VERTEX.x *= mix(inversesqrt(1.+reach_x*reach_x),1.,smoothstep(10.,66.,lift));
+			}
 			canopy_depth = depth*.011;
 		}
 		if (kind==4.) {
@@ -191,7 +213,7 @@ void vertex() {
 			float gust = sin(time_of_day*2.7-foot.x*.014+foot.y*.021)+.4*sin(time_of_day*5.2-foot.x*.032);
 			shear = .105*gust+.045*sin(foot.x*.26+foot.y*.13);
 		}
-		VERTEX.x -= shear*VERTEX.y;
+		VERTEX.x -= shear*(VERTEX.y+dungeon*.625*VERTEX.x);
 	}
 	world = (MODEL_MATRIX * vec4(VERTEX,0.,1.)).xy - origin;
 	// Hundreds of overlapping sprays share broad sunlight. Interpolate
@@ -199,12 +221,30 @@ void vertex() {
 	if (stalk) {
 		vec2 field = sky_field(world,time_of_day);
 		vec3 key = sky_key(dungeon);
-		vec3 ambient = mix(vec3(.48,.62,.78),vec3(.57,.59,.79),dungeon);
-		if (city) ambient = vec3(.588,.658,.788);
-		if (meadow) ambient = vec3(.56,.64,.78);
+		vec3 ambient = sky_ambient(dungeon);
 		blade_gain = ambient + field.x*key*.83;
-		blade_fill = key*field.y + vec3(.009,.014,.026);
+		blade_fill = key*field.y + vec3(.009,.014,.026) + .36*fixture_light(world,0.,vec2(0.));
 	}
+}
+
+// A foreground object may have many faces. Give the parts of the knight
+// behind it a single, restrained brass contour. It follows the live pose
+// (including equipment) and leaves the masonry intact between limbs.
+// Composite into the *front face* rather than multiplying transparency
+// through the stacked faces of a building.
+vec4 foreground(vec4 surface) {
+	if (tint.a>=.99) return surface;
+	vec2 relative = world-hero_at-vec2(0.,waterline);
+	if (any(greaterThan(abs(relative-vec2(0.,-48.)),vec2(147.)))) return surface;
+	ivec2 uv = ivec2(floor(hero_pivot+relative));
+	vec4 figure = texelFetch(hero_pose,uv,0);
+	if (figure.a<.5) return surface;
+	float side = texelFetch(hero_pose,uv+ivec2(1,0),0).a+texelFetch(hero_pose,uv-ivec2(1,0),0).a;
+	float vert = texelFetch(hero_pose,uv+ivec2(0,1),0).a+texelFetch(hero_pose,uv-ivec2(0,1),0).a;
+	vec3 ink = mix(vec3(.045,.054,.107),vec3(.61,.45,.26),figure.g*figure.g);
+	surface.rgb = mix(surface.rgb,ink,.68);
+	if (side+vert<3.5) surface.rgb = vec3(1.,.823,.485);
+	return surface;
 }
 
 // Match the sculpted inner voussoirs in tools/relief.py. Narrow
@@ -231,18 +271,7 @@ vec4 passage(vec2 pos,float t) {
 	vec3 c = vec3(.026,.05,.106)+dye*floor(field*23.)/23.;
 	c += gold*(.9*border+.31*thread+.64*foot+.56*core*core);
 	float mask = smoothstep(-.4,.65,edge);
-	float visibility = smoothstep(44.,108.,length(world-hero_at+vec2(0.,45.)));
-	return vec4(c,mask*mix(tint.a,1.,visibility));
-}
-
-// Only foreground surfaces can cover a chest. Track the item rising
-// above the rim, then let the opening contract when the light dies away.
-float cache_visibility() {
-	if (cache_focus.z<=0. || pivot_y<cache_focus.y+12.) return 1.;
-	vec2 d = world-cache_focus.xy;
-	d.y = max(max(d.y-6.,-d.y-55.-85.*cache_focus.w),0.);
-	float edge = smoothstep(44.+19.*cache_focus.w,107.,length(d));
-	return 1.-cache_focus.z*.986*(1.-edge);
+	return foreground(vec4(c,mask));
 }
 
 // The 1200-wide live render stores palette coordinates and camera depth.
@@ -260,8 +289,9 @@ void fragment() {
 			vec3 env = texture(light_field,(plan(world)-map_origin)/map_span).rgb;
 			float sun = sky_field(world,time_of_day).x*(1.-env.r);
 			vec3 incident = radiance(world,0.,vec2(0.));
+			incident += fixture_light(world,0.,vec2(0.));
 			float spill = max(incident.r,max(incident.g,incident.b))+env.b+pulse*max(0.,1.-length(world-flare_at)*.006);
-			COLOR = vec4(.035,.043,.095,tint.a*(.26+1.54*sun+.8*min(1.,spill)));
+			COLOR = vec4(.035,.043,.095,tint.a*(.21+1.49*sun+1.24*min(1.,spill)));
 		} else {
 			bool ink = code.a<.5;
 			if (ink && dot(neighbors,vec4(1.))<.5) discard;
@@ -352,7 +382,7 @@ void fragment() {
 			}
 		}
 		vec3 c = skylight(base,world,time_of_day,dungeon);
-		vec3 lamps_here = radiance(world,1.,n)+flare_color*pulse*max(0.,1.-length(world-flare_at)*.006);
+		vec3 lamps_here = fixture_light(world,1.,n)+radiance(world,1.,n)+flare_color*pulse*max(0.,1.-length(world-flare_at)*.006);
 		c += lamps_here*(.17+.59*base);
 		if (kind==3.) {
 			float drift = sin(time_of_day*1.7+world.x*.046+world.y*.022);
@@ -371,8 +401,14 @@ void fragment() {
 			c += base*vec3(.13,.41,.58)*tide*(.71+.36*glimmer);
 			c += vec3(1.,.48,.13)*torch*(.38+.08*glimmer)*(.12+base);
 		}
-		if (tint.a<.99) stone.a *= mix(tint.a,1.,smoothstep(54.,128.,length((world-hero_at+vec2(0.,48.))*vec2(1.16,.83))));
-		COLOR = vec4(c,stone.a*cache_visibility());
+		if (tint.a<.99) {
+			if (kind==3. || kind==5.) {
+				// Soft foliage can part to reveal the fight. Masonry cannot.
+				float dist = length((world-hero_at+vec2(0.,48.))*vec2(1.16,.83));
+				stone.a *= mix(tint.a,1.,smoothstep(54.,128.,dist));
+			}
+		}
+		COLOR = (kind==3. || kind==5.) ? vec4(c,stone.a) : foreground(vec4(c,stone.a));
 	}
 	else if (textureSize(TEXTURE,0).x == 2048) {
 		// Aurelis. The baked facets remain crisp as the sun moves over
@@ -387,12 +423,11 @@ void fragment() {
 		c += amber*vec3(1.,.71,.31)*(.08+.21*smoothstep(.86,1.,gleam));
 		c += enamel*vec3(.21,.76,1.)*(.09+.18*smoothstep(.88,1.,-gleam));
 		float flash = pulse*max(0.,1.-length(world-flare_at)*.006);
+		c += (.18+.22*base)*fixture_light(world,1.,vec2(0.,.26));
 		c += (.17+.59*base)*(radiance(world,1.,vec2(0.,.26))+flare_color*flash);
-		if (tint.a<.99) {
-			float dist = length((world-hero_at+vec2(0.,48.))*vec2(1.16,.83));
-			stone.a *= mix(tint.a,1.,smoothstep(54.,128.,dist));
-		}
-		COLOR = vec4(c,stone.a*cache_visibility());
+		vec3 excess = max(c-.75,vec3(0.));
+		c = min(c,vec3(.75))+excess/(1.+excess*3.6);
+		COLOR = foreground(vec4(c,stone.a));
 	}
 	else if (textureSize(TEXTURE,0).x == 1920 && tint.b<.5) {
 		COLOR = passage(local,time_of_day);
@@ -401,7 +436,8 @@ void fragment() {
 		// Grass bends about its root in grove.gd.
 		bool grass = tint.r>.25 && tint.r<.75;
 		vec2 blade = UV;
-		float tips = smoothstep(2.,meadow ? 39. : 23.,-local.y);
+		float root = local.y + dungeon*.625*local.x;
+		float tips = smoothstep(2.,meadow ? 39. : 23.,-root);
 		if (grass) {
 			// A second, finer ripple only moves the ends of the blades.
 			float ripple = sin(time_of_day*5.2-world.x*.18+pivot_y*.07);
@@ -411,8 +447,11 @@ void fragment() {
 		if (grass) {
 			if (leaf.a<.02) discard;
 			float front = sin(pivot_y*.026-world.x*.014+time_of_day*2.35);
-			leaf.rgb *= mix(.64,1.14+front*.15,tips);
-			leaf.rgb += vec3(.064,.061,.032)*tips*tips*(1.+front);
+			float gleam = meadow ? 1. : mix(.47,.16,dungeon);
+			leaf.rgb *= mix(meadow ? .64 : .79,.96+(.18+front*.15)*gleam,tips);
+			leaf.rgb += vec3(.064,.061,.032)*tips*tips*(1.+front)*gleam;
+			// The shortest shoots pick up the soil colour at their heel.
+			if (!meadow) leaf.a *= 1.-.78*smoothstep(-5.,3.,root);
 		}
 		float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
 		if (grass) {
@@ -420,17 +459,12 @@ void fragment() {
 			vec3 excess = max(lit-.81,vec3(0.));
 			leaf.rgb = min(lit,vec3(.81))+excess/(1.+excess*3.1);
 		} else leaf.rgb = skylight(leaf.rgb,world,time_of_day,dungeon);
-		leaf.rgb *= meadow ? .94 : 1.05;
+		leaf.rgb *= meadow ? .94 : (grass ? mix(.92,.74,dungeon) : 1.05);
 		// Meadow red identifies gate bars (0), grain (.5) and buildings (1). Green marks burned grass, blue frost.
 		leaf.rgb = mix(leaf.rgb,leaf.rgb*vec3(.31,.17,.12),1.-tint.g);
 		leaf.rgb = mix(leaf.rgb,vec3(.55,.82,1.)*(.28+leaf.g*.84),2.*(1.-tint.b));
 		leaf.rgb += (.23+leaf.g*.53)*(radiance(world,1.,vec2(0.,.26))+flare_color*flare);
-		// Foreground crowns part around the player while their outer edges
-		// remain solid. Preserve the silhouette of nearby melee targets.
-		if (tint.a<.99) {
-			float dist = length((world-hero_at+vec2(0.,48.))*vec2(1.16,.83));
-			leaf.a *= mix(tint.a,1.,smoothstep(60.,126.,dist));
-		}
+		if (tint.a<.99) leaf = foreground(leaf);
 		COLOR = leaf;
 	}
 }

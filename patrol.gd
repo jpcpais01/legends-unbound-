@@ -42,6 +42,9 @@ func rest(p,k):
 
 func free_route(a,m,end):
 	if not a.world.clear_line(m.p,end): return false
+	# Allow a stranded patrol to step back out from behind scenery.
+	var cover = a.formation.scenery(m.p,m.k)
+	if a.formation.scenery(end,m.k)>cover or a.formation.scenery(m.p.lerp(end,.5),m.k)>cover: return false
 	# Leave room for adjacent patrols, including their planned destinations.
 	for other in a.mobs:
 		if other.hp<=0 or is_same(other,m) or m.p.distance_squared_to(other.p)>62500.: continue

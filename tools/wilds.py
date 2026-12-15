@@ -55,10 +55,27 @@ def make_props():
             for j in range(55):
                 u = rand(-23, 23)
                 h = rand(12, 32) * (1 - 0.32 * abs(u) / 23)
-                a = x + u
-                b = y + rand(-3, 2)
-                dx = U(-4, 8) + u * 0.28
+                # Groups of shoots share a heel. The gaps, low runners and
+                # tall spikes move together, with an irregular soil line.
+                jitter = rand(-3, 2)
+                dx = U(-4, 8)
                 k = rand(0, 2)
+                if dark:
+                    # In the vault the roots follow the east paving joint.
+                    heel = round(u / 10) * 4
+                    a = x + heel + jitter * .47
+                    b = y - heel * .625 + jitter * .36
+                    h *= .63 + .12 * sin(i * 3.2 + heel)
+                    dx += u * .22
+                else:
+                    heel = round(u / 9) * 8
+                    a = x + heel + jitter * 1.24
+                    b = y + sin(i + heel * .34) * 3.3 + jitter * .73 - abs(heel) * .17
+                    h *= .86 + .15 * sin(heel * .75 + i)
+                    dx += u * .43
+                # Shorter blades on the flanks, with a few bright tips.
+                if j % 3 == 1:
+                    h *= .55
                 s.poly(
                     greens[k],
                     a - 2,
@@ -74,7 +91,7 @@ def make_props():
                     greens[k + 2], a, b - 4, a + dx * 0.34, b - h * 0.65, a + dx, b - h
                 )
                 s.path(greens[k + 3], a + dx * 0.55, b - h * 0.77, a + dx, b - h)
-                if i % 3 == 1 and j % 5 == 0:
+                if i % 3 == 1 and j % 9 == 0:
                     s.path(greens[5], a + dx, b - h, a + dx + 2, b - h - 5, w=2)
                 if i % 4 == 2 and j % 6 == 0:
                     s.oval(
@@ -428,6 +445,27 @@ def cast_shadow(sprite, scale, dx, dy):
     return silhouette,Image.fromarray(np.uint8(np.clip(height/1.5,0,255))),start
 
 
+def split_joint(x, y, scale):
+    """Expose dirt between slabs, with chips and hairline fractures."""
+    rng = R.Random(y * W + x)
+    length = round(11 * scale)
+    for side in (-1, 1):
+        a = x + side * length
+        end = a + side * rng.randint(4, 13)
+        s.path("171927", x, y, a, y, end, y + rng.choice([-1, 1]), w=4)
+        if rng.randrange(3):
+            bend = rng.choice([-1, 1])
+            crack = [(a, y), (a + side * 4, y + bend * 4),
+                     (a + side * 3, y + bend * 7), (end, y + bend * rng.randint(9, 17))]
+            s.path("595c72", *((u + 1, v) for u, v in crack))
+            s.path("171927", *crack)
+        for _ in range(rng.randint(3, 7)):
+            u, v = a + rng.randint(-7, 7), y + rng.randint(-6, 6)
+            r = rng.randint(1, 3)
+            s.poly("202232", u-r, v, u, v-r, u+r, v+1, u, v+2)
+            s.path("58586a", u-r, v, u, v-r, u+r, v)
+
+
 def landscape(dark, data):
     from scipy.ndimage import label
 
@@ -607,8 +645,10 @@ def landscape(dark, data):
                 if petals:
                     s.box(a, b, 3, 2, petals)
                     s.box(a, b, 1, 1, "fffddb")
+    carvings = []
     for x, y in data["shrines"] + [data["boss"], (480, 293)]:
         r = 115 if x == 480 else 246 if (x, y) == data["boss"] else 164
+        carvings.append((x, y, r))
         size = (r * 2, int(r * 1.91))
         cut = Image.new("L", size)
         ImageDraw.Draw(cut).ellipse((0, 0, size[0] - 1, size[1] - 1), 255)
@@ -640,21 +680,8 @@ def landscape(dark, data):
         occupied.append((x, y))
         x += OX
         y += OY
-        sprite, dx, dy = sprites[key]
-        h = -dy * scale
         tree = key.startswith("oak")
-        # Shadows project away from the high light at the top left.
-        ax = int(h * 0.41)
-        if tree or key.startswith(("pillar", "gate", "altar", "watchman")):
-            silhouette,ramp,offset=cast_shadow(sprite,scale,dx,dy)
-            at = (x+int(offset[0]),y+int(offset[1]))
-            coverage.paste(255, at + (at[0]+silhouette.width, at[1]+silhouette.height), silhouette)
-            blocker.paste(ramp, at, silhouette)
-            shade.paste(156,at+(at[0]+silhouette.width,at[1]+silhouette.height),silhouette)
-        r = int(min(80, sprite.width * scale * 0.54))
-        sh.ellipse((x - r, y - r // 4, x + r, y + r // 4), 175)
-        if key.startswith(("fire", "altar")):
-            gl.ellipse((x - 76, y - 49, x + 76, y + 49), 210)
+        r = int(min(80, sprites[key][0].width * scale * 0.54))
         if key.startswith(("pillar", "rock", "oak")):
             a = int(
                 (23 if tree else 26 if key.startswith("pillar") else min(39, r * 0.75))
@@ -789,7 +816,12 @@ def landscape(dark, data):
             and 0 < y - j < (425 if tree else 315 if key.startswith("pillar") else 150)
             for a, b, j in data["bridges"]
         )
-        if over_span or (abs(x - gx) < 397 and -165 < y - gy < (537 if tree else 385)):
+        # Keep projected columns clear of each lid and the prize above it.
+        covers_cache = key.startswith("pillar") and any(
+            abs(x-u+.8125*(y-v)) < 100 and 0 < .75*(y-v)-.625*(x-u) < 280*z+45
+            for u, v in data["caches"]
+        )
+        if over_span or covers_cache or (abs(x - gx) < 397 and -165 < y - gy < (537 if tree else 385)):
             occupied.append((x, y))
             continue
         add(key, x, y, z)
@@ -801,6 +833,44 @@ def landscape(dark, data):
         add(f"fire{dark}", x + sign * 88, y + 20)
         a, b = point((x, y))
         grid[b - 18 : b + 8, a - 61 : a + 62] = 0
+    # Break a crowded standard before casting shadows, so the floor and
+    # actors receive the same silhouette. Preserve paired bridge standards.
+    standard = f"pillar{dark}_2"
+    crests = [(x,y) for key,x,y,_ in props if key == standard]
+
+    def crowded(x, y, scale):
+        for left, right, mid in data["bridges"]:
+            if min(abs(x-left), abs(x-right)) < 24 and abs(y-mid+80) < 14:
+                return False
+        for u, v in crests:
+            if 0 < .75*(y-v)-.625*(x-u) < 235 and abs(x-u+.8125*(y-v)) < 71:
+                return True
+        height = -sprites[standard][2] * scale
+        return scale > .8 and any(
+            70 < .75*(y-v)-.625*(x-u) < height+20 and abs(x-u+.8125*(y-v)) < 78
+            for u, v, *_ in nodes
+        )
+
+    for i, (key, x, y, scale) in enumerate(props):
+        if key == standard and crowded(x, y, scale):
+            key = f"pillar{dark}_0"
+            props[i] = (key, x, y, scale)
+        x += OX
+        y += OY
+        sprite, dx, dy = sprites[key]
+        tree = key.startswith("oak")
+        # Shadows project away from the high light at the top left.
+        if tree or key.startswith(("pillar", "gate", "altar", "watchman")):
+            silhouette,ramp,offset=cast_shadow(sprite,scale,dx,dy)
+            at = (x+int(offset[0]),y+int(offset[1]))
+            coverage.paste(255, at + (at[0]+silhouette.width, at[1]+silhouette.height), silhouette)
+            blocker.paste(ramp, at, silhouette)
+            shade.paste(156,at+(at[0]+silhouette.width,at[1]+silhouette.height),silhouette)
+        r = int(min(80, sprite.width * scale * 0.54))
+        sh.ellipse((x - r, y - r // 4, x + r, y + r // 4), 175)
+        if key.startswith(("fire", "altar")):
+            gl.ellipse((x - 76, y - 49, x + 76, y + 49), 210)
+    rooted = set()
     for i in range(1280 if not dark else 580):
         x, y = rand(-156, 3500), rand(-92, 2110)
         if i < 6:
@@ -823,7 +893,26 @@ def landscape(dark, data):
                 key = f"grass{dark}_{rand(0, 7)}"
                 z = round(U(0.71, 1.21), 2)
                 gx, gy = data["exit"]
+                if dark:
+                    # Match the 29px courses laid above, including the
+                    # offset of the ground image relative to the map.
+                    v = 6 + 29 * round((v + OY - 6) / 29) - OY
+                    if (u, v) in rooted:
+                        continue
+                    if dist[v + OY, u + OX] < 21 or grid[v + OY, u + OX] != 1:
+                        continue
+                    if any(a-52 < u < b+52 and abs(v-j) < 121 for a,b,j in data["bridges"]):
+                        continue
+                if any((u-x0)**2 + (v-y0)**2 < (r+26)**2 for x0,y0,r in carvings):
+                    continue
                 if abs(u - gx) > 193 or abs(v - gy) > 95:
+                    a0, b0 = point((u, v))
+                    if dark:
+                        rooted.add((u, v))
+                        split_joint(a0, b0, z)
+                    w = round((14 if dark else 21) * z)
+                    if shade.getpixel((a0, b0)) < 82:
+                        sh.ellipse((a0-w, b0-5, a0+w, b0+6), 82)
                     add(key, u, v, z)
     # Windrows of fallen copper leaves and sharp slivers of masonry at old roots.
     debris = R.Random(3661 + dark)
