@@ -95,6 +95,7 @@ var touches = {}
 var stick_id = -10
 var stick = Vector2.ZERO
 var area = 0
+var strand = preload("res://strand.gd").new()
 var arrival = 0.
 var ring_times = {}
 var pass_armed = true
@@ -157,12 +158,12 @@ func _ready():
 	reset(true)
 	set_process_input(true)
 
-func remember_journey():
-	gear.journey = {"area":area,"lit":world.lit.map(func(p): return (world.inverse*p).round()),
+func remember_journey(persist=true):
+	gear.journey = {"area":area,"lesson":world.lesson,"lit":world.lit.map(func(p): return (world.inverse*p).round()),
 		"opened":world.opened.map(func(p): return (world.inverse*p).round()),
 		"unlocked":world.unlocked,"summit":area==world.MEADOW and world.checkpoint==world.trailhead,
 		"first_light":area==world.CITY and world.unlocked and world.checkpoint==world.forecourt()}
-	gear.save()
+	if persist: gear.save()
 
 func resume_journey():
 	var journey = gear.journey
@@ -177,7 +178,9 @@ func resume_journey():
 		var p = world.PLANE*point
 		if p in world.data.caches: world.opened.append(p)
 	world.unlocked = journey.unlocked
-	if area==world.MEADOW:
+	if area==world.PROLOGUE:
+		world.seek_lesson(journey.get("lesson",0),hero)
+	elif area==world.MEADOW:
 		world.pass_gate(world.lit.size()==world.data.shrines.size())
 		# Older saves end on this same stretch of road. Resume beyond the
 		# bells and let the player walk the final steps into Aurelis.
@@ -193,6 +196,7 @@ func resume_journey():
 
 func reset(prepared=false):
 	hp = gear.max_hp()
+	strand.reset()
 	if not prepared:
 		world.begin(area,screen=="lost")
 		grove.load_region(world)
@@ -276,7 +280,7 @@ func follow(dt):
 	position = extra-camera
 
 func populate():
-	if area==world.MEADOW: return
+	if area in [world.MEADOW,world.PROLOGUE]: return
 	# The Sunmeads are a respite. Aurelis is the third combat region.
 	var difficulty = 1.6 if area==world.CITY else float(area)
 	var health_scale = 1.+difficulty*.36+gear.cycle*.44
@@ -295,6 +299,9 @@ func populate():
 		mobs.append(guardian)
 
 func travel():
+	if area==world.PROLOGUE:
+		strand.travel(self)
+		return
 	for p in world.data.caches:
 		if p not in world.opened and hero.distance_to(p)<53:
 			world.opened.append(p)
@@ -374,7 +381,9 @@ func change_screen(s):
 	touches.clear()
 	stick_id = -10
 	stick = Vector2.ZERO
+	if area==world.PROLOGUE and s=="map": strand.read_map = true
 	if s == "bag":
+		if area==world.PROLOGUE and world.lesson==5 and unread: slot = 0
 		inspected = -1
 		page = int(gear.equipped[slot]/Gear.PAGE_SIZE)
 		unread = false
@@ -606,7 +615,7 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 			sound.ui("level")
 			hp = gear.max_hp()
 			fx("text",hero-Vector2(0,80),GOLD,1.3,"LEVEL "+str(level),Vector2(0,-30))
-		if m.k == 3 or gear.kills%3==1:
+		if m.k == 3 or (area!=world.PROLOGUE and gear.kills%3==1):
 			var part = 0 if gear.kills==1 or m.k==3 else randi()%5
 			var item = gear.regent_drop(drops) if area==world.CITY and m==guardian else gear.roll_drop(part,drops,m.k==3)
 			spawn_drop(m.p,part,item,m.k==3)
@@ -821,6 +830,7 @@ func cast(index, press=false, queued_age=INF):
 			guard_until = clock+GUARD_WINDOW-age
 			guard_button = index
 		invul = maxf(invul,.21)
+	if area==world.PROLOGUE and mobs: strand.tried[index] = true
 	sound.windup(item,index,attack_cape,duration*release_phase)
 
 func release_attack():
@@ -1328,6 +1338,7 @@ func enemy_turn(m,dt):
 			m.recover = .29 if m.k==3 else .22
 			sound.emit_at("attack"+str(m.k),m.p,0.,1.,.07,2)
 			var damage = [10,8,13,22][m.k]+(5 if area==world.CITY else area*3)+gear.cycle*2
+			if area==world.PROLOGUE: damage = [5,5,8][m.k]
 			if m.k==2:
 				var socket = oracle_socket(m)
 				var base = Vector2(socket.x,m.p.y+sin(m.dir)*40.)
