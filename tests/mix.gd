@@ -62,6 +62,19 @@ func run():
 		check(s.prism!=point and s.next.has("mirror"+str(i)),"an awakened Mirror plays its own peal "+str(i+1))
 	s.emit_at("warn_regent",a.hero,-3.,1.,.12,2)
 	check(s.voices.any(func(v):return v.stream==s.sample("warn_regent") and v.pitch_scale==1. and absf(v.stream.get_length()-.9)<.02),"solar fan warning matches its attack window")
+	a.area = w.PROLOGUE
+	a.reset()
+	a.screen = ""
+	a.mobs = []
+	for i in 24: s._process(.1)
+	check(s.track==7 and s.beds[7].playing and not s.beds[2].playing,"Strand score and surf replace river ambience")
+	check(s.next.has("gull0") or s.next.has("gull1"),"gulls call on the quiet shore")
+	var discoveries = true
+	for i in 10:
+		s.lesson(i)
+		var tone = s.interface.back()
+		if not tone.playing or tone.stream!=s.sample("lesson_end" if i==9 else "lesson"): discoveries = false
+	check(discoveries and s.duck==2.,"lesson chimes resolve on the last discovery")
 	a.area = 0
 	a.reset()
 	var mob = a.dict_mob(a.hero+Vector2.RIGHT*72.,0,80)
