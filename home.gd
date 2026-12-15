@@ -1,7 +1,9 @@
 extends Node2D
 # The title owns one Arena instance. Keep it suspended behind the menu so a
 # trip home never respawns a camp or changes the player's position.
-enum View { LOADING, HOME, OPTIONS, VAULT, PLAY, FAILED, MAPS }
+enum View { LOADING, HOME, OPTIONS, VAULT, PLAY, FAILED, MAPS, UPDATES }
+const Updates = preload("res://updates.gd")
+var updates = Updates.new()
 # Turn this off to restore direct Begin Journey / Resume after playtesting.
 const MAP_PICKER = true
 const REGIONS = preload("res://art/regions.png")
@@ -74,6 +76,7 @@ func layer(texture, depth, shader=null):
 	return sprite
 
 func _ready():
+	add_child(updates)
 	gear.restore()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sky = layer(preload("res://art/horizon.png"),-4,preload("res://art/dawn.gdshader"))
@@ -325,7 +328,7 @@ func animate_scene():
 	pennants.queue_redraw()
 	leaves.queue_redraw()
 	var alpha = smoothstep(.47,.94,reveal)
-	lettering.visible = view not in [View.OPTIONS,View.MAPS] and alpha>0.
+	lettering.visible = view not in [View.OPTIONS,View.MAPS,View.UPDATES] and alpha>0.
 	lettering.modulate.a = alpha
 	lettering.position = title-Vector2(230,195)+Vector2(0,(1.-alpha)*22.)
 	lettering.material.set_shader_parameter("time",clock if not gear.reduced_motion else 3.)
@@ -388,7 +391,11 @@ func buttons():
 		for i in rows.size(): rows[i] = Rect2(rows[i].position*z,rows[i].size*z)
 		return rows
 	if view==View.OPTIONS:
-		return [Rect2(-141,-26,282,48),Rect2(-141,29,282,48),Rect2(-141,91,282,52)]
+		return [Rect2(-141,-78,282,48),Rect2(-141,-23,282,48),Rect2(-141,32,282,48),Rect2(-141,95,282,52)]
+	if view==View.UPDATES:
+		var back = Rect2(-141,103,282,48)
+		if updates.busy(): return [back]
+		return [Rect2(-151,37,302,54),back]
 	return [Rect2(-152,45,304,58),Rect2(-162,111,172,54),Rect2(10,111,152,54)]
 
 func hit(at):
@@ -399,7 +406,20 @@ func hit(at):
 	return -1
 
 func activate(index):
-	if view==View.MAPS:
+	if view==View.UPDATES:
+		if index==buttons().size()-1:
+			if updates.busy(): updates.cancel()
+			view = View.OPTIONS
+			focus = 2
+			pressed = -1
+			arena.sound.ui("close")
+		else:
+			arena.sound.ui("select")
+			match updates.state:
+				Updates.State.AVAILABLE: updates.download()
+				Updates.State.READY: updates.install()
+				_: updates.check_release()
+	elif view==View.MAPS:
 		var action = map_choices()[index]
 		if action==BACK:
 			view = View.HOME
@@ -417,6 +437,12 @@ func activate(index):
 			arena.sound.muted = gear.muted
 		elif index==1:
 			gear.reduced_motion = not gear.reduced_motion
+		elif index==2:
+			view = View.UPDATES
+			arena.sound.ui("open")
+			focus = 0
+			if updates.state!=Updates.State.READY: updates.check_release()
+			return
 		else:
 			view = View.HOME
 			focus = 2
@@ -442,7 +468,7 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressed = -1
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and not fading_out:
-		if view in [View.OPTIONS,View.MAPS]: activate(buttons().size()-1)
+		if view in [View.OPTIONS,View.MAPS,View.UPDATES]: activate(buttons().size()-1)
 		elif view==View.LOADING: skip = true
 		elif view in [View.HOME,View.FAILED]: get_tree().quit()
 
@@ -463,7 +489,7 @@ func _input(e):
 			KEY_RIGHT,KEY_DOWN,KEY_TAB: focus = (focus+1)%buttons().size()
 			KEY_ENTER,KEY_SPACE: activate(focus)
 			KEY_ESCAPE:
-				if view in [View.OPTIONS,View.MAPS]: activate(buttons().size()-1)
+				if view in [View.OPTIONS,View.MAPS,View.UPDATES]: activate(buttons().size()-1)
 			KEY_I:
 				if view==View.HOME: activate(1)
 	elif e is InputEventMouseMotion:
@@ -639,7 +665,7 @@ func tracery(center,half):
 			cabochon(corner+dx*50+dy*6,4,GOLD)
 
 func primary(at,text,alpha):
-	var active = focus==(2 if view==View.OPTIONS else 0)
+	var active = focus==(3 if view==View.OPTIONS else 0)
 	var down = pressed==focus and active
 	var half = Vector2(148,26) if view!=View.OPTIONS else Vector2(139,23)
 	var light = .5+.5*sin(clock*2.)
@@ -789,27 +815,88 @@ func map_menu(at):
 			label(center,text,16,PALE if active else GOLD)
 		if i==pressed: draw_rect(rect,Color(INK,.34))
 
-func options(at):
-	tracery(at,Vector2(179,178))
-	label(at-Vector2(0,123),"Options",29,PALE)
-	var detail = "Music and effects" if focus==0 else "Title screen animation"
-	if focus==2: detail = "Changes are saved automatically"
-	label(at-Vector2(0,67),detail,15,Color("eadbc4"),1.,ThemeDB.fallback_font)
+func settings_frame(at,heading):
+	tracery(at,Vector2(192,190))
+	label(at-Vector2(0,142),heading,28,PALE)
 	for s in [-1,1]:
-		var p = at+Vector2(s*112,-123)
-		draw_line(p-Vector2(27,0),p+Vector2(27,0),GOLD)
+		var p = at+Vector2(s*115,-142)
+		draw_line(p-Vector2(24,0),p+Vector2(24,0),GOLD)
 		cabochon(p,8,GOLD)
+
+func settings_row(at,i):
+	var row = at+buttons()[i].get_center()
+	plate(row,Vector2(141,23),9,GOLD if i==focus else Color("775439"))
+	plate(row,Vector2(140,22),8,Color("402931" if i==focus else "161e30"))
+	if pressed==i: plate(row,Vector2(140,22),8,Color(INK,.34))
+	return row
+
+func options(at):
+	settings_frame(at,"Options")
+	var detail = ["Music and effects","Title and arrival animations","Installed version  "+updates.installed,"Changes are saved automatically"][focus]
+	label(at-Vector2(0,103),detail,15,Color("eadbc4"),1.,ThemeDB.fallback_font)
 	for j in 2:
-		var row = at+buttons()[j].get_center()
-		var active = j==focus
-		plate(row,Vector2(141,23),9,GOLD if active else Color("775439"))
-		plate(row,Vector2(140,22),8,Color("402931" if active else "161e30"))
+		var row = settings_row(at,j)
 		var enabled = not (gear.muted if j==0 else gear.reduced_motion)
 		cabochon(row-Vector2(116,0),9,Color("8df0e3") if enabled else Color("6c4a39"))
 		label(row-Vector2(53,0),"Sound" if j==0 else "Motion",17,PALE)
 		label(row+Vector2(76,0),("On" if enabled else "Off") if j==0 else ("Full" if enabled else "Reduced"),16,GOLD)
-		if pressed==j: plate(row,Vector2(140,22),8,Color(INK,.34))
-	primary(at+buttons()[2].get_center(),"Back",1.)
+	var row = settings_row(at,2)
+	var mark = row-Vector2(115,0)
+	draw_line(mark-Vector2(0,10),mark+Vector2(0,4),GOLD,2.)
+	draw_polyline([mark+Vector2(-6,-2),mark+Vector2(0,4),mark+Vector2(6,-2)],GOLD,2.)
+	draw_line(mark+Vector2(-8,9),mark+Vector2(8,9),GOLD,2.)
+	label(row+Vector2(10,0),"Update ready" if updates.state==Updates.State.READY else "Check for updates",17,PALE)
+	primary(at+buttons()[3].get_center(),"Back",1.)
+
+func update_menu(at):
+	settings_frame(at,"Updates")
+	var small = ThemeDB.fallback_font
+	var cyan = Color("95e6d9")
+	var status = "Checking GitHub…"
+	var detail = ""
+	var action = "Check again"
+	var extra = ""
+	var state = updates.state
+	var total = float(updates.expected)/Updates.MIB
+	match state:
+		Updates.State.CURRENT:
+			status = "Up to date"
+			detail = "You have the latest version."
+		Updates.State.AVAILABLE:
+			status = "Version "+updates.latest
+			detail = "Android APK   ·   %.1f MB"%total
+			extra = "Download from GitHub"
+			action = "Download"
+		Updates.State.DOWNLOADING,Updates.State.VERIFYING:
+			status = "Downloading" if state==Updates.State.DOWNLOADING else "Verifying file"
+			var fraction = clampf(float(updates.received)/updates.expected,0.,1.)
+			detail = "%.1f of %.1f MB"%[float(updates.received)/Updates.MIB,total]
+			var edge = at+Vector2(-134,17)
+			plate(at+Vector2(0,17),Vector2(140,9),7,GOLD)
+			plate(at+Vector2(0,17),Vector2(138,7),6,INK)
+			draw_rect(Rect2(edge-Vector2(0,3),Vector2(268*fraction,6)),cyan)
+			cabochon(edge+Vector2(268*fraction,0),9,cyan)
+			label(at+Vector2(0,60),"%d%%"%int(fraction*100),19,PALE)
+		Updates.State.READY:
+			status = "Version "+updates.latest
+			detail = updates.message if updates.message else "Download verified"
+			extra = "Android may ask to allow this source."
+			action = "Install"
+		Updates.State.FAILED:
+			status = "Update unavailable"
+			detail = updates.message
+			action = "Retry"
+	label(at-Vector2(0,104),"Installed   ·   "+updates.installed,15,GOLD,1.,small)
+	label(at-Vector2(0,55),status,21,Color("ffb48c") if state==Updates.State.FAILED else PALE)
+	label(at-Vector2(0,20),detail,15,PALE,1.,small)
+	if not extra.is_empty(): label(at+Vector2(0,6),extra,14,cyan,1.,small)
+	if not updates.busy(): primary(at+buttons()[0].get_center(),action,1.)
+	elif state==Updates.State.CHECKING:
+		for i in 5:
+			var charge = .55+.45*sin(clock*4.-i)
+			cabochon(at+Vector2((i-2)*24,28),6.+3.*charge,cyan)
+	var i = buttons().size()-1
+	label(settings_row(at,i),"Cancel" if updates.busy() else "Back",17,PALE)
 
 func menu(alpha):
 	var at = title+Vector2(0,(1.-alpha)*22.)
@@ -818,6 +905,9 @@ func menu(alpha):
 		draw_set_transform(at,0.,Vector2.ONE*zoom)
 		map_menu(Vector2.ZERO)
 		draw_set_transform(Vector2.ZERO)
+		return
+	if view==View.UPDATES:
+		update_menu(at)
 		return
 	if view==View.OPTIONS:
 		options(at)

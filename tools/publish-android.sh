@@ -8,6 +8,9 @@ branch=android-apk
 source=$(git rev-parse HEAD)
 version=$(sed -nE 's|^version/name="([0-9]+\.[0-9]+\.[0-9]+)"$|\1|p' export_presets.cfg)
 [[ -n "$version" && -z "$(git status --porcelain)" ]] || { echo "Commit the version and project before publishing." >&2; exit 1; }
+# The update screen compares the version baked into project.godot against
+# the published tag. A mismatch would keep offering the same update.
+grep -Fxq "config/version=\"$version\"" project.godot || { echo "Match the game version to the Android version." >&2; exit 1; }
 tag=v$version
 [[ $(git ls-remote origin refs/heads/main | cut -f1) == "$source" ]] || { echo "Push this commit to main first." >&2; exit 1; }
 [[ -z $(git ls-remote origin "refs/tags/$tag") ]] || { echo "Tag $tag already exists. Bump the Android version." >&2; exit 1; }

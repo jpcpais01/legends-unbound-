@@ -10,6 +10,16 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore four connected regions with 57 named locations, 41 enemy camps, 14 bridges and 14 treasure chests.
 
+## In-game updates from v0.18.1
+
+Install this build over the previous APK. Keep the existing app installed to preserve your saves. For later versions, open **Options → Check for updates** on the title screen. The game contacts GitHub only when you check. Gameplay stays offline.
+
+1. If a newer stable release is available, check the version and size, then tap **Download**. Stay on the update screen until the download and verification finish. **Cancel** removes a partial download.
+2. Tap **Install** to open Android’s package installer. If prompted, allow **Install unknown apps** for Infinite Kingdom, return to the game and tap **Install** again. Confirm the Android update.
+3. Reopen the game. The installed version appears in Options. You can turn the installation permission off again in Android settings.
+
+The updater streams the APK into app-private storage and checks its length and SHA-256 against the GitHub release asset. Android verifies the app signature and asks for confirmation. A completed download can be rechecked after restarting. Installation needs no shared storage access. If a release was just published, allow a little time for the signed APK to appear.
+
 ## Aurelis in v0.18.0
 
 ![The rose window of Sun Minster](docs/aurelis.png)
@@ -277,6 +287,8 @@ adb install -r ../build/LegendsUnbound.apk
 
 Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The landscape viewport expands to reveal more of the landscape on wide phones. Android uses immersive edge-to-edge rendering. HUD anchors and their touch targets share a 3% margin on each side. Menus are centered in the full viewport. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
 
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/updates.gd` for offline checks of version selection, release validation, failed transfers, checksum verification and cleanup. The home tests exercise the update menu with simulated responses.
+
 ## Publish a tested Android build
 
-Increment the version code and version name in export_presets.cfg before exporting. Use the same signing key so Android can install updates over existing saves. After pushing the tested source to main, run `tools/publish-android.sh` with Android build-tools on PATH and GitHub CLI access. It checks the package, version, signature and alignment, updates the android-apk branch, then creates the matching GitHub Release. GitHub Actions verifies the checksum and attaches the exact APK. The workflow can also be rerun manually for a published tag if the upload fails.
+Increment the version code and version name in `export_presets.cfg` before exporting. Use the same three-part version number in `project.godot`. Use the same signing key so Android can install updates over existing saves. After pushing the tested source to main, run `tools/publish-android.sh` with Android build-tools on PATH and GitHub CLI access. It checks the package, version, signature and alignment, updates the android-apk branch, then creates the matching GitHub Release. GitHub Actions verifies the checksum and attaches the exact APK. The workflow can also be rerun manually for a published tag if the upload fails.

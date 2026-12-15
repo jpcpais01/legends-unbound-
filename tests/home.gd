@@ -3,6 +3,19 @@ extends SceneTree
 var home
 var failures = 0
 
+# Keep automated menu tests offline. Deliver a response only after the
+# checking state has drawn and received normal input.
+class ManualUpdates extends "res://updates.gd":
+	func _start(_url,_download):
+		request = HTTPRequest.new()
+		add_child(request)
+
+	func respond(code):
+		_complete(HTTPRequest.RESULT_SUCCESS,code,[],JSON.stringify({
+			"draft":false,"prerelease":false,"tag_name":"v"+installed
+		}).to_utf8_buffer(),request)
+
+
 func _initialize():
 	run.call_deferred()
 
@@ -156,6 +169,8 @@ func run():
 		quit(2)
 		return
 	home = load("res://Home.tscn").instantiate()
+	home.updates.free()
+	home.updates = ManualUpdates.new()
 	root.add_child(home)
 	check(home.view==home.View.LOADING and home.arena==null,"panorama starts before the arena")
 	await wait_opening()
@@ -191,6 +206,21 @@ func run():
 			choose(2)
 			check(home.view==home.View.OPTIONS,"options at "+str(dimensions))
 			choose(2)
+			await process_frame
+			check(home.view==home.View.UPDATES and home.updates.busy(),"tap to check updates at "+str(dimensions))
+			home._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+			check(home.view==home.View.OPTIONS and not home.updates.busy() and home.focus==2,"Android Back cancels a check")
+			choose(2)
+			home.updates.respond(503)
+			await process_frame
+			choose(0)
+			check(home.updates.busy(),"retry after connection failure")
+			home.updates.respond(200)
+			await process_frame
+			check(home.updates.state==home.updates.State.CURRENT,"current version has no install prompt")
+			choose(1)
+			check(home.view==home.View.OPTIONS,"back from Updates at "+str(dimensions))
+			choose(3)
 			check(home.view==home.View.HOME,"back at "+str(dimensions))
 		choose(2)
 		choose(0)
@@ -204,7 +234,7 @@ func run():
 		check(t==home.clock,"reduced motion stops animation")
 		choose(1)
 		choose(0)
-		choose(2)
+		choose(3)
 		a.gear.ranks[0][1] = 2
 		choose(1)
 		await wait_view(home.View.VAULT)
