@@ -153,6 +153,7 @@ func _input(event):
 
 func _process(elapsed):
 	super(elapsed)
+	if potions.hud.opened: return
 	if area==world.PROLOGUE and screen=="":
 		if started: arrival = 0.
 		strand.fly(self,minf(elapsed,.05))
@@ -282,6 +283,8 @@ func _draw():
 		draw_at(Vector2.ZERO)
 	actors.append({"p":hero,"k":-1})
 	for d in drops: actors.append({"k":-9,"p":d.p,"drop":d})
+	potions.gather(self,actors,view.grow(110.))
+	grove.clear_sight(self,actors,view)
 	actors = grove.ordered(world,actors,view,gear.detail)
 	var foreground = false
 	for m in actors:
@@ -294,6 +297,7 @@ func _draw():
 		elif m.k==-10: fauna.paint(self,m)
 		elif m.k==-11: litter.paint(self,m)
 		elif m.k==-9: draw_drop(m.drop)
+		elif m.k==-15: potions.paint(self,m.bottle)
 		elif m.k==-8:
 			cast_piece(knight_tile,hero+Vector2.DOWN*wading.depth,m.tint)
 			foreground = true
@@ -351,6 +355,7 @@ func _draw():
 		draw_rect(Rect2(255,97,450,78),Color(INK,fade*.67))
 		label(Vector2(480,122),"Aurelis" if area==world.CITY else "The Sunmeads",30,Color(CREAM,fade),true)
 		label(Vector2(480,155),"Wake the three mirrors to summon the Sun Regent" if area==world.CITY else "Follow the river to Saffron Pass",15,Color(GOLD,fade))
+	if screen=="": potions.hud.overlay(self)
 	drawing_ui = false
 	ui_offset = Vector2.ZERO
 	draw_at(Vector2.ZERO)
@@ -769,10 +774,14 @@ func control_radius(i):
 func draw_controls():
 	var active = stick_id!=-10
 	var center = STICK+bottom_left
-	var radius = 56. if active else 40.
-	var alpha = 1. if active else .61
-	plate(center,1 if active else 0,radius,alpha)
-	plate(center+stick*43,3 if active else 2,16,alpha)
+	var editing = screen=="controls"
+	var alpha = 1. if active or editing else .81
+	# Scale the large atlas cell without sampling into adjacent plates.
+	draw_at(center,0.,Vector2.ONE*(STICK_RADIUS/56.))
+	plate(Vector2.ZERO,1,56.,alpha)
+	draw_at(center+stick*STICK_TRAVEL,0.,Vector2.ONE*1.5)
+	plate(Vector2.ZERO,3 if active else 2,16.,alpha)
+	draw_at(Vector2.ZERO)
 	var e = gear.equipped
 	var held = touches.values()
 	for i in 3:
@@ -782,13 +791,14 @@ func draw_controls():
 		# Make room for the gate and its figures at the edge of the view.
 		var gate = world.data.exit-camera
 		var distance = p.distance_to(Geometry2D.get_closest_point_to_segment(p,gate,gate-Vector2(0,307)))
-		var opacity = 1. if pressed or area==world.MEADOW else lerpf(.46,1.,smoothstep(133.,212.,distance))
+		var opacity = 1. if editing or pressed or area==world.MEADOW else lerpf(.46,1.,smoothstep(133.,212.,distance))
 		plate(p,(8 if pressed else 6)+(0 if i==0 else 1),r,opacity)
 		if i==0: weapon_icon(p,e[0],56.)
 		else:
 			var tint = Color.WHITE if pressed else Color(.88,.86,.81,.82*opacity)
 			var kind = 0 if i==1 else 2
 			emblem(p,r*1.24,Gear.emblem_index(kind,e[kind]),tint)
+		if editing: continue
 		if cooldown[i]>0 and delay[i]>0.:
 			var recharge = clampf(1.-cooldown[i]/delay[i],0.,1.)
 			draw_circle(p,r,Color(INK,.58 if i else .29),true,-1.,true)
@@ -799,6 +809,8 @@ func draw_controls():
 		if i==guard_button and guard_flash>0.:
 			var light = guard_flash/.55
 			ring(p,r+4.+(1.-light)*10.,Color(GOLD,light),2.)
+
+	potions.hud.button(self)
 
 func route_caption():
 	if world.pinned in world.data.caches: return "Treasure"
@@ -970,6 +982,9 @@ func equipped_preview():
 	label(Vector2(130,429),str(hp)+" / "+str(gear.max_hp())+" HP",14,GOLD)
 
 func menu():
+	if screen=="controls":
+		touch_editor.draw(self)
+		return
 	if screen=="pause":
 		pause_menu.draw(self)
 		return

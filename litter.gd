@@ -27,7 +27,7 @@ func _load(world):
 		# Same pivot and crown profiles as actors.gdshader.
 		var profile = posmod(roundi(p.x*16.)*3+roundi(p.y*16.)*7,5) if oak else 0
 		var color = TONES[int(key.right(1))%5] if oak else Color("98b869")
-		var tree = {"root":p,"scale":entry[3],"width":world.atlas[key][2],
+		var tree = {"root":p,"crown":World.tree_size(key,entry[3]),"width":world.atlas[key][2],
 			"height":-world.atlas[key][5],"profile":profile,"oak":oak,
 			"blossom":area==World.RILL and oak and int(key.right(1))<5,
 			"tone":color.lerp(TINT[profile],MIX[profile]),"slots":[]}
@@ -57,11 +57,11 @@ func _release(tree,m,cycle):
 	# Pick a bough on the near side so the parent crown doesn't hide
 	# the release. The prevailing breeze carries it across the path.
 	var depth = dice.randf_range(9.,38.)
-	m.start = tree.root+Vector2(x*tree.scale,depth)
-	m.lift = h*tree.scale+depth
+	m.start = tree.root+Vector2(x*tree.crown.x,depth)
+	m.lift = h*tree.crown.y+depth
 	m.phase = dice.randf_range(0.,TAU)
 	m.rate = dice.randf_range(2.7,4.2)
-	m.fall = clampf(m.lift/dice.randf_range(40.,58.),2.1,5.9)
+	m.fall = clampf(m.lift/dice.randf_range(55.,82.),2.1,6.3)
 	m.wind = Vector2(dice.randf_range(19.,34.),dice.randf_range(3.,16.))
 	m.size = dice.randf_range(.86,1.14) if tree.oak else .78
 	m.tone = tree.tone.lerp(Color("ffb64a"),dice.randf_range(0.,.23))
@@ -115,7 +115,9 @@ func _pose(a,m,age):
 func gather(a,actors,view):
 	if a.gear.reduced_motion: return
 	if area!=a.area: _load(a.world)
-	var reach = view.grow_individual(510.,275.,240.,420.)
+	# A high leaf can enter from below while its ground shadow already
+	# crosses the frame. Include the longest fall and downwind drift.
+	var reach = view.grow_individual(830.,460.,460.,920.)
 	var frame = view.grow(14.)
 	for tree in trees:
 		if not reach.has_point(tree.root): continue

@@ -13,10 +13,15 @@ const Gear = preload("res://gear.gd")
 const DESIGN_SIZE = Vector2(960,540)
 const CENTER = Vector2(480,293)
 const BAG_OFFSET = Vector2(44,0)
-const STICK = Vector2(63,476)
+const TouchEditor = preload("res://touch_editor.gd")
+var touch_editor = TouchEditor.new()
+var STICK = TouchEditor.DEFAULTS[4]
+const STICK_HIT = 105.
+const STICK_TRAVEL = 58.
+const STICK_RADIUS = 70.
 const KEYS = [KEY_J,KEY_K,KEY_L]
-const BUTTONS = [Vector2(890,469),Vector2(786,477),Vector2(880,365)]
-const RADII = [46,34,34]
+var BUTTONS = TouchEditor.DEFAULTS.slice(0,4)
+const RADII = [46,34,34,34]
 # Combo is 1, 2, 0. Heavy finishes commit to a downward blow.
 const BASIC_CLIPS = [
 	["drive","cut","return"], ["hew","sweep","return"],
@@ -34,6 +39,7 @@ var frames
 var inspect_yaw = PI*.25
 var inspect_touch = -10
 var gear = Gear.new()
+var potions = preload("res://potions.gd").new()
 var sound = preload("res://sound.gd").new()
 var hero = CENTER
 var hp = 120
@@ -145,6 +151,7 @@ var bottom_left = Vector2.ZERO
 var bottom_right = Vector2.ZERO
 
 func update_layout():
+	potions.hud.cancel()
 	pause_menu.finish(self)
 	var viewport = get_viewport_rect()
 	extra = (viewport.size-DESIGN_SIZE)*.5
@@ -156,6 +163,7 @@ func update_layout():
 	top_right = Vector2(-top_left.x,top_left.y)
 	bottom_left = -top_right
 	bottom_right = -top_left
+	touch_editor.resize(self)
 	# A rotation or window resize invalidates positions of held touches.
 	touches.clear()
 	stick_id = -10
@@ -164,11 +172,11 @@ func update_layout():
 
 func _ready():
 	get_viewport().size_changed.connect(update_layout)
+	gear.restore()
 	update_layout()
 	for state in frames.hero_clips:
 		hero_start[state] = hero_length
 		hero_length += int(frames.hero_clips[state])
-	gear.restore()
 	gear.apply_settings()
 	sound.muted = gear.muted
 	add_child(sound)
@@ -259,6 +267,7 @@ func reset(prepared=false):
 	fields.clear()
 	effects.clear()
 	drops.clear()
+	potions.reset(self)
 	chest_openings.clear()
 	mobs.clear()
 	cooldown.fill(0.)
@@ -432,10 +441,12 @@ func dict_mob(p,k,health):
 	}
 
 func change_screen(s):
+	potions.hud.cancel()
 	pause_menu.finish(self)
-	# Map and vault opened from pause return there, never into live combat.
-	if pause_menu.nested and s=="" and screen in ["map","bag"]: s = "pause"
-	pause_menu.nested = screen=="pause" and s in ["map","bag"] and not on_title
+	if screen=="controls": touch_editor.restore(self)
+	# Submenus opened from pause return there, never into live combat.
+	if pause_menu.nested and s=="" and screen in ["map","bag","controls"]: s = "pause"
+	pause_menu.nested = screen=="pause" and s in ["map","bag","controls"] and not on_title
 	if s=="pause": pause_menu.cursor = -1
 	if on_title and screen=="bag" and s=="":
 		home_requested.emit()
@@ -468,9 +479,14 @@ func change_screen(s):
 func _notification(what):
 	if on_title and screen!="bag": return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if screen in ["","bag","pause","map"]: change_screen("pause" if screen=="" else "")
+		if potions.hud.opened:
+			potions.hud.cancel()
+			return
+		if screen in ["","bag","pause","map","controls"]: change_screen("pause" if screen=="" else "")
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		potions.hud.cancel()
 		pause_menu.finish(self)
+		if screen=="controls": touch_editor.cancel_drag(self)
 		if started and screen == "":
 			change_screen("pause")
 
@@ -523,6 +539,7 @@ func menu_click(p):
 	elif Rect2(354,310,252,55).has_point(p):
 		if screen == "won":
 			gear.cycle += 1
+			gear.taken_potions.clear()
 			gear.journey.clear()
 			gear.save()
 			area = 0
@@ -536,6 +553,10 @@ func menu_click(p):
 		queue_redraw()
 
 func _input(e):
+	if screen=="" and potions.hud.input(self,e): return
+	if screen=="controls":
+		touch_editor.input(self,e)
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode in KEYS or e.keycode in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_M,KEY_I,KEY_B]:
 			keyboard_hints = true
@@ -568,7 +589,7 @@ func _input(e):
 		if screen=="bag" and id==inspect_touch:
 			inspect_yaw = wrapf(inspect_yaw-e.relative.x*.024,-PI,PI)
 			queue_redraw()
-		if id == stick_id: stick = ((p-bottom_left-STICK)/47.).limit_length()
+		if id == stick_id: stick = ((p-bottom_left-STICK)/STICK_TRAVEL).limit_length()
 		return
 	if not e.pressed:
 		touches.erase(id)
@@ -588,10 +609,11 @@ func _input(e):
 	if corner.y < 86 and corner.x > 765:
 		change_screen("pause" if corner.x > 894 else "bag" if corner.x > 827 else "map")
 		return
-	if p.distance_to(STICK+bottom_left)<105 and stick_id == -10:
+	if p.distance_to(STICK+bottom_left)<STICK_HIT and stick_id == -10:
 		stick_id = id
-		stick = ((p-bottom_left-STICK)/47.).limit_length()
+		stick = ((p-bottom_left-STICK)/STICK_TRAVEL).limit_length()
 		started = true
+		return
 	for i in 3:
 		if p.distance_to(BUTTONS[i]+bottom_right) < RADII[i]+11:
 			touches[id] = i
@@ -651,6 +673,7 @@ func incoming(amount,direction,attacker=null):
 
 func hurt(amount):
 	if invul > 0: return
+	if potions.remaining[potions.WARD]>0.: amount = maxi(1,roundi(amount*.5))
 	invul = .57
 	hp = maxi(0,hp-amount)
 	sound.emit_at("pain",hero,0.,.86 if amount>=20 else 1.,.1,3)
@@ -664,6 +687,7 @@ func hurt(amount):
 
 func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false,travel=Vector2.ZERO):
 	if m.hp <= 0: return
+	if potions.remaining[potions.MIGHT]>0.: amount *= 1.3
 	var crit = randf() < gear.bonus(4,gear.equipped[4])*.01
 	var dmg = maxi(1,roundi(amount*(1.85 if crit else 1.)))
 	m.hp -= dmg
@@ -705,6 +729,7 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 			var part = 0 if gear.kills==1 or m.k==3 else randi()%5
 			var item = gear.regent_drop(drops) if area==world.CITY and m==guardian else gear.roll_drop(part,drops,m.k==3)
 			spawn_drop(m.p,part,item,m.k==3)
+		potions.reward(self,m)
 
 # The roll stays fixed from the moment the enemy falls through collection.
 # Keep the landing site on walkable ground, with a little room between drops.
@@ -756,6 +781,7 @@ func collect(d):
 	drops.erase(d)
 
 func collect_all():
+	potions.settle(self)
 	for d in drops.duplicate(): collect(d)
 
 func stride_name():
@@ -1247,6 +1273,7 @@ func skirt_caches(start):
 
 func advance_hero(input,dt):
 	var speed = gear.movement_speed(wading.depth/wading.MAX_DEPTH)
+	if potions.remaining[potions.HASTE]>0.: speed *= 1.25
 	# Integrate the ramp, including a partial frame at the target speed.
 	var acceleration = 2350. if input.is_zero_approx() else 1940.
 	if velocity.dot(input)<0.: acceleration = 2760.
@@ -1657,6 +1684,7 @@ func advance_shot(s,dt):
 func _process(elapsed):
 	if screen!="": return
 	queue_redraw()
+	if potions.hud.advance(self,elapsed): return
 	var dt = minf(elapsed,.05)
 	if frozen>0:
 		var stop = minf(dt,frozen)
@@ -1734,5 +1762,6 @@ func _process(elapsed):
 		f.p += f.v*dt
 		if f.t<=0: effects.erase(f)
 	for d in drops.duplicate(): advance_drop(d,dt)
+	potions.advance(self,dt)
 	mobs = mobs.filter(func(m): return m.hp>0)
 	if exploring: travel()

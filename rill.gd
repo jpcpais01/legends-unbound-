@@ -21,7 +21,7 @@ const CHESTS = [[0,GEAR.Weapon.BOW],[1,1],[2,1],[3,4],[1,5]]
 static func cue(a):
 	var i = a.world.lesson
 	if i==0:
-		if not a.started: return "Drag the left stick to follow the road"
+		if not a.started: return "Drag the stick to follow the road"
 		return "Hold attack near the Thornling" if a.mobs else "Follow the cider road"
 	if i==1 and a.mobs.size()==2: return "Use your weapon art against the pair"
 	if i in [2,9]: return "Light the "+OBJECTIVES[i]

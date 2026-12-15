@@ -35,12 +35,33 @@ func carvings(w,grove,items):
 			if Vector2i(x,row) not in standards: complete = false
 	check(complete,"bridge standards keep both pennants in region %d"%w.area)
 
+func forest(w,grove):
+	var scaled = true
+	var planted = true
+	var visible = true
+	var count = 0
+	for entry in w.data.props:
+		if entry[0].rstrip("0123456789") not in ["oak","cypress","fir"]: continue
+		var m = grove.trees[count]
+		count += 1
+		var growth = m.crown/entry[3]
+		scaled = scaled and growth.x>=1.999 and growth.y>=2. and growth.x<=3. and growth.y<=3.
+		planted = planted and m.key==entry[0] and m.p==w.PLANE*Vector2(entry[1],entry[2])
+		var top = m.p-Vector2(0,m.height)
+		var clip = Rect2(top-Vector2(3,3),Vector2(6,6))
+		var sample = []
+		grove.gather(w,sample,clip)
+		visible = visible and m.height>=-2.*w.atlas[m.key][5]*entry[3] and m in sample
+	check(count>0 and count==grove.trees.size() and scaled and planted,"%d enlarged trees retain their anchors in region %d"%[count,w.area])
+	check(visible,"crown-only views include the tree mesh in region %d"%w.area)
+
 func _initialize():
 	var w = preload("res://exploration.gd").new()
 	var grove = preload("res://grove.gd").new()
 	for area in w.regions.size():
 		w.begin(area,false)
 		grove.load_region(w)
+		forest(w,grove)
 		var stage = grove.depth
 		var all = []
 		grove.gather(w,all,Rect2(-6000,-6000,12000,12000))

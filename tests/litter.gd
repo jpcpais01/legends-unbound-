@@ -45,7 +45,11 @@ func _initialize():
 		var valid = true
 		for tree in litter.trees:
 			for m in tree.slots:
-				valid = valid and m.k==-11 and m.h>=0. and m.start.distance_to(tree.root)<220.
+				var offset = m.start-tree.root
+				var reach = tree.width*tree.crown.x*.41
+				var rise = (m.lift-offset.y)/tree.crown.y
+				valid = valid and m.k==-11 and m.h>=0. and absf(offset.x)<reach
+				valid = valid and offset.y>=9. and offset.y<=38.1 and rise>tree.height*.24 and rise<tree.height
 				litter.paint(a,m)
 		check(valid and a.origin==Vector2.ZERO,"all leaves come from trees, transform restored")
 		var before = actors.map(func(m): return Vector4(m.p.x,m.p.y,m.h,m.roll))

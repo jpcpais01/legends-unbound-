@@ -144,7 +144,7 @@ func cue(a):
 	match w.lesson:
 		0:
 			if a.started: return [-1,"Follow the golden swallow to the rise"]
-			return [3,"Use WASD to follow the swallow" if pc else "Drag the left stick to follow the swallow"]
+			return [3,"Use WASD to follow the swallow" if pc else "Drag the stick to follow the swallow"]
 		1: return [0,"Move close and hold J to strike" if pc else "Move close and hold Attack"]
 		2:
 			if a.hp<a.gear.max_hp(): return [-1,"Approach the shrine to heal"]
@@ -183,7 +183,7 @@ func ribbon(a):
 		radius = a.control_radius(id)+5.
 	elif id==3:
 		pos = a.STICK+a.bottom_left
-		radius = 48.
+		radius = a.STICK_RADIUS+7.
 	else:
 		pos = Vector2(798+62*(id-4),a.MENU_Y)+a.top_right
 		radius = 25.

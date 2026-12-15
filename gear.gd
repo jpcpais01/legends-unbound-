@@ -61,6 +61,11 @@ var journey = {}
 # Map tests borrow the campaign loadout. Only preferences can cross back.
 var campaign = null
 var kills = 0
+# Separate from equipment ranks. Visiting a practice map never spends
+# campaign supplies or marks a campaign bottle as collected.
+var potions = [2,1,1,1,1]
+var selected_potion = 0
+var taken_potions = {}
 var muted = false
 var reduced_motion = false
 var still_title = false
@@ -70,6 +75,7 @@ var volumes = [100,100,100,100]
 var frame_cap = 60
 var detail = true
 var camera_shake = 2
+var touch_layout = PackedVector2Array()
 
 func apply_level(index,fade_db=0.):
 	var bus = AudioServer.get_bus_index(CHANNELS[index])
@@ -100,6 +106,7 @@ func copy_settings(target):
 	target.frame_cap = frame_cap
 	target.detail = detail
 	target.camera_shake = camera_shake
+	target.touch_layout = touch_layout.duplicate()
 
 
 func _init():
@@ -118,6 +125,8 @@ func practice_copy(fresh=false):
 		copy.equipped = equipped.duplicate()
 		copy.kills = kills
 		copy.cycle = cycle
+		copy.potions = potions.duplicate()
+		copy.selected_potion = selected_potion
 	copy_settings(copy)
 	return copy
 
@@ -139,6 +148,12 @@ func restore():
 		journey = file.get_value("hero","journey",{})
 		cycle = file.get_value("hero","cycle",0)
 		kills = file.get_value("hero","kills",0)
+		var stock = file.get_value("potions","stock",potions)
+		if stock is Array:
+			for i in mini(stock.size(),potions.size()):
+				if stock[i] is int: potions[i] = maxi(0,stock[i])
+		selected_potion = clampi(file.get_value("potions","selected",0),0,potions.size()-1)
+		taken_potions = file.get_value("potions","taken",{})
 		muted = file.get_value("hero","muted",false)
 		reduced_motion = file.get_value("hero","reduced_motion",false)
 		still_title = reduced_motion and file.get_value("hero","still_title",false)
@@ -148,10 +163,13 @@ func restore():
 		frame_cap = 30 if file.get_value("graphics","fps",60)==30 else 60
 		detail = file.get_value("graphics","detail",true)
 		camera_shake = clampi(file.get_value("graphics","shake",2),0,2)
+		var layout = file.get_value("controls","positions",PackedVector2Array())
+		touch_layout = layout if layout is PackedVector2Array else PackedVector2Array()
 
 func save():
 	if campaign:
 		if (campaign.muted!=muted or campaign.motion_mode()!=motion_mode()
+				or campaign.touch_layout!=touch_layout
 				or campaign.volumes!=volumes or campaign.detail!=detail
 				or campaign.frame_cap!=frame_cap or campaign.camera_shake!=camera_shake):
 			copy_settings(campaign)
@@ -163,6 +181,9 @@ func save():
 	file.set_value("hero","cycle",cycle)
 	file.set_value("hero","journey",journey)
 	file.set_value("hero","kills",kills)
+	file.set_value("potions","stock",potions)
+	file.set_value("potions","selected",selected_potion)
+	file.set_value("potions","taken",taken_potions)
 	file.set_value("hero","muted",muted)
 	file.set_value("hero","reduced_motion",reduced_motion)
 	file.set_value("hero","still_title",still_title)
@@ -170,6 +191,7 @@ func save():
 	file.set_value("graphics","fps",frame_cap)
 	file.set_value("graphics","detail",detail)
 	file.set_value("graphics","shake",camera_shake)
+	file.set_value("controls","positions",touch_layout)
 	file.save(PATH)
 
 # The first twelve weapon signets and five cape signets occupy the

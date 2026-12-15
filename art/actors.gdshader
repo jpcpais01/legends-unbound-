@@ -10,6 +10,8 @@ varying vec3 relief;
 varying float canopy_depth;
 uniform vec2 origin;
 uniform vec2 hero_at;
+uniform int glade_count = 0;
+uniform vec4 glades[8];
 uniform sampler2D hero_pose : filter_nearest, repeat_disable;
 uniform vec2 hero_pivot;
 uniform float waterline;
@@ -136,7 +138,8 @@ void vertex() {
 			// A negative depth lies behind the trunk. Project each branch
 			// through one common eye so its outer leaves keep their spacing.
 			bool needle = flex>.9;
-			if (needle) depth *= smoothstep(22.,48.,lift);
+			// A stem leans with the camera above its first root joint.
+			depth *= smoothstep(22.,48.,lift);
 			profile = needle ? 0. : mod(dot(round(foot*16.),vec2(3.,7.)),5.);
 			float crown = smoothstep(34.,needle ? 225. : 300.,lift);
 			float edge = min(1.,abs(VERTEX.x)*.0053);
@@ -173,6 +176,13 @@ void vertex() {
 			if (city && kind==5.) {
 				float reach_x = VERTEX.x / 39.;
 				VERTEX.x *= mix(inversesqrt(1.+reach_x*reach_x),1.,smoothstep(10.,66.,lift));
+			}
+			// The larger bole flares just above its original socket. Keep
+			// ground roots low and the bases inside the city planting beds.
+			if (kind==5.) {
+				float trunk = smoothstep(0.,needle ? 38. : 88.,lift);
+				VERTEX.x *= mix(city ? .50 : .62,1.,trunk);
+				VERTEX.y *= mix(.58,1.,trunk);
 			}
 			canopy_depth = depth*.011;
 		}
@@ -366,6 +376,32 @@ void fragment() {
 		}
 		vec4 stone = texture(relief_sheet,sample_at);
 		if (stone.a<.02) discard;
+		if (kind==3. || kind==5.) {
+			// Branches overlap in many layers. Part them around the full
+			// action radius and ease the outer leaves back into the view.
+			float fade = tint.a*tint.a;
+			vec2 delta = world-hero_at+vec2(0.,42.);
+			float ahead = smoothstep(-36.,0.,pivot_y-hero_at.y);
+			// Keep the low, planted root fan visible beneath a lifted
+			// canopy. Open the longest sight line along the upper road.
+			float high = smoothstep(74.,235.,pivot_y-world.y);
+			float dist = length(delta*vec2(.86,1.));
+			float side = abs(delta.x)+max(0.,delta.y+24.)*.46;
+			float body = smoothstep(84.,143.,dist);
+			float leaves = smoothstep(174.,335.,side);
+			fade *= mix(1.,mix(body,leaves,high),ahead);
+			for (int i=0; i<glade_count; i++) {
+				vec4 focus = glades[i];
+				if (pivot_y>=focus.w-24.) {
+					vec2 d = world-focus.xy;
+					float r2 = focus.z*focus.z;
+					float clear = smoothstep(-24.,0.,pivot_y-focus.w);
+					fade = min(fade,mix(1.,smoothstep(r2,3.8*r2,dot(d,d)),clear));
+				}
+			}
+			stone.a *= fade;
+			if (stone.a<.004) discard;
+		}
 		vec2 n = vec2(kind==1. ? -1. : (kind==2. ? 1. : 0.),0.);
 		vec3 base = stone.rgb*relief.z;
 		if (kind==3. || kind==5.) {
@@ -400,13 +436,6 @@ void fragment() {
 			c *= 1.-.33*tide;
 			c += base*vec3(.13,.41,.58)*tide*(.71+.36*glimmer);
 			c += vec3(1.,.48,.13)*torch*(.38+.08*glimmer)*(.12+base);
-		}
-		if (tint.a<.99) {
-			if (kind==3. || kind==5.) {
-				// Soft foliage can part to reveal the fight. Masonry cannot.
-				float dist = length((world-hero_at+vec2(0.,48.))*vec2(1.16,.83));
-				stone.a *= mix(tint.a,1.,smoothstep(54.,128.,dist));
-			}
 		}
 		COLOR = (kind==3. || kind==5.) ? vec4(c,stone.a) : foreground(vec4(c,stone.a));
 	}

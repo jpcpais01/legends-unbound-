@@ -10,6 +10,22 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Potions, trees and touch controls · v0.22.0
+
+Tap the top bottle to drink. Hold it for a third of a second to pause combat and open the five-bottle selector. Slide onto a bottle and release, or lift your finger and tap a bottle. Picking a potion only changes the shortcut. Tap outside to cancel. On a keyboard use **1–5** to select and **Q** to drink.
+
+| Potion | Effect |
+| --- | --- |
+| Heartblood | Restore 35% of maximum health |
+| Wildleaf | Restore 4% each second for 10 seconds |
+| Azure Ward | Halve incoming damage for 12 seconds |
+| Sunstride | Move 25% faster for 12 seconds |
+| Royal Thistle | Deal 30% more damage for 12 seconds |
+
+Heroes start with two Heartblood bottles and one of each other type. Walk close to a standing bottle to collect it. There are 40 across six regions. Each can be collected once per journey cycle. Enemies also drop bottles that fly to you after landing. Your supplies and selected potion are saved. Practice maps keep their own supplies.
+
+Open **Pause → Controls** to drag the larger joystick and all four buttons to either side. **Reset** previews the defaults. **Save** keeps your changes and **Cancel** or Back discards them. Trees now stand two to three times as tall. Foreground branches fade around the hero, enemies and pickups.
+
 ## Five sword combos · v0.21.1
 
 Hold the basic attack button to chain three strikes. Sunsteel finishes two crossing cuts with a thrust. Nightglass opens with the point and finishes on a rising arc. Frostbrand starts high and ends with a wide sweep. Emberfang hangs overhead before its final blow. The Orchard Saber pairs two quick flicks with a long curling cut.
@@ -191,9 +207,9 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 
 - In the Dawnwild and Nightfall Vault, walk up to both shrines in either order to restore health and awaken the region’s king. Kill him and enter the gate. You can bypass enemy camps or search the side trails for treasure.
 - Tap the compass beside the bag (M) to pause and see your route. Tap a gold shrine or an amber chest, to follow a route to it. Tap the ring again to clear the route. Tapping elsewhere closes the map. Guidance returns to the main objective when you reach the landmark. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
-- Steer with the left stick or WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
+- Steer with the joystick or WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
 - Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Slide around the target while striking, or release attack and run past a pack. Melee hits follow the blade from the grip to the tip. The sword chains a cut and rising return into a thrust. The pike starts with a thrust, sweeps back and extends again. Heavy blades and axes close their combos with an overhead blow. Rod shots leave the crystal and arrows leave the bow grip. Watch the bowstring draw and snap back on release.
-- The button left of Attack (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Step outside the red warning marks before the enemy strikes.
+- By default the button left of Attack (K) triggers the equipped weapon skill. The button above the skill (L) triggers the cape special. The potion button sits above Attack. Step outside the red warning marks before the enemy strikes.
 - Flame Rush, Cyclone, Aftershock and Solar Flare can ignite dry grass. Flames spread to neighboring clumps and hurt grounded enemies. Tidal Heal extinguishes fires. Ice Cleave and Glacial Seed chill the grass and prevent immediate reignition.
 - Drops tumble to the ground, bounce and hover briefly before flying to the hero. Rarer finds fall from higher up, shine more brightly and hover longer. Epic and Legendary items show a small name banner. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Switch between Arsenal, Relics and Rillhaven to see all 14 weapons. Tap a locked item to read its ability. Duplicate drops improve its rank. Bosses drop two weapon ranks.
 - Use pause (P or Escape) for your current objective, skill cooldowns, guard timing, audio and graphics. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Resume** returns to the current region’s entrance, last shrine, mirror, Saffron Pass or the final gate. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
@@ -394,6 +410,8 @@ for test in roosts plumage song courtyard grass; do
   XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s "tests/$test.gd" || exit 1
 done
 ```
+
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/potions.gd` for pickup, effect, selector and persistence checks. On a graphical display, use `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --audio-driver Dummy -s tests/controls.gd` to test the touch layout editor.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --audio-driver Dummy -s tests/pause.gd` with a graphical display to test the pause controls. It checks audio buses, multitouch, mouse and keyboard input, four viewport shapes, camera shake, light water rendering, save migration and nested menu navigation.
 

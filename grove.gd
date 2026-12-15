@@ -20,6 +20,8 @@ const FIRE_LIMIT = 64
 var area = -1
 var spans = []
 var trees = []
+const GLADES = 8
+var glades = PackedVector4Array()
 var foundations = []
 var depth = preload("res://depth.gd").new()
 var ripples = PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
@@ -81,11 +83,20 @@ func load_region(world):
 		var dest = Rect2(Vector2(b[4],b[5])*entry[3],size*entry[3])
 		var item = {"key":key,"scale":entry[3],"p":point,"k":-4,"name":key.rstrip("0123456789_"),
 			"source":Rect2(Vector2(b[0],b[1]),size),"rect":dest,
-			"bounds":Rect2(point+dest.position,dest.size).grow(120 if key.begins_with("oak") else 96),
+			"bounds":Rect2(point+dest.position,dest.size).grow(96),
 			"bend":0.,"squash":0.,"last":-1.}
 		item.height = -dest.position.y
 		items.append(item)
-		if item.name in ["oak","fir","cypress"]: trees.append(item)
+		if item.name in ["oak","fir","cypress"]:
+			item.crown = World.tree_size(key,item.scale)
+			item.rect = Rect2(Vector2(b[4],b[5])*item.crown,size*item.crown)
+			item.height = -item.rect.position.y
+			# The raw atlas omits the tips of the parallax layers. Allow
+			# for a projected fork, taller poplar profile and wind travel.
+			var pad = Vector2(98.,57.) if item.name=="oak" else Vector2(41.,22.)
+			pad *= item.crown
+			item.bounds = Rect2(point+item.rect.position-pad,item.rect.size+2.*pad)
+			trees.append(item)
 		if item.name in ["minster","priory","chapel","lantern"]: foundations.append(item)
 		if item.name=="mill": item.bounds = item.bounds.grow(64)
 		if item.name=="fire": braziers.append(point)
@@ -263,13 +274,30 @@ func ordered(world,actors,view,detail=true):
 		index+=1
 	return ordered_items
 
+# Open the foreground around nearby drops and combatants. Send only the
+# footprints inside this view, with a fixed budget even in a crowded camp.
+func clear_sight(a,actors,view):
+	glades.resize(GLADES)
+	var n = 0
+	var frame = view.grow(88.)
+	for actor in actors:
+		var loot = actor.k==-15 or actor.k==-9
+		if not loot and actor.k<0: continue
+		if not frame.has_point(actor.p): continue
+		var radius = 52. if loot else (105. if actor.k==3 else 78.)
+		glades[n] = Vector4(actor.p.x,actor.p.y-(27. if loot else 52.),radius,actor.p.y)
+		n += 1
+		if n==GLADES: break
+	a.material.set_shader_parameter("glade_count",n)
+	if n: a.material.set_shader_parameter("glades",glades)
+
 # Draw contact on the soil before feet, wildlife and grass are sorted.
 # The large projected shadows already live in the region lighting maps.
 func root_shadows(a,view):
-	var fringe = view.grow(140.)
+	var fringe = view.grow(168.)
 	for m in trees:
 		if not fringe.has_point(m.p): continue
-		var radius = 62. if m.name=="oak" else (30. if m.name=="fir" else 23.)
+		var radius = 76. if m.name=="oak" else (40. if m.name=="fir" else 32.)
 		if area==World.CITY: radius = 30.
 		var r = radius*m.scale
 		a.draw_set_transform(m.p,0.,Vector2(1.,.42))
@@ -313,7 +341,7 @@ func socket(a,m,lift,depth):
 func roots(a,m,gust,opacity):
 	# Small sprays grow through the exposed ends of the roots. They
 	# belong to the tree, with no separate collision or fuel patch.
-	var span = (23. if area==World.CITY else 66.) if m.name=="oak" else 19.
+	var span = (23. if area==World.CITY else 81.) if m.name=="oak" else 26.
 	for side in [-1,1]:
 		var phase = sin(m.p.x*.31+side)
 		var base = m.p+Vector2(side*span*(.87+.28*phase),span*.18)*m.scale
@@ -329,6 +357,11 @@ func roots(a,m,gust,opacity):
 		a.draw_texture_rect_region(a.HARVEST if area==World.MEADOW else a.GROVE,
 			Rect2(-size*Vector2(.5,.91),size),fittings.tuft,Color(.5,1.,1.,opacity))
 	a.draw_set_transform(Vector2.ZERO)
+
+# Only the overhang remains once a tree's foot crosses the bottom edge.
+# By the time the camera is fully under it we can skip the entire mesh.
+func tree_opacity(a,m):
+	return 1.-smoothstep(-36.,129.,m.p.y-(a.camera.y+a.DESIGN_SIZE.y+a.extra.y))
 
 func paint(a,m,foreground=false):
 	var p = m.p
@@ -395,8 +428,8 @@ func paint(a,m,foreground=false):
 		# their combined density only in the hero's silhouette.
 		opacity = .035 if foreground else 1.
 	elif m.name in ["oak","fir","cypress"]:
-		# Several independent boughs can overlap the hero.
-		opacity = .018 if foreground else 1.
+		opacity = tree_opacity(a,m)
+		if opacity<.05: return
 	elif m.name=="mill":
 		opacity = .14 if foreground else 1.
 	elif m.name=="chest":
@@ -418,6 +451,7 @@ func paint(a,m,foreground=false):
 		a.draw_mesh(a.facets[m.key],sheet,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 	elif m.key in a.scenery:
 		if facade(m): a.draw_set_transform_matrix(masonry(m))
+		elif "crown" in m: a.draw_set_transform(p,0.,m.crown)
 		else: a.draw_set_transform(p,0.,Vector2.ONE*m.scale)
 		a.draw_mesh(a.scenery[m.key],a.RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 		# The veil touches the front edge of the opening. The soffit

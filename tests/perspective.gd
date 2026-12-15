@@ -5,6 +5,7 @@ class Gallery extends "res://arena.gd":
 	var offset_x = 0.
 	var subject = "pillar0_2"
 	var tree = false
+	var tree_size = Vector2.ONE
 	const FOOT = Vector2(480,399)
 
 	func _draw():
@@ -12,7 +13,7 @@ class Gallery extends "res://arena.gd":
 		material.set_shader_parameter("time_of_day",clock)
 		material.set_shader_parameter("eye",Vector2(480.+offset_x,270.))
 		draw_rect(Rect2(0,0,960,540),Color.BLACK)
-		if tree: draw_set_transform(FOOT)
+		if tree: draw_set_transform(FOOT,0.,tree_size)
 		else: draw_set_transform_matrix(grove.masonry({"p":FOOT,"scale":1.}))
 		draw_mesh(scenery[subject],RELIEF)
 		draw_set_transform(Vector2.ZERO)
@@ -88,6 +89,28 @@ func forest(world):
 				if (left.get_pixel(x,y)!=Color.BLACK)!=(right.get_pixel(x,y)!=Color.BLACK): slip+=1
 		print(key, " root silhouette movement ",slip)
 		check(slip<12 and left.get_data()==repeat.get_data(),"planted roots and stable return on "+key)
+	# Put an enlarged trunk directly in front of each subject. Compare
+	# against the same wood, same time and same camera without a subject.
+	gallery.subject = "oak0"
+	gallery.tree_size = world.tree_size(gallery.subject,1.)
+	var plain = await capture(0.,2.)
+	var at = gallery.FOOT-Vector2(0,83)
+	var view = Rect2(0,0,960,540)
+	for k in [-1,0,-9,-15]:
+		gallery.material.set_shader_parameter("hero_at",at if k==-1 else Vector2.ZERO)
+		gallery.grove.clear_sight(gallery,[{"k":k,"p":at}],view)
+		var clear = await capture(0.,2.)
+		var uncovered = 0
+		var hidden = 0
+		for y in range(268,310):
+			for x in range(462,498):
+				if plain.get_pixel(x,y)==Color.BLACK: continue
+				if clear.get_pixel(x,y)==Color.BLACK: uncovered += 1
+				else: hidden += 1
+		check(uncovered>200 and hidden==0,"foreground trunk yields to actor %d"%k)
+	gallery.grove.clear_sight(gallery,[],view)
+	var restored = await capture(0.,2.)
+	check(plain.get_data()==restored.get_data(),"trunk returns after actors leave")
 	gallery.tree = false
 
 func run():

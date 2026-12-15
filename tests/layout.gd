@@ -122,7 +122,8 @@ func run():
 		tap(center+arena.pause_menu.RESUME.get_center())
 		var stick = InputEventScreenTouch.new()
 		stick.index = 1
-		stick.position = Vector2(151+margin.x,434-margin.y)
+		# Press the right rim of the enlarged default stick.
+		stick.position = Vector2(188+margin.x,418-margin.y)
 		stick.pressed = true
 		root.push_input(stick,true)
 		tap(Vector2(width-97,446)-margin)

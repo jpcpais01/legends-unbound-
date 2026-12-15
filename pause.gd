@@ -10,7 +10,8 @@ const CHOICES = [["Light","Full"],["30 FPS","60 FPS"],["Off","Low","Full"],["Ful
 const HOME = Rect2(78,425,142,54)
 const MAP = Rect2(232,425,142,54)
 const GEAR = Rect2(386,425,142,54)
-const RESUME = Rect2(606,425,276,54)
+const CONTROLS = Rect2(540,425,150,54)
+const RESUME = Rect2(702,425,180,54)
 const MUTE = Rect2(479,347,191,48)
 const RESET = Rect2(718,347,164,48)
 const RAIL = Vector2(526,866)
@@ -76,6 +77,8 @@ func press(a,p,id=NONE):
 	a.queue_redraw()
 	if RESUME.has_point(p):
 		a.change_screen("")
+	elif CONTROLS.has_point(p):
+		a.change_screen("controls")
 	elif HOME.has_point(p) and a.home_requested.has_connections():
 		a.home_requested.emit()
 	elif MAP.has_point(p) or GEAR.has_point(p):
@@ -116,6 +119,7 @@ func key(a,e):
 	if dragging>=0: return
 	match e.keycode:
 		KEY_M: a.change_screen("map")
+		KEY_C: a.change_screen("controls")
 		KEY_I,KEY_B: a.change_screen("bag")
 		KEY_TAB:
 			tab = 1-tab
@@ -164,6 +168,9 @@ func icon(a,p,kind,c):
 		"Gear":
 			stroke(a,p,[-9,-7,0,-10,9,-7,8,2,5,7,0,11,-5,7,-8,2,-9,-7],c)
 			a.diamond(p,4,c)
+		"Controls":
+			a.ring(p,10.,c,1.7)
+			a.draw_circle(p+Vector2(3,-3),4.,c,true,-1,true)
 		"Resume":
 			a.draw_colored_polygon(PackedVector2Array([p+Vector2(-6,-9),p+Vector2(9,0),p+Vector2(-6,9)]),c)
 		"Audio":
@@ -320,6 +327,7 @@ func draw(a):
 	if a.home_requested.has_connections(): button(a,HOME,"Home")
 	button(a,MAP,"Map")
 	button(a,GEAR,"Gear")
+	button(a,CONTROLS,"Controls")
 	button(a,RESUME,"Resume",true)
 	a.draw_rect(frame,Color("9e8058"),false,1.5)
 	for x in [-1,1]:

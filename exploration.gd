@@ -37,6 +37,14 @@ var route = PackedVector2Array()
 var location = ""
 var last_cell = Vector2i(-1,-1)
 
+# The authored scale anchors the collision grid and the stone tree beds.
+# Young orchard trees gain more height, spires grow taller than broadleaf
+# crowns. Keep wind, perches and falling leaves in the same local frame.
+static func tree_size(key,scale):
+	var oak = key.begins_with("oak")
+	var rise = (2.05 if oak else 2.45)+.44*(1.-smoothstep(.48,1.,scale))
+	return Vector2(2. if oak else 2.18,rise)*scale
+
 func _init():
 	var source = JSON.parse_string(FileAccess.get_file_as_string("res://art/wilds.json"))
 	atlas = source.atlas
