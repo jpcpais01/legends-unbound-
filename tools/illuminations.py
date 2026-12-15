@@ -195,6 +195,7 @@ def atlas():
     maps=json.loads(Path('art/wilds.json').read_text())['regions']
     maps.append(json.loads(Path('art/sunmeads.json').read_text())['region'])
     maps.append(json.loads(Path('art/aurelis.json').read_text())['region'])
+    maps.append(json.loads(Path('art/strand.json').read_text())['region'])
     # Atlas pages share an exact mapping with chart_point(). Bake the fine
     # coastline and hachures once instead of uploading the grid at startup.
     book=Image.new('RGB',(1280,3360))
@@ -218,8 +219,8 @@ def atlas():
         height=distance_transform_edt(land)-distance_transform_edt(~land)
         jitter=np.random.default_rng(42).normal(0,1,x.shape)
         grain=gaussian_filter(jitter,4)*38+gaussian_filter(jitter,1)*18+3*jitter
-        ink=tint(['102732','181a2a','142d38','123a44'][k])
-        parchment=tint(['b2966b','958699','c69d60','c9ab7f'][k])
+        ink=tint(['102732','181a2a','142d38','123a44','103843'][k])
+        parchment=tint(['b2966b','958699','c69d60','c9ab7f','e2be86'][k])
         ocean=ink+np.exp(-abs(height[:,:,None])/46.)*[23,40,44]+grain[:,:,None]*.33
         for n in [8,15,28]:
             ocean[abs(height+n)<.62]+=np.array([17,28,29])*(1.3-n/33)
@@ -241,14 +242,14 @@ def atlas():
         for _ in range(2600):
             i,j=r(8,1272),r(15,817)
             if height[j,i]<-36: d.line((i,j,i+r(2,12),j),(160,209,221,r(8,39)))
-        if city:
+        if city or k==4:
             # Scribes mark the skyline on the same ink plate as the canals.
             for key,u,v,z in data['props']:
                 i,j=pt((u,v))
                 if key=='basin':
                     d.ellipse((i-6,j-4,i+6,j+4),'#305356','#fce39d')
-                if key not in ('minster','chapel','lantern'): continue
-                count=3 if key=='minster' else 1
+                if key not in ('minster','chapel','lantern','beacon','priory'): continue
+                count=3 if key in ('minster','priory') else 1
                 for n in range(count):
                     x0=i+12*n-6*(count-1)
                     h=17 if count==1 else 28+(n%2)*9
@@ -276,7 +277,10 @@ def atlas():
             l,h=pt(data['nodes'][start]),pt(data['nodes'][end])
             d.line([l,h],(68,45,38,158),4)
             d.line([l,h],(248,208,135,176),2)
-        book.paste(canvas,(0,k*840))
+        if k==4:
+            canvas.save('art/strand_chart.png')
+        else:
+            book.paste(canvas,(0,k*840))
     book.save('art/charts.png')
 
 if __name__=='__main__':
