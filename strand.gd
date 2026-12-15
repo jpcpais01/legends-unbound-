@@ -89,12 +89,18 @@ func advance(a,at,persist=true):
 	tried.fill(false)
 	a.remember_journey(persist)
 
+func threat_distance(a):
+	var nearest = INF
+	for m in a.mobs:
+		if m.hp>0: nearest = minf(nearest,m.p.distance_to(a.hero))
+	return nearest
+
 func fly(a,dt):
 	var w = a.world
 	var point = w.waypoint(a.hero,w.route,10)
 	var aim = a.hero.direction_to(point)
 	var goal = a.hero.move_toward(point,129.)
-	if a.mobs and w.pinned==Vector2.INF:
+	if threat_distance(a)<220. and w.pinned==Vector2.INF:
 		# Leave the player's attack silhouette clear during the fight.
 		goal = a.hero+Vector2(-94,-58)
 	elif goal.distance_to(a.hero)<52.:
@@ -110,7 +116,7 @@ func fly(a,dt):
 
 func marker(a):
 	var w = a.world
-	if a.mobs and w.pinned==Vector2.INF: return
+	if threat_distance(a)<220. and w.pinned==Vector2.INF: return
 	var p = w.destination
 	if p.distance_to(a.hero)>580.: return
 	var t = 0. if a.gear.reduced_motion else a.clock
@@ -128,6 +134,7 @@ func marker(a):
 
 func cue(a):
 	var w = a.world
+	var near = threat_distance(a)<185.
 	var pc = OS.has_feature("pc")
 	if w.pinned!=Vector2.INF: return [-1,"Follow the swallow to the hidden chest"]
 	match w.lesson:
@@ -137,21 +144,21 @@ func cue(a):
 		1: return [0,"Hold J to strike up close" if pc else "Move close and hold Attack"]
 		2: return [-1,"Walk to the shrine to restore health"]
 		3:
-			if not a.mobs and not read_map:
+			if not near and not read_map:
 				return [4,"Press M to find hidden chests" if pc else "Tap the map to find hidden chests"]
-			if not a.mobs: return [-1,"Cross Gull Bridge to Coral Reach"]
-			if tried[1]: return [0,"Keep attacking while your skill recharges"]
+			if not near: return [-1,"Cross Gull Bridge to Coral Reach"]
+			if tried[1] and a.cooldown[1]>0.: return [0,"Keep attacking while your skill recharges"]
 			return [1,("Press K for " if pc else "Tap to cast ")+a.Gear.SKILLS[a.gear.equipped[0]]]
 		4: return [-1,"Approach the chest at Smuggler’s Rest"]
 		5:
-			if not a.mobs and a.unread:
+			if not near and a.unread:
 				return [5,"Open your bag with I to equip Frostbrand" if pc else "Open your bag to equip Frostbrand"]
-			if not a.mobs: return [-1,"Follow the shore to the Cape"]
-			if tried[2]: return [0,"Finish the fight with your weapon"]
+			if not near: return [-1,"Follow the shore to the Cape"]
+			if tried[2] and a.cooldown[2]>0.: return [0,"Finish the fight with your weapon"]
 			return [2,("Press L for " if pc else "Tap to cast ")+a.Gear.SUPERS[a.gear.equipped[2]]]
 		6: return [-1,"Light the shrine beneath the beacon"]
 		7:
-			if a.mobs: return [-1,"Step out of red marks before the hit"]
+			if a.mobs and threat_distance(a)<310.: return [-1,"Step out of red marks before the hit"]
 			return [-1,"Face the last guardians in the High Court"]
 	return [-1,"Walk through Dawn Gate to the Dawnwild"]
 
