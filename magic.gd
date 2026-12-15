@@ -11,6 +11,11 @@ const SURF = Color("1df6bf")
 const GALE = Color("38fff3")
 const GOLD = Color("ffb22e")
 var frames = {}
+var strips = {}
+var sprite_pool:Array[Dictionary] = []
+var sprite_index:int = 0
+var strip_pool:Array[Dictionary] = []
+var strip_index:int = 0
 var lamps = PackedVector4Array()
 var hues = PackedVector4Array()
 var count = 0
@@ -70,8 +75,20 @@ func stamp(a,key,p,index=0,size=Vector2.ONE,rotation=0.,alpha=1.,tint=Color.WHIT
 	a.draw_set_transform(Vector2.ZERO)
 
 func queue(actors,key,feet,raise,index,size,rot=0.,alpha=1.):
-	if alpha>.015:
-		actors.append({"k":-2,"p":feet,"key":key,"raise":raise,"frame":index,"size":size,"rot":rot,"opacity":alpha})
+	if alpha<=.015: return
+	# These commands live only until the current canvas draw finishes.
+	# Reuse their fields, including the two sort keys set by Depth.
+	if sprite_index==sprite_pool.size(): sprite_pool.append({"k":-2})
+	var sprite:Dictionary = sprite_pool[sprite_index]
+	sprite_index+=1
+	sprite.p = feet
+	sprite.key = key
+	sprite.raise = raise
+	sprite.frame = index
+	sprite.size = size
+	sprite.rot = rot
+	sprite.opacity = alpha
+	actors.append(sprite)
 
 func paint(a,m):
 	var pos = m.p-Vector2(0,m.raise)
@@ -115,6 +132,8 @@ func affliction(actors,target):
 			queue(actors,"ice",foot,0.,side+2,size*growth,side*.4,.92*growth)
 
 func ground_pass(a,actors):
+	sprite_index = 0
+	strip_index = 0
 	count = 0
 	focus = a.hero
 	a.grove.chests.illuminate(a,self)
@@ -134,6 +153,8 @@ func ground_pass(a,actors):
 		else:
 			light(a.hero+Vector2.from_angle(a.attack_dir)*26.,tint,109.,54.,.61*power*power)
 	for f in a.effects:
+		# Sparks and floating numbers are composited after the depth pass.
+		if f.kind=="spark" or f.kind=="text": continue
 		var t = 1.-f.t/f.life
 		match f.kind:
 			"rush","spear": rush(a,actors,f,t)
@@ -224,16 +245,11 @@ func blade_trail(a,m):
 	var right = end.lerp(m.b.a,minf(m.last*1.65,1.))
 	var rim = Color(color,.54*u)
 	var core = Color(color,.015*u)
-	var points = [left,right,end,start]
 	# Separate triangles stay valid during foreshortening and reversal.
-	for indices in [[0,1,2],[0,2,3]]:
-		var v = PackedVector2Array()
-		var colors = PackedColorArray()
-		for i in indices:
-			v.append(points[i])
-			colors.append(core if i<2 else rim)
-		if absf((v[1]-v[0]).cross(v[2]-v[0]))>.1:
-			a.draw_polygon(v,colors)
+	if absf((right-left).cross(end-left))>.1:
+		a.draw_polygon(PackedVector2Array([left,right,end]),PackedColorArray([core,core,rim]))
+	if absf((end-left).cross(start-left))>.1:
+		a.draw_polygon(PackedVector2Array([left,end,start]),PackedColorArray([core,rim,rim]))
 	a.draw_line(start,end,Color(color,.68*u),2.6,true)
 	a.draw_line(start,end,Color("fffbea",.93*u),1.1,true)
 	a.draw_line(start.lerp(left,.36),end.lerp(right,.36),Color(color,.56*u*u),1.,true)
@@ -632,24 +648,58 @@ func cyclone(a,actors,f,t):
 				var q = foot+Vector2.from_angle(arc+.69)*FLOOR_SCALE*(t*65.)
 				debris(a,actors,q,lift+sin(t*PI)*j*9.,GOLD,.91,arc,fade)
 
+# Source rectangles and local floor anchors depend only on the baked
+# frame. Slice a frame on first use, then project its anchors anew.
+func slices(key,frame):
+	var side = 1 if key=="surf" else (-1 if key=="swell" else 0)
+	var sheet = frames[key]
+	var index = int(frame)%sheet.size()
+	if not strips.has(key):
+		strips[key] = []
+		strips[key].resize(sheet.size())
+	if strips[key][index]!=null: return strips[key][index]
+	var rects = sheet[index]
+	var parts = []
+	if side==0:
+		for y in range(0,int(rects[0].size.y),12):
+			var length = minf(12.,rects[0].size.y-y)
+			var local_y = rects[1].position.y+y+.5*length
+			var foot = Vector2(sqrt(maxf(0.,94.*94.-local_y*local_y)),local_y)
+			var size = Vector2(rects[0].size.x,length)
+			parts.append([foot,Rect2(rects[0].position+Vector2(0,y),size),
+				Rect2(rects[1].position+Vector2(0,y),size)])
+	else:
+		for x in range(0,int(rects[0].size.x),13):
+			var span = minf(13.,rects[0].size.x-x)
+			var dx = rects[1].position.x+x+span*.5
+			var dy = sqrt(maxf(0.,141.*141.-dx*dx))*.56*side
+			var size = Vector2(span,rects[0].size.y)
+			parts.append([Vector2(dx,dy),Rect2(rects[0].position+Vector2(x,0),size),
+				Rect2(rects[1].position+Vector2(x,0),size)])
+	strips[key][index] = parts
+	return parts
+
+func project_strips(actors:Array,parts:Array,plane:Transform2D,raised:Transform2D,opacity:float):
+	for part in parts:
+		if strip_index==strip_pool.size(): strip_pool.append({"k":-3})
+		var strip := strip_pool[strip_index]
+		strip_index+=1
+		strip.p = plane*part[0]
+		strip.pose = raised
+		strip.opacity = opacity
+		strip.src = part[1]
+		strip.dst = part[2]
+		actors.append(strip)
+
 # Split a curved sweep into adjacent strips along the painted arc. Sort
 # each by the floor underneath it so a single stroke wraps around actors.
 func sweep(actors,key,center,height,angle,scale,side,frame,opacity):
 	if opacity<.015: return
-	var sheet = frames[key]
-	var rects = sheet[int(frame)%sheet.size()]
 	var flatten = .57 if key=="spin" else .78
 	var plane = Transform2D(0.,Vector2(1.,flatten),0.,center.round())
 	plane = plane.rotated_local(angle).scaled_local(Vector2(scale,scale*side))
 	var raised = plane.translated(Vector2.UP*height)
-	for y in range(0,int(rects[0].size.y),12):
-		var length = minf(12.,rects[0].size.y-y)
-		var local_y = rects[1].position.y+y+.5*length
-		var point = plane*Vector2(sqrt(maxf(0.,94.*94.-local_y*local_y)),local_y)
-		var size = Vector2(rects[0].size.x,length)
-		actors.append({"k":-3,"p":point,"pose":raised,"opacity":opacity,
-			"src":Rect2(rects[0].position+Vector2(0,y),size),
-			"dst":Rect2(rects[1].position+Vector2(0,y),size)})
+	project_strips(actors,slices(key,frame),plane,raised,opacity)
 
 func ribbon(a,m):
 	a.draw_set_transform_matrix(m.pose)
@@ -738,19 +788,9 @@ func ritual(a,actors,f,t):
 # The wave pushes up behind a pillar before it curls around the near edge.
 func breakers(actors,center,t,r,fade):
 	var scale = r/148.
-	for side in [-1,1]:
-		var sheet = frames.surf if side==1 else frames.swell
-		var rects = sheet[int(t*18.)%sheet.size()]
-		var pose = Transform2D(0.,Vector2.ONE*scale,0.,center.round())
-		for x in range(0,int(rects[0].size.x),13):
-			var span = minf(13.,rects[0].size.x-x)
-			var dx = rects[1].position.x+x+span*.5
-			var dy = sqrt(maxf(0.,141.*141.-dx*dx))*.56*side
-			var foot = pose*Vector2(dx,dy)
-			var size = Vector2(span,rects[0].size.y)
-			actors.append({"k":-3,"p":foot,"pose":pose,"opacity":fade,
-				"src":Rect2(rects[0].position+Vector2(x,0),size),
-				"dst":Rect2(rects[1].position+Vector2(x,0),size)})
+	var pose = Transform2D(0.,Vector2.ONE*scale,0.,center.round())
+	project_strips(actors,slices("swell",t*18.),pose,pose,fade)
+	project_strips(actors,slices("surf",t*18.),pose,pose,fade)
 
 # Spark trails fan out at the same angles as the launch lanes. On a
 # point-blank hit the missiles can be gone before the next drawn frame.

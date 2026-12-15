@@ -7,12 +7,17 @@ const FIRE = Color("ff7326")
 const HONEY = Color("ffb456")
 const SKY = Color("68ddff")
 enum { FIXED, BRAZIER, ALTAR, MIRROR, VOTIVE, GLASS, BEACON }
-var lamps = PackedVector4Array()
-var hues = PackedVector4Array()
-var count = 0
-var fixtures = []
-var nearby = []
-var weights = PackedFloat32Array()
+var lamps := PackedVector4Array()
+var hues := PackedVector4Array()
+var count:int = 0
+var fixtures:Array[Dictionary] = []
+var nearby:Array[Dictionary] = []
+var candidates:Array[Dictionary] = []
+var window = Rect2()
+var last_view = Rect2()
+var cutoff = 0.
+var beacon_on = false
+var weights := PackedFloat32Array()
 
 func _init():
 	lamps.resize(LIMIT)
@@ -20,12 +25,18 @@ func _init():
 	weights.resize(LIMIT)
 
 func add(p:Vector2,radius:float,height:float,hue:Color,power:float,kind=FIXED,shrine=Vector2.ZERO):
-	fixtures.append({"p":p,"reach":sqrt(radius*radius+height*height),"lamp":Vector4(p.x,p.y,1./radius,height),
-		"hue":hue,"power":power,"kind":kind,"shrine":shrine,"score":0.})
+	var reach = sqrt(radius*radius+height*height)
+	# Conservative projected bounds include the emitter and the foot.
+	var bounds = Rect2(p-Vector2(0.,height),Vector2(0.,height)).grow(reach+1.)
+	fixtures.append({"p":p,"reach":reach,"lamp":Vector4(p.x,p.y,1./radius,height),
+		"hue":hue,"power":power,"kind":kind,"shrine":shrine,"score":0.,"bounds":bounds})
+	window = Rect2()
 
 func build(a):
 	count = 0
 	fixtures.clear()
+	candidates.clear()
+	window = Rect2()
 	nearby.clear()
 	var w = a.world
 	for prop in w.data.props:
@@ -72,32 +83,47 @@ func build(a):
 static func brighter(left,right):
 	return left.score>right.score
 
-func gather(a,view:Rect2):
+func select_fixtures(view:Rect2,beacon:bool):
+	# A padded view keeps the candidate list stable through small pans.
+	# Priority still uses the exact view, including subpixel movement.
+	if view.size!=last_view.size or not window.encloses(view):
+		window = view.grow(144.)
+		candidates.clear()
+		for f in fixtures:
+			if window.intersects(f.bounds): candidates.append(f)
+	elif view==last_view and beacon==beacon_on:
+		return
+	last_view = view
+	beacon_on = beacon
 	nearby.clear()
-	var center = view.get_center()
-	var half = view.size*.5
-	var lit = a.world.lit
-	for f in fixtures:
-		if f.kind==BEACON and lit.size()<2: continue
+	var center := view.get_center()
+	var half := view.size*.5
+	for f in candidates:
+		if f.kind==BEACON and not beacon: continue
 		# Include both the projected emitter and its pool on the ground.
-		var delta = f.p-center
-		var h = f.lamp.w
-		var gap = maxf(absf(delta.x)-half.x,maxf(-delta.y,delta.y-h)-half.y)
-		var reach = f.reach
+		var delta:Vector2 = f.p-center
+		var h:float = f.lamp.w
+		var gap := maxf(absf(delta.x)-half.x,maxf(-delta.y,delta.y-h)-half.y)
+		var reach:float = f.reach
 		if gap>=reach: continue
 		# Continuous priority through the screen edges. The first light
 		# outside the budget determines a soft cutoff for the last slots.
 		f.score = (reach-gap)/reach
 		nearby.append(f)
-	count = mini(nearby.size(),LIMIT)
-	var cutoff = 0.
+	cutoff = 0.
 	if nearby.size()>LIMIT:
 		nearby.sort_custom(brighter)
 		cutoff = nearby[LIMIT].score
+
+func gather(a,view:Rect2):
+	var lit = a.world.lit
+	select_fixtures(view,lit.size()>=2)
+	# Flicker, color and shrine activation can change without a pan.
+	count = mini(nearby.size(),LIMIT)
 	for i in count:
-		var f = nearby[i]
-		var color = f.hue
-		var power = f.power
+		var f := nearby[i]
+		var color:Color = f.hue
+		var power:float = f.power
 		match f.kind:
 			ALTAR:
 				if f.shrine in lit:
@@ -123,15 +149,15 @@ func gather(a,view:Rect2):
 		weights[i] = fade*(1.18 if f.kind==BRAZIER else power*1.65/(1.+f.lamp.w*f.lamp.z))
 
 func influence(feet:Vector2)->Vector3:
-	var cast = Vector2.ZERO
-	var weight = 0.
+	var cast := Vector2.ZERO
+	var weight := 0.
 	for i in count:
-		var lamp = lamps[i]
-		var offset = feet-Vector2(lamp.x,lamp.y)
-		var distance_sq = offset.x*offset.x+offset.y*offset.y*2.1025
+		var lamp:Vector4 = lamps[i]
+		var offset := feet-Vector2(lamp.x,lamp.y)
+		var distance_sq := offset.x*offset.x+offset.y*offset.y*2.1025
 		if distance_sq*lamp.z*lamp.z>=1.: continue
-		var dist = sqrt(distance_sq)
-		var strength = weights[i]*(1.-smoothstep(.18,1.,dist*lamp.z))
+		var dist := sqrt(distance_sq)
+		var strength:float = weights[i]*(1.-smoothstep(.18,1.,dist*lamp.z))
 		cast += offset/maxf(maxf(40.,lamp.w*.75),dist)*strength
 		weight += strength
 	return Vector3(cast.x,cast.y,weight)

@@ -155,6 +155,7 @@ func _input(event):
 		if corner.y<86 and corner.x>765: return
 	super(event)
 
+const Tuft = preload("res://grove.gd").Tuft
 var meter = preload("res://frame_meter.gd").new()
 
 func _exit_tree():
@@ -203,6 +204,7 @@ func _draw():
 	if meter.mode and (screen!="" or on_title): meter.disable()
 	var timing = meter.mode==2
 	if timing: meter.stamp = Time.get_ticks_usec()
+	stage3d.begin_list()
 	if loaded_area!=area: update_map()
 	var view = Rect2(camera-extra,get_viewport_rect().size)
 	var gate = world.pass_at if area==world.MEADOW else world.data.exit
@@ -236,7 +238,8 @@ func _draw():
 	grove.crossings(self,view)
 	if area==world.PROLOGUE: strand.marker(self)
 	if timing: meter.mark(meter.GROUND)
-	var actors = mobs.filter(func(m): return view.grow(160.).has_point(m.p))
+	var actor_view: Rect2 = view.grow(160.)
+	var actors = mobs.filter(func(m): return actor_view.has_point(m.p))
 	magic.ground_pass(self,actors)
 	if timing: meter.mark(meter.FX)
 	for m in actors:
@@ -309,7 +312,25 @@ func _draw():
 	var occupied = []
 	cover.begin(self,view.get_center())
 	if timing: meter.mark(meter.ORDER)
-	for m in actors:
+	# Adjacent tufts keep painter order and the original local transform.
+	# Share the sheet, meter sample and transform reset until a layer cuts in.
+	var sheet: Texture2D = HARVEST if area==world.MEADOW else GROVE
+	var grass_run := 0
+	var wave: Vector4 = magic.wave
+	var insects_on: bool = gear.detail and not gear.reduced_motion
+	for m: Dictionary in actors:
+		var tuft: Tuft = m.get(&"tuft")
+		if tuft:
+			if not tuft.draw_wind(self,sheet,hero,clock,area,wave,insects_on,m):
+				grove.active_grass(self,m,m.p,m.p-hero,clock)
+			grass_run+=1
+			continue
+		if grass_run:
+			draw_set_transform(Vector2.ZERO)
+			if timing:
+				meter.grass+=grass_run
+				meter.mark(meter.GRASS)
+			grass_run=0
 		if m.k==-1:
 			draw_hero(false,held,actors)
 			cover.layers += 1
@@ -339,14 +360,15 @@ func _draw():
 			cover.fighter(m)
 		if timing:
 			match m.k:
-				-4:
-					if m.name=="grass":
-						meter.grass+=1
-						meter.mark(meter.GRASS)
-					else: meter.mark(meter.PROPS)
+				-4: meter.mark(meter.PROPS)
 				-10,-11,-12,-13,-14: meter.mark(meter.LIFE)
 				-1,-8,0,1,2,3: meter.mark(meter.FIGURES)
 				_: meter.mark(meter.FX)
+	if grass_run:
+		draw_set_transform(Vector2.ZERO)
+		if timing:
+			meter.grass+=grass_run
+			meter.mark(meter.GRASS)
 	cover.finish(self)
 	if gear.detail: grove.insects.airborne(self)
 	# The active pose is shared with the river reflection. The shader
@@ -395,6 +417,7 @@ func _draw():
 		label(Vector2(480,122),"Aurelis" if area==world.CITY else "The Sunmeads",30,Color(CREAM,fade),true)
 		label(Vector2(480,155),"Wake the three mirrors to summon the Sun Regent" if area==world.CITY else "Follow the river to Saffron Pass",15,Color(GOLD,fade))
 	if screen=="": potions.hud.overlay(self)
+	stage3d.finish_list()
 	if timing: meter.mark(meter.HUD)
 	if meter.mode and not potions.hud.opened and not overlooking: meter.draw(self)
 	drawing_ui = false
@@ -811,9 +834,10 @@ func warn_surge(m):
 		for s in [-1,1]:
 			draw_colored_polygon(PackedVector2Array([tip,tip-dir*28.+normal*s*6.,tip-dir*18.]),Color(c if s>0 else CREAM,.71+.29*t))
 
-func label(p,s,size=16,c=CREAM,title=false):
+func label(p,s,size=16,c=CREAM,title=false,width=-1.):
 	var ft = TITLE if title else font
-	var pos = (p+Vector2(-ft.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x*.5,(ft.get_ascent(size)-ft.get_descent(size))*.5)).round()
+	if width<0.: width = ft.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	var pos = (p+Vector2(-width*.5,(ft.get_ascent(size)-ft.get_descent(size))*.5)).round()
 	draw_string_outline(ft,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,4,Color(INK,c.a*.92))
 	draw_string(ft,pos,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,c)
 
@@ -839,6 +863,12 @@ func divider(p,half):
 const MENU_Y = 29
 const HONEY = Color("ffda91")
 
+var gauge_frame := PackedVector2Array([Vector2(0,0),Vector2(161,0),Vector2(171,19),Vector2(161,38),Vector2(0,38),Vector2(-9,19),Vector2(0,0)])
+var gauge_values := Vector3i(-1,-1,-1)
+var gauge_health := ""
+var gauge_rank := ""
+var gauge_width := 0.
+
 func draw_vitals():
 	# One small enamel gauge. A gilded point caps the health bar, and a
 	# second, finer line tracks progress to the next level.
@@ -850,17 +880,20 @@ func draw_vitals():
 			var offset = mask-focus_point-top_left-Vector2(28,28)
 			inset = maxf(inset,72.*(1.-smoothstep(42.,172.,offset.length())))
 	draw_at(top_left+Vector2(26+roundf(inset),9))
-	var health = "%d / %d" % [hp,gear.max_hp()]
-	var rank = "Lv. %d"%level
-	var fraction = clampf(float(hp)/gear.max_hp(),0.,1.)
+	var values = Vector3i(hp,gear.max_hp(),level)
+	if values!=gauge_values:
+		gauge_values = values
+		gauge_health = "%d / %d" % [values.x,values.y]
+		gauge_rank = "Lv. %d"%level
+		gauge_width = font.get_string_size(gauge_health,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
+	var fraction = clampf(float(hp)/values.y,0.,1.)
 	var warning = fraction<=.25
 	var rim = Color("ff977c") if warning else GOLD
-	var gauge = PackedVector2Array([Vector2(0,0),Vector2(161,0),Vector2(171,19),Vector2(161,38),Vector2(0,38),Vector2(-9,19),Vector2(0,0)])
-	draw_colored_polygon(gauge,Color(pause_menu.BASE,.91))
-	draw_polyline(gauge,Color(INK,.78),3.,true)
-	draw_polyline(gauge,rim,1.,true)
-	pause_menu.left(self,5,11,rank,15,HONEY)
-	label(Vector2(156-font.get_string_size(health,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x*.5,11),health,15,rim if warning else CREAM)
+	draw_colored_polygon(gauge_frame,Color(pause_menu.BASE,.91))
+	draw_polyline(gauge_frame,Color(INK,.78),3.,true)
+	draw_polyline(gauge_frame,rim,1.,true)
+	pause_menu.left(self,5,11,gauge_rank,15,HONEY)
+	label(Vector2(156-gauge_width*.5,11),gauge_health,15,rim if warning else CREAM,false,gauge_width)
 	var fill = roundf(152.*fraction)
 	draw_rect(Rect2(5,22,152,8),Color("54232e"))
 	draw_rect(Rect2(5,22,fill,8),Color("c63746"))
@@ -913,14 +946,16 @@ func draw_controls():
 	draw_at(Vector2.ZERO)
 	var e = gear.equipped
 	var held = touches.values()
+	var gate = world.data.exit-camera
 	for i in 3:
 		var p = BUTTONS[i]+bottom_right
 		var r = control_radius(i)
 		var pressed = held.has(i) or Input.is_key_pressed(KEYS[i])
 		# Make room for the gate and its figures at the edge of the view.
-		var gate = world.data.exit-camera
-		var distance = p.distance_to(Geometry2D.get_closest_point_to_segment(p,gate,gate-Vector2(0,307)))
-		var opacity = 1. if editing or pressed or area==world.MEADOW else lerpf(.46,1.,smoothstep(133.,212.,distance))
+		var opacity = 1.
+		if not editing and not pressed and area!=world.MEADOW and absf(p.x-gate.x)<212.:
+			var distance = p.distance_to(Geometry2D.get_closest_point_to_segment(p,gate,gate-Vector2(0,307)))
+			opacity = lerpf(.46,1.,smoothstep(133.,212.,distance))
 		plate(p,(8 if pressed else 6)+(0 if i==0 else 1),r,opacity)
 		if i==0: weapon_icon(p,e[0],56.)
 		else:
@@ -968,6 +1003,16 @@ func draw_bearing(p,direction):
 	draw_colored_polygon(PackedVector2Array([p+side-direction*8.,tip,notch]),CREAM)
 	draw_colored_polygon(PackedVector2Array([p-side-direction*8.,tip,notch]),GOLD)
 
+# Only cache the current caption. The compass and boss health still move
+# independently every frame, and the backing follows their presence.
+var objective_title := ""
+var objective_detail := ""
+var title_width := 0.
+var detail_width := 0.
+var detail_size := 16
+var objective_extent := Vector2.ZERO
+var objective_frame := PackedVector2Array()
+
 func draw_objective(title,detail="",bearing=Vector2.ZERO,life=-1.):
 	# Leave the centre of the playfield clear all the way up to the skyline.
 	# At the gate use one short line below the knight's boots.
@@ -975,35 +1020,55 @@ func draw_objective(title,detail="",bearing=Vector2.ZERO,life=-1.):
 	if gate_view>.55:
 		if detail!="": title = ""
 		y += 29.
-	var title_width = TITLE.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
-	var size = 16
-	var width = font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
-	while width>395. and size>12:
-		size -= 1
-		width = font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	if title!=objective_title:
+		objective_title = title
+		title_width = TITLE.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+	if detail!=objective_detail:
+		objective_detail = detail
+		detail_size = 16
+		detail_width = font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,detail_size).x
+		while detail_width>395. and detail_size>12:
+			detail_size -= 1
+			detail_width = font.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,detail_size).x
 	var compass = bearing!=Vector2.ZERO
-	var half = ceilf(maxf(width,title_width)*.5)+(23. if compass else 0.)
+	var half = ceilf(maxf(detail_width,title_width)*.5)+(23. if compass else 0.)
 	var two_lines = (title!="" and detail!="") or life>=0.
 	var h = 24. if two_lines else 17.
 	draw_at(Vector2(480,y))
-	var backing = PackedVector2Array([Vector2(-half-20.,0),Vector2(-half-8.,-h),Vector2(half+8.,-h),Vector2(half+20.,0),Vector2(half+8.,h),Vector2(-half-8.,h),Vector2(-half-20.,0)])
-	draw_colored_polygon(backing,Color(pause_menu.BASE,.91))
-	draw_polyline(backing,Color(INK,.78),3.,true)
-	draw_polyline(backing,GOLD,1.,true)
+	if objective_extent!=Vector2(half,h):
+		objective_extent = Vector2(half,h)
+		objective_frame = PackedVector2Array([Vector2(-half-20.,0),Vector2(-half-8.,-h),Vector2(half+8.,-h),Vector2(half+20.,0),Vector2(half+8.,h),Vector2(-half-8.,h),Vector2(-half-20.,0)])
+	draw_colored_polygon(objective_frame,Color(pause_menu.BASE,.91))
+	draw_polyline(objective_frame,Color(INK,.78),3.,true)
+	draw_polyline(objective_frame,GOLD,1.,true)
 	for side in [-1,1]:
 		var point = Vector2(side*(half+20.),0)
 		diamond(point,3.,INK)
 		diamond(point,2.,GOLD)
 	if compass: draw_bearing(Vector2(-half+13.,0),bearing)
 	var x = 21. if compass else 0.
-	if title!="": label(Vector2(x,-9 if two_lines else 0),title,18,CREAM,true)
-	if detail!="": label(Vector2(x,10 if two_lines else 0),detail,size,HONEY)
+	if title!="": label(Vector2(x,-9 if two_lines else 0),title,18,CREAM,true,title_width)
+	if detail!="": label(Vector2(x,10 if two_lines else 0),detail,detail_size,HONEY,false,detail_width)
 	if life>=0.:
 		draw_rect(Rect2(-half,7.,half*2.,7.),Color("552631"))
 		var fill = roundf(half*2.*clampf(life,0.,1.))
 		draw_rect(Rect2(-half,7.,fill,7.),Color("c63746"))
 		draw_rect(Rect2(-half,7.,fill,2.),Color("ff8368"))
 	draw_at(Vector2.ZERO)
+
+# Navigation is fixed within a region. A new route replaces the packed path,
+# including when a marker is tapped without moving the knight.
+var compass_origin := Vector2.INF
+var compass_path := PackedVector2Array()
+var compass_bearing := Vector2.ZERO
+
+func route_bearing():
+	if hero.distance_to(world.destination)<=75.: return Vector2.ZERO
+	if hero!=compass_origin or not is_same(world.route,compass_path):
+		compass_origin = hero
+		compass_path = world.route
+		compass_bearing = hero.direction_to(world.waypoint(hero,compass_path,9))
+	return compass_bearing
 
 func hud():
 	if screen!="": return
@@ -1018,9 +1083,7 @@ func hud():
 	elif area==world.MEADOW:
 		draw_objective(world.location)
 	elif area!=world.PROLOGUE:
-		var direction = Vector2.ZERO
-		if hero.distance_to(world.destination)>75.:
-			direction = hero.direction_to(world.waypoint(hero,world.route,9))
+		var direction = route_bearing()
 		if area==world.RILL:
 			var hint = world.CiderRoad.hint(self)
 			draw_objective(world.location,hint[1],direction)

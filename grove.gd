@@ -6,7 +6,78 @@ const Helio = preload("res://heliostat.gd")
 const HEADLAND = ["beacon","priory","skiff"]
 const CIVIC = ["mirror","lamp","basin","minster","chapel","lantern"]
 var rows = {}
-var cached = []
+# Typed draw data stays beside the gameplay dictionary. The renderer
+# reads these fields for every visible root, including untouched grass.
+class Tuft:
+	var pose: Transform2D
+	var rect: Rect2
+	var source: Rect2
+	var last := -1.
+	var elemental := false
+	var bend := 0.
+	var squash := 0.
+	var host: bool
+	var flower: bool
+	var vigor: float
+
+	func _init(m: Dictionary):
+		pose = Transform2D(0.,m.p)
+		rect = m.rect
+		source = m.source
+		vigor = m.vigor
+		flower = "flight" in m
+		host = flower or "startled" in m
+
+	# Keep the analytic gust in sync with actors.gdshader. Insect perches
+	# need this angle on the CPU so their feet follow the exact blade.
+	func tilt(t: float,meadow: bool) -> float:
+		var p := pose.origin
+		if meadow:
+			var gust := sin(t*2.35-p.x*.014+p.y*.026)+.34*sin(t*4.3+p.x*.018+p.y*.04)
+			return -.11+.138*gust+.52*bend
+		var gust := sin(t*2.7-p.x*.014+p.y*.021)+.4*sin(t*5.2-p.x*.032)
+		return .105*gust+.045*vigor+.54*bend
+
+	# True when this tuft only needs wind. Keep per-root setup here so
+	# the inner loop uses typed fields without any gameplay lookups.
+	func draw_wind(canvas: Node2D,sheet: Texture2D,hero: Vector2,now: float,region: int,
+			wave: Vector4,bugs: bool,m: Dictionary) -> bool:
+		if elemental or flower: return false
+		var root := pose.origin
+		var d2 := root.distance_squared_to(hero)
+		if wave.w<=0. and d2>111.*111. and not host and squash<.001 and absf(bend)<.001:
+			# The vertex shader bends distant clumps about the same pivot.
+			last = now
+			canvas.draw_set_transform_matrix(pose)
+			canvas.draw_texture_rect_region(sheet,rect,source,Color(.375,1.,1.))
+			return true
+		if bend!=0. or squash!=0. or d2<=(111.*111. if host else 56.*56.): return false
+		if wave.w>0.:
+			var ray := (root-Vector2(wave.x,wave.y))*Vector2(1.,1.754)
+			if absf(ray.length()-wave.z)<=56.: return false
+		# Quiet perches and roots outside a spell's crest still use the
+		# original CPU wind, without running a zero-force spring.
+		last = now
+		if host and bugs: m.armed = true
+		var stem := Vector2(-tilt(now,region==World.MEADOW),1.)
+		var axis := World.EAST-stem*World.EAST.y if region==1 else Vector2.RIGHT
+		canvas.draw_set_transform_matrix(Transform2D(axis,stem,root))
+		canvas.draw_texture_rect_region(sheet,rect,source,Color(.5,1.,1.))
+		return true
+
+class Layer:
+	var item: Dictionary
+	var bounds: Rect2
+	var y: float
+	var overlap: bool
+
+	func _init(m: Dictionary):
+		item = m
+		bounds = m.bounds
+		y = m.paint_y
+		overlap = m.name=="grass" and m.overlap
+
+var cached: Array[Layer] = []
 var window = Rect2()
 var fuel = {}
 var insects = preload("res://insects.gd").new()
@@ -123,6 +194,7 @@ func load_region(world):
 			item.ice = -INF
 			item.spread = false
 			insects.inhabit(item,area)
+			item[&"tuft"] = Tuft.new(item)
 			# Fire sprites and insect reactions can rise above the shortest blades.
 			item.bounds = item.bounds.expand(point-Vector2(0,81.))
 			if "flight" in item: item.bounds = item.bounds.grow(82.)
@@ -136,10 +208,11 @@ func load_region(world):
 	items.sort_custom(depth.nearer_last)
 	for item in items:
 		var y = floori(item.paint_y/144.)
-		if not rows.has(y): rows[y] = {"bounds":item.bounds,"items":[]}
+		if not rows.has(y): rows[y] = {"bounds":item.bounds,"items":[],"layers":[]}
 		var row = rows[y]
 		row.bounds = row.bounds.merge(item.bounds)
 		row.items.append(item)
+		row.layers.append(Layer.new(item))
 
 # Choose the least repeated nearby carving once, before the camera
 # culls anything. Keep the original foot, obstacle and shadow anchors.
@@ -209,6 +282,7 @@ func affect(a,center,radius,element):
 							dry = false
 							break
 					if not dry: continue
+					m[&"tuft"].elemental = true
 					m.lit_at = a.clock+r*.002
 					m.spread = false
 					burning.append(m)
@@ -217,6 +291,7 @@ func affect(a,center,radius,element):
 						m.lit_at = -INF
 						burning.erase(m)
 						a.fx("steam",m.p,a.ICE,.68)
+					m[&"tuft"].elemental = true
 					m.damp = a.clock+4.
 					m.ice = a.clock+2.7 if element=="ice" else -INF
 
@@ -251,22 +326,30 @@ func gather(world,actors,view):
 			for item in row.items:
 				if item.bounds.intersects(view): actors.append(item)
 
-func ordered(world,actors,view,detail=true):
+func ordered(world,actors: Array,view: Rect2,detail: bool=true):
 	if world.area!=area: load_region(world)
 	if not window.encloses(view):
 		window = view.grow(56.)
 		cached.clear()
-		gather(world,cached,window)
+		for row in rows.values():
+			if not row.bounds.intersects(window): continue
+			for layer: Layer in row.layers:
+				if layer.bounds.intersects(window): cached.append(layer)
 	depth.sort_visible(actors)
-	var ordered_items = []
-	var index = 0
-	for m in cached:
-		if not m.bounds.intersects(view): continue
-		if not detail and m.name=="grass" and m.overlap and m.lit_at==-INF: continue
-		while index<actors.size() and depth.nearer_last(actors[index],m):
+	var ordered_items := []
+	var index := 0
+	var count: int = actors.size()
+	var next_y: float = actors[0].paint_y if count else INF
+	for layer in cached:
+		if not layer.bounds.intersects(view): continue
+		if not detail and layer.overlap and layer.item.lit_at==-INF: continue
+		# Most comparisons have different depth. Only a tied coordinate
+		# needs the secondary keys (actual foot height and spawn order).
+		while next_y<layer.y or (next_y==layer.y and depth.nearer_last(actors[index],layer.item)):
 			ordered_items.append(actors[index])
 			index+=1
-		ordered_items.append(m)
+			next_y = actors[index].paint_y if index<count else INF
+		ordered_items.append(layer.item)
 	while index<actors.size():
 		ordered_items.append(actors[index])
 		index+=1
@@ -339,65 +422,75 @@ func roots(a,m,gust):
 			Rect2(-size*Vector2(.5,.91),size),fittings.tuft,Color(.5,1.,1.))
 	a.draw_set_transform(Vector2.ZERO)
 
+# The renderer calls this path directly for any clump that needs CPU
+# animation. It also serves the single-prop painter used by the probes.
+func active_grass(a,m: Dictionary,p: Vector2,hero_offset: Vector2,t: float):
+	var tuft: Tuft = m[&"tuft"]
+	var dt := maxf(0.,t-tuft.last)
+	tuft.last = t
+	var distance := (hero_offset*Vector2(1.,1.43)).length()
+	var contact := 1.-smoothstep(8.,56.,distance)
+	var lean := clampf(hero_offset.x*.061+a.velocity.x*.002,-1.,1.)*contact
+	var wave: Vector4 = a.magic.wave
+	if wave.w>0.:
+		var ray := (p-Vector2(wave.x,wave.y))*Vector2(1.,1.754)
+		var push := wave.w*(1.-smoothstep(8.,56.,absf(ray.length()-wave.z)))
+		lean = clampf(lean+ray.normalized().x*push,-1.,1.)
+		contact = maxf(contact,.8*push)
+	# Springs only run where a foot or a wave has actually moved the blades.
+	if contact>0. or tuft.bend!=0. or tuft.squash!=0.:
+		tuft.bend = lerpf(tuft.bend,lean,1.-exp(-dt*(19. if contact>.1 else 5.)))
+		tuft.squash = lerpf(tuft.squash,contact,1.-exp(-dt*(17. if contact>.1 else 6.)))
+		m.bend = tuft.bend
+		m.squash = tuft.squash
+	var tint := Color(.5,1.,1.)
+	var charred := 0.
+	var burning_now: bool = m.lit_at>-INF
+	tuft.elemental = burning_now or m.blackened>=t or m.ice>=t
+	if tuft.elemental:
+		if m.blackened>t: charred = smoothstep(0.,2.,m.blackened-t)
+		if burning_now: charred = smoothstep(.34,2.,t-m.lit_at)
+		tint.g = 1.-charred
+		var chill := maxf(0.,m.ice-t)
+		tint.b = 1.-.34*smoothstep(0.,.8,chill)*(1.-smoothstep(2.42,2.7,chill))
+	var slant := tuft.tilt(t,area==World.MEADOW)*(1.-charred)
+	var height := (1.-.53*tuft.squash)*(1.-.78*charred)
+	var stem := Vector2(-slant,height)
+	var base = World.EAST-stem*World.EAST.y if area==1 else Vector2.RIGHT
+	a.draw_set_transform_matrix(Transform2D(base,stem,p))
+	a.draw_texture_rect_region(a.HARVEST if area==World.MEADOW else a.GROVE,m.rect,m.source,tint)
+	a.draw_set_transform(Vector2.ZERO)
+	if tuft.host and not tuft.elemental and a.gear.detail and not a.gear.reduced_motion:
+		if "flight" in m: insects.butterfly(a,m,distance,contact,dt,slant,height)
+		else: insects.disturb(a,m,distance,contact)
+	if burning_now:
+		var age = t-m.lit_at
+		var heat = intensity(age)
+		if heat<.01: return
+		# Keep the torso readable when the hero runs through the blaze.
+		var visibility = smoothstep(13.,61.,hero_offset.length())
+		var size = (.47+.12*sin(p.x*3.1))*(.55+.45*visibility)
+		var alpha = minf(1.,heat*2.)*(.46+.48*visibility)
+		a.magic.stamp(a,"flame",p,age*24+p.x,Vector2(.49,size*heat),0.,alpha)
+		for i in 3:
+			var f = fposmod(age*1.6+i*.32+p.x*.03,1.)
+			var q = p+Vector2(sin(f*6.+p.y)*8.+12.*f,-f*62.)
+			a.draw_line(q,q+Vector2(1,3),Color("ffce59",heat*(1.-f)),1.5)
+
 func paint(a,m,foreground=false):
 	var p = m.p
-	var hero_offset = p-a.hero
-	# Untouched distant grass sways entirely in the vertex pass. Active
-	# blades keep their individual spring, elemental state and insect cues.
-	if (m.name=="grass" and hero_offset.length_squared()>12321. and a.magic.wave.w<=0.
-			and m.lit_at==-INF and m.blackened<a.clock and m.ice<a.clock
-			and m.squash<.001 and absf(m.bend)<.001 and not "flight" in m and not "startled" in m):
-		m.last = a.clock
-		a.draw_set_transform(p)
-		a.draw_texture_rect_region(a.HARVEST if area==World.MEADOW else a.GROVE,m.rect,m.source,Color(.375,1.,1.))
-		a.draw_set_transform(Vector2.ZERO)
+	if m.name=="grass":
+		active_grass(a,m,p,p-a.hero,a.clock)
 		return
 	if m.name=="rail":
 		a.draw_set_transform(m.anchor)
 		a.draw_mesh(a.scenery[m.key],a.RELIEF)
 		a.draw_set_transform(Vector2.ZERO)
 		return
-	if m.has("foot"): hero_offset.y = depth.section(m,a.hero.x)-a.hero.y
 	var t = a.clock
-	var slant = 0.
-	var height = 1.
-	var distance = 0.
-	var contact = 0.
-	var dt = 0.
-	# The grass tint carries burn and frost state to the shader.
-	var tint = Color.WHITE
 	var opacity = 1.
 	var gust = sin(t*2.7-p.x*.014+p.y*.021)+.4*sin(t*5.2-p.x*.032)
-	if m.name=="grass":
-		tint.r = .5
-		dt = maxf(0.,t-m.last)
-		m.last = t
-		distance = (hero_offset*Vector2(1.,1.43)).length()
-		contact = 1.-smoothstep(8.,56.,distance)
-		var lean = clampf(hero_offset.x*.061+a.velocity.x*.002,-1.,1.)*contact
-		# The same elliptical crest that refracts the floor parts the grass.
-		var wave = a.magic.wave
-		if wave.w>0.:
-			var ray = (p-Vector2(wave.x,wave.y))*Vector2(1.,1.754)
-			var push = wave.w*(1.-smoothstep(8.,56.,absf(ray.length()-wave.z)))
-			lean = clampf(lean+ray.normalized().x*push,-1.,1.)
-			contact = maxf(contact,.8*push)
-		# Spring back slowly after the supporting foot has passed the clump.
-		m.bend = lerpf(m.bend,lean,1.-exp(-dt*(19. if contact>.1 else 5.)))
-		m.squash = lerpf(m.squash,contact,1.-exp(-dt*(17. if contact>.1 else 6.)))
-		var charred = smoothstep(0.,2.,m.blackened-t) if m.blackened>t else 0.
-		if m.lit_at>-INF:
-			charred = smoothstep(.34,2.,t-m.lit_at)
-		tint.g = 1.-charred
-		var chill = maxf(0.,m.ice-t)
-		tint.b = 1.-.34*smoothstep(0.,.8,chill)*(1.-smoothstep(2.42,2.7,chill))
-		if area==a.world.MEADOW:
-			gust = sin(t*2.35-p.x*.014+p.y*.026)+.34*sin(t*4.3+p.x*.018+p.y*.04)
-			slant = (-.11+.138*gust+.52*m.bend)*(1.-charred)
-		else:
-			slant = (.105*gust+.045*m.vigor+.54*m.bend)*(1.-charred)
-		height = (1.-.53*m.squash)*(1.-.78*charred)
-	elif (m.name in CIVIC or m.name in HEADLAND or "crown" in m
+	if (m.name in CIVIC or m.name in HEADLAND or "crown" in m
 			or m.name in ["gate","pillar","watchman","altar","mill","cider"]):
 		# Alpha carries the depth tag, never whole-object opacity.
 		opacity = a.cover.tag(m.bounds,foreground)
@@ -443,11 +536,8 @@ func paint(a,m,foreground=false):
 					var glint = Color(a.CREAM,sin(u*PI)*a.cover.detail_alpha(a,frame*Vector2(dx,-lift),foreground))
 					a.draw_rect(Rect2(roundf(dx),-lift,1.4,2.+i%4),glint)
 	else:
-		# Bend and squash above the joint without moving either end.
-		var stem = Vector2(-slant,height)
-		var base = World.EAST-stem*World.EAST.y if area==1 and m.name=="grass" else Vector2.RIGHT
-		a.draw_set_transform_matrix(Transform2D(base,stem,p))
-		a.draw_texture_rect_region(a.HARVEST if area==a.world.MEADOW else a.GROVE,m.rect,m.source,Color(tint,opacity))
+		a.draw_set_transform(p)
+		a.draw_texture_rect_region(a.HARVEST if area==a.world.MEADOW else a.GROVE,m.rect,m.source,Color(1.,1.,1.,opacity))
 	a.draw_set_transform(Vector2.ZERO)
 	match m.name:
 		"oak","cypress","fir":
@@ -524,23 +614,6 @@ func paint(a,m,foreground=false):
 				var pin = Vector2.from_angle(spin+j*PI*.5)*11.
 				a.draw_circle(pin,1.9,Color(a.GOLD,opacity))
 			a.draw_set_transform(Vector2.ZERO)
-		"grass":
-			if a.gear.detail and ("flight" in m or "startled" in m) and m.lit_at==-INF and m.blackened<t and m.ice<t and not a.gear.reduced_motion:
-				if "flight" in m: insects.butterfly(a,m,distance,contact,dt,slant,height)
-				else: insects.disturb(a,m,distance,contact)
-			if m.lit_at>-INF:
-				var age = t-m.lit_at
-				var heat = intensity(age)
-				if heat<.01: return
-				# Keep the torso readable when the hero runs through the blaze.
-				var visibility = smoothstep(13.,61.,hero_offset.length())
-				var size = (.47+.12*sin(p.x*3.1))*(.55+.45*visibility)
-				var alpha = minf(1.,heat*2.)*(.46+.48*visibility)
-				a.magic.stamp(a,"flame",p,age*24+p.x,Vector2(.49,size*heat),0.,alpha)
-				for i in 3:
-					var f = fposmod(age*1.6+i*.32+p.x*.03,1.)
-					var q = p+Vector2(sin(f*6.+p.y)*8.+12.*f,-f*62.)
-					a.draw_line(q,q+Vector2(1,3),Color("ffce59",heat*(1.-f)),1.5)
 		"altar":
 			var active = p in a.world.lit
 			var c = a.ICE if active else a.GOLD

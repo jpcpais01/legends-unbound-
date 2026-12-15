@@ -10,6 +10,14 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Faster grass and scene rendering · v0.24.1
+
+The Android test build uses Godot's optimized release runtime and the existing signing certificate. Install over the previous version to keep your progress. World detail, frame limits and saved preferences are unchanged.
+
+- Grass keeps the same roots, textures, depth order, sunlight and continuous wind. Undisturbed blades skip contact calculations. Only roots in reach of a boot, insect, wave or elemental effect need the extra work. Clumps that are still bending keep recovering at the original rate.
+- Scenery uses cached bounds and depth keys. The character atlas reuses mesh bindings and hides only the instances no longer needed. The HUD reuses measured captions, gauge outlines and navigation bearings.
+- Group attacks share visibility checks within a strike. Spell strips and draw commands are reused. Lamp selection tracks the moving viewport while flicker and shrine state update every frame.
+
 ## Steel, crowns and falling light · v0.24.0
 
 - The six breastplates have raised details. New profiles distinguish the Briar King, Hollow King and Sun Regent. The Graftkeeper has a carved face and branching bark. Curved surfaces share lighting across triangles while hard edges and inset stones retain their facets.
@@ -322,6 +330,12 @@ Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests
 
 The headless checks in `tests/facets.gd`, `tests/birds.gd` and `tests/wading.gd` cover architectural depth, gate collision, flight and shadows, crossing depth and drying cloth. Run each with the same command as the patrol test, changing the script name.
 
+### Comparing scene performance
+
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/grass_profile.gd` for repeated camera passes at 1176 × 540. The first eight frames warm up each area. The report lists visible clump counts and CPU timings in microseconds. The combined column includes grass, scenery and depth ordering. The last column covers all measured drawing sections. These numbers exclude game simulation, GPU processing, screen presentation and the frame cap. Use a fresh data folder each run and the same machine and runtime to compare source changes.
+
+For image comparisons, run `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x588 --rendering-driver opengl3_es --audio-driver Dummy -s tests/grass_profile.gd -- --capture` with a graphical display. Compare the 60 lines beginning with `hash` between builds on the same renderer. The sequences include wind, contact, frost, fire, Light detail, and enemies appearing and leaving the scene.
+
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/cleave.gd` for clustered sword attacks, strafing, loss of a target during windup and solid cover at 20 and 60 FPS.
 
 With a graphical display, run the following checks from the project root.
@@ -442,11 +456,11 @@ The check rebuilds the meshes, images, rig and frame table in an empty directory
 
 ## Android
 
-Install matching Godot templates. In Godot editor settings configure the Java SDK, Android SDK and a local debug keystore. The tested toolchain used OpenJDK 21, Android platform 36, build-tools 36.0.0 and platform-tools. No Gradle project or external Godot plugins are required.
+Install matching Godot templates. In Godot editor settings configure the Java SDK and Android SDK. To build an update, supply the existing test signing key through `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `GODOT_ANDROID_KEYSTORE_RELEASE_USER` and `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`. The tested toolchain used OpenJDK 21, Android platform 36, build-tools 36.0.0 and platform-tools. No Gradle project or external Godot plugins are required.
 
 ```sh
 mkdir -p ../build
-godot --headless --export-debug Android ../build/LegendsUnbound.apk
+godot --headless --export-release Android ../build/LegendsUnbound.apk
 apksigner verify --verbose ../build/LegendsUnbound.apk
 adb install -r ../build/LegendsUnbound.apk
 ```

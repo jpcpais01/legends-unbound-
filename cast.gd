@@ -14,7 +14,10 @@ var models = {}
 var display_paint = ShaderMaterial.new()
 var display_piece = false
 var display_slots = {}
-var pool = []
+var pool: Array[RID] = []
+var bases: Array[RID] = []
+var showing := 0
+var building := false
 var slot = 0
 var used = 0
 var frame = -1
@@ -68,11 +71,27 @@ func resize(rows):
 func _exit_tree():
 	for rid in pool: RenderingServer.free_rid(rid)
 	pool.clear()
+	bases.clear()
+	showing = 0
+
+# Gameplay fills the same atlas in order each frame. Keep the occupied
+# prefix visible and retire only the tail when the last actor leaves.
+func begin_list():
+	building = true
+
+func finish_list():
+	for i in range(used,showing):
+		RenderingServer.instance_set_visible(pool[i],false)
+	showing = used
+	building = false
 
 func tile(a):
 	if frame!=Engine.get_frames_drawn():
 		frame = Engine.get_frames_drawn()
-		for i in used: RenderingServer.instance_set_visible(pool[i],false)
+		# Standalone previews can issue tiles without a gameplay list.
+		if not building:
+			for i in showing: RenderingServer.instance_set_visible(pool[i],false)
+			showing = 0
 		used = 0
 		slot = 0
 		paint.set_shader_parameter("wind",a.clock)
@@ -87,21 +106,27 @@ func tile(a):
 	return Rect2(corner,Vector2.ONE*TILE)
 
 func put(name,pose):
-	var mesh = models[name]
+	var mesh: ArrayMesh = models[name]
 	if used==pool.size():
 		var obj = RenderingServer.instance_create()
 		RenderingServer.instance_set_scenario(obj,find_world_3d().scenario)
 		RenderingServer.instance_geometry_set_cast_shadows_setting(obj,RenderingServer.SHADOW_CASTING_SETTING_OFF)
 		pool.append(obj)
+		bases.append(RID())
 	var id = pool[used]
 	if display_slots.has(used)!=display_piece:
 		RenderingServer.instance_geometry_set_material_override(id,display_paint.get_rid() if display_piece else RID())
 		if display_piece: display_slots[used] = true
 		else: display_slots.erase(used)
-	used += 1
-	RenderingServer.instance_set_base(id,mesh.get_rid())
+	var base_id := mesh.get_rid()
+	if bases[used]!=base_id:
+		bases[used] = base_id
+		RenderingServer.instance_set_base(id,base_id)
 	RenderingServer.instance_set_transform(id,pose)
-	RenderingServer.instance_set_visible(id,true)
+	if used>=showing:
+		RenderingServer.instance_set_visible(id,true)
+		showing = used+1
+	used += 1
 
 static func spin(a):
 	return Basis(UP,a)

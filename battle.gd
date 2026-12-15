@@ -908,16 +908,16 @@ func current_pose(item):
 # Choose the centre between the outer shoulders of a reachable group.
 # Anchor the sector on a real foe, so two opposite packs never average to
 # an empty direction. Keep following the cluster only until release.
-func sword_bearing(anchor,reach,form):
+func sword_bearing(anchor,reach,form,visible=null):
 	var axis = hero.angle_to_point(anchor.p)
 	var left = 0.
 	var right = 0.
-	for other in mobs:
+	for other in (mobs if visible==null else visible):
 		if other.hp<=0 or is_same(other,anchor): continue
 		var distance = hero.distance_squared_to(other.p)
 		if distance<64. or distance>reach*reach: continue
 		var turn = angle_difference(axis,hero.angle_to_point(other.p))
-		if absf(turn)>1.24 or not world.clear_line(hero,other.p): continue
+		if absf(turn)>1.24 or (visible==null and not world.clear_line(hero,other.p)): continue
 		left = minf(left,turn)
 		right = maxf(right,turn)
 	form.spread = smoothstep(.12,.75,right-left)
@@ -964,21 +964,30 @@ func cast(index, press=false, queued_age=INF):
 	var form = sword_forms[item][next_beat] if index==0 and item in sword_forms else null
 	var cleave = form and form.crossing
 	var limit = REACH[weapon]+36. if index==0 and weapon<4 else 510.
-	for m in mobs:
+	# A crossing cut scores every pair in the group. Test each sight
+	# line only once, preserving spawn order for ties. Never reuse this
+	# list on a later frame, when a target may be behind cover.
+	var visible = null
+	if cleave:
+		visible = []
+		for m in mobs:
+			if m.hp>0 and hero.distance_to(m.p)<=limit and world.clear_line(hero,m.p):
+				visible.append(m)
+	for m in (visible if cleave else mobs):
 		if m.hp<=0: continue
 		var d = hero.distance_to(m.p)
-		if d>limit or not world.clear_line(hero,m.p): continue
-		var score = d + 13.*(1.-aim.dot(hero.direction_to(m.p)))
+		if not cleave and (d>limit or not world.clear_line(hero,m.p)): continue
+		var axis = hero.direction_to(m.p)
+		var score = d + 13.*(1.-aim.dot(axis))
 		if index==0 and weapon<4 and d>REACH[weapon]+20.: score += 43.
 		if cleave and d<=REACH[weapon]:
 			# Prefer a tight pair over an isolated opponent a little closer.
 			# Beyond the cut's reach a neighbour cannot influence targeting.
-			var axis = hero.direction_to(m.p)
-			for other in mobs:
-				if is_same(m,other) or other.hp<=0: continue
+			for other in visible:
+				if is_same(m,other): continue
 				if hero.distance_squared_to(other.p)>REACH[weapon]*REACH[weapon]: continue
 				var alignment = axis.dot(hero.direction_to(other.p))
-				if alignment>.33 and world.clear_line(hero,other.p):
+				if alignment>.33:
 					score -= 13.+6.*alignment
 		if m == target: score -= 13.
 		if score < best:
@@ -989,7 +998,7 @@ func cast(index, press=false, queued_age=INF):
 	if cleave: form.spread = 0.
 	if focus != null and distance>.1:
 		aim = hero.direction_to(focus.p)
-		if cleave: aim = Vector2.from_angle(sword_bearing(focus,REACH[weapon],form))
+		if cleave: aim = Vector2.from_angle(sword_bearing(focus,REACH[weapon],form,visible))
 	# Capture the outgoing local motion before changing target or clip.
 	entry_pose = current_pose(item).local
 	recovery = null
@@ -1189,9 +1198,10 @@ func sweep_melee(previous_root,dt):
 		var height = depth.y-tip.y
 		if not world.clear_line(hero,depth):
 			var distance = hero.distance_to(depth)
-			while distance>0. and not world.clear_line(hero,depth):
+			while distance>0.:
 				distance = maxf(0.,distance-6.)
 				depth = hero+hero.direction_to(depth)*distance
+				if world.clear_line(hero,depth): break
 			tip = depth-Vector2.DOWN*height
 		var strength = smoothstep(.18,.29,t)*(1.-smoothstep(.36,.43 if thrust else .55,t))
 		var travel = tip-cut_path.back().b if cut_path and (j>0 or start>.18) else tip-hand
@@ -1213,9 +1223,10 @@ func sweep_melee(previous_root,dt):
 	previous_cut = end
 
 func strike_edge(hand,tip,tint,heavy,travel):
+	var forward = Vector2.from_angle(attack_dir)
 	for m in mobs:
-		if m.hp<=0 or m in touched or hero.distance_squared_to(m.p)>190.*190.: continue
-		if Vector2.from_angle(attack_dir).dot(hero.direction_to(m.p))<.04: continue
+		if m.hp<=0 or hero.distance_squared_to(m.p)>190.*190. or m in touched: continue
+		if forward.dot(hero.direction_to(m.p))<.04: continue
 		var center = m.p-Vector2.DOWN*CHEST[m.k]
 		var spine = Vector2.DOWN*SPINE[m.k]
 		var pair = Geometry2D.get_closest_points_between_segments(hand,tip,center-spine,center+spine)
@@ -1582,11 +1593,12 @@ func enemy_turn(m,dt):
 			m.p = m.home
 			patrol.rest(m.p,m.k)
 		return
-	var leash = m.p.distance_to(m.home)>530. and distance>180.
+	var from_home = m.p.distance_to(m.home)
+	var leash = from_home>530. and distance>180.
 	if not m.awake and not leash and started and distance<=(355 if m.k==3 else 263) and world.clear_line(m.p,hero):
 		m.awake = true
 		m.repath = 0.
-	if leash or (not m.awake and m.p.distance_to(m.home)>Patrol.RANGE[m.k]+2.):
+	if leash or (not m.awake and from_home>Patrol.RANGE[m.k]+2.):
 		if m.awake:
 			m.surge = 0.
 			m.wind = 0.
@@ -1669,7 +1681,7 @@ func enemy_turn(m,dt):
 	var visible = distance<285. and world.clear_line(m.p,hero)
 	if m.repath<=0 or m.p.distance_to(m.via)<7:
 		m.repath = .32
-		m.via = hero if visible or world.clear_line(m.p,hero) else world.waypoint(m.p,world.path(m.p,hero),6)
+		m.via = hero if visible or (distance>=285. and world.clear_line(m.p,hero)) else world.waypoint(m.p,world.path(m.p,hero),6)
 		m.slot = formation.flank(self,m) if m.k<2 and visible and distance<176. else Vector2.ZERO
 	var reach = Bestiary.reach(m) if m.has("species") else formation.REACH[m.k]
 	var ready = distance<=reach and visible
@@ -1696,10 +1708,13 @@ func enemy_turn(m,dt):
 		var bend = smoothstep(95.,185.,distance)*.48*(1. if m.seed>2.5 else -1.)
 		var curved = v.rotated(bend)
 		if world.clear_line(m.p,m.p+curved*.36): v = curved
+	var widths = formation.SIZE
+	var width = widths[m.k].x
+	var point: Vector2 = m.p
 	for other in mobs:
 		if is_same(other,m) or other.hp<=0: continue
-		var diff = m.p-other.p
-		var gap = formation.SIZE[m.k].x+formation.SIZE[other.k].x
+		var diff: Vector2 = point-other.p
+		var gap = width+widths[other.k].x
 		if diff.length_squared()<gap*gap:
 			# Deflect a head-on approach along the open shoulder instead of
 			# cancelling all forward motion behind a stationary ally.
@@ -1840,6 +1855,28 @@ func advance_shot(s,dt):
 		sound.emit_at("ricochet",end,-4.)
 		s.t = 0.
 
+# Compact in drawing order. A rush can append sparks while the wave
+# advances. Keep them after the survivors at full lifetime until next tick.
+func advance_effects(dt: float):
+	var count: int = effects.size()
+	var kept := 0
+	for i: int in count:
+		var f: Dictionary = effects[i]
+		var remaining: float = f.t-dt
+		f.t = remaining
+		var kind: String = f.kind
+		if kind=="rush" or kind=="spear": advance_rush(f,1.-remaining/f.life)
+		var drift: Vector2 = f.v
+		if drift!=Vector2.ZERO: f.p += drift*dt
+		if remaining<=0.: continue
+		if kept<i: effects[kept] = f
+		kept += 1
+	if kept==count: return
+	for i in range(count,effects.size()):
+		effects[kept] = effects[i]
+		kept += 1
+	effects.resize(kept)
+
 func _process(elapsed):
 	if screen!="": return
 	queue_redraw()
@@ -1915,11 +1952,7 @@ func _process(elapsed):
 		if s.t<=0: shots.erase(s)
 		if screen!="": return
 	echo_timer -= dt
-	for f in effects.duplicate():
-		f.t -= dt
-		if f.kind in ["rush","spear"]: advance_rush(f,1.-f.t/f.life)
-		f.p += f.v*dt
-		if f.t<=0: effects.erase(f)
+	advance_effects(dt)
 	# Include projectile and rush contacts in the frame that draws them.
 	combat_visibility(dt)
 	for d in drops.duplicate(): advance_drop(d,dt)
