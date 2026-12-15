@@ -3,6 +3,7 @@ extends RefCounted
 const World = preload("res://exploration.gd")
 
 const Helio = preload("res://heliostat.gd")
+const HEADLAND = ["beacon","priory","cypress","skiff"]
 const CIVIC = ["mirror","lamp","basin","minster","chapel","lantern"]
 const CHUNK = 384.
 var buckets = {}
@@ -136,7 +137,7 @@ func tick(a):
 func gather(world,actors,view):
 	if world.area!=area: load_region(world)
 	var start = bucket(view.position-Vector2(414,175))
-	var stop = bucket(view.end+(Vector2(640,1040) if area==World.CITY else Vector2(414,720)))
+	var stop = bucket(view.end+(Vector2(640,1040) if area in [World.CITY,World.PROLOGUE] else Vector2(414,720)))
 	for x in range(start.x,stop.x+1):
 		for y in range(start.y,stop.y+1):
 			for item in buckets.get(Vector2i(x,y),[]):
@@ -248,7 +249,7 @@ func paint(a,m):
 		else:
 			slant = (.035*gust+.48*m.bend)*(1.-charred)
 		height = (1.-.43*m.squash)*(1.-.78*charred)
-	elif m.name in CIVIC:
+	elif m.name in CIVIC or m.name in HEADLAND:
 		opacity = lerpf(1.,.12,smoothstep(-19.,22.,hero_offset.y))
 	elif m.name in ["oak","pillar","watchman","mill","fir","belfry"]:
 		opacity = lerpf(1.,.14,smoothstep(0.,32.,hero_offset.y))
@@ -273,7 +274,12 @@ func paint(a,m):
 				var u = fposmod(t*.32+i*.097,1.)
 				var q = p+Vector2(sin(i*12.+t)*66.,-u*205.)
 				a.draw_rect(Rect2(q,Vector2(2,4)),Color(a.ICE,1.-u))
-	if m.name in CIVIC:
+	if m.name in HEADLAND:
+		var bob = m.name=="skiff" and not a.gear.reduced_motion
+		var swell = sin(t*1.83+p.x*.03) if bob else 0.
+		a.draw_set_transform(p+Vector2(0,swell*2.7),swell*.013)
+		a.draw_texture_rect_region(a.HEADLAND,m.rect,m.source,Color(1.,1.,1.,opacity))
+	elif m.name in CIVIC:
 		a.draw_set_transform(p)
 		a.draw_texture_rect_region(a.CIVIC,m.rect,m.source,Color(1.,1.,1.,opacity))
 	elif m.key in a.scenery:
@@ -285,6 +291,29 @@ func paint(a,m):
 		a.draw_texture_rect_region(a.HARVEST if area==a.world.MEADOW else a.GROVE,m.rect,m.source,Color(tint,opacity))
 	a.draw_set_transform(Vector2.ZERO)
 	match m.name:
+		"beacon":
+			var lamp = p+Vector2(-81,-497)*m.scale
+			var glow = 1.-smoothstep(100.,310.,hero_offset.length())
+			var strength = lerpf(1.,opacity,glow)
+			a.halo(lamp-Vector2(0,57)*m.scale,a.GOLD,40.,.29*strength)
+			if a.world.lit.size()>=2:
+				var beat = 0. if a.gear.reduced_motion else gust
+				a.halo(lamp,Color("ff872e"),(155.+12.*beat)*m.scale,.63*strength)
+				a.halo(lamp,Color("ffe188"),69.*m.scale,.66*strength)
+				for j in 7:
+					var f = 0. if a.gear.reduced_motion else sin(t*(4.+j*.3)+j*2.)
+					var foot = lamp+Vector2(6.*(j-3),19)*m.scale
+					var tip = foot+Vector2(6.*f+4.*beat,-58.+8.*abs(j-3)+9.*f)*m.scale
+					var side = Vector2(8,0)*m.scale
+					a.draw_colored_polygon(PackedVector2Array([foot-side,tip,foot+side]),Color(Color("ff962f") if j%2 else Color("fff7a1"),strength))
+				a.halo(lamp,a.CREAM,40.,.72*strength)
+		"priory":
+			var lit = a.world.lit.size()>0
+			var glass = p-Vector2(0,178)*m.scale
+			var color = Color("ffe292") if lit else Color("7cd8ff")
+			a.halo(glass,color,102.*m.scale,.37 if lit else .2)
+			for socket_at in [Vector2(-50,-54),Vector2(50,-116)]:
+				a.halo(p+socket_at*m.scale,a.GOLD,47.*m.scale,.35+.06*gust)
 		"mirror","basin","lamp":
 			Helio.light(a,m,lerpf(1.,opacity,1.-smoothstep(70.,180.,hero_offset.length())))
 		"minster","chapel","lantern":
