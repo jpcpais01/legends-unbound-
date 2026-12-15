@@ -131,8 +131,7 @@ void fragment() {
 		float shore = smoothstep(.82,.96,surface.a+.034*swell);
 		float foam = shore*(.046+.17*smoothstep(.22,1.18,eddy+.49*broken+surge*.53));
 		vec3 water_light = mix(vec3(.44,.94,.96),vec3(.49,.65,1.),dungeon);
-		// The paint already carries the bank shadow. Use coverage only
-		// to shelter new caustics and glints from the direct sky.
+		// Block the directional glints as well as the river bed.
 		float open_sky = (1.-field.x)*clamp(sky.x*1.25,0.,1.);
 		c *= 1.+(.05*surge-.04*eddy)*focus;
 		c += water_light*(foam+open_sky*(caustic*focus*(.087+.11*shine)+.061*shine));
@@ -245,8 +244,11 @@ void fragment() {
 	c -= min(c*.55,vec3(1.,.41,.069)*wash);
 	float stone = dot(c,vec3(.28,.59,.13));
 	c = sky_color(c,sky,dungeon);
-	// A little cool bounce keeps joints visible in deep cast shadows.
-	c += vec3(.012,.024,.042)*field.x*(1.-stone);
+	// Surface contact is in the paint. Projected shadows extend from
+	// the same anchors onto dry stone, fords and open water.
+	float shade = field.x*cast_weight(sky.x);
+	c = mix(c,vec3(.035,.043,.095),shade);
+	c += vec3(.006,.012,.021)*field.x*(1.-stone);
 	c += vec3(.006,.060,.078)*sky_map.b*(.24+stone)*surface.a;
 	if (gate.z>0.) {
 		// The threshold runs east. Light fans south down the steps,

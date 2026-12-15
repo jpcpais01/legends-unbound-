@@ -23,7 +23,7 @@ static func distant(canvas,center:Vector2,velocity:Vector2,clock:float,index:int
 	canvas.draw_line(p-f*scale,p+f*1.4*scale,ink,2.1*scale,true)
 
 
-const SUN_CAST = Vector2(.38,.38)
+const SUN_CAST = preload("res://exploration.gd").SUN_CAST
 const INK = Color("191932")
 const SHADE = Color("130f24")
 static var _empty_uv = PackedVector2Array()

@@ -385,10 +385,6 @@ def finish(im,alpha,cloud,data,sprites):
     spots=ImageDraw.Draw(glow)
     for key,u,v,z in data['props']:
         i,j=offset((u,v))
-        if key in sprites and not key.startswith('skiff'):
-            source,dx,dy=sprites[key]
-            mask,_,origin=wilds.cast_shadow(source,z,dx,dy)
-            shade.paste(136,(i+int(origin[0]),j+int(origin[1])),mask)
         if key.startswith('skiff'):
             shadow.ellipse((i-104*z,j-19*z,i+104*z,j+25*z),119)
             continue
@@ -397,15 +393,11 @@ def finish(im,alpha,cloud,data,sprites):
             continue
         if key.startswith('fire'):
             spots.ellipse((i-81,j-81,i+81,j+81),204)
-        if key.startswith('oak'):
-            shadow.ellipse((i-108*z,j-30*z,i+114*z,j+138*z),105)
         if key=='priory':
             shadow.rectangle((i-161*z,j-166*z,i+161*z,j+11*z),178)
         if key=='beacon':
             shadow.ellipse((i-100*z,j-202*z,i+100*z,j+10*z),177)
         r={'gate0':134,'altar0':57,'watchman0':59,'chest0':31,'fire0':19}.get(key,33)*z
-        if key.startswith(('pillar','watchman','gate')):
-            shadow.polygon([(i-r,j),(i+r,j),(i+r,j+119*z),(i-r,j+119*z)],109)
         shadow.ellipse((i-r,j-r*.43,i+r,j+r*.45),180)
     sm=shade.filter(ImageFilter.GaussianBlur(6))
     hot=glow.filter(ImageFilter.GaussianBlur(36))
@@ -413,8 +405,8 @@ def finish(im,alpha,cloud,data,sprites):
     out=Image.fromarray(np.uint8(np.clip(np.asarray(im)*light[...,None],0,255)))
     out.putalpha(Image.fromarray(alpha))
     out.save('art/strand.png')
-    Image.merge('RGB',(sm,sm.point(lambda value:value*.58),hot)).resize(
-        (W//4,H//4),Image.Resampling.BOX).save('art/strand_light.png')
+    wilds.lamp_field("strand",hot)
+
 
 def pack(sprites):
     sheet=Image.new('RGBA',(2048,2048))

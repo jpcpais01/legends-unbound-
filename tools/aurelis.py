@@ -385,12 +385,7 @@ def terrain(data,edge,art):
                               ['#0f7ec2','#e55625','#16509a','#ed9d31'][k%4])
             pools.ellipse((i-11,j+rr*1.12-11,i+11,j+rr*1.12+11),'#fffcae')
         shadow.ellipse((i-radius,j-radius*.54,i+radius,j+radius*.54),172)
-        if key in art:
-            source,dx,dy=art[key]
-            mask,_,origin=wilds.cast_shadow(source,z,dx,dy)
-            shade.paste(123,(i+int(origin[0]),j+int(origin[1])),mask)
-        elif key.startswith('oak'):
-            shadow.ellipse((i-27,j-26,i+82*z,j+157*z),115)
+        if key.startswith('oak'):
             for _ in range(163):
                 a,b=i+ri(-97,95),j+ri(-98,95)
                 if land[b,a]:
@@ -413,7 +408,7 @@ def terrain(data,edge,art):
     final=Image.fromarray(np.uint8(np.clip(out,0,255)))
     final.putalpha(Image.fromarray(alpha))
     final.save('art/aurelis.png')
-    Image.merge('RGB',(sm,sm.point(lambda v:v*.63),warmth)).resize((W//4,H//4),Image.Resampling.BOX).save('art/aurelis_light.png')
+    wilds.lamp_field("aurelis",warmth)
 
 if __name__=='__main__':
     from basilica import buildings

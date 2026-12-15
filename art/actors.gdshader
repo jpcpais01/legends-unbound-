@@ -8,6 +8,7 @@ uniform vec2 eye;
 uniform vec2 south;
 varying vec3 relief;
 varying float canopy_depth;
+varying float receiver_height;
 uniform vec2 origin;
 uniform vec2 hero_at;
 uniform int glade_count = 0;
@@ -31,19 +32,26 @@ varying float pivot_y;
 varying vec3 blade_gain;
 varying vec3 blade_fill;
 
+// Shade upper courses from the same sky sample as the ray's landing
+// point. The small height bias keeps a face from shading itself.
+vec3 masonry_light(vec3 base, vec2 point, float height, float bias) {
+	vec3 field = sky_sample(point+height*FLOOR_RAY,time_of_day);
+	vec2 sky = vec2(field.r+.18*field.g,field.g*.065);
+	vec3 c = sky_color(base,sky,dungeon);
+	float shade = cover_at(point,height,bias)*cast_weight(sky.x);
+	return mix(c,vec3(.035,.043,.095),shade)+vec3(.009,.065,.080)*field.b*(base+.18);
+}
+
 vec2 environment_at(vec2 point, float height) {
 	// Intersect the ray through the raised pixel with the floor. A short
 	// obstruction below the receiving surface cannot shade that surface.
-	vec2 floor_point = point + height * vec2(.38,1.38);
-	vec2 mask = texture(light_field,(plan(floor_point)-map_origin)/map_span).rg;
-	float blocker = mask.g*382.5/max(.01,mask.r);
-	float shade = mask.r*smoothstep(-8.,12.,blocker-height);
+	float shade = cover_at(point,height,1.);
 	float fire = texture(light_field,(plan(point+vec2(0.,height))-map_origin)/map_span).b;
 	return vec2(1.-.94*shade,fire);
 }
 
 vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
-	vec3 field = sky_sample(world+height*vec2(.38,1.38),time_of_day);
+	vec3 field = sky_sample(world+height*FLOOR_RAY,time_of_day);
 	vec2 sky = vec2(field.r+.18*field.g,field.g*.065);
 	vec2 env = environment_at(world,height);
 	// Preserve the separation between a sunlit plane and reflected fill.
@@ -110,6 +118,7 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 void vertex() {
 	relief = vec3(0.);
 	canopy_depth = 0.;
+	receiver_height = 0.;
 	// Ground anchors never move. Project perpendicular returns toward
 	// the view center, with a gentler convergence along the vertical.
 	if (abs(TEXTURE_PIXEL_SIZE.x-1./2176.)<.000001) {
@@ -126,6 +135,7 @@ void vertex() {
 		// In the local (east,vertical) frame, reconstruct the full south
 		// axis. All courses, including the bases, stay parallel to paving.
 		if (MODEL_MATRIX[0].y < -.01) {
+			receiver_height = lift*MODEL_MATRIX[1].y;
 			float slope = MODEL_MATRIX[0].y/MODEL_MATRIX[0].x;
 			angle = vec2(south.x,south.y-slope*south.x);
 			bias = 0.;
@@ -202,6 +212,7 @@ void vertex() {
 	if (abs(COLOR.r-210./255.)<.003 && (abs(TEXTURE_PIXEL_SIZE.x-1./1024.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./2048.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./1920.)<.000001)) {
 		float turn = clamp((MODEL_MATRIX[3].x-origin.x-eye.x)/1050.,-.76,.76);
 		float lift = COLOR.b*850.;
+		receiver_height = lift*MODEL_MATRIX[1].y;
 		float side = COLOR.g*384.-255.;
 		VERTEX.x += turn*(lift*.021+side*.058*smoothstep(0.,96.,lift));
 		relief = vec3(8.,side,lift);
@@ -229,11 +240,13 @@ void vertex() {
 	// Hundreds of overlapping sprays share broad sunlight. Interpolate
 	// at the corners, keeping blade texture and local spell light per pixel.
 	if (stalk) {
-		vec2 field = sky_field(world,time_of_day);
+		float h = max(0.,pivot_y-world.y);
+		vec2 field = sky_field(world+h*FLOOR_RAY,time_of_day);
+		float shade = cover_at(world,h,2.)*cast_weight(field.x);
 		vec3 key = sky_key(dungeon);
 		vec3 ambient = sky_ambient(dungeon);
-		blade_gain = ambient + field.x*key*.83;
-		blade_fill = key*field.y + vec3(.009,.014,.026) + .36*fixture_light(world,0.,vec2(0.));
+		blade_gain = (ambient + field.x*key*.83)*(1.-shade);
+		blade_fill = key*field.y*(1.-shade) + vec3(.035,.043,.095)*shade + vec3(.009,.014,.026) + .36*fixture_light(world,0.,vec2(0.));
 	}
 }
 
@@ -297,11 +310,16 @@ void fragment() {
 		if (tint.r<.001) {
 			if (code.a<.5) discard;
 			vec3 env = texture(light_field,(plan(world)-map_origin)/map_span).rgb;
-			float sun = sky_field(world,time_of_day).x*(1.-env.r);
+			float sun = sky_field(world,time_of_day).x;
 			vec3 incident = radiance(world,0.,vec2(0.));
 			incident += fixture_light(world,0.,vec2(0.));
 			float spill = max(incident.r,max(incident.g,incident.b))+env.b+pulse*max(0.,1.-length(world-flare_at)*.006);
-			COLOR = vec4(.035,.043,.095,tint.a*(.21+1.49*sun+1.24*min(1.,spill)));
+			// A nearby lamp can add its own short shadow without rotating
+			// the entire solar silhouette away from the surrounding trees.
+			float solar = cast_weight(sun)*(1.-env.r);
+			float lamp_weight = .36*min(1.,spill);
+			float weight = tint.b>.5 ? lamp_weight : solar;
+			COLOR = vec4(.035,.043,.095,weight*tint.a/.34);
 		} else {
 			bool ink = code.a<.5;
 			if (ink && dot(neighbors,vec4(1.))<.5) discard;
@@ -417,7 +435,10 @@ void fragment() {
 				base = mix(base,mix(silver,lime,leaves),.72);
 			}
 		}
-		vec3 c = skylight(base,world,time_of_day,dungeon);
+		// Horizontal bridge decks receive shade at road height.
+		vec3 c;
+		if (kind<3. || kind==4.) c = masonry_light(base,world,receiver_height,13.);
+		else c = skylight(base,world,time_of_day,dungeon);
 		vec3 lamps_here = fixture_light(world,1.,n)+radiance(world,1.,n)+flare_color*pulse*max(0.,1.-length(world-flare_at)*.006);
 		c += lamps_here*(.17+.59*base);
 		if (kind==3.) {
@@ -445,7 +466,7 @@ void fragment() {
 		vec4 stone = texture(TEXTURE,UV);
 		if (stone.a<.02) discard;
 		vec3 base = stone.rgb;
-		vec3 c = skylight(base,world,time_of_day,dungeon);
+		vec3 c = masonry_light(base,world,receiver_height,24.);
 		float amber = smoothstep(.18,.46,base.r-base.b)*smoothstep(.59,.91,base.r);
 		float enamel = smoothstep(.27,.58,base.b-base.r)*smoothstep(.54,.91,base.b);
 		float gleam = sin(world.x*.027-world.y*.019+time_of_day*.68);

@@ -196,7 +196,7 @@ def make_props():
         sprites.items(), key=lambda item: -item[1][0].height
     ):
         # Mesh props only need the original silhouette bounds for culling
-        # and terrain shadows. Do not upload a second copy of their art.
+        # and ground contact. Do not upload a second copy of their art.
         if not key.startswith(("grass", "bars")):
             table[key] = [0, 0, *img.size, dx, dy]
             continue
@@ -426,23 +426,13 @@ def crossing(start, end, y, dark, alpha):
     assert np.all(alpha[y+80:y+150,x+width//2-24:x+width//2+24]<255)
 
 
-def cast_shadow(sprite, scale, dx, dy):
-    # Project a vertical caster back into plan space. East=(1,-5/8),
-    # south=(13/16,3/4). One unit of height casts (.38,.38) on screen.
-    corners=np.array([[0,0],[sprite.width,0],[0,sprite.height],[sprite.width,sprite.height]])
-    basis=np.array([[1,.8125],[-.625,.75]])
-    rays=np.array([[.9,-.38],[0,-.38]])
-    transform=np.linalg.inv(basis)@rays*scale
-    bounds=(corners+[dx,dy])@transform.T
-    start=np.floor(bounds.min(axis=0)).astype(int)
-    extent=tuple(np.ceil(bounds.max(axis=0)).astype(int)-start)
-    inverse=np.linalg.inv(transform)
-    translation=inverse@start-[dx,dy]
-    coeff=np.column_stack([inverse,translation]).flatten()
-    silhouette=sprite.getchannel("A").transform(extent,Image.Transform.AFFINE,coeff)
-    h,w=np.ogrid[:extent[1],:extent[0]]
-    height=-(w*inverse[1,0]+h*inverse[1,1]+translation[1]+dy)*scale
-    return silhouette,Image.fromarray(np.uint8(np.clip(height/1.5,0,255))),start
+def lamp_field(name, glow):
+    # The final shadows pass needs every region, mesh and facade. Keep
+    # emissive coverage in blue so that pass can also run independently.
+    size = (W//4, H//4)
+    blank = Image.new("L", size)
+    lamps = glow.resize(size, Image.Resampling.BOX) if glow else blank
+    Image.merge("RGB", (blank, blank, lamps)).save("art/"+name+"_light.png")
 
 
 def split_joint(x, y, scale):
@@ -662,10 +652,6 @@ def landscape(dark, data):
     grid[land & (dist < 10) & (np.roll(cliff, -11, axis=0))] = 0
     props = []
     shade = mask()
-    # Elevated receivers need the shadow silhouettes without the contact
-    # ellipses, and the height of the object that blocks each ray.
-    coverage = mask()
-    blocker = mask()
     light = mask()
     sh = ImageDraw.Draw(shade)
     gl = ImageDraw.Draw(light)
@@ -858,14 +844,6 @@ def landscape(dark, data):
         x += OX
         y += OY
         sprite, dx, dy = sprites[key]
-        tree = key.startswith("oak")
-        # Shadows project away from the high light at the top left.
-        if tree or key.startswith(("pillar", "gate", "altar", "watchman")):
-            silhouette,ramp,offset=cast_shadow(sprite,scale,dx,dy)
-            at = (x+int(offset[0]),y+int(offset[1]))
-            coverage.paste(255, at + (at[0]+silhouette.width, at[1]+silhouette.height), silhouette)
-            blocker.paste(ramp, at, silhouette)
-            shade.paste(156,at+(at[0]+silhouette.width,at[1]+silhouette.height),silhouette)
         r = int(min(80, sprite.width * scale * 0.54))
         sh.ellipse((x - r, y - r // 4, x + r, y + r // 4), 175)
         if key.startswith(("fire", "altar")):
@@ -1017,12 +995,7 @@ def landscape(dark, data):
     illumination -= np.asarray(shade.filter(ImageFilter.GaussianBlur(3))) * 0.00338
     c *= illumination[:, :, None]
     glow = light.filter(ImageFilter.GaussianBlur(44))
-    # Filter premultiplied height with coverage to avoid dark seams along
-    # branches. A quarter-resolution field keeps mobile texture traffic low.
-    channels = [coverage.filter(ImageFilter.GaussianBlur(3)),
-                blocker.filter(ImageFilter.GaussianBlur(3)), glow]
-    field = Image.merge("RGB", channels).resize((W//4, H//4), Image.Resampling.BOX)
-    field.save("art/" + ["reach", "vault"][dark] + "_light.png")
+    lamp_field(["reach", "vault"][dark], glow)
     c += np.asarray(glow)[:, :, None] * np.array(
         [0.87, 0.35, 0.055], dtype="f"
     )

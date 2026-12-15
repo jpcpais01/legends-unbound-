@@ -113,7 +113,7 @@ func paint(a,m):
 	_draw(a,m,false)
 
 func _draw(a,m,shadow):
-	var anchor = a.shadow_plane(m.p) if shadow else Transform2D(0.,m.p)
+	var anchor = a.sun_plane(m.p) if shadow else Transform2D(0.,m.p)
 	var color = Color(0,0,0,.33*m.alpha) if shadow else Color(1,1,1,m.alpha)
 	var scale = Vector2(m.side,1.)*1.65
 	a.draw_set_transform_matrix(anchor*Transform2D(0.,scale,0.,Vector2.UP*m.lift))

@@ -12,6 +12,7 @@ var lesson = 0
 # Author terrain and save points in plan coordinates. Simulation and the
 # camera live on the projected plane so stick direction stays screen-relative.
 const START = Vector2(480,293)
+const SUN_CAST = Vector2(.38,.38)
 const EAST = Vector2(1.,-.625)
 const SOUTH = Vector2(.8125,.75)
 const PLANE = Transform2D(EAST,SOUTH,START-EAST*START.x-SOUTH*START.y)

@@ -137,7 +137,12 @@ func run():
 	a.area = 1
 	a.reset()
 	a.face = PI*.5
-	var moon = await sample(Vector2(447,293))
+	# The entrance falls under the enlarged northern oak. Sample the
+	# open moonlit crossing separately from its canopy and the deep vault.
+	var moon = await sample(a.world.PLANE*Vector2(1160,936))
+	var branch = await sample(Vector2(447,293))
+	var exposed = await sample(Vector2(447,293),"clear")
+	check(branch.z<exposed.z*.9,"oak branches screen moonlight at the Nightfall entrance")
 	var vault_shade = await sample(Vector2(788,293))
 	print("Moon, vault shade: ",[moon,vault_shade])
 	check(moon.z>moon.x and moon.z>vault_shade.z*1.2,"silver moonlight reaches the knight in Nightfall")

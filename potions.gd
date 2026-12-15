@@ -132,7 +132,7 @@ func gather(a,actors,view):
 		# glass lets a small colored patch through at its base.
 		a.shadow(b.p,11.)
 		if b.pull==0. and (b.id>=0 or b.age>.42):
-			a.draw_set_transform_matrix(a.shadow_plane(b.p))
+			a.draw_set_transform_matrix(a.sun_plane(b.p))
 			a.draw_texture_rect(icons[b.kind],Rect2(-14,-27,29,29),false,Color("1412256b"))
 			a.halo(Vector2(0,-11),TINT[b.kind],13.,.34)
 			a.draw_at(Vector2.ZERO)

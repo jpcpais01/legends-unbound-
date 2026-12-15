@@ -402,16 +402,9 @@ def landscape():
             return
         if not radius and key.startswith(('fir','rock','oak')):
             shadow.ellipse((i-39*z,j-10*z,i+47*z,j+12*z),146)
-            shadow.ellipse((i-24*z,j-6*z,i+56*z,j+37*z),95)
         if radius:
             reserved.append((u,v,radius))
             shadow.ellipse((i-radius,j-radius*.36,i+radius,j+radius*.36),192)
-            shadow.ellipse((i+2,j-radius*.3,i+radius*2.4,j+radius*.9),108)
-            if key=='mill':
-                # Project the building's silhouette along the same vector as the hero.
-                src,dx,dy=sprites[key]
-                mask,_,ofs=wilds.cast_shadow(src,z,dx,dy)
-                shade.paste(145,(i+int(ofs[0]),j+int(ofs[1])),mask)
             if key.startswith(('mill','oak','fir','rock')):
                 region=np.s_[j-radius:j+radius,i-radius:i+radius]
                 dy,dx=np.ogrid[-radius:radius,-radius:radius]
@@ -486,8 +479,7 @@ def landscape():
     out=Image.fromarray(np.uint8(np.clip(c,0,255)))
     out.putalpha(Image.fromarray(alpha))
     out.save('art/sunmeads.png')
-    height=sm.point(lambda v:v*.54)
-    Image.merge('RGB',(sm,height,Image.new('L',(W,H)))).resize((W//4,H//4),Image.Resampling.BOX).save('art/sunmeads_light.png')
+    wilds.lamp_field("sunmeads",None)
     cells=grid[8::16,8::16]
     zones,_=label(cells>0)
     def zone(pt): return zones[(pt[1]+OY)//16,(pt[0]+OX)//16]

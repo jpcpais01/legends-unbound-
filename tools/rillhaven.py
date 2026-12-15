@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import label
 
-from wilds import W, H, OX, OY, crossing, anchor_banks, bank_depth, cast_shadow
+from wilds import W, H, OX, OY, crossing, anchor_banks, bank_depth, lamp_field
 from strand import blend, blur, distance, mix, offset
 import sanctuary
 import weathering
@@ -359,22 +359,14 @@ def finish(im, alpha, cloud, data, sprites):
         if kind == 'grass':
             shadow.ellipse((i-24*z, j-5*z, i+26*z, j+7*z), 61)
             continue
-        if key in sprites and kind != 'skiff':
-            source, dx, dy = sprites[key]
-            mask, _, origin = cast_shadow(source, z, dx, dy)
-            shade.paste(136, (i+int(origin[0]), j+int(origin[1])), mask)
         if kind in FOOT:
             w, rear, front = FOOT[kind]
             shadow.rectangle((i-w*z, j+rear*z, i+w*z, j+front*z), 175)
             continue
         if kind == 'fire':
             spots.ellipse((i-81, j-81, i+81, j+81), 204)
-        if kind == 'oak':
-            shadow.ellipse((i-108*z, j-30*z, i+114*z, j+138*z), 107)
         r = {'gate': 134, 'altar': 57, 'watchman': 59, 'chest': 31,
              'fire': 19, 'skiff': 95}.get(kind, 33)*z
-        if kind in ('pillar', 'watchman', 'gate'):
-            shadow.rectangle((i-r, j, i+r, j+119*z), 109)
         shadow.ellipse((i-r, j-r*.43, i+r, j+r*.45), 167)
     sm = shade.filter(ImageFilter.GaussianBlur(6))
     hot = glow.filter(ImageFilter.GaussianBlur(36))
@@ -382,8 +374,7 @@ def finish(im, alpha, cloud, data, sprites):
     out = Image.fromarray(np.uint8(np.clip(np.asarray(im)*light[..., None], 0, 255)))
     out.putalpha(Image.fromarray(alpha))
     out.save('art/rillhaven.png')
-    Image.merge('RGB', (sm, sm.point(lambda x: x*.58), hot)).resize(
-        (W//4, H//4), Image.Resampling.BOX).save('art/rillhaven_light.png')
+    lamp_field("rillhaven",hot)
 
 
 if __name__ == '__main__':

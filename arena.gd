@@ -378,9 +378,13 @@ func shadow(p,r):
 	halo(Vector2.ZERO,Color("080917"),r*1.65,.83)
 	draw_at(Vector2.ZERO)
 
+func sun_plane(feet):
+	return Transform2D(Vector2.RIGHT,-world.SUN_CAST,feet)
+
 func shadow_plane(feet):
-	# Use the same projection as the trees and pillars in tools/wilds.py.
-	var light = Vector2(.38,.38)
+	# A local light casts an additional silhouette. Keep the primary
+	# shadow aligned with the scenery in tools/shadows.py.
+	var light = world.SUN_CAST
 	# Project away from each light on the floor plane. A light directly
 	# overhead shortens the silhouette without flipping its direction.
 	var from_fire = feet-flash_at
@@ -589,8 +593,16 @@ func cast_piece(rect,p,tint,z=1.,angle=0.):
 	draw_at(Vector2.ZERO)
 
 func cast_silhouette(rect,anchor,point,opacity):
-	draw_set_transform_matrix(shadow_plane(anchor)*Transform2D(0.,point-anchor))
-	draw_texture_rect_region(stage3d.get_texture(),Rect2(-stage3d.PIVOT,rect.size),rect,cast_ink(opacity))
+	var primary = sun_plane(anchor)
+	var secondary = shadow_plane(anchor)
+	var offset = Transform2D(0.,point-anchor)
+	var bounds = Rect2(-stage3d.PIVOT,rect.size)
+	draw_set_transform_matrix(primary*offset)
+	draw_texture_rect_region(stage3d.get_texture(),bounds,rect,cast_ink(opacity))
+	var separation = secondary.y.distance_to(primary.y)
+	if separation>.01:
+		draw_set_transform_matrix(secondary*offset)
+		draw_texture_rect_region(stage3d.get_texture(),bounds,rect,Color(0,1,1,opacity*smoothstep(.01,.08,separation)))
 	draw_at(Vector2.ZERO)
 
 func draw_hero(shadow_pass,held=null,actors=null):

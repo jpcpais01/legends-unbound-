@@ -29,6 +29,22 @@ vec3 sky_sample(vec2 pos,float time) {
 	float dust = wind_light ? .91+.09*sin(time*.45+pos.x*.023-pos.y*.007) : 1.;
 	return vec3(field.r,field.g*dust,field.b);
 }
+// The shared ray projects from a raised screen pixel to the receiver.
+// Heights in the light map are premultiplied by silhouette coverage.
+const vec2 FLOOR_RAY = vec2(.38,1.38);
+float cover_at(vec2 point, float height, float bias) {
+	vec2 uv = (plan(point+height*FLOOR_RAY)-map_origin)/map_span;
+	vec2 mask = texture(light_field,uv).rg;
+	float blocker = mask.g*1020./max(.0039,mask.r);
+	return mask.r*smoothstep(bias-5.,bias+8.,blocker-height);
+}
+
+// Match the opacity of a knight's projected silhouette. Lamp and spell
+// light are added separately, after removing directional light.
+float cast_weight(float sun) {
+	return clamp(.165+.455*sun,.165,.58);
+}
+
 vec2 sky_field(vec2 pos,float time) {
 	vec3 light = sky_sample(pos,time);
 	return vec2(light.r+.18*light.g,light.g*.065);

@@ -3,7 +3,7 @@ extends RefCounted
 # A pair of feeding places and a lookout belong to the map, never to the
 # camera. Only nearby flocks run their schedules. All time is simulation time.
 const World = preload("res://exploration.gd")
-const SUN = Vector2(.38,.38)
+const SUN = World.SUN_CAST
 enum { FEED, WATCH, RISE, REST, DESCEND }
 var groups = []
 var rng = RandomNumberGenerator.new()

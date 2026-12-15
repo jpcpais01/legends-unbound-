@@ -10,6 +10,10 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Shadows across the kingdom · v0.22.1
+
+Follow a column’s shadow across the paving or walk under the oaks in Nightfall. Trees, towers, stonework, the hero and enemies share one light direction in all six regions. A taller object casts a longer shadow. A passing spell or a nearby flame can add a second, shorter shadow while the primary shadow stays aligned with the scenery.
+
 ## Potions, trees and touch controls · v0.22.0
 
 Tap the top bottle to drink. Hold it for a third of a second to pause combat and open the five-bottle selector. Slide onto a bottle and release, or lift your finger and tap a bottle. Picking a potion only changes the shortcut. Tap outside to cancel. On a keyboard use **1–5** to select and **Q** to drink.
@@ -51,7 +55,7 @@ Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests
 
 Sunlight breaks through selected openings in the canopy and the roofs of Aurelis. In the Sunmeads, broad cloud shadows drift over the fields. In Nightfall, cool pools of moonlight give way to firelight at the foot of the shrines. Try standing beside a mirror in Aurelis as it awakens. The blue reflection on your armor turns gold.
 
-The six regions have 132 local light sources. Up to 12 nearby fixtures influence the scene at a time, independently of the four combat lights. These sources light stone and armor, steer character shadows and glimmer on water in Full detail. Static shadows on the ground are baked into the landscape.
+The six regions have 132 local light sources. Up to 12 nearby fixtures influence the scene at a time, independently of the four combat lights. These sources light stone and armor, steer character shadows and glimmer on water in Full detail. The landscape carries soft contact shading. The ground, water, grass and characters read projected shade from a shared light map.
 
 Follow the compass beside your objective at the foot of the screen. Near a sealed gate it shows what still needs lighting. In Aurelis, the view eases up as you approach a mirror. A gold outline traces the hidden part of the knight behind stonework.
 
@@ -336,6 +340,7 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 Characters and solid scenery use real-time geometry. The landscapes, grass, surface textures and most interface elements use precomputed pixel art. The image builders use geometry, palette ramps, and seeded noise, with no source images. Cinzel is distributed under the included SIL OFL.
 
 - `tools/wilds.py` builds two 4096 × 2688 landscapes using stonework and ornament primitives from `tools/sanctuary.py`. The game loads one landscape at a time. Each bridge spans a channel cut between its banks. Open arches preserve the moving water below. The landscape’s alpha channel stores water depth. The ground shader refracts submerged stones and bridge reflections, adds moving caustics, foam and a wake. Terrain, scenery, actors and their projected shadows sample the same moving shafts in `art/skylight.gdshaderinc`. The quarter-resolution light maps store shadow coverage, the height of the object casting the shadow and light from fires and shrines. This lets a character's boots enter shadow while the helmet still catches the sun.
+- `tools/shadows.py` projects the neutral tree meshes, carved relief and facade surfaces into the same plan as the terrain. The quarter-resolution field stores coverage, coverage-weighted blocker height up to 1020 pixels, and local light. Rebuild it after changing scenery, tree proportions or terrain. Run `godot --headless -s tests/shadows.gd` to check the casts against live scenery dimensions.
 - `tools/strand.py` builds the three coastal headlands and checks access to the named locations. `tools/beacon.py` paints the priory, lighthouse, cypresses and skiffs. `tools/illuminations.py` keeps the coastal chart on its own page to stay inside the texture size limit.
 - `tools/aurelis.py` constructs the city streets, canals, mosaics and light field. It calls `tools/basilica.py` for the minster, chapels and lantern towers and `tools/heliostat.py` for the mirror, fountain and lamp. The street plan drives navigation, the illustrated map and the opening camera.
 - `tools/hamlet.py` paints the timber mills from two visible walls and pitched roof planes. `tools/weathering.py` adds rubble, lichen and broken courses to the structures and their approaches. These run as part of the landscape and scenery builds.
@@ -376,7 +381,9 @@ python tools/sunmeads.py
 python tools/relief.py
 python tools/aurelis.py
 python tools/strand.py
+python tools/rillhaven.py
 python tools/illuminations.py
+python tools/shadows.py
 ./tests/rebuild-art.sh
 ```
 
