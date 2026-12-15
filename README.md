@@ -8,7 +8,15 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 ![Infinite Kingdom home screen](docs/home.png)
 
-An offline, landscape action RPG for ARM64 Android. Explore four connected regions with 57 named locations, 41 enemy camps, 14 bridges and 14 treasure chests.
+An offline, landscape action RPG for ARM64 Android. Explore five regions with 74 named locations, 16 bridges and 17 treasure chests.
+
+## Starfall Strand · opening chapter
+
+Choose **Begin Journey → Starfall Strand**. Follow a golden swallow from Pilgrim’s Beach to Dawn Gate. Walk up to the light, hold Attack near the first enemy, then touch the shrine to heal. Cross Gull Bridge, try your weapon art and claim Frostbrand at Smuggler’s Rest. Equip it in the bag to change your skill. Your cape carries a separate power. Relight the beacon and clear the High Court to open the road into the Dawnwild.
+
+The map numbers all nine milestones. The amber diamonds mark optional treasure. Tap one to redirect the swallow, then tap it again to return to the main route. Every completed step is saved during a campaign. If you fall during a fight, the group resets and you return to your last milestone.
+
+The latest Android release link above stays on the last signed version until a new APK is published.
 
 ## In-game updates from v0.18.1
 
@@ -62,7 +70,7 @@ All four regions share the same angled ground plane. The bridges now have separa
 
 ## Choose a map in v0.15.1
 
-**Begin Journey** opens a temporary map picker. Start a new campaign in **The Dawnwild** or jump directly to **Nightfall Vault**, **The Sunmeads** or **Aurelis** to test them.
+**Begin Journey** opens a temporary map picker. Start a new campaign on **Starfall Strand**, skip the opening with **The Dawnwild** or jump directly to **Nightfall Vault**, **The Sunmeads** or **Aurelis** to test them.
 
 If you already have a saved journey, choose **Resume** to continue it. Selecting any map starts a temporary run with a copy of your equipment. Test loot, kills and checkpoints stay in that run. Use **Pause → Home → Begin Journey** to switch maps, **Resume Test** to continue the active test or **Load Save** to return to the last campaign checkpoint. Closing the game ends a test. Sound and motion preferences persist.
 
@@ -138,7 +146,7 @@ done
 
 ## Offline audio
 
-The game plays 168 local Ogg Vorbis files. Nine stereo cues cover the loading panorama, home, four regions and three bosses. In the Sunmeads, a 24-bar pastoral theme plays under larks and rustling rye. At Goldgate, distant bells lead into Canticle of Glass. The Sun Regent’s score reprises its melody over brass and drums. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
+The game plays 174 local Ogg Vorbis files. Ten stereo cues cover the loading panorama, home, five regions and three bosses. Starfall Strand has a coastal theme, breaking surf, gulls and a set of discovery chimes. In the Sunmeads, a 24-bar pastoral theme plays under larks and rustling rye. At Goldgate, distant bells lead into Canticle of Glass. The Sun Regent’s score reprises its melody over brass and drums. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
 
 Each weapon has a windup, swing, release and contact layer. A miss plays the motion without a hit. Thrown magic and arrows remember the firing item even if you change equipment mid-flight. Damage adds the enemy's material, weight, critical accent and reaction. Footfalls follow the planted foot with separate gravel, stone, bridge and water variations. Each of the 17 abilities has a release cue and delayed effects play when the simulation resolves them.
 
@@ -148,6 +156,7 @@ The original ElevenLabs music and effects recordings live in `tools/masters/`. G
 python3 tools/soundtrack.py
 python3 tools/meadow_score.py
 python3 tools/aurelis_score.py
+python3 tools/strand_score.py
 godot --headless --import
 XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/audio.gd
 ```
@@ -268,6 +277,7 @@ python tools/wilds.py
 python tools/sunmeads.py
 python tools/relief.py
 python tools/aurelis.py
+python tools/strand.py
 python tools/illuminations.py
 ./tests/rebuild-art.sh
 ```
@@ -286,6 +296,8 @@ adb install -r ../build/LegendsUnbound.apk
 ```
 
 Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The landscape viewport expands to reveal more of the landscape on wide phones. Android uses immersive edge-to-edge rendering. HUD anchors and their touch targets share a 3% margin on each side. Menus are centered in the full viewport. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
+
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/prologue.gd` to play the opening, revive, reload, equip Frostbrand and enter the Dawnwild. Run the same command with `tests/strand_reel.gd` and `--write-movie /tmp/strand.avi --fixed-fps 30` in place of the headless and dummy drivers to record the route.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/updates.gd` for offline checks of version selection, release validation, failed transfers, checksum verification and cleanup. The home tests exercise the update menu with simulated responses.
 
