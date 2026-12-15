@@ -1,0 +1,58 @@
+name: Starfall Strand playtest
+on:
+  push:
+    branches: [feature/starfall-strand]
+    paths: ['.github/workflows/strand.yml', 'tests/prologue.gd']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  opening:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare the artwork and game tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg xvfb
+          pip install Pillow==13.0.0 numpy==2.3.5 scipy==1.17.0
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          mv /tmp/Godot_v4.7.2-stable_linux.x86_64 /tmp/godot
+          /tmp/godot --version
+      - name: Rebuild the coast, score, illuminated map and region cards
+        run: |
+          OPENBLAS_NUM_THREADS=1 python tools/strand_score.py
+          PYTHONPATH=tools python -c 'import horizon; horizon.landscapes()'
+          python tools/strand.py
+          PYTHONPATH=tools python -c 'import illuminations; illuminations.atlas()'
+          /tmp/godot --headless --import
+      - name: Follow the golden swallow
+        run: |
+          export LIBGL_ALWAYS_SOFTWARE=1
+          for suite in prologue home audio mix; do
+            export XDG_DATA_HOME="$(mktemp -d)"
+            timeout 180 xvfb-run -a /tmp/godot --resolution 1280x720 --audio-driver Dummy -s "tests/$suite.gd" 2>&1 | tee "/tmp/$suite.log"
+            ! grep -E 'SCRIPT ERROR|FAIL|Parse Error' "/tmp/$suite.log" || exit 1
+          done
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strand-preview
+          path: |
+            art/strand*
+            art/headland*
+            art/regions.png
+            audio/strand*
+            audio/gull*
+            audio/lesson*
+            audio/surf*
+            /tmp/strand-*.png
+          retention-days: 7
