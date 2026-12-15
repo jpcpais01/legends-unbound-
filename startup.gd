@@ -55,7 +55,7 @@ func prepare():
 	# substituting the flat authoring image on an individual map.
 	for region in world.regions:
 		for prop in region.props:
-			if prop[0].rstrip("0123456789_") in ["watchman","gate","pillar","chest","altar","fire"] and not masonry.has(prop[0]):
+			if prop[0].rstrip("0123456789_") in ["watchman","gate","pillar","chest","altar","fire","oak","fir","cypress"] and not masonry.has(prop[0]):
 				push_error("Missing relief mesh for "+prop[0])
 				return false
 	grove = preload("res://grove.gd").new()

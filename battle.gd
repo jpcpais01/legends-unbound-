@@ -94,6 +94,7 @@ var invul = 0.
 var shake = 0.
 var mobs = []
 var drops = []
+var chest_openings = {}
 var shots = []
 var effects = []
 var touches = {}
@@ -244,6 +245,7 @@ func reset(prepared=false):
 	fields.clear()
 	effects.clear()
 	drops.clear()
+	chest_openings.clear()
 	mobs.clear()
 	cooldown.fill(0.)
 	guard_flash = 0.
@@ -312,17 +314,25 @@ func populate():
 		guardian = dict_mob(world.data.boss,3,int(380*health_scale))
 		mobs.append(guardian)
 
+func open_chest(p,part,item,boss):
+	if p in world.opened: return
+	# Save the reward and the open lid in the same gear write. Only the
+	# short reveal is transient, so a retry never spawns another pickup.
+	world.opened.append(p)
+	world.guide(hero)
+	remember_journey(false)
+	sound.emit_at("chest",p)
+	chest_openings[p] = {"start":clock,"slot":part,"item":item,"approach":hero-p}
+	collect({"slot":part,"item":item,"boss":boss})
+
 func travel():
 	if area==world.PROLOGUE:
 		strand.travel(self)
 		return
 	for p in world.data.caches:
 		if p not in world.opened and hero.distance_to(p)<53:
-			world.opened.append(p)
-			sound.emit_at("chest",p)
 			var part = randi()%5
-			collect({"slot":part,"item":gear.roll_drop(part,drops,true),"boss":true})
-			remember_journey()
+			open_chest(p,part,gear.roll_drop(part,drops,true),true)
 	for p in world.data.shrines:
 		if p not in world.lit and hero.distance_to(p)<65:
 			world.lit.append(p)
@@ -675,7 +685,7 @@ func advance_drop(d,dt):
 
 func collect(d):
 	# A king stays defeated once the hero claims the reward.
-	if d.boss and world.unlocked and area!=world.MEADOW: remember_journey()
+	if d.boss and world.unlocked and area!=world.MEADOW: remember_journey(false)
 	news = gear.drop(d.slot,d.item,d.boss)
 	unread = true
 	notice = 2.

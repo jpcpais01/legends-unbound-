@@ -33,17 +33,9 @@ func travel(a):
 		if chest in w.opened or a.hero.distance_to(chest)>53.: continue
 		var reward = chest==w.data.caches[0]
 		if reward and i!=4: continue
-		w.opened.append(chest)
-		a.sound.emit_at("chest",chest)
-		a.sparks(chest-Vector2(0,36),SEA,30)
-		# Save the open box and inventory together, even if Android suspends
-		# the game on the very next frame.
 		if reward: advance(a,goal,false)
-		else:
-			w.guide(a.hero)
-			a.remember_journey(false)
 		var slot = 0 if reward else (3 if chest==w.data.caches[1] else 1)
-		a.collect({"slot":slot,"item":1,"boss":false})
+		a.open_chest(chest,slot,1,false)
 		return
 	if i in ENCOUNTERS:
 		if not w.visited.has(i):

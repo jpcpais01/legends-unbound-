@@ -10,6 +10,12 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore five regions with 74 named locations, 14 bridges, four meadow fords and 14 treasure chests.
 
+## Branches and treasure in v0.19.3
+
+Walk beside the river in the Sunmeads and watch the nearer boughs slide past the trunk. The outer leaves move in small groups while the roots stay planted. Meadow firs have individual tiers of sweeping branches. Along Starfall Strand, look for poppies beneath the cypresses.
+
+Approach a treasure chest to lift the clasp and swing the lid back. The light spills onto the ground and the item you received rises from the lining. The reward and open chest are saved together when you reach it, even if you leave during the animation. Returning to the same campaign shows the chest open and empty. Reduced motion shortens the opening and removes the recoil and rays.
+
 ## Along the trail in v0.19.2
 
 On Pilgrim’s Beach, walk along the waterline and turn back. Each boot leaves its own heel and toe impression. The first steps out of the surf are darker. Dry sand holds a print for up to eleven seconds, meadow paths for five. Watch for crabs on the sand and minnows darting through the shallows.
@@ -206,7 +212,7 @@ With a graphical display, run the following checks from the project root.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause, resuming a live encounter, recovering a pre-update countryside checkpoint and switching maps without overwriting campaign progress. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for all 12 equipped weapons and the four enemy types. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/perspective.gd` checks the scenery meshes, the eight original river spans, square pillar proportions, the gate angle, statue and prop depth, mill scale, wind and stability when returning to a view. Record a staged walk through the first two combat regions with `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/crossings.avi --fixed-fps 30 --resolution 1280x720 -s tests/crossings.gd`.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/perspective.gd` checks the scenery meshes, the eight original river spans, square pillar proportions, the gate angle, statue and prop depth, mill scale, foliage on both sides of the trunk, stationary roots, wind and stability when returning to a view. Record a staged walk through the first two combat regions with `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/crossings.avi --fixed-fps 30 --resolution 1280x720 -s tests/crossings.gd`.
 - `./tests/layout.sh` checks drag rotation, all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in the first two combat regions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 960x540 -s tests/lighting.gd` checks the rendered hero, enemy, shadow, scenery occlusion, brazier light, inventory and moonlight. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/light.avi --fixed-fps 30 -s tests/sunlight.gd` to capture a walk through the light in the first two combat regions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all 17 abilities in the first two combat regions, checks damage, lighting, projected shadows and wave state, and verifies cleanup after reset.
@@ -266,6 +272,7 @@ Characters and solid scenery use real-time geometry. The landscapes, grass, surf
 - `tools/ancients.py` draws each oak with tapered, curved limbs, ridges of bark, roots, moss and clusters of leaves. `tools/cathedral.py` draws the carved pillars, winged sentinels, gates, bridges and smaller stonework.
 - `tools/sunmeads.py` generates the third 4096 × 2688 landscape, light field, navigation grid and harvest atlas. The river depth field, roads, ford shallows and pass are shared by rendering and traversal. Rebuild all art with `./tests/rebuild-art.sh` to verify byte-for-byte reproduction.
 - `tools/wilds.py` packs grass and gate bars into a sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
+- `tools/ancients.py` supplies the broadleaf forks and twig tips. `tools/relief.py` places curved groups of leaves at different depths around them. `tools/conifers.py` builds fir whorls, coastal cypresses and their root flares. Each tree uses a shared mesh with painted textures and a fixed ground pivot.
 - `tools/relief.py` builds the scenery meshes and paints their textures. Run it after `tools/wilds.py`. The fixed camera pitch is built into the mesh coordinates. `relief.gd` loads each mesh once, encoding its depth in the red vertex channel. `art/actors.gdshader` projects the surfaces relative to the center of the view. The deck, far railing and near parapet have separate meshes on all 14 bridges.
 - `tools/figures.py` builds 65 joint-local parts in `art/cast.meshbin`, a nine-ramp palette and 259 pose samples in `art/rig.json`. The hero has five armor assemblies, five mantles, four sets of greaves and boots and four helmets. The character builder reuses the color ramps and action curves in `tools/draw.py` and the solid geometry in `tools/armory.py`. The 45 earlier character sheets and the old frame table remain available for comparison and are excluded from Android exports.
 - `arms.gd` solves elbows in 3D, blends stride effort into the torso pose and holds both palms at a fixed spacing for two-handed items. Hands, collars and the projected blade turn in the same coordinate system. The model axis drives the attack sweep and projectile socket. Arrows draw from the animated bowstring and both Oracle and player spell effects use their respective crystal positions.
@@ -325,6 +332,8 @@ for suite in tracks insects litter fauna shoal; do
     XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s "tests/$suite.gd" || exit 1
 done
 ```
+
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/chests.gd` to check the opening, range, light, reward, repeat visits and save recovery for every chest.
 
 Run `godot --headless -s tests/depth.gd` to check both sides of the walls, overlap order, bridge rails, shared gate steps and camera culling on all five maps.
 

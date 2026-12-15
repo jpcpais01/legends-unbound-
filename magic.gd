@@ -88,6 +88,7 @@ func paint(a,m):
 func ground_pass(a,actors):
 	count = 0
 	focus = a.hero
+	a.grove.chests.illuminate(a,self)
 	wave = Vector4.ZERO
 	if a.ward_time>0. and a.guard_flash<=0.: ward(a,actors,a.ward_time,2.45,false)
 	# Roots stay wrapped around ankles while the actual snare lasts.

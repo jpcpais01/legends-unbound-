@@ -35,7 +35,8 @@ def spline(points):
             yield (*coords, v / length, -u / length)
 
 
-def oak(k, split=None):
+def oak(k, split=None, foliage=None):
+    tips = []
     rng = Random(513 + k)
     rand, choose, U = rng.randint, rng.choice, rng.uniform
     night = k % 5 >= 3
@@ -88,7 +89,11 @@ def oak(k, split=None):
             j = rand(1, n - 1)
             s.path(choose([wood[0], wood[1], wood[4]]), *(r[j] for r in rows[i : i + rand(3, 9)]))
 
+    foreground = False
+
     def tuft(x, y, r, bias):
+        if foliage is not None:
+            foliage(x-210, y-400, r, bias, foreground)
         s.oval(x, y, r * 0.79, r * 0.50, leaves[0])
         for _ in range(int(r * 3.5)):
             a = U(0, tau)
@@ -109,6 +114,11 @@ def oak(k, split=None):
         y = rand(97, 199) + abs(x - 210) * 0.33
         tuft(x, y, rand(29, 46), U(0.65, 2.1))
 
+    # Relief builds the distant leaves separately. Consume the same
+    # brush strokes above so the forks keep their exact seeded shape.
+    if foliage is not None:
+        s.im.paste((0, 0, 0, 0), (0, 0, *s.im.size))
+
     def shoot(x, y, angle, length, r, level):
         pts = [(x, y, r)]
         for t in [0.32, 0.58, 0.81, 1.0]:
@@ -118,6 +128,8 @@ def oak(k, split=None):
             y -= cos(angle) * length * 0.25 * min(1, (y - 6) * 0.014)
             pts.append((x, y, r * (1 - 0.83 * t)))
         limb(pts)
+        if foliage is not None and level==0 and 24<x<396 and 42<y<267:
+            tips.append((x-210,y-400))
         if level:
             for j in [1, 3, 4]:
                 a, b, w = pts[j]
@@ -218,6 +230,7 @@ def oak(k, split=None):
 
     # Broken, asymmetric outer crown with gaps exposing the upper forks.
     if split is not None: split()
+    foreground = True
     for i in range(12 if bare else 43):
         x = rand(53, 368)
         y = rand(62, 183) + abs(x - 210) * 0.34
@@ -227,3 +240,4 @@ def oak(k, split=None):
             xx = max(49, min(370, x + rand(-24, 24)))
             yy = y + rand(-16, 18)
             tuft(xx, yy, rand(15, 35) if bare else rand(24, 43), U(1.6, 3.8) + (160 - yy) * 0.012)
+    return tips

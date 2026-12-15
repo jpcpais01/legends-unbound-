@@ -4,6 +4,7 @@ extends SceneTree
 class Gallery extends "res://arena.gd":
 	var offset_x = 0.
 	var subject = "pillar0_2"
+	var tree = false
 	const FOOT = Vector2(480,399)
 
 	func _draw():
@@ -11,7 +12,8 @@ class Gallery extends "res://arena.gd":
 		material.set_shader_parameter("time_of_day",clock)
 		material.set_shader_parameter("eye",Vector2(480.+offset_x,270.))
 		draw_rect(Rect2(0,0,960,540),Color.BLACK)
-		draw_set_transform_matrix(grove.masonry({"p":FOOT,"scale":1.}))
+		if tree: draw_set_transform(FOOT)
+		else: draw_set_transform_matrix(grove.masonry({"p":FOOT,"scale":1.}))
 		draw_mesh(scenery[subject],RELIEF)
 		draw_set_transform(Vector2.ZERO)
 
@@ -44,6 +46,50 @@ func run_width(img):
 func _initialize():
 	run.call_deferred()
 
+func forest(world):
+	var seen = {}
+	for region in world.regions:
+		for entry in region.props:
+			var key = entry[0]
+			if key.rstrip("0123456789") in ["oak","fir","cypress"]: seen[key]=true
+	for key in seen:
+		var low = 255
+		var high = 0
+		var wood = false
+		var foliage = false
+		var surface = gallery.scenery[key].surface_get_arrays(0)
+		for c in surface[Mesh.ARRAY_COLOR]:
+			if c.b8>>5==5: wood = true
+			if c.b8>>5!=3: continue
+			foliage = true
+			low = mini(low,c.r8)
+			high = maxi(high,c.r8)
+		check(wood and foliage and low<124 and high>132,"boughs extend in front of and behind the trunk on "+key)
+	gallery.tree = true
+	for key in ["oak0","oak7","fir0","cypress","cypress2"]:
+		gallery.subject = key
+		var left = await capture(510.,1.4)
+		var right = await capture(-510.,1.4)
+		var breeze = await capture(510.,2.8)
+		var repeat = await capture(510.,1.4)
+		var roots = Rect2i(444,398,72,16)
+		var crown = Rect2i(286,10,388,336)
+		var shift = 0
+		var wind = 0
+		for y in range(crown.position.y,crown.end.y,2):
+			for x in range(crown.position.x,crown.end.x,2):
+				var solid = left.get_pixel(x,y)!=Color.BLACK
+				if solid!=(right.get_pixel(x,y)!=Color.BLACK): shift+=1
+				if solid!=(breeze.get_pixel(x,y)!=Color.BLACK): wind+=1
+		check(shift>55 and wind>6,"view and wind change the silhouette of "+key)
+		var slip = 0
+		for y in range(roots.position.y,roots.end.y):
+			for x in range(roots.position.x,roots.end.x):
+				if (left.get_pixel(x,y)!=Color.BLACK)!=(right.get_pixel(x,y)!=Color.BLACK): slip+=1
+		print(key, " root silhouette movement ",slip)
+		check(slip<12 and left.get_data()==repeat.get_data(),"planted roots and stable return on "+key)
+	gallery.tree = false
+
 func run():
 	if FileAccess.file_exists("user://relics.cfg") or root.size!=Vector2i(960,540):
 		quit(2)
@@ -56,8 +102,9 @@ func run():
 	gallery.ground.hide()
 	gallery.sound.music.stop()
 	gallery.sound.suspend(true)
-	check(gallery.scenery.size()==44+2*(gallery.world.regions[0].bridges.size()+gallery.world.regions[1].bridges.size()),"all scenery meshes loaded")
+	check(gallery.scenery.size()==50+2*(gallery.world.regions[0].bridges.size()+gallery.world.regions[1].bridges.size()),"all scenery meshes loaded")
 	var world = gallery.world
+	await forest(world)
 	check(world.atlas.mill[3]>600 and world.atlas.sail[2]>210,"mill, gallery and sails at actor scale")
 	var frame = gallery.grove.masonry({"p":Vector2.ZERO,"scale":1.})
 	check(frame.x==world.EAST and frame.y==Vector2.DOWN,"gate courses align with steps and walls rise vertically")

@@ -9,6 +9,8 @@ from math import cos, sin, pi
 from pathlib import Path
 from random import Random
 import struct
+import sys
+import conifers
 import numpy as np
 import weathering
 from PIL import Image, ImageDraw
@@ -512,36 +514,125 @@ def architecture(k):
                 quad('nimbus%d'%k,[(x,-55,z),(x+3,h,z),(x,-29,z),(x-3,h,z)])
 
 
+def spray(tone, variant):
+    """Paint a tilted fan of twigs. Light breaks along the outer leaf edges."""
+    rng = Random(7743+variant*141)
+    leaves = ancients.CANOPIES[tone].split()
+    image = Image.new("RGBA",(100,78))
+    pen = ImageDraw.Draw(image)
+    def c(v):
+        return '#'+leaves[max(0,min(7,int(v)))]
+    # Each tuft is a branch with several partially overlapping sprays.
+    # The lower side has almost no isolated highlights.
+    pen.ellipse((23,26,75,55),c(0))
+    tilt = rng.uniform(-.26,.26)
+    fingers = []
+    for i in range(13):
+        a = i*2*pi/13+rng.uniform(-.19,.19)
+        r = rng.uniform(.53,.87)
+        fingers.append((r*cos(a),r*sin(a)))
+    fingers += [(rng.uniform(-.46,.46),rng.uniform(-.42,.3)) for _ in range(6)]
+    for u,v in sorted(fingers,key=lambda p:-p[1]+abs(p[0])*.25):
+        x,y = 50+36*u,39+24*v+u*tilt*28
+        size = rng.uniform(.75,1.19)
+        base = 2.85-1.42*u-2.12*v+rng.uniform(-.6,.5)
+        pen.ellipse((x-10*size,y-6*size,x+10*size,y+7*size),c(base-1.85))
+        for _ in range(19):
+            a = rng.uniform(0,2*pi)
+            r = rng.random()**.59
+            dx,dy = cos(a)*r,sin(a)*r
+            px,py = round(x+dx*13*size),round(y+dy*8*size)
+            level = base-.72*dx-1.25*dy+rng.uniform(-.95,.51)
+            length = rng.randint(2,5)
+            slant = rng.choice([-2,-1,-1,0,1])
+            pen.line((px-length,py+2,px+2,py+slant+1),c(level-1),3)
+            pen.line((px-length,py,px+2,py+slant),c(level),2)
+            if rng.randrange(3):
+                pen.line((px-1,py,px+1,py-2),c(level+.83),2)
+            if level>3.1 and rng.randrange(4)==0:
+                pen.line((px-3,py-1,px-2,py-2),c(level+1.3),2)
+    return image
+
+
 def oaks():
+    # Keep terrain silhouettes and limbs in register with the shadow maps.
+    # The crown now has a far shell, a recessed centre and individual
+    # branches that reach out beyond the trunk toward the viewer.
+    for tone in range(5):
+        for v in range(7):
+            material('spray%d_%d'%(tone,v),spray(tone,v))
     for k in range(10):
         key = 'oak%d'%k
         model(key)
         wilds.begin()
-        def split():
-            box = s.im.getbbox()
-            tex = material(key,s.im.crop(box))
-            # Horizontal courses let the shader taper the tree above the
-            # roots. Split the middle too, so both sides can droop.
-            w,h = images[tex].size
-            for i in range(2):
-                for j in range(10):
-                    uv = [(a*w/2,b*h/10) for a,b in
-                          [(i,j),(i+1,j),(i+1,j+1),(i,j+1)]]
-                    quad(tex,[(box[0]-210+u,box[1]-400+v,0) for u,v in uv],1.,BARK,uv)
+        rng = Random(3137+k)
+        boughs = []
+        def foliage(x,y,r,light,near):
+            # The three sprays at a branch tip share a depth and a gust.
+            if not near or len(boughs)%3==0:
+                width = max(.26,1.-(x/198)**2-((y+255)/163)**2)**.5
+                dist = rng.uniform(26,86)*width
+                foliage.z = dist if near else -dist
+                foliage.phase = rng.randrange(1,26)/31
+            z = foliage.z+rng.uniform(-7.,7.)
+            # Keep the trunk side cool and allow a few sunlit tips
+            # through gaps in the canopy on the far side.
+            shade = max(.52,min(1.33,.68+light*.14+(-y-240)*.0011-x*.0009))
+            if not near: shade *= .79
+            tex = 'spray%d_%d'%(k%5,rng.randrange(7))
+            boughs.append((z,x,y,r,shade,foliage.phase,tex))
+        def capture_wood():
+            bounds = s.im.getbbox()
+            material(key,s.im.crop(bounds))
+            capture_wood.box = bounds
             wilds.begin()
-        ancients.oak(k,split)
-        x,y,u,v = s.im.getbbox()
-        tex = material('leaves%d'%k,s.im.crop((x,y,u,v)))
-        # Gently convex crown, anchored at its low branches. The limbs
-        # underneath are complete, including behind gaps in the foliage.
-        def point(i,j):
-            depth = 3+14*sin(pi*i/8)*sin(pi*j/5)
-            return x-210+i*(u-x)/8,y-400+j*(v-y)/5,depth
-        for i in range(8):
-            for j in range(5):
-                q = [(i,j),(i+1,j),(i+1,j+1),(i,j+1)]
-                quad(tex,[point(*xy) for xy in q],1.,LEAVES,
-                     [(a*(u-x)/8,b*(v-y)/5) for a,b in q])
+        tips = ancients.oak(k,capture_wood,foliage)
+        # Sparse young growth at the ends of the woody forks. Its stem
+        # follows the nearby wood rather than the deep crown behind it.
+        twigs = Random(5019+k)
+        twigs.shuffle(tips)
+        perched = []
+        for x,y in tips:
+            if abs(x)<91 and y>-232: continue
+            if any((u-x)**2+(v-y)**2<45**2 for u,v in perched): continue
+            perched.append((x,y))
+            tex = 'spray%d_%d'%(k%5,twigs.randrange(7))
+            z = 14*cos(x/48)+8*sin(.019*y+k)*sin(x/79)
+            for i in range(3):
+                boughs.append((max(2,z+9+i),x+twigs.uniform(-11,11),y-i*6,
+                               twigs.uniform(9,18),twigs.uniform(.79,1.14),
+                               .13*i,tex))
+            if len(perched)>=(4 if k in (7,9) else 10): break
+
+        def crown(near):
+            for z,x,y,r,shade,phase,tex in sorted(boughs):
+                if (z>0)!=near: continue
+                rx,ry = r*rng.uniform(1.11,1.42),r*rng.uniform(.85,1.11)
+                slope = rng.uniform(-.23,.23)
+                # Convex patches keep a rounded silhouette when viewed
+                # obliquely. The back edge recedes from the lit cheek.
+                def point(u,v):
+                    return x+rx*u,y+ry*v+slope*rx*u,z+r*(.52-.26*(u*u+v*v))
+                for u in (-1,0):
+                    for v in (-1,0):
+                        corners = [(u,v),(u+1,v),(u+1,v+1),(u,v+1)]
+                        quad(tex,[point(*q) for q in corners],shade,LEAVES,
+                             [(50+50*a,39+39*b) for a,b in corners],phase)
+        crown(False)
+        x,y,u,v = capture_wood.box
+        # The fluted bole swells toward the viewer. Keep the root flare
+        # fixed at the soil and let the two large lateral forks diverge.
+        def wood(a,b):
+            px,py = x-210+a,y-400+b
+            anchored = min(1.,max(0.,-py/74))
+            z = anchored*(14*cos(px/48)+8*sin(.019*py+k)*sin(px/79))
+            return px,py,z
+        for i in range(14):
+            for j in range(12):
+                uv = [(a*(u-x)/14,b*(v-y)/12) for a,b in
+                      [(i,j),(i+1,j),(i+1,j+1),(i,j+1)]]
+                quad(key,[wood(*q) for q in uv],1.09,BARK,uv)
+        crown(True)
 
 
 def outcrops(k):
@@ -757,6 +848,7 @@ def pack():
 if __name__=='__main__':
     wilds.make_props()
     oaks()
+    conifers.build(sys.modules[__name__])
     for area in range(2):
         architecture(area)
         viaducts(area)

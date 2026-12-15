@@ -7,8 +7,10 @@ uniform sampler2D relief_sheet : source_color, filter_linear, repeat_disable;
 uniform vec2 eye;
 uniform vec2 south;
 varying vec3 relief;
+varying float canopy_depth;
 uniform vec2 origin;
 uniform vec2 hero_at;
+uniform vec4 cache_focus;
 uniform float waterline;
 uniform float water_time;
 uniform float time_of_day;
@@ -87,6 +89,7 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 
 void vertex() {
 	relief = vec3(0.);
+	canopy_depth = 0.;
 	// Ground anchors never move. Project perpendicular returns toward
 	// the view center, with a gentler convergence along the vertical.
 	if (abs(TEXTURE_PIXEL_SIZE.x-1./2176.)<.000001) {
@@ -112,18 +115,24 @@ void vertex() {
 		// Tree profiles reuse the channel for the left/right face test.
 		float profile = angle.x;
 		if (kind==3. || kind==5.) {
-			// Ground anchors are authored in sixteenths. Keep the same
-			// profile on the limbs and foliage through a fractional pan.
-			profile = mod(dot(round(foot*16.),vec2(3.,7.)),5.);
-			float crown = smoothstep(34.,300.,lift);
+			// A negative depth lies behind the trunk. Project each branch
+			// through one common eye so its outer leaves keep their spacing.
+			bool needle = flex>.9;
+			if (needle) depth *= smoothstep(22.,48.,lift);
+			profile = needle ? 0. : mod(dot(round(foot*16.),vec2(3.,7.)),5.);
+			float crown = smoothstep(34.,needle ? 225. : 300.,lift);
 			float edge = min(1.,abs(VERTEX.x)*.0053);
 			float reach = smoothstep(22.,136.,lift);
-			bias = 3.*crown;
-			float gust = sin(time_of_day*1.52-foot.x*.018+VERTEX.y*.017);
+			angle = clamp((foot-eye)/vec2(1380.,2600.),vec2(-.52,-.16),vec2(.52,.16));
+			bias = 9.*crown;
+			float phase = time_of_day*1.52-foot.x*.018+foot.y*.005;
+			float gust = sin(phase+VERTEX.y*.017);
+			float ripple = sin(phase*1.61+flex*6.28+depth*.033+VERTEX.x*.012);
 			// Poplar, willow, copper beech, silver birch and old oak.
 			if (profile==1.) {
 				VERTEX.x *= .84-.35*crown;
 				VERTEX.y -= 28.*crown;
+				depth *= .63;
 			} else if (profile==2.) {
 				VERTEX.y += reach*(47.*edge+14.*crown);
 				VERTEX.x += edge*reach*gust*3.;
@@ -133,8 +142,15 @@ void vertex() {
 			} else if (profile==4.) {
 				VERTEX.x = VERTEX.x*(.52+.22*crown)-crown*37.;
 				VERTEX.y -= reach*18.;
+				depth *= .78;
 			}
-			VERTEX.x += crown*gust*(kind==3. ? 3.2 : .95);
+			float motion = crown*(needle ? .72 : 1.);
+			VERTEX.x += motion*(2.15*gust+.52*ripple);
+			if (kind==3.) {
+				VERTEX.x += motion*(gust+ripple)*(needle ? .66 : 1.53);
+				VERTEX.y += motion*(.82*ripple+gust*VERTEX.x*.0054);
+			}
+			canopy_depth = depth*.011;
 		}
 		if (kind==4.) {
 			float phase = time_of_day*3.5+foot.x*.021-flex*5.7;
@@ -189,6 +205,16 @@ vec4 passage(vec2 pos,float t) {
 	float mask = smoothstep(-.4,.65,edge);
 	float visibility = smoothstep(44.,108.,length(world-hero_at+vec2(0.,45.)));
 	return vec4(c,mask*mix(tint.a,1.,visibility));
+}
+
+// Only foreground surfaces can cover a chest. Track the item rising
+// above the rim, then let the opening contract when the light dies away.
+float cache_visibility() {
+	if (cache_focus.z<=0. || pivot_y<cache_focus.y+12.) return 1.;
+	vec2 d = world-cache_focus.xy;
+	d.y = max(max(d.y-6.,-d.y-55.-85.*cache_focus.w),0.);
+	float edge = smoothstep(44.+19.*cache_focus.w,107.,length(d));
+	return 1.-cache_focus.z*.986*(1.-edge);
 }
 
 // The 1200-wide live render stores palette coordinates and camera depth.
@@ -278,7 +304,7 @@ void fragment() {
 		if (kind==3.) {
 			float wind = sin(world.x*.022 + world.y*.018 - time_of_day*3.);
 			float flick = sin(world.x*.06+time_of_day*4.);
-			sample_at += vec2(wind,flick)*TEXTURE_PIXEL_SIZE*.67;
+			sample_at += vec2(wind,flick)*TEXTURE_PIXEL_SIZE*.36;
 		}
 		vec4 stone = texture(relief_sheet,sample_at);
 		if (stone.a<.02) discard;
@@ -302,7 +328,11 @@ void fragment() {
 		c += lamps_here*(.17+.59*base);
 		if (kind==3.) {
 			float drift = sin(time_of_day*1.7+world.x*.046+world.y*.022);
-			c *= 1.07+.085*drift;
+			// Cool sky fills the far boughs. Sun catches the tips on the
+			// near side, especially where a moving shaft crosses the crown.
+			float near_side = smoothstep(-.76,.86,canopy_depth);
+			c *= mix(vec3(.84,.94,1.08),vec3(1.13,1.09,1.02),near_side)+.052*drift;
+			c += sky_key(dungeon)*smoothstep(.42,.91,max(base.r,base.g))*(.045+.058*drift);
 		}
 		if (kind==6.) c *= vec3(.48,.65,.82);
 		if (kind==7.) {
@@ -314,7 +344,7 @@ void fragment() {
 			c += vec3(1.,.48,.13)*torch*(.38+.08*glimmer)*(.12+base);
 		}
 		if (tint.a<.99) stone.a *= mix(tint.a,1.,smoothstep(54.,128.,length((world-hero_at+vec2(0.,48.))*vec2(1.16,.83))));
-		COLOR = vec4(c,stone.a);
+		COLOR = vec4(c,stone.a*cache_visibility());
 	}
 	else if (textureSize(TEXTURE,0).x == 2048) {
 		// Aurelis. The baked facets remain crisp as the sun moves over
@@ -334,7 +364,7 @@ void fragment() {
 			float dist = length((world-hero_at+vec2(0.,48.))*vec2(1.16,.83));
 			stone.a *= mix(tint.a,1.,smoothstep(54.,128.,dist));
 		}
-		COLOR = vec4(c,stone.a);
+		COLOR = vec4(c,stone.a*cache_visibility());
 	}
 	else if (textureSize(TEXTURE,0).x == 1920 && tint.b<.5) {
 		COLOR = passage(local,time_of_day);

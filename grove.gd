@@ -3,12 +3,13 @@ extends RefCounted
 const World = preload("res://exploration.gd")
 
 const Helio = preload("res://heliostat.gd")
-const HEADLAND = ["beacon","priory","cypress","skiff"]
+const HEADLAND = ["beacon","priory","skiff"]
 const CIVIC = ["mirror","lamp","basin","minster","chapel","lantern"]
 const CHUNK = 384.
 var buckets = {}
 var fuel = {}
 var insects = preload("res://insects.gd").new()
+var chests = preload("res://chests.gd").new()
 var braziers = PackedVector2Array()
 var burning = []
 var next_heat = 0.
@@ -16,6 +17,7 @@ const PATCH = 56.
 const FIRE_LIMIT = 64
 var area = -1
 var spans = []
+var trees = []
 var depth = preload("res://depth.gd").new()
 var ripples = PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
 var fittings = {}
@@ -28,6 +30,7 @@ func bucket(p):
 func load_region(world):
 	area = world.area
 	spans.clear()
+	trees.clear()
 	fittings.clear()
 	var tuft = world.atlas["grass2_7" if area==World.MEADOW else ("grass1_2" if area==1 else "grass0_2")]
 	fittings.tuft = Rect2(tuft[0],tuft[1],tuft[2],tuft[3])
@@ -77,10 +80,11 @@ func load_region(world):
 		var dest = Rect2(Vector2(b[4],b[5])*entry[3],size*entry[3])
 		var item = {"key":key,"scale":entry[3],"p":point,"k":-4,"name":key.rstrip("0123456789_"),
 			"source":Rect2(Vector2(b[0],b[1]),size),"rect":dest,
-			"bounds":Rect2(point+dest.position,dest.size).grow(55 if key.begins_with("oak") else 96),
+			"bounds":Rect2(point+dest.position,dest.size).grow(120 if key.begins_with("oak") else 96),
 			"bend":0.,"squash":0.,"last":-1.}
 		item.height = -dest.position.y
 		items.append(item)
+		if item.name in ["oak","fir","cypress"]: trees.append(item)
 		if item.name=="mill": item.bounds = item.bounds.grow(64)
 		if item.name=="fire": braziers.append(point)
 		if item.name=="grass":
@@ -169,6 +173,20 @@ func gather(world,actors,view):
 			for item in buckets.get(Vector2i(x,y),[]):
 				if item.bounds.intersects(view): actors.append(item)
 
+# Draw contact on the soil before feet, wildlife and grass are sorted.
+# The large projected shadows already live in the region lighting maps.
+func root_shadows(a,view):
+	var fringe = view.grow(140.)
+	for m in trees:
+		if not fringe.has_point(m.p): continue
+		var radius = 62. if m.name=="oak" else (30. if m.name=="fir" else 23.)
+		if area==World.CITY: radius = 42.
+		var r = radius*m.scale
+		a.draw_set_transform(m.p,0.,Vector2(1.,.42))
+		a.halo(Vector2(3,5),Color("130f1d"),r*1.72,.66)
+		a.halo(Vector2(0,2),Color("0c0a19"),r,.58)
+	a.draw_set_transform(Vector2.ZERO)
+
 func crossings(a,view):
 	# A boot's wave remains at its contact point after the hero moves on.
 	var count = 0
@@ -180,6 +198,7 @@ func crossings(a,view):
 	a.ground.material.set_shader_parameter("print_count",count)
 	if count>0: a.ground.material.set_shader_parameter("footprints",ripples)
 	if area!=a.area: load_region(a.world)
+	root_shadows(a,view)
 	for span in spans:
 		if view.intersects(span.bounds):
 			a.draw_set_transform(span.p)
@@ -205,6 +224,10 @@ func roots(a,m,gust,opacity):
 		var phase = sin(m.p.x*.31+side)
 		var base = m.p+Vector2(side*span*(.87+.28*phase),span*.18)*m.scale
 		var size = Vector2(32.,17.)*(1.+.25*phase)*m.scale
+		if m.name!="oak":
+			# Short, staggered fans leave some roots exposed on the bank.
+			base += Vector2(phase*6.,side*3.)*m.scale
+			size *= Vector2(.78,.93+.20*side)
 		a.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(-gust*.1,1.),base))
 		a.draw_texture_rect_region(a.HARVEST if area==World.MEADOW else a.GROVE,
 			Rect2(-size*Vector2(.5,.91),size),fittings.tuft,Color(.5,1.,1.,opacity))
@@ -264,9 +287,13 @@ func paint(a,m,foreground=false):
 		# Several carved surfaces can overlap the same pixel. Lower
 		# their combined density only in the hero's silhouette.
 		opacity = .035 if foreground else 1.
-	elif m.name in ["oak","mill","fir"]:
+	elif m.name in ["oak","fir","cypress"]:
+		# Several independent boughs can overlap the hero.
+		opacity = .018 if foreground else 1.
+	elif m.name=="mill":
 		opacity = .14 if foreground else 1.
-	elif m.name=="chest" and p in a.world.opened:
+	elif m.name=="chest":
+		chests.paint(a,m)
 		return
 	if m.name=="watchman":
 		a.halo(socket(a,m,245.,38.)-Vector2(16,12),a.ICE if a.area==1 else a.GOLD,130.,.21+.023*gust)
@@ -282,9 +309,6 @@ func paint(a,m,foreground=false):
 		var sheet = a.HARVEST if m.name=="mill" else (a.HEADLAND if m.name in HEADLAND else a.CIVIC)
 		a.draw_set_transform(p+Vector2(0,swell*2.7),swell*.013,Vector2.ONE*m.scale)
 		a.draw_mesh(a.facets[m.key],sheet,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
-	elif m.name=="cypress":
-		a.draw_set_transform(p)
-		a.draw_texture_rect_region(a.HEADLAND,m.rect,m.source,Color(1.,1.,1.,opacity))
 	elif m.key in a.scenery:
 		if facade(m): a.draw_set_transform_matrix(masonry(m))
 		else: a.draw_set_transform(p,0.,Vector2.ONE*m.scale)
@@ -429,17 +453,6 @@ func paint(a,m,foreground=false):
 				var heat = (1.-life)*(1.-life)
 				var col = Color("ff6726").lerp(a.CREAM,heat)
 				a.draw_line(spark,spark+Vector2(-gust,2.+heat),Color(col,1.-life),1.+heat)
-		"chest":
-			a.halo(socket(a,m,18.,15.),a.GOLD,39.,.4+.12*gust)
-			var glint = socket(a,m,39.,15.)-Vector2(0,sin(4*t)*3)
-			var shine = smoothstep(.72,1.,sin(t*2.7+p.y))
-			a.diamond(glint,7,a.INK)
-			a.diamond(glint,5,a.GOLD)
-			a.diamond(glint,2,a.CREAM)
-			if shine>0.:
-				a.halo(glint,a.GOLD,44.,shine*.66)
-				a.draw_line(glint-Vector2(16,0)*shine,glint+Vector2(16,0)*shine,Color(a.CREAM,shine),1.)
-				a.draw_line(glint-Vector2(0,10)*shine,glint+Vector2(0,10)*shine,Color(a.CREAM,shine),1.)
 		"gate":
 			if (p-a.camera).y>163.:
 				a.label(p-Vector2(0,56),"Enter" if a.world.unlocked else "Sealed",16,a.CREAM,true)
