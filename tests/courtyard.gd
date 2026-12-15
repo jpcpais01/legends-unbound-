@@ -63,7 +63,7 @@ func _initialize():
 		world.lit.append(mirror)
 		check(local.size()==2 and before.size()>0 and lights(local,1.).size()>before.size(),"mirror lights remaining candles")
 	var first = court.sheet.get_image().get_data()
-	for i in [world.PROLOGUE,0,1,world.MEADOW]:
+	for i in [world.PROLOGUE,0,1,world.MEADOW,world.RILL]:
 		area = i
 		world.begin(i,false)
 		actors.clear()

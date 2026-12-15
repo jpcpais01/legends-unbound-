@@ -246,6 +246,7 @@ func gather(a,actors,view):
 		var axis = Vector2.from_angle(.36+1.6*r*cos(u*TAU*3.))
 		var alpha = smoothstep(.0,.24,t)*(1.-smoothstep(4.,7.,t))
 		var tint = Color("9897b4") if a.area==1 else Color("fff5d8")
+		if a.area==World.RILL: tint = Color("65becf")
 		var base = pos-Vector2(0,lift)
 		a.draw_line(pos+SUN*lift-axis*5.,pos+SUN*lift+axis*4.,Color("160e22",.34*alpha),2.)
 		a.draw_line(base-axis*4.,base+axis*4.,Color(tint.darkened(.32),alpha),3.)
@@ -291,6 +292,22 @@ func branch(a,b):
 		var leaf = Color("454e36") if a.area!=1 else Color("274050")
 		a.draw_line(end+v*.45,end+v*1.38,leaf,3.)
 		a.draw_line(end+v*.93,end+v*1.38,leaf.lightened(.35),1.)
+
+	# A shallow cup woven into the fork. The brood stays tucked under
+	# the parent, visible only when the bird leaves the branch.
+	if a.area==World.RILL and b.index==0:
+		var rim_left = tip+Vector2(-12,-1)
+		var rim_right = tip+Vector2(12,0)
+		a.draw_line(rim_left,rim_right,bark,6.)
+		for i in 3:
+			var egg = tip+Vector2(i*5-5,-3)
+			a.draw_line(egg,egg+Vector2.UP*2.,Color("b8e3df"),3.6)
+		for i in 5:
+			var reed = Color("c48c4d") if i%2 else Color("794733")
+			a.draw_line(rim_left+Vector2(i*1.6,i),rim_right+Vector2(-i*1.6,i),reed,1.8)
+		for i in 4:
+			var q = rim_left+Vector2(3+i*5,0)
+			a.draw_line(q,q+Vector2(4,4),Color("deb76f"),1.)
 
 func paint(a,m,plumage):
 	var b = m.b

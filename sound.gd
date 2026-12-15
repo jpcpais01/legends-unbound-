@@ -3,8 +3,8 @@ extends Node2D
 # bypass distance attenuation and the regional room.
 const Song = preload("res://song.gd")
 const TRACKS = ["dawn","vault","king","hollow","sunmeads","aurelis","regent","strand"]
-const EXPLORATION = [0,1,4,5,7]
-const CONFRONTATION = [2,3,4,6,7]
+const EXPLORATION = [0,1,4,5,7,4]
+const CONFRONTATION = [2,3,4,6,7,6]
 const BEDS = ["leaves","wind","river","embers","rye","cloister","prism","surf"]
 const BOOTS = ["dirt","stone","splash","bridge"]
 # Match the energy of the three recordings per surface. The longer
@@ -34,6 +34,7 @@ var respite = 0.
 var flow = 0.
 var heat = 0.
 var mills = PackedVector2Array()
+var towers = PackedVector2Array()
 var mill = Vector2.INF
 var sail_phase = 0
 var cue_hold = 0.
@@ -102,9 +103,9 @@ func suspend(value):
 func score(area):
 	var room = AudioServer.get_bus_effect(AudioServer.get_bus_index(&"World"),0)
 	# The open stone galleries in Aurelis return a bright, diffuse echo.
-	room.room_size = [.42,.8,.42,.71,.37][area]
-	room.wet = [.09,.22,.09,.16,.065][area]
-	room.damping = [.73,.53,.73,.38,.78][area]
+	room.room_size = [.42,.8,.42,.71,.37,.57][area]
+	room.wet = [.09,.22,.09,.16,.065,.13][area]
+	room.damping = [.73,.53,.73,.38,.78,.62][area]
 	room.predelay_msec = 36. if area==3 else 24.
 	scan = 0.
 	threat = 0.
@@ -115,10 +116,14 @@ func score(area):
 	mill = Vector2.INF
 	# Cache the four axle locations once instead of searching every
 	# nearby sheaf of wheat during a walk through the fields.
-	if area==2 and mills.is_empty():
-		var w = get_parent().world
+	var w = get_parent().world
+	if area==w.MEADOW and mills.is_empty():
 		for prop in w.data.props:
 			if prop[0]=="mill": mills.append(w.PLANE*Vector2(prop[1],prop[2]))
+	if area==w.RILL and towers.is_empty():
+		for prop in w.data.props:
+			if prop[0] in ["lantern","priory"]:
+				towers.append(w.PLANE*Vector2(prop[1],prop[2]))
 	next.clear()
 	for v in voices: v.stop()
 	chorus_at = age+1.6
@@ -163,9 +168,9 @@ func scan_water(a):
 	var x0 = maxi(0,id.x-id.x%3-18)
 	var y0 = maxi(0,id.y-id.y%3-18)
 	for y in range(y0,mini(w.SIZE.y,id.y+19),3):
-		var row = w.data.grid[y]
+		var row = w.data.surface[y] if a.area==w.RILL else w.data.grid[y]
 		for x in range(x0,mini(w.SIZE.x,id.x+19),3):
-			if row[x]!="2": continue
+			if row[x]!="2" and row[x]!="w": continue
 			var at = w.PLANE*(w.ORIGIN+(Vector2(x,y)+Vector2(.5,.5))*w.TILE)
 			var gain = 1.-smoothstep(32.,FLOW_RANGE,a.hero.distance_to(at))
 			center += at*gain*gain
@@ -210,11 +215,14 @@ func country(a):
 	mill = nearest
 
 func environment(a):
-	var boss = false
+	var score_index = EXPLORATION[a.area]
 	var intensity = 0.
 	for m in a.mobs:
 		if not m.awake or m.hp<=0: continue
-		if m.k==3: boss = true
+		if m.k==3:
+			score_index = CONFRONTATION[a.area]
+			if a.area==a.world.RILL and m.get("species",-1)==preload("res://bestiary.gd").KEEPER:
+				score_index = CONFRONTATION[0]
 		var distance = m.p.distance_to(a.hero)
 		intensity += (1.-smoothstep(85.,345.,distance))*(.67 if m.k!=3 else 1.)
 	# Let the score breathe through a short retreat instead of pumping
@@ -224,7 +232,7 @@ func environment(a):
 		respite = age+.85
 	elif age>=respite:
 		threat = 0.
-	change_track(CONFRONTATION[a.area] if boss else EXPLORATION[a.area])
+	change_track(score_index)
 	if a.area==a.world.MEADOW: country(a)
 	# Follow one unawakened Mirror. Once lit, its peal takes over and
 	# the guide tone falls away, even if the player stands still.
@@ -252,7 +260,7 @@ func bird_call(p:Vector2,flutter:bool):
 	if flutter:
 		emit_at("wild/wings",p,-10.,.79 if a.area in [1,a.world.CITY] else 1.,.52,0,"wings",&"Ambience")
 	else:
-		var db = [-18.,-13.,-18.,-14.,-18.][a.area]
+		var db = [-18.,-13.,-18.,-14.,-18.,-18.][a.area]
 		emit_at("wild/"+Song.CALLS[a.area],p,db,1.,1.4,0,"bird",&"Ambience")
 
 func chorus(a):
@@ -284,6 +292,20 @@ func chorus(a):
 			var offset = offshore.rotated(variation.randf_range(-.95,.95))*variation.randf_range(145.,280.)
 			emit_at("gull"+str(variation.randi_range(0,1)),a.hero+offset,-9.,1.,.4,0,"",&"Ambience")
 			chorus_at = age+variation.randf_range(9.,17.)
+		a.world.RILL:
+			# The foundry and abbey bells carry across the water. Stay
+			# silent out of earshot, and never interrupt a combat warning.
+			chorus_at = age+1.
+			var nearest = Vector2.INF
+			var distance = 520.
+			for tower in towers:
+				var d = tower.distance_to(a.hero)
+				if d<distance:
+					nearest = tower
+					distance = d
+			if nearest.is_finite():
+				emit_at("wild/bell",nearest,-11.,1.,.5,0,"",&"Ambience")
+				chorus_at = age+variation.randf_range(14.,21.)
 		a.world.CITY:
 			chorus_at = INF # Bells are already part of the cloister bed.
 
@@ -312,12 +334,19 @@ func _process(dt):
 		outgoing.volume_db = db+linear_to_db(maxf(.0001,cos(fade*PI*.5)))
 	elif outgoing.playing: outgoing.stop()
 	var approach = a.world.threshold(a.hero)
+	# Approach the cloister across Abbey Bridge in plan space. The
+	# valley remains audible through the arches under the wind in the rye.
+	var rill = a.area==a.world.RILL
+	var east = (a.world.inverse*a.hero).x if rill else 0.
+	var abbey = smoothstep(2410.,2980.,east) if rill else 0.
 	for i in beds.size():
 		var v = beds[i]
 		var point = a.hero
 		var gain = 0.
 		match i:
-			0: gain = 1. if a.area==0 else 0.
+			0:
+				if a.area==0: gain = 1.
+				elif rill: gain = .86-.65*smoothstep(730.,1480.,east)-.21*abbey
 			1: gain = 1. if a.area==1 else 0.
 			2:
 				point = river
@@ -326,12 +355,13 @@ func _process(dt):
 				point = flame
 				gain = heat
 			4:
-				if a.area==2:
+				if a.area==a.world.MEADOW or rill:
 					# Gusts follow the same wave that bends the grain.
 					var gust = sin(a.clock*2.35-a.hero.x*.014+a.hero.y*.026)
 					gain = (1.-.45*approach)*(1.+.17*gust)
+					if rill: gain *= (.32+.46*smoothstep(730.,1480.,east))*(1.-abbey)
 			5:
-				gain = 1. if a.area==a.world.CITY else 0.
+				gain = 1. if a.area==a.world.CITY else .8*abbey
 			6:
 				point = prism
 				if point!=Vector2.INF:
@@ -395,7 +425,7 @@ func emit_at(id,p,db=0.,pitch=1.,gap=.045,priority=1,group="",bus=&"Effects"):
 	chosen.volume_db = db+variation.randf_range(-1.,.6)
 	# Preserve the chord progression and the timed buildup before the
 	# Regent's solar fan. Random detuning remains on ordinary foley.
-	var tuned = id.begins_with("mirror") or id=="warn_regent"
+	var tuned = id.begins_with("mirror") or id=="warn_regent" or id=="wild/bell"
 	chosen.pitch_scale = pitch if tuned else pitch*variation.randf_range(.94,1.055)
 	chosen.play()
 
@@ -408,11 +438,16 @@ func ui(id,pitch=1.,db=-5.):
 	v.pitch_scale = pitch
 	v.play()
 
+func paving(a,p):
+	if a.area==a.world.RILL:
+		return preload("res://tracks.gd").surface(a.world,p)=="p"
+	return a.area in [1,a.world.CITY]
+
 func preview_step():
 	# Audition the movement channel without advancing the footstep sequence.
 	var a = get_parent()
 	var v = voices[0]
-	v.stream = sample("stone0" if a.area in [1,a.world.CITY] else "dirt0")
+	v.stream = sample("stone0" if paving(a,a.hero) else "dirt0")
 	v.position = a.hero
 	v.volume_db = -15.
 	v.pitch_scale = 1.
@@ -421,8 +456,8 @@ func preview_step():
 func step(side,speed,wet):
 	if muted or get_parent().on_title: return
 	var a = get_parent()
-	var surface = 1 if a.area in [1,a.world.CITY] else 0
 	var contact = a.feet.sole[side]
+	var surface = 1 if paving(a,contact) else 0
 	var foot = a.world.inverse*contact
 	for bridge in a.world.data.bridges:
 		if foot.x>=bridge[0] and foot.x<=bridge[1] and absf(foot.y-bridge[2])<68.: surface = 3
@@ -441,7 +476,7 @@ func step(side,speed,wet):
 	# interval in simulation time so it never locks to the running cadence.
 	if speed>=118. and not wet and age>=next.get("mail",0.):
 		var armor = a.gear.equipped[1]
-		var level = [-32.,-28.,-29.,-29.,-27.][armor]+force-pressure*3.
+		var level = [-32.,-28.,-29.,-29.,-27.,-29.][armor]+force-pressure*3.
 		emit_at("mail",contact,level,1.-.055*armor,variation.randf_range(1.05,1.86),0,"",&"Footsteps")
 	# Brush the same standing stalks the foot bends. Charred grass
 	# remains quiet. Use the existing short foliage foley from move2.
@@ -456,29 +491,44 @@ func step(side,speed,wet):
 					emit_at("move2",contact,-25.+force*2.-pressure*2.,.8+force*.14,.38,0,"rustle",&"Footsteps")
 					return
 
+# Layer existing steel, percussion and chime voices for the Rillhaven pair.
+const Weapon = preload("res://gear.gd").Weapon
+
+func weapon_voice(item):
+	if item==Weapon.POMMEL: return 0
+	if item==Weapon.BELL: return 3
+	return item
+
 func windup(item,action,cape,span):
 	var p = get_parent().hero
-	var id = "charge"+str(item) if action!=2 else "invoke"
+	var id = "charge"+str(weapon_voice(item)) if action!=2 else "invoke"
 	emit_at(id,p,-6. if action==0 else -2.,.12/span,.02,2)
 	if action==2: emit_at("resonate",p,-9.,.8+.1*cape)
 
 func swing(item,combo,dir):
 	var p = get_parent().hero+Vector2.from_angle(dir)*39.
-	emit_at("swing"+str(item),p,-6.,[.85,1.,1.12][combo],.025,2)
+	emit_at("swing"+str(weapon_voice(item)),p,-6.,[.85,1.,1.12][combo],.025,2)
 
 func release(item,action,cape,combo):
 	var p = get_parent().hero
 	if action==0:
-		emit_at("release"+str(item),p,-2.,[.87,1.,1.09][combo],.025,2)
+		emit_at("release"+str(weapon_voice(item)),p,-2.,[.87,1.,1.09][combo],.025,2)
 	else:
 		accent(3.,.13)
-		emit_at("skill"+str(item if action==1 else 12+cape),p,1.,1.,.03,3)
+		if action==1 and item==Weapon.POMMEL:
+			emit_at("swing0",p,-2.,1.19,.03,3,"blossom")
+			emit_at("skill15",p,-3.,1.37,.03,3,"petals")
+		elif action==1 and item==Weapon.BELL:
+			emit_at("hit3",p,-3.,.78,.03,3,"maul")
+			emit_at("mirror1",p,1.,.69,.03,3,"vespers")
+		else:
+			emit_at("skill"+str(item if action==1 else 12+cape),p,1.,1.,.03,3)
 
 func impact(m,damage,critical,item,heavy):
 	var big = critical or heavy or damage>=36
 	var pitch = .82 if big else 1.03
 	emit_at("body"+str(m.k),m.p,-2. if big else -5.,pitch,.075,2)
-	if item>=0: emit_at("hit"+str(item),m.p,0. if big else -2.,pitch,.063,2)
+	if item>=0: emit_at("hit"+str(weapon_voice(item)),m.p,0. if big else -2.,pitch,.063,2)
 	if big: emit_at("weight",m.p,-2.,.87 if critical else 1.,.095,2)
 	if critical: emit_at("crit",m.p,-4.,1.,.1,2)
 	if m.hp<=0:

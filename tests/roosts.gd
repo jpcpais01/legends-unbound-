@@ -23,7 +23,7 @@ func run():
 	root.add_child(a)
 	a.set_process(false)
 	var r = a.roosts
-	for area in [0,1,2,3,4]:
+	for area in a.world.regions.size():
 		a.area = area
 		a.reset()
 		a.mobs.clear()
@@ -72,6 +72,9 @@ func run():
 		r.gather(a,actors,Rect2(a.hero-Vector2(520,300),Vector2(1040,600)))
 		a.gear.detail = true
 		check(actors.is_empty(),"no flights in Light or Reduced in area %d"%area)
+	a.sound.muted = true
+	a.sound.music.stop()
+	a.sound.outgoing.stop()
 	a.queue_free()
 	await create_timer(.2).timeout
 	quit(1 if failures else 0)

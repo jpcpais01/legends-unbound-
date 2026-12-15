@@ -31,7 +31,7 @@ func _initialize():
 	var floated = false
 	var brushed = false
 	var rolled = false
-	for region in 5:
+	for region in a.world.regions.size():
 		a.area = region
 		a.world.begin(region,false)
 		a.clock = 7.5
@@ -39,6 +39,8 @@ func _initialize():
 		actors.clear()
 		litter.gather(a,actors,view)
 		var count = actors.size()
+		if region==a.world.RILL:
+			check(actors.any(func(m):return m.petal) and actors.any(func(m):return not m.petal),"both apple blossoms and leaves")
 		check(count>0 and count<=3*litter.trees.size() and a.shadows==count,"bounded leaves and shadows in region %d"%region)
 		var valid = true
 		for tree in litter.trees:

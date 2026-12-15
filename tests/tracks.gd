@@ -60,7 +60,7 @@ func _initialize():
 		world.begin(area,false)
 		for bridge in world.data.bridges:
 			var center = world.PLANE*Vector2((bridge[0]+bridge[1])*.5,bridge[2])
-			check(Tracks.surface(world,center)==".","no imprint on bridge at %s"%center)
+			check(Tracks.surface(world,center) in [".","p"],"no imprint on bridge at %s"%center)
 		if area==world.PROLOGUE:
 			check(Tracks.surface(world,world.START)=="s" and Tracks.surface(world,world.data.boss)==".",
 				"sand at Pilgrim’s Beach, stone in the High Court")
@@ -68,7 +68,19 @@ func _initialize():
 		elif area==world.MEADOW:
 			check(Tracks.surface(world,world.START)=="d" and Tracks.surface(world,world.PLANE*Vector2(1120,656))==".",
 				"packed earth on the cart track but clear water in the ford")
+		elif area==world.RILL:
+			var shoes = Feet.new()
+			var steps = Tracks.new()
+			shoes.reset(world.START,0.)
+			shoes.speed = 125.
+			shoes.landed = 0
+			steps.advance(world,shoes,.05)
+			check(steps.marks.is_empty() and Tracks.surface(world,world.START)=="p","no prints on Cider Green paving")
+			shoes.sole[0] = world.PLANE*Vector2(425,480)
+			steps.advance(world,shoes,.05)
+			check(steps.marks.size()==1,"prints along the cider road")
 		else: check(Tracks.surface(world,world.START)==".","no indentations on stone")
+	world.begin(world.PROLOGUE,false)
 	var tracks = Tracks.new()
 	var feet = Feet.new()
 	feet.reset(world.START,0.)

@@ -12,7 +12,7 @@ const FOOT = {
 	"mill":Vector3(103,-103,103),"minster":Vector3(240,-245,0),
 	"chapel":Vector3(118,-150,0),"lantern":Vector3(55,-110,0),
 	"mirror":Vector3(36,-32,32),"basin":Vector3(65,-65,65),
-	"priory":Vector3(160,-170,0),"beacon":Vector3(82,-188,0),
+	"cider":Vector3(76,-76,76),"priory":Vector3(160,-170,0),"beacon":Vector3(82,-188,0),
 	"skiff":Vector3(109,-27,27)
 }
 const STRIP = 96.

@@ -14,7 +14,8 @@ func inhabit(m,area):
 	var meadow = area==World.MEADOW
 	var kind = int(m.key.get_slice("_",1)) if meadow else -1
 	var pattern = hash(m.p)
-	if meadow and kind>=9 and pattern%8==0:
+	var orchard = area==World.RILL and m.key in ["grass0_5","grass0_7"]
+	if ((meadow and kind>=9) or orchard) and pattern%8==0:
 		m.flight = 0.
 		m.side = 1. if pattern%3 else -1.
 	elif pattern%(10 if meadow else 5)==1:
@@ -48,6 +49,7 @@ func butterfly(a,m,distance,contact,dt,slant,height):
 	var p = perch.lerp(air,m.flight)
 	var beat = lerpf(sin(phase*2.)*.62,sin(phase*22.),smoothstep(0.,.42,m.flight))
 	var wing = Color("fff7cb") if m.vigor>0. else Color("f49e27")
+	if a.area==World.RILL: wing = Color("85e9fc") if m.vigor>0. else Color("ff9f79")
 	wings(a,p,beat,wing,visibility(a,p))
 
 func disturb(a,m,distance,contact):

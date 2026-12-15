@@ -126,7 +126,7 @@ func check_views():
 	var cast3d = a.stage3d
 	a.feet.reset(a.hero,0.)
 	a.clock = 0.
-	for item in 12:
+	for item in a.Gear.SKILLS.size():
 		var mesh = cast3d.models["weapon%d"%item]
 		var box = mesh.get_aabb()
 		var views = {}
@@ -149,8 +149,8 @@ func check_views():
 			var pose = a.Arms.pose(a,item,a.BASIC_CLIPS[item%6][1],t,0.)
 			during[pose.model.y]=true
 		if during.size()<16: motion=false
-	check(anchored,"rendered weapon axes and simulation tips coincide across 4320 poses")
-	check(faces,"all 12 solid models rotate continuously at one-degree intervals")
+	check(anchored,"rendered weapon axes and simulation tips coincide across 5040 poses")
+	check(faces,"all 14 solid models rotate continuously at one-degree intervals")
 	check(edges,"blade profiles narrow edge-on")
 	check(strings,"bowstring anchors sit on the solid limbs")
 	check(motion,"every attack family turns in 3D while facing one direction")
@@ -161,7 +161,7 @@ func check_grips():
 	var smooth = true
 	var rigid = true
 	var distinct = {}
-	for item in 12:
+	for item in a.Gear.SKILLS.size():
 		var k = item%6
 		a.gear.equipped[0] = item
 		a.attack_weapon = k
@@ -204,8 +204,8 @@ func check_grips():
 						if span.length()<8. or span.length()>28.: locked=false
 	check(distinct.size()==6,"six distinct resting grips shared by the arsenal and relics")
 	check(locked,"supporting palm locks to the same 3D shaft through all eleven clips in 16 directions")
-	check(rigid,"all 12 weapons retain physical length as the projected tip travels in depth")
-	check(smooth,"all 12 grips move continuously through a running stride")
+	check(rigid,"all 14 weapons retain physical length as the projected tip travels in depth")
+	check(smooth,"all 14 grips move continuously through a running stride")
 	a.gear.equipped[0] = 0
 	a.reset()
 
@@ -280,12 +280,14 @@ func check_relics():
 		total += ranks.size()
 		if ranks.slice(0,old_ranks[slot].size())!=old_ranks[slot]: valid=false
 		var pending = []
-		for i in ranks.count(0):
+		var pool = a.Gear.RANDOM_POOL[slot]
+		if ranks.slice(pool).any(func(rank): return rank!=0): valid=false
+		for i in ranks.slice(0,pool).count(0):
 			var item = migrated.roll_drop(slot,pending,i%2==1)
-			if ranks[item] or pending.has({"slot":slot,"item":item}): valid=false
+			if item>=pool or ranks[item] or pending.has({"slot":slot,"item":item}): valid=false
 			pending.append({"slot":slot,"item":item})
-	check(valid and total==30,"old saves retain equipment, ranks, settings and progress with all new drops reachable")
-	for item in range(6,12):
+	check(valid and total==34,"old saves retain their ranks, settings, progress and loot pools with Rillhaven gear locked")
+	for item in range(6,a.Gear.SKILLS.size()):
 		a.gear.equipped[0] = item
 		a.reset()
 		a.started = true
@@ -296,6 +298,9 @@ func check_relics():
 		var far = a.dict_mob(a.hero+Vector2(200,0),0,1000)
 		a.mobs = [near,far]
 		for m in a.mobs: m.wait = 10.
+		if item==a.Gear.Weapon.POMMEL: a.cooldown[2] = 10.
+		if item==a.Gear.Weapon.BELL:
+			a.projectile(a.hero+Vector2.RIGHT*115,Vector2.RIGHT,30.,1,a.RED,true)
 		a.cast(1)
 		var first = 1000
 		var pierced = false
@@ -312,6 +317,8 @@ func check_relics():
 			9: valid = valid and far.hp<1000 and first==1000
 			10: valid = valid and near.slow>0 and far.slow>0
 			11: valid = valid and far.hp<1000 and pierced
+			12: valid = valid and far.hp<1000 and is_equal_approx(a.cooldown[2],6.1)
+			13: valid = valid and far.hp==1000 and a.shots.is_empty()
 		check(valid,a.Gear.SKILLS[item]+" applies its special effect")
 	for cape in [3,4]:
 		a.gear.equipped[2] = cape
@@ -338,7 +345,7 @@ func check_battlefield():
 	for fps in [20,30,60,120]:
 		var strikes = true
 		var clean = true
-		for weapon in a.Gear.FAMILIES*2:
+		for weapon in a.Gear.SKILLS.size():
 			if weapon%a.Gear.FAMILIES>=4: continue
 			a.gear.equipped[0] = weapon
 			for row in 16:
@@ -608,7 +615,7 @@ func run():
 	root.add_child(a)
 	a.set_process(false)
 	var cast3d = a.stage3d
-	check(a.frames.skeleton.size()==259 and cast3d.models.size()==65,"all rig poses and meshes are present")
+	check(a.frames.skeleton.size()==259 and cast3d.models.size()==87,"all rig poses and meshes are present")
 	check_camera()
 	check_grips()
 	check_views()
@@ -617,7 +624,7 @@ func run():
 		for i in a.Gear.NAMES[kind].size():
 			for key in [["weapon"],["chest","skirt","shoulder"],["cape"],["shin","knee","boot"],["helm"]][kind]:
 				if not cast3d.models.has(key+str(i)): valid=false
-	check(valid,"all 30 items have their own 3D parts")
+	check(valid,"all 34 items have their own 3D parts")
 	valid = true
 	for state in ["cut","return","drive","sweep","hew","draw","cast"]:
 		for tick in 25:
@@ -756,7 +763,7 @@ func run():
 	touch(0,Vector2(860,45)+a.top_right)
 	var idx = 1
 	while idx<12 and a.gear.ranks[0][idx]==0: idx+=1
-	if idx>=6: touch(0,a.BAG_OFFSET+Vector2(710,131))
+	if idx>=6: touch(0,a.BAG_OFFSET+Vector2(620,131))
 	touch(0,a.BAG_OFFSET+Vector2(600,172+(idx%6)*49))
 	check(idx<12 and a.gear.equipped[0]==idx,"equip dropped weapon")
 	var reader = a.Gear.new()
@@ -767,7 +774,7 @@ func run():
 	check(a.screen=="lost","defeat")
 	touch(0,Vector2(480,335))
 	check(a.screen=="" and a.hp==a.gear.max_hp() and a.gear.equipped[0]==idx,"retry retains equipment")
-	for k in 12:
+	for k in a.Gear.SKILLS.size():
 		a.gear.equipped[0] = k
 		a.gear.equipped[2] = k%5
 		a.reset()
@@ -806,7 +813,7 @@ func run():
 	a.menu_click(Vector2(650,222))
 	check(not a.pending and a.swing==0 and a.cooldown[0]==0,"swapping weapons clears a pending windup")
 	a.change_screen("")
-	for k in 12:
+	for k in a.Gear.SKILLS.size():
 		a.gear.equipped[0] = k
 		a.reset()
 		a.started = true

@@ -388,7 +388,7 @@ func paint(a,m,foreground=false):
 		else:
 			slant = (.105*gust+.045*m.vigor+.54*m.bend)*(1.-charred)
 		height = (1.-.53*m.squash)*(1.-.78*charred)
-	elif m.name in CIVIC or m.name in HEADLAND:
+	elif m.name=="cider" or m.name in CIVIC or m.name in HEADLAND:
 		opacity = .11 if foreground else 1.
 	elif m.name in ["gate","pillar","watchman","altar"]:
 		# Several carved surfaces can overlap the same pixel. Lower
@@ -413,7 +413,7 @@ func paint(a,m,foreground=false):
 	if m.key in a.facets:
 		var bob = m.name=="skiff" and not a.gear.reduced_motion
 		var swell = sin(t*1.83+p.x*.03) if bob else 0.
-		var sheet = a.HARVEST if m.name=="mill" else (a.HEADLAND if m.name in HEADLAND else a.CIVIC)
+		var sheet = a.HOUSES if m.name=="cider" else a.HARVEST if m.name=="mill" else (a.HEADLAND if m.name in HEADLAND else a.CIVIC)
 		a.draw_set_transform(p+Vector2(0,swell*2.7),swell*.013,Vector2.ONE*m.scale)
 		a.draw_mesh(a.facets[m.key],sheet,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 	elif m.key in a.scenery:
@@ -549,7 +549,7 @@ func paint(a,m,foreground=false):
 					var pulse = .5+.5*sin(t*2.5+i*PI*.25)
 					a.draw_line(q+v*18.,q+v*(25.+pulse*9.),Color(c,.45*pulse*clearance),1.5)
 					a.diamond(q+v*26.,1.4,Color(a.CREAM,.77*pulse*clearance))
-			elif area!=World.PROLOGUE:
+			elif area!=World.PROLOGUE and (area!=World.RILL or a.world.destination==p):
 				var caption = q-Vector2(0,37)
 				var room = smoothstep(49.,85.,((caption-a.hero+Vector2(0,55))*Vector2(.81,1.)).length())
 				a.label(caption,"Light shrine",15,Color(a.CREAM,room*clearance))

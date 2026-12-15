@@ -3,6 +3,7 @@ extends Node2D
 signal home_requested
 var on_title = false
 
+const Bestiary = preload("res://bestiary.gd")
 const Patrol = preload("res://patrol.gd")
 const Arms = preload("res://arms.gd")
 const Gear = preload("res://gear.gd")
@@ -124,6 +125,7 @@ var started = false
 var news = ""
 var notice = 0.
 var unread = false
+var last_pickup = Vector2i.ZERO
 var echo_timer = 0.
 var dash = Vector2.ZERO
 var dash_time = 0.
@@ -190,7 +192,7 @@ func resume_journey():
 		var p = world.PLANE*point
 		if p in world.data.caches: world.opened.append(p)
 	world.unlocked = journey.unlocked
-	if area==world.PROLOGUE:
+	if area in [world.PROLOGUE,world.RILL]:
 		world.seek_lesson(journey.get("lesson",0),hero)
 	elif area==world.MEADOW:
 		world.unlocked = true
@@ -301,7 +303,7 @@ func follow(dt):
 				reveal = 0.
 				break
 	gate_view = lerpf(gate_view,reveal,1.-exp(-dt*6.) if dt else 1.)
-	var framing = Vector2(hero.x-CENTER.x, maxf(hero.y-470.,world.data.exit.y-412.))
+	var framing = Vector2(hero.x-CENTER.x, maxf(hero.y-456.,world.data.exit.y-412.))
 	aim = aim.lerp(framing,gate_view)
 	focus_point = focus_point.lerp(aim,1.-exp(-dt*9.) if dt else 1.)
 	# Keep the boots above the bottom edge even during a sudden reversal.
@@ -314,7 +316,7 @@ func follow(dt):
 	position = extra-camera
 
 func populate():
-	if area in [world.MEADOW,world.PROLOGUE]: return
+	if area in [world.MEADOW,world.PROLOGUE,world.RILL]: return
 	# The Sunmeads are a respite. Aurelis is the third combat region.
 	var difficulty = 1.6 if area==world.CITY else float(area)
 	var health_scale = 1.+difficulty*.36+gear.cycle*.44
@@ -344,6 +346,9 @@ func open_chest(p,part,item,boss):
 	collect({"slot":part,"item":item,"boss":boss})
 
 func travel():
+	if area==world.RILL:
+		world.CiderRoad.travel(self)
+		return
 	if area==world.PROLOGUE:
 		strand.travel(self)
 		return
@@ -443,9 +448,16 @@ func change_screen(s):
 	stick = Vector2.ZERO
 	if area==world.PROLOGUE and s=="map": strand.read_map = true
 	if s == "bag":
-		if area==world.PROLOGUE and world.lesson==5 and unread: slot = 0
+		# Show a new reward even if its weapon lives on another page.
+		# A second tap on the row is still needed to equip it.
 		inspected = -1
-		page = int(gear.equipped[slot]/Gear.PAGE_SIZE)
+		if area==world.RILL and unread:
+			slot = last_pickup.x
+			inspected = last_pickup.y
+		elif area==world.PROLOGUE and world.lesson==5 and unread:
+			slot = 0
+			inspected = Gear.Weapon.FROSTBRAND
+		page = int((inspected if inspected>=0 else gear.equipped[slot])/Gear.PAGE_SIZE)
 		unread = false
 	queue_redraw()
 
@@ -476,7 +488,7 @@ func menu_click(p):
 			queue_redraw()
 		elif slot==0 and Rect2(442,111,354,42).has_point(p):
 			inspected = -1
-			page = int((p.x-442)/177)
+			page = int((p.x-442)/Gear.TAB_WIDTH)
 			sound.ui("select",1.+page*.12)
 			queue_redraw()
 		elif Rect2(442,155,354,49*Gear.PAGE_SIZE).has_point(p):
@@ -669,9 +681,9 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 	fx("text",Vector2(m.p.x,m.p.y-(86 if m.k!=3 else 136)),GOLD if crit else Color.WHITE,.51,str(dmg)+("!" if crit else ""),Vector2(randf_range(-24,24),-56))
 	sparks(point,GOLD if crit else element,5)
 	if m.hp <= 0:
-		fx("ashes",m.p,GOLD,.42,[m.k,m.p.angle_to_point(hero)])
+		fx("ashes",m.p,GOLD,.42,[m.k,m.p.angle_to_point(hero),m.get("species",-1)])
 		sparks(m.p-Vector2(0,39),VIOLET if area==1 else GOLD,15)
-		if m==guardian:
+		if m==guardian and area!=world.RILL:
 			world.unlocked = true
 			world.last_cell = Vector2i(-1,-1)
 			sound.emit_at("gate",m.p)
@@ -683,7 +695,9 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 			sound.ui("level")
 			hp = gear.max_hp()
 			fx("text",hero-Vector2(0,80),GOLD,1.3,"LEVEL "+str(level),Vector2(0,-30))
-		if m.k == 3 or (area!=world.PROLOGUE and gear.kills%3==1):
+		if area==world.RILL:
+			world.CiderRoad.defeat(self,m)
+		elif m.k == 3 or (area!=world.PROLOGUE and gear.kills%3==1):
 			var part = 0 if gear.kills==1 or m.k==3 else randi()%5
 			var item = gear.regent_drop(drops) if area==world.CITY and m==guardian else gear.roll_drop(part,drops,m.k==3)
 			spawn_drop(m.p,part,item,m.k==3)
@@ -730,8 +744,9 @@ func advance_drop(d,dt):
 func collect(d):
 	# A king stays defeated once the hero claims the reward.
 	if d.boss and world.unlocked and area!=world.MEADOW: remember_journey(false)
-	news = gear.drop(d.slot,d.item,d.boss)
+	news = d.banked if d.has("banked") else gear.drop(d.slot,d.item,d.boss)
 	unread = true
+	last_pickup = Vector2i(d.slot,d.item)
 	notice = 2.
 	sound.ui("take"+str(Gear.TIERS[d.slot][d.item]))
 	drops.erase(d)
@@ -869,6 +884,7 @@ func cast(index, press=false, queued_age=INF):
 		chain_left = .81
 	clip = BASIC_CLIPS[weapon][combo]
 	if index==1 and weapon<4: clip = ["drive","hew","drive","sweep"][weapon]
+	if index==1 and item==Gear.Weapon.POMMEL: clip = "cut"
 	if index==2: clip = "cast"
 	duration = [delay[0],.35,.41][index]
 	swing = duration
@@ -1029,7 +1045,8 @@ func sweep_melee(previous_root,dt):
 	var stroke = clip=="drive"
 	var heavy = attack_weapon==3 or combo==0
 	var tint = [Color("ffdaa2"),ICE,Color("fff3dc"),Color("ffb778"),VIOLET,GOLD,
-		Color("ff90aa"),Color("ff9c5e"),Color("85ebff"),Color("d4a1ff")][attack_item]
+		Color("ff90aa"),Color("ff9c5e"),Color("85ebff"),Color("d4a1ff"),ICE,GOLD,
+		Color("ffadc9"),Color("ffcb86")][attack_item]
 	for j in windup+follow_through:
 		var t = split
 		if j+1<windup: t = lerpf(start,split,float(j+1)/windup)
@@ -1127,6 +1144,31 @@ func relic_skill(dir):
 			for lane in [-1,0,1]:
 				launch(dir,720.,power*2.1,GOLD,lane,attack_item)
 
+		Gear.Weapon.POMMEL:
+			var blush = Gear.BLOSSOM
+			var caught = 0
+			fx("petals",hero,blush,.62,attack_dir)
+			for m in mobs:
+				if m.hp<=0 or hero.distance_to(m.p)>208. or dir.dot(hero.direction_to(m.p))<.25: continue
+				if not world.clear_line(hero,m.p): continue
+				hit(m,power*2.85,90.,blush)
+				caught += 1
+			var saved = minf(cooldown[2],minf(3.,1.5*caught))
+			if saved>0.:
+				cooldown[2] -= saved
+				fx("text",hero-Vector2(0,110),blush,.72,"Cape -%.1fs"%saved,Vector2.UP*29.)
+		Gear.Weapon.BELL:
+			var copper = Gear.COPPER
+			var radius = 182.
+			fx("vespers",hero,copper,.75,radius)
+			for m in mobs:
+				if m.hp>0 and hero.distance_to(m.p)<radius and world.clear_line(hero,m.p):
+					hit(m,power*2.65,250.,copper)
+			for shot in shots.duplicate():
+				if shot.enemy and shot.p.distance_to(hero)<radius and world.clear_line(hero,shot.p):
+					sparks(shot.p+Vector2.UP*shot.lift,copper,6)
+					shots.erase(shot)
+
 func update_fields(dt):
 	for field in fields.duplicate():
 		field.t -= dt
@@ -1191,7 +1233,7 @@ func skirt_caches(start):
 		hero = world.move(start,(hero-start)+normal*lift+tangent*slide)
 
 func advance_hero(input,dt):
-	var speed = (162+gear.bonus(3,gear.equipped[3]))*(1.-.19*wading.depth/wading.MAX_DEPTH)
+	var speed = gear.movement_speed(wading.depth/wading.MAX_DEPTH)
 	# Integrate the ramp, including a partial frame at the target speed.
 	var acceleration = 2350. if input.is_zero_approx() else 1940.
 	if velocity.dot(input)<0.: acceleration = 2760.
@@ -1427,6 +1469,9 @@ func enemy_turn(m,dt):
 		if m.wind<=0:
 			m.recover = .29 if m.k==3 else .22
 			sound.emit_at("attack"+str(m.k),m.p,0.,1.,.07,2)
+			if m.has("species"):
+				Bestiary.release(self,m)
+				return
 			var damage = [10,8,13,22][m.k]+(5 if area==world.CITY else area*3)+gear.cycle*2
 			if area==world.PROLOGUE: damage = [5,5,8][m.k]
 			if m.k==2:
@@ -1459,7 +1504,7 @@ func enemy_turn(m,dt):
 		m.repath = .32
 		m.via = hero if visible or world.clear_line(m.p,hero) else world.waypoint(m.p,world.path(m.p,hero),6)
 		m.slot = formation.flank(self,m) if m.k<2 and visible and distance<176. else Vector2.ZERO
-	var reach = formation.REACH[m.k]
+	var reach = Bestiary.reach(m) if m.has("species") else formation.REACH[m.k]
 	var ready = distance<=reach and visible
 	if m.k<2 and m.slot!=Vector2.ZERO:
 		# A foe already in contact can commit immediately. Give arrivals
@@ -1470,7 +1515,8 @@ func enemy_turn(m,dt):
 		if m.wait <= 0 and can_telegraph(m):
 			m.aim = hero
 			m.dir = m.p.angle_to_point(m.aim)
-			m.wind = .74 if m.k==3 else .51
+			if m.has("species"): Bestiary.commit(self,m)
+			else: m.wind = .74 if m.k==3 else .51
 			sound.emit_at("warn"+str(m.k),m.p,-5.,1.,.12)
 		return
 	var speed = [45,79,38,56][m.k]*(.28 if m.slow>0 else 1.)

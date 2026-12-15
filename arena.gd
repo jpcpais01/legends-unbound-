@@ -2,6 +2,8 @@ extends "res://battle.gd"
 
 const Breezes = preload("res://breezes.gd")
 const HEADLAND = preload("res://art/headland.png")
+const HOUSES = preload("res://art/rillhouses.png")
+const RILL_CHART = preload("res://art/rillhaven_chart.png")
 const COAST_CHART = preload("res://art/strand_chart.png")
 const CIVIC = preload("res://art/civic.png")
 const RELIEF = preload("res://art/relief.png")
@@ -12,7 +14,7 @@ var facets = {}
 const HARVEST = preload("res://art/harvest.png")
 const GROVE = preload("res://art/grove.png")
 const Startup = preload("res://startup.gd")
-const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/vault_light.png"),preload("res://art/sunmeads_light.png"),preload("res://art/aurelis_light.png"),preload("res://art/strand_light.png")]
+const LIGHT_FIELDS = [preload("res://art/reach_light.png"),preload("res://art/vault_light.png"),preload("res://art/sunmeads_light.png"),preload("res://art/aurelis_light.png"),preload("res://art/strand_light.png"),preload("res://art/rillhaven_light.png")]
 var ui_offset = Vector2.ZERO
 var drawing_ui = false
 var loaded_area = -1
@@ -40,7 +42,7 @@ func install(data):
 	scenery = preload("res://relief.gd").upload(data.masonry)
 	frames = data.frames
 	world = data.world
-	facets = preload("res://facets.gd").build(world.atlas,[HARVEST.get_size(),HEADLAND.get_size(),CIVIC.get_size()])
+	facets = preload("res://facets.gd").build(world.atlas,[HARVEST.get_size(),HEADLAND.get_size(),CIVIC.get_size(),HOUSES.get_size()])
 	grove = data.grove
 	sound.bank = data.bank
 	sound.songs = data.songs
@@ -106,7 +108,7 @@ func update_map():
 			landscape.finish()
 	else:
 		landscape = null
-		vault = load(["","res://art/vault.png","res://art/sunmeads.png","res://art/aurelis.png","res://art/strand.png"][area])
+		vault = load(["","res://art/vault.png","res://art/sunmeads.png","res://art/aurelis.png","res://art/strand.png","res://art/rillhaven.png"][area])
 	var span = vault.get_size() if vault else landscape.span
 	ground.queue_redraw()
 	var spans = PackedVector4Array()
@@ -229,6 +231,9 @@ func _draw():
 	var held = current_pose(gear.equipped[0])
 	draw_hero(true,held,actors)
 	for m in mobs:
+		if m.has("species") and m.wind>0.:
+			Bestiary.warning(self,m)
+			continue
 		if m.k==3 and m.surge>0.: warn_surge(m)
 		if m.wind>0:
 			if m.k==2:
@@ -250,8 +255,19 @@ func _draw():
 					var w = v.orthogonal()*5.
 					draw_polyline(PackedVector2Array([wing-w,tip,wing+w]),Color("ffb68a"),2.)
 	for f in effects:
-		if f.kind == "ashes":
-			var tile = stage3d.creature(self,f.extra[0],f.extra[1],clock,"recoil",1.-f.t/f.life,[.92,.77,.94,1.27][f.extra[0]])
+		if f.kind=="rootburst":
+			var age = 1.-f.t/f.life
+			var growth = smoothstep(0.,.24,age)*(1.-smoothstep(.54,1.,age))
+			if growth>.05:
+				for i in 3:
+					var root = f.p+Vector2.from_angle(f.extra+i*TAU/3.)*19.
+					magic.queue(actors,"briar",root,0.,f.extra+i,Vector2.ONE*growth,0.,1.-age*age)
+		elif f.kind=="upwelling":
+			Bestiary.pool(self,f.p,1.-f.t/f.life)
+		elif f.kind=="ashes":
+			var species = f.extra[2] if f.extra.size()>2 else -1
+			var tile = stage3d.creature(self,f.extra[0],f.extra[1],clock,"recoil",1.-f.t/f.life,
+					Patrol.SCALE[f.extra[0]],null,species)
 			var a = f.t/f.life
 			var at = f.p-Vector2(0,26*(1-a))
 			cast_piece(tile,at,Color(.52,.34,.27,a*.68),1.,(1-a)*.49)
@@ -316,16 +332,17 @@ func _draw():
 	draw_at(Vector2.ZERO)
 	if screen!="pause" and (not overlooking or screen!=""): hud()
 	if screen: menu()
-	elif area==world.PROLOGUE:
+	elif area==world.PROLOGUE or (area==world.RILL and arrival>0.):
+		var first = area==world.RILL
 		if arrival>0.:
 			var alpha = smoothstep(0.,.61,arrival)*(1.-smoothstep(3.35,3.8,arrival))
 			draw_at(Vector2(480,top_left.y+130))
 			var shape = PackedVector2Array([Vector2(-218,0),Vector2(-176,-45),Vector2(176,-45),Vector2(218,0),Vector2(176,45),Vector2(-176,45),Vector2(-218,0)])
 			draw_colored_polygon(shape,Color(INK,alpha*.8))
 			draw_polyline(shape,Color(GOLD,alpha),1.5,true)
-			label(Vector2(0,-29),"P R O L O G U E",11,Color(GOLD,alpha))
-			label(Vector2(0,-3),"Starfall Strand",28,Color(CREAM,alpha),true)
-			label(Vector2(0,25),"Follow the swallow. Rekindle the beacon.",15,Color(GOLD,alpha))
+			label(Vector2(0,-29),"C H A P T E R   I" if first else "P R O L O G U E",11,Color(GOLD,alpha))
+			label(Vector2(0,-3),"Rillhaven" if first else "Starfall Strand",28,Color(CREAM,alpha),true)
+			label(Vector2(0,25),"Three bridges. A silent bell. A river rising." if first else "Follow the swallow. Rekindle the beacon.",15,Color(GOLD,alpha))
 		else: strand.ribbon(self)
 	elif arrival>0. and area==world.CITY and not gear.reduced_motion: arrival_view()
 	elif arrival>0.:
@@ -402,14 +419,19 @@ func monster(m,shadow_pass):
 		col *= [Color(1.18,1.04,.81),Color(1.22,.93,1.27),Color(.82,.93,1.33)][k]
 	if area==1 and k==3: col *= Color(1.35,.76,1.17)
 	if area==world.CITY and k==3: col *= Color(1.36,1.15,.84)
+	var species = m.get("species",-1)
+	if species==Bestiary.ABBESS: lift = 9.+4.*sin(t*2.7)
 	var point = m.p-Vector2(0,lift)
 	if m.wind>0 or m.recover>0:
 		state = "strike"
-		var wind = maxf(0.,m.wind)/(.74 if k==3 else .51)
+		var wind = maxf(0.,m.wind)/m.get("warning_time",.74 if k==3 else .51)
 		var recovery = maxf(m.recover/(.29 if k==3 else .22),0.)
 		u = .625*(1.-wind) if m.wind>0 else 1.-.375*recovery
 		point += Vector2.from_angle(facing)*(12.*smoothstep(.31,.625,u)*(1.-smoothstep(.625,1.,u))-sin(wind*PI)*8.)
-		col *= Color(1.+.62*(1.-wind),1.,.96)
+		if species==Bestiary.ABBESS:
+			col *= Color(.78,1.+.11*(1.-wind),1.24)
+		else:
+			col *= Color(1.+.62*(1.-wind),1.,.96)
 	var flinch = clampf(m.flash/.125,0.,1.)
 	col += Color(.76,.59,.42,0)*pow(flinch,3)
 	if flinch>0.:
@@ -418,7 +440,7 @@ func monster(m,shadow_pass):
 			u = 1.-flinch
 		point += m.reaction*sin(flinch*PI)*(4. if k==3 else 8.)
 	if shadow_pass or not m.has("portrait"):
-		m.portrait = stage3d.creature(self,k,facing,t,state,u,z,m.patrol)
+		m.portrait = stage3d.creature(self,k,facing,t,state,u,z,m.patrol,species)
 	if shadow_pass:
 		shadow(m.p,[19,22,22,37][k])
 		cast_silhouette(m.portrait,m.p,point,.35 if k!=1 else .24)
@@ -458,7 +480,8 @@ func monster(m,shadow_pass):
 			draw_colored_polygon(PackedVector2Array([base-side,tip,base-dir*6.]),CREAM)
 	cast_piece(m.portrait,point,col)
 	if m.hp<m.max and k!=3:
-		var p = point+Vector2(-20,-[87.,64.,98.,118.][k]*z-7)
+		var height = [99.,90.,111.][species] if species>=0 else [87.,64.,98.][k]
+		var p = point+Vector2(-20,-height*z-7)
 		draw_rect(Rect2(p-Vector2.ONE,Vector2(42,5)),INK)
 		draw_rect(Rect2(p,Vector2(40*float(m.hp)/m.max,3)),RED)
 
@@ -764,7 +787,8 @@ func draw_controls():
 		if i==0: weapon_icon(p,e[0],56.)
 		else:
 			var tint = Color.WHITE if pressed else Color(.88,.86,.81,.82*opacity)
-			emblem(p,r*1.24,e[0] if i==1 else 12+e[2],tint)
+			var kind = 0 if i==1 else 2
+			emblem(p,r*1.24,Gear.emblem_index(kind,e[kind]),tint)
 		if cooldown[i]>0 and delay[i]>0.:
 			var recharge = clampf(1.-cooldown[i]/delay[i],0.,1.)
 			draw_circle(p,r,Color(INK,.58 if i else .29),true,-1.,true)
@@ -778,6 +802,7 @@ func draw_controls():
 
 func route_caption():
 	if world.pinned in world.data.caches: return "Treasure"
+	if area==world.RILL: return world.CiderRoad.cue(self)
 	if world.unlocked: return "Enter the gate"
 	var city = area==world.CITY
 	var progress = world.lit.size()
@@ -841,7 +866,7 @@ func hud():
 	draw_controls()
 	if guardian!=null and guardian.hp>0 and hero.distance_to(guardian.p)<470.:
 		var title = "The Sun Regent" if area==world.CITY else ("Hollow King" if area else "Briar King")
-		draw_objective(title,"",Vector2.ZERO,float(guardian.hp)/guardian.max)
+		draw_objective(guardian.get("title",title),"",Vector2.ZERO,float(guardian.hp)/guardian.max)
 	elif notice>0.:
 		draw_objective("",news)
 	elif area==world.MEADOW:
@@ -854,9 +879,10 @@ func hud():
 
 func overview():
 	panel(Rect2(156,21,648,498))
-	if area==world.PROLOGUE: draw_texture_rect(COAST_CHART,Rect2(160,59,640,420),false)
+	if area==world.RILL: draw_texture_rect(RILL_CHART,Rect2(160,59,640,420),false)
+	elif area==world.PROLOGUE: draw_texture_rect(COAST_CHART,Rect2(160,59,640,420),false)
 	else: draw_texture_rect_region(CHARTS,Rect2(160,59,640,420),Rect2(0,area*840,1280,840))
-	label(Vector2(480,45),["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starfall Strand"][area],23,CREAM,true)
+	label(Vector2(480,45),["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starfall Strand","Rillhaven"][area],23,CREAM,true)
 	label(Vector2(775,45),"×",26)
 	for bridge in world.data.bridges:
 		var start = world.chart_point(world.PLANE*Vector2(bridge[0],bridge[2]))
@@ -881,6 +907,9 @@ func overview():
 		var spot = world.chart_point(world.route[i])
 		draw_circle(spot,3.,Color(INK,.79))
 		draw_circle(spot,1.65,CREAM)
+	if area==world.RILL:
+		world.CiderRoad.chart(self)
+		return
 	if area==world.PROLOGUE:
 		strand.chart(self)
 		return
@@ -963,10 +992,10 @@ func menu():
 		label(Vector2(801,91),"×",28)
 		label(Vector2(331,141),"Equipped",19,GOLD,true)
 		if slot==0:
-			for i in 2:
-				var p = Vector2(442+i*177,114)
-				panel(Rect2(p,Vector2(174,35)),Color("53402e") if page==i else NAVY)
-				label(p+Vector2(87,17),["Arsenal","Relic weapons"][i],16,CREAM if page==i else Color("c2c8ce"))
+			for i in Gear.WEAPON_PAGES.size():
+				var p = Vector2(442+i*Gear.TAB_WIDTH,114)
+				panel(Rect2(p,Vector2(Gear.TAB_WIDTH-3,35)),Color("53402e") if page==i else NAVY)
+				label(p+Vector2(Gear.TAB_WIDTH*.5,17),Gear.WEAPON_PAGES[i],16,CREAM if page==i else Color("c2c8ce"))
 		else:
 			label(Vector2(620,135),"Choose "+Gear.SLOTS[slot],18,GOLD,true)
 		for s in 5:
@@ -989,7 +1018,7 @@ func menu():
 				draw_rect(Rect2(p,Vector2(354,45)),Color(tint,.08))
 				draw_rect(Rect2(p,Vector2(354,45)),Color(tint,.78),false,1.)
 			if slot in [0,2]:
-				emblem(p+Vector2(232,22),22,i if slot==0 else i+12)
+				emblem(p+Vector2(232,22),22,Gear.emblem_index(slot,i))
 			draw_rect(Rect2(p,Vector2(3,45)),tint)
 			gear_icon(p+Vector2(25,21),slot,i,1.08)
 			label(p+Vector2(122,13),Gear.NAMES[slot][i]+("  +"+str(r) if r else ""),14,tint)
@@ -1000,6 +1029,8 @@ func menu():
 			label(p+Vector2(295,13),Gear.RARITY[tier],12,tint)
 			label(p+Vector2(295,31),("Active" if active else "Equip") if r else "Locked",13,CREAM if r else Color.LIGHT_SLATE_GRAY)
 		var tip = "Chests and guardians favor rare finds. Duplicates raise rank."
+		if slot==3 and inspected==Gear.MILLRACE:
+			tip = "Millrace Boots halve the speed you lose while wading."
 		if slot in [0,2]:
 			tip = "Tap an item to see its ability. Unlocked items equip on tap."
 			if inspected>=0:

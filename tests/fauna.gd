@@ -18,6 +18,9 @@ func _initialize():
 	for region in Fauna.RUNS:
 		w.begin(region,false)
 		a.area = region
+		var camps = w.data.packs
+		if region==w.RILL:
+			camps = w.CiderRoad.PACKS.keys().map(func(i): return w.data.nodes[w.CiderRoad.STOPS[i]])
 		for run in Fauna.RUNS[region]:
 			var center = w.PLANE*Vector2(run.x,run.y)
 			var lane = w.PLANE.basis_xform(Vector2(run.z,run.w))
@@ -26,7 +29,7 @@ func _initialize():
 				var p = center+lane*(i/150.)
 				if not w.walkable(p) or w.wet(p): safe = false
 				if region==w.PROLOGUE and preload("res://tracks.gd").surface(w,p)!="s": safe = false
-				for point in w.data.packs:
+				for point in camps:
 					if p.distance_to(point)<200.: safe = false
 			check(safe,"clear of water and camps on both sides of %s"%center)
 		f.reset()

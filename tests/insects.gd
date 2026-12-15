@@ -34,7 +34,7 @@ func check(ok,msg):
 func _initialize():
 	var a = Recorder.new()
 	var grove = preload("res://grove.gd").new()
-	for area in [0,1,2,3,4]:
+	for area in a.world.regions.size():
 		a.area = area
 		a.world.begin(area,false)
 		grove.load_region(a.world)

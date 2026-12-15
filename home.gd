@@ -8,8 +8,8 @@ var updates = Updates.new()
 # Turn this off to restore direct Begin Journey / Resume after playtesting.
 const MAP_PICKER = true
 const REGIONS = preload("res://art/regions.png")
-const MAP_NAMES = ["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starfall Strand"]
-const MAP_ORDER = [4,0,1,2,3]
+const MAP_NAMES = ["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starfall Strand","Rillhaven"]
+const MAP_ORDER = [5,4,0,1,2,3]
 const RESUME = -1
 const RETURN_TO_SAVE = -2
 const BACK = -3
@@ -257,15 +257,15 @@ func enter_region():
 		if not returning and gear.journey: arena.resume_journey()
 	else:
 		var profile = gear.campaign if gear.campaign else gear
-		var test_run = start_choice>=0 and (start_choice not in [0,arena.world.PROLOGUE] or not profile.journey.is_empty())
-		gear = profile.practice_copy() if test_run else profile
+		var test_run = start_choice>=0 and (start_choice not in [arena.world.RILL,arena.world.PROLOGUE,0] or not profile.journey.is_empty())
+		gear = profile.practice_copy(start_choice==arena.world.RILL) if test_run else profile
 		arena.gear = gear
 		if start_choice==RETURN_TO_SAVE:
 			arena.resume_journey()
 		else:
 			arena.area = start_choice
 			arena.reset()
-			if arena.area in [arena.world.MEADOW,arena.world.CITY,arena.world.PROLOGUE]: arena.arrival = 3.8
+			if arena.area in [arena.world.MEADOW,arena.world.CITY,arena.world.PROLOGUE,arena.world.RILL]: arena.arrival = 3.8
 			arena.remember_journey()
 		arena.unread = false
 	start_choice = RESUME
@@ -390,9 +390,10 @@ func map_rows():
 			else:
 				rows.append(Rect2(-170,y-51,340,43))
 		else:
-			var height = (59 if action==4 else 54) if has_resume else (68 if action==4 else 62)
+			var height = 44 if has_resume else 52
+			if action==arena.world.RILL: height += 6
 			rows.append(Rect2(-170,y,340,height))
-			y += height+6
+			y += height+5
 	return rows
 
 func buttons():
@@ -467,6 +468,7 @@ func activate(index):
 			focus = 0
 			arena.sound.ui("open")
 		else:
+			if not returning and not gear.journey: start_choice = arena.world.RILL
 			transition(View.PLAY)
 	elif index==1:
 		transition(View.VAULT)
@@ -794,6 +796,23 @@ func postcard(at,region):
 				var p = at+Vector2(253.+i*5.2,51.+t*4.+sin(i*.67)*2.)
 				draw_line(p,p+Vector2(5.,-.8),Color("e7fffb",sin(t*PI)),1.2)
 
+		5:
+			# Swallows wheel over the orchard while the river catches the sun.
+			glow(at+Vector2(228,19),21.,Color("ffd573",.32+.14*cos(clock*2.)))
+			for i in 4:
+				var t = fposmod(clock*.083+i*.123,1.)
+				var p = at+Vector2(247.-65.*t,11.+6.*sin(i+5.*t))
+				Birds.distant(self,p,Vector2.LEFT,clock,i+2,.5+.06*i,sin(t*PI))
+			for i in 19:
+				var t = clock*2.4+i*1.65
+				var glint = .5+.5*sin(t)
+				var p = at+Vector2(226.+8.*sin(i*4.1)+cos(t),43.+i*1.2)
+				draw_line(p,p+Vector2(1.+6.*glint,0),Color(PALE,glint*.93))
+			for i in 7:
+				var t = fposmod(clock*.21+i*.143,1.)
+				var p = at+Vector2(287.+i*6.-t*22.+3.*sin(7.*t+i),24.+39.*t)
+				draw_line(p,p+Vector2(2.2*sin(17.*t),1.5),Color("ffc6a4",sin(t*PI)),1.6)
+
 func map_menu(anchor,zoom):
 	var at = Vector2.ZERO
 	var choices = map_choices()
@@ -840,11 +859,13 @@ func map_menu(anchor,zoom):
 			var line_at = rect.position+Vector2(15,rect.size.y*.5-5.)
 			draw_string(FACE,line_at+Vector2(0,1),MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
 			draw_string(FACE,line_at,MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,18,PALE)
-			var detail = ["Test  ·  Ancient shrines","Test  ·  The Hollow King","Test  ·  Open countryside","Test  ·  The Sun Regent","Test  ·  Tutorial"][action]
+			var detail = ["Test  ·  Ancient shrines","Test  ·  The Hollow King","Test  ·  Open countryside","Test  ·  The Sun Regent","Test  ·  Tutorial","Test  ·  Starter gear"][action]
 			if not profile.journey:
-				if action==4: detail = "Campaign  ·  Tutorial"
-				if action==0: detail = "Campaign  ·  Skip tutorial"
-			draw_string(ThemeDB.fallback_font,line_at+Vector2(0,22),detail,HORIZONTAL_ALIGNMENT_LEFT,-1,14,GOLD)
+				if action==arena.world.RILL: detail = "Campaign  ·  Start here"
+				if action==arena.world.PROLOGUE: detail = "Campaign  ·  Tutorial"
+				if action==0: detail = "Campaign  ·  Skip ahead"
+			var spacing = 19 if has_resume else 21
+			draw_string(ThemeDB.fallback_font,line_at+Vector2(0,spacing),detail,HORIZONTAL_ALIGNMENT_LEFT,-1,14,GOLD)
 		else:
 			plate(center,rect.size*.5,10,trim)
 			plate(center,rect.size*.5-Vector2(1.5,1.5),9,Color("402931" if active else "141d2e"))

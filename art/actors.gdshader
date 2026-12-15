@@ -189,7 +189,7 @@ void vertex() {
 	}
 	// Project each textured return around its own wall seam. Lock the
 	// footings to baked steps and contact shadows as the camera travels.
-	if (abs(COLOR.r-210./255.)<.003 && (abs(TEXTURE_PIXEL_SIZE.x-1./2048.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./1920.)<.000001)) {
+	if (abs(COLOR.r-210./255.)<.003 && (abs(TEXTURE_PIXEL_SIZE.x-1./1024.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./2048.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./1920.)<.000001)) {
 		float turn = clamp((MODEL_MATRIX[3].x-origin.x-eye.x)/1050.,-.76,.76);
 		float lift = COLOR.b*850.;
 		float side = COLOR.g*384.-255.;
@@ -241,9 +241,9 @@ vec4 foreground(vec4 surface) {
 	if (figure.a<.5) return surface;
 	float side = texelFetch(hero_pose,uv+ivec2(1,0),0).a+texelFetch(hero_pose,uv-ivec2(1,0),0).a;
 	float vert = texelFetch(hero_pose,uv+ivec2(0,1),0).a+texelFetch(hero_pose,uv-ivec2(0,1),0).a;
-	vec3 ink = mix(vec3(.045,.054,.107),vec3(.61,.45,.26),figure.g*figure.g);
-	surface.rgb = mix(surface.rgb,ink,.68);
-	if (side+vert<3.5) surface.rgb = vec3(1.,.823,.485);
+	vec3 ink = mix(vec3(.037,.062,.105),vec3(.98,.65,.25),figure.g*.72);
+	surface.rgb = mix(surface.rgb,ink,.94);
+	if (side+vert<3.5) surface.rgb = vec3(1.,.91,.56);
 	return surface;
 }
 
@@ -410,7 +410,7 @@ void fragment() {
 		}
 		COLOR = (kind==3. || kind==5.) ? vec4(c,stone.a) : foreground(vec4(c,stone.a));
 	}
-	else if (textureSize(TEXTURE,0).x == 2048) {
+	else if (textureSize(TEXTURE,0).x == 2048 || relief.x>7.5) {
 		// Aurelis. The baked facets remain crisp as the sun moves over
 		// the tile roofs. Only bright gilding and amber panes catch a glint.
 		vec4 stone = texture(TEXTURE,UV);
@@ -427,6 +427,12 @@ void fragment() {
 		c += (.17+.59*base)*(radiance(world,1.,vec2(0.,.26))+flare_color*flash);
 		vec3 excess = max(c-.75,vec3(0.));
 		c = min(c,vec3(.75))+excess/(1.+excess*3.6);
+		// At Water Abbey the approach runs behind two pitched roofs.
+		// Clear a small window over the knight and nearby attack marks.
+		if (sky_row==5. && tint.a<.99) {
+			float d = length((world-hero_at+vec2(0.,38.))*vec2(1.,.89));
+			stone.a *= mix(.13,1.,smoothstep(66.,158.,d));
+		}
 		COLOR = foreground(vec4(c,stone.a));
 	}
 	else if (textureSize(TEXTURE,0).x == 1920 && tint.b<.5) {

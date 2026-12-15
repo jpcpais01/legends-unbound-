@@ -42,30 +42,35 @@ func run():
 	var initial_room = AudioServer.get_bus_effect(1,0).wet
 	for fps in [20,30,60,120]:
 		var aligned = true
-		for i in 12:
+		for i in a.Gear.SKILLS.size():
+			var voice = str(s.weapon_voice(i))
 			a.gear.equipped[0] = i
 			a.reset()
 			a.started = true
 			a.cast(0)
-			var before = s.next.get("release"+str(i),-1.)
-			if not a.pending or not s.next.has("charge"+str(i)): aligned = false
+			var before = s.next.get("release"+voice,-1.)
+			if not a.pending or not s.next.has("charge"+voice): aligned = false
 			for tick in fps:
 				a._process(1./fps)
-				var fired = s.next.get("release"+str(i),-1.)>before
+				var fired = s.next.get("release"+voice,-1.)>before
 				if fired==a.pending: aligned = false
 				if not a.pending: break
-			if a.pending or not s.next.has("swing"+str(i)): aligned = false
+			if a.pending or not s.next.has("swing"+voice): aligned = false
 			s.age += 1.
 			for v in s.voices: v.stop()
-		check(aligned,"12 windups and releases follow animation contact at %d FPS"%fps)
-	for i in 17:
-		a.gear.equipped[0] = i%12
-		a.gear.equipped[2] = maxi(0,i-12)
+		check(aligned,"14 windups and releases follow animation contact at %d FPS"%fps)
+	var weapons = a.Gear.SKILLS.size()
+	for i in weapons+a.Gear.SUPERS.size():
+		a.gear.equipped[0] = i%weapons
+		a.gear.equipped[2] = maxi(0,i-weapons)
 		a.reset()
 		a.started = true
-		a.cast(1 if i<12 else 2)
+		a.cast(1 if i<weapons else 2)
 		for tick in 9: a._process(1./30.)
-		check(s.next.has("skill"+str(i)),a.Gear.SKILLS[i] if i<12 else a.Gear.SUPERS[i-12])
+		var cue = "skill"+str(i if i<weapons else 12+i-weapons)
+		if i==a.Gear.Weapon.POMMEL: cue = "blossom"
+		if i==a.Gear.Weapon.BELL: cue = "vespers"
+		check(s.next.has(cue),a.Gear.SKILLS[i] if i<weapons else a.Gear.SUPERS[i-weapons])
 		s.age += 1.
 		for v in s.voices: v.stop()
 	for k in 4:
@@ -152,6 +157,10 @@ func run():
 	print("Stone run at 180 px/s: %.1f dBFS RMS, %.1f dBFS peak" % [rms,linear_to_db(peak)])
 	check(rms>-58. and rms<-39. and peak<.095,"running remains audible and leaves room for combat")
 	AudioServer.remove_bus_effect(1,0)
+	a.gear.equipped[1] = 5
+	s.age += 2.
+	s.step(0,180.,false)
+	check(s.next.get("mail",0.)>s.age,"Copper Brigandine triggers a mail contact")
 	var before = s.voices.size()
 	for i in 80: s.emit_at("body0",a.hero,-10.,1.,0.)
 	check(before==24 and before==s.voices.size(),"bounded voice allocation under burst load")

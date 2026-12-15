@@ -4,6 +4,8 @@ const World = preload("res://exploration.gd")
 # Foraging spots in plan coordinates. The last two numbers are the
 # offsets to cover, in either direction, along a clear patch of ground.
 const RUNS = {
+	World.RILL:[Vector4(534,464,84,60),Vector4(374,1420,70,83),Vector4(1240,1084,90,63),
+		Vector4(1339,503,96,-50),Vector4(2446,1220,70,83),Vector4(2250,1772,70,83)],
 	0:[Vector4(354,257,103,34),Vector4(653,1012,96,-50),
 		Vector4(702,1407,70,83),Vector4(2330,1800,51,95)],
 	World.PROLOGUE:[Vector4(327,339,52,36),Vector4(237,1510,52,36),Vector4(3072,1630,52,36)],
@@ -101,7 +103,7 @@ func gather(a,actors,view):
 		frame = 3+floori(fposmod(m.u*steps,2.))
 	elif fposmod(m.time,3.8)>.3 and fposmod(m.time,3.8)<.66: frame = 2
 	elif sin(m.time*6.7)>.12: frame = 1
-	var row = 0 if a.area==World.MEADOW else (1 if a.area==0 else 2)
+	var row = 0 if a.area==World.MEADOW else (2 if a.area==World.PROLOGUE else 1)
 	m.region = Rect2(frame*32,row*28,32,28)
 	a.shadow(m.p,(13.-m.lift*.32)*m.alpha)
 	_draw(a,m,true)

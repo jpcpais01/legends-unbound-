@@ -132,6 +132,8 @@ func ground_pass(a,actors):
 					queue(actors,"wound",p,h,2,Vector2.ONE*.23,0.,sin(u*PI))
 				light(f.p.lerp(f.extra,t),f.c,120.,50.,sin(PI*t))
 			"arc": chain(actors,f,t)
+			"petals": blossom(actors,f,t)
+			"vespers": vespers(a,actors,f,t)
 			"solar_spark":
 				queue(actors,"flash",f.p,36.,t*6,Vector2.ONE*1.5,0.,1.-t)
 				light(f.p,GOLD,95.,36.,1.-t)
@@ -754,7 +756,7 @@ func projectile(a,actors,s):
 
 func affinity(a):
 	if a.action==2: return [GOLD,SURF,PLASMA,Color("79f4aa"),Color("c89bff")][a.attack_cape]
-	if a.action==1: return [FIRE,FROST,GALE,FIRE,PLASMA,GOLD,a.RED,FIRE,GALE,PLASMA,FROST,GOLD][a.attack_item]
+	if a.action==1: return [FIRE,FROST,GALE,FIRE,PLASMA,GOLD,a.RED,FIRE,GALE,PLASMA,FROST,GOLD,a.Gear.BLOSSOM,a.Gear.COPPER][a.attack_item]
 	return PLASMA if a.attack_weapon==4 else GOLD
 
 func charge(a,hand,u):
@@ -840,6 +842,53 @@ func chain(actors,f,t):
 	var intensity = (1.-t)*(.88+.12*cos(t*34.))
 	actors.append({"k":-6,"p":f.p.lerp(f.extra,.5),"path":path,"fade":intensity})
 	light(f.p.lerp(f.extra,.5),GALE,153.,49.,intensity)
+
+# The leading arc traces the edge of the hit cone. Loose petals follow
+# the swing, lift above the blade, then drift down independently.
+func blossom(actors,f,t):
+	var bloom = 1.-pow(1.-t,4)
+	var fade = 1.-smoothstep(.24,.89,t)
+	var reach = 58.+150.*bloom
+	light(f.p+Vector2.from_angle(f.extra)*reach*.52,f.c,189.,49.,1.24*fade)
+	for i in 28:
+		var u = i/28.
+		var dir = Vector2.from_angle(f.extra+(u-.5)*2.64)
+		var point = f.p+dir*reach
+		var h = 38.+24.*u
+		thread(actors,point,f.p+dir.rotated(2.64/28.)*reach,h,h+.86,f.c,6.*sin(PI*u),fade)
+		var spin = sin(i*17.2)
+		var foot = f.p+dir.rotated(.57*t)*(reach*(.68+.37*spin)+26.*t)
+		var lift = h*(1.-t)+sin(t*PI)*(54.+32.*cos(i*13.8))
+		var color = f.c.lightened(.55+.27*spin)
+		queue(actors,"chip",foot,lift,color,Vector2.ONE*(.90+.3*spin),i+spin*9.*t,1.-t*t)
+
+# Stagger the rings of sound, leaving a luminous bell at their source.
+func vespers(a,actors,f,t):
+	var fade = 1.-smoothstep(.31,1.,t)
+	light(f.p,f.c,223.,64.,1.36*fade)
+	for j in 3:
+		var u = maxf(0.,t*1.38-.19*j)
+		if u<=0. or u>=1.: continue
+		var radius = f.extra*(1.-pow(1.-u,3))
+		a.draw_set_transform(f.p,0.,FLOOR_SCALE)
+		a.draw_arc(Vector2.ZERO,radius,0.,TAU,64,Color(f.c,.34*(1.-u)),8.)
+		a.draw_arc(Vector2.ZERO,radius,0.,TAU,64,Color("fff1bd",1.-u),2.)
+		a.draw_set_transform(Vector2.ZERO)
+		if j==0:
+			for i in 16:
+				var p = f.p+Vector2.from_angle(TAU*i/16.)*radius*FLOOR_SCALE
+				thread(actors,p,p,0.,8.+sin(PI*u)*(28.+17.*cos(PI*i)),f.c,2.4,fade)
+	var base = f.p+Vector2.DOWN*4.
+	var y = 110.+18.*t
+	var outline = [Vector2(-27,0),Vector2(-19,12),Vector2(-16,31),Vector2(-10,39),
+			Vector2(0,43),Vector2(10,39),Vector2(16,31),Vector2(19,12),Vector2(27,0),Vector2(-27,0)]
+	var prev = null
+	for vertex in outline:
+		var point = vertex.rotated(.23*sin(t*16.)*fade)
+		if prev!=null:
+			thread(actors,base+Vector2.RIGHT*prev.x,base+Vector2.RIGHT*point.x,y+prev.y,y+point.y,f.c,4.,fade)
+		prev = point
+	queue(actors,"flash",base,y-4.,t*6,Vector2.ONE*.56,0.,fade)
 
 func contact(a,f):
 	var fade = f.t/f.life

@@ -6,7 +6,7 @@ extends RefCounted
 const WALLS = {
 	"minster": Vector3(205,-245,0), "chapel": Vector3(94,-150,0),
 	"priory": Vector3(145,-164,0), "lantern": Vector3(50,-99,0),
-	"mill": Vector3(98,-98,98), "beacon": Vector3(100,-200,0),
+	"cider": Vector3(76,-76,76), "mill": Vector3(98,-98,98), "beacon": Vector3(100,-200,0),
 	"mirror": Vector3(36,-32,32), "lamp": Vector3(16,-16,16),
 	"basin": Vector3(65,-65,65), "skiff": Vector3(109,-27,27)
 }
@@ -30,7 +30,7 @@ static func build(atlas,sheets):
 		var key = id.rstrip("0123456789_")
 		if not WALLS.has(key): continue
 		var b = atlas[id]
-		var sheet = sheets[0 if key=="mill" else (1 if key in ["beacon","priory","skiff"] else 2)]
+		var sheet = sheets[3 if key=="cider" else 0 if key=="mill" else (1 if key in ["beacon","priory","skiff"] else 2)]
 		var size = Vector2(b[2],b[3])
 		var start = Vector2(b[4],b[5])
 		var cell = Vector2(b[0],b[1])

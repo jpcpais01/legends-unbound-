@@ -8,13 +8,28 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 ![Infinite Kingdom home screen](docs/home.png)
 
-An offline, landscape action RPG for ARM64 Android. Explore five regions with 74 named locations, 14 bridges, four meadow fords and 14 treasure chests.
+An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
+
+## Rillhaven · The Cider Road · v0.21.0
+
+Choose **Begin Journey → Rillhaven**. Fresh heroes start at Cider Green with Sunsteel, a Scout Tunic, a Dawn Mantle, Trail Boots and a Sun Circlet. Follow the bearing below the knight. The road crosses three arms of the river, from orchard lanes and the bellfoundry to the tiled courtyards of Water Abbey. The chart tracks 14 objectives. Tap one of the five amber chests to take a detour, then tap it again to return to the road.
+
+![Rillhaven, from Cider Green to Chapter Court](docs/rillhaven.jpg)
+
+- **Cider Green to Willow Bridge** — Hold attack near a Thornling. Glass Moths dive through their target, so step sideways when they line up. Light the Shrine of Rain to heal.
+- **The Granary to Chime Bridge** — Watch for the Orchard Cantor’s mark. Millrace Boots halve the movement penalty in shallow water. At the bellfoundry, step diagonally out of the Graftkeeper’s roots when the second row appears. His Orchard Saber opens up Blossom Cut.
+- **High Pasture to Abbey Bridge** — Use the saber to recharge your cape against groups. Clear Reed Market for the Copper Brigandine. Rest at the Shrine of Springs.
+- **Water Abbey** — Move between the Abbess’s jets, then leave the pool she marks. Below half health she fires five jets. She drops the Abbey Maul and opens Dawn Gate into the Dawnwild.
+
+The chapter has 28 enemies including both bosses. Every cleared encounter and shrine is a checkpoint. Boss rewards are saved as the gear falls. Optional chests offer the Windbow, Moon Plate, Tide Cloak and extra ranks for the boots and brigandine. Gear changes are yours to make in the bag.
+
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/rillhaven.gd` for the starter campaign. Append `-- --basic` for a basic-attack run or `-- --all-chests --60hz` for every treasure. Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/bestiary.gd` for enemy behavior. Recreate the six staged clips with `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --write-movie /tmp/rillhaven.avi --fixed-fps 30 -s tests/rillhaven_reel.gd`. The last clip brings the maul back to the choir to demonstrate Vespers.
 
 ## Light, encounters and landmarks in v0.20.0
 
 Sunlight breaks through selected openings in the canopy and the roofs of Aurelis. In the Sunmeads, broad cloud shadows drift over the fields. In Nightfall, cool pools of moonlight give way to firelight at the foot of the shrines. Try standing beside a mirror in Aurelis as it awakens. The blue reflection on your armor turns gold.
 
-The five regions have 112 local light sources. Up to 12 nearby fixtures influence the scene at a time, independently of the four combat lights. These sources light stone and armor, steer character shadows and glimmer on water in Full detail. Static shadows on the ground are baked into the landscape.
+The six regions have 132 local light sources. Up to 12 nearby fixtures influence the scene at a time, independently of the four combat lights. These sources light stone and armor, steer character shadows and glimmer on water in Full detail. Static shadows on the ground are baked into the landscape.
 
 Follow the compass beside your objective at the foot of the screen. Near a sealed gate it shows what still needs lighting. In Aurelis, the view eases up as you approach a mirror. A gold outline traces the hidden part of the knight behind stonework.
 
@@ -59,7 +74,7 @@ The Sunmeads is a quiet stretch of the journey. Follow the tracks or explore the
 
 The hero and surrounding stone pick up light from nearby spells. Ice breaks into shards, vines branch out from the cast and the storm rises in layers around its target. The simpler portrait, joystick and ability controls keep the same touch areas. Footsteps are quieter, and armour sounds only occasionally while running on dry ground.
 
-## Starfall Strand · opening chapter
+## Starfall Strand · optional tutorial
 
 Choose **Begin Journey → Starfall Strand**. Follow a golden swallow from Pilgrim’s Beach to Dawn Gate. Walk up to the light, hold Attack near the first enemy, then touch the shrine to heal. Cross Gull Bridge, try your weapon art and claim Frostbrand at Smuggler’s Rest. Equip it in the bag to change your skill. Your cape carries a separate power. Relight the beacon and clear the High Court to open the road into the Dawnwild.
 
@@ -105,7 +120,7 @@ In Nightfall Vault, watch the eight rays at the Hollow King’s feet. Once they 
 
 Turn sharply to see the knight’s weight shift before the cape catches up. Wade through a ford to see individual footsteps break the reflection. The sound of the current follows you onto the bridge. The sky, embers, birds, windmills and butterflies move at different rhythms across the original three regions.
 
-The Relic Vault and combat buttons now share a set of 17 illustrated ability seals. Look for the same emblem when you equip a weapon or cape.
+The Relic Vault and combat buttons now share a set of 19 illustrated ability seals. Look for the same emblem when you equip a weapon or cape.
 
 ![The new Relic Vault with skill emblems](docs/relic-vault.png)
 
@@ -115,15 +130,15 @@ Start in **The Sunmeads** and follow the cart tracks from Lark Rise toward Sail 
 
 ![A windmill at Sail Hill](docs/sail-hill.png)
 
-All five regions share the same angled ground plane. The bridges now have separate decks, arches and piers. Rock shelves run down to the water, with low approaches at the four meadow fords. The steps, columns and gate line up along the same axes. At Briar Court and Hollow Court, look for the sculpted guardians with layered wings and pierced bronze halos.
+All six regions share the same angled ground plane. The bridges now have separate decks, arches and piers. Rock shelves run down to the water, with low approaches at the four meadow fords. The steps, columns and gate line up along the same axes. At Briar Court and Hollow Court, look for the sculpted guardians with layered wings and pierced bronze halos.
 
 ![A stone guardian beside the gate at Briar Court](docs/briar-court.png)
 
 ## Choose a map in v0.15.1
 
-**Begin Journey** opens a temporary map picker. Start a new campaign on **Starfall Strand**, skip the opening with **The Dawnwild** or jump directly to **Nightfall Vault**, **The Sunmeads** or **Aurelis** to test them.
+**Begin Journey** opens a temporary map picker. Start a new campaign on **Rillhaven**, learn the controls on **Starfall Strand**, skip the opening with **The Dawnwild** or jump directly to **Nightfall Vault**, **The Sunmeads** or **Aurelis** to test them.
 
-If you already have a saved journey, choose **Resume** to continue it. Selecting any map starts a temporary run with a copy of your equipment. Test loot, kills and checkpoints stay in that run. Use **Pause → Home → Begin Journey** to switch maps, **Resume Test** to continue the active test or **Load Save** to return to the last campaign checkpoint. Closing the game ends a test. Sound and motion preferences persist.
+If you already have a saved journey, choose **Resume** to continue it. Selecting a map starts a temporary run. Rillhaven uses basic starting gear, while the other maps copy your equipment. Test loot, kills and checkpoints stay in that run. Use **Pause → Home → Begin Journey** to switch maps, **Resume Test** to continue the active test or **Load Save** to return to the last campaign checkpoint. Closing the game ends a test. Sound and motion preferences persist.
 
 ![Illustrated starting map picker](docs/maps.png)
 
@@ -174,7 +189,7 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 - Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Slide around the target while striking, or release attack and run past a pack. Melee hits follow the blade from the grip to the tip. The sword chains a cut and rising return into a thrust. The pike starts with a thrust, sweeps back and extends again. Heavy blades and axes close their combos with an overhead blow. Rod shots leave the crystal and arrows leave the bow grip. Watch the bowstring draw and snap back on release.
 - The button left of Attack (K) triggers the equipped weapon skill. The upper button (L) triggers the cape special. Step outside the red warning marks before the enemy strikes.
 - Flame Rush, Cyclone, Aftershock and Solar Flare can ignite dry grass. Flames spread to neighboring clumps and hurt grounded enemies. Tidal Heal extinguishes fires. Ice Cleave and Glacial Seed chill the grass and prevent immediate reignition.
-- Drops tumble to the ground, bounce and hover briefly before flying to the hero. Rarer finds fall from higher up, shine more brightly and hover longer. Epic and Legendary items show a small name banner. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Switch between Arsenal and Relic weapons to see all 12 weapons. Tap a locked item to read its ability. Duplicate drops improve its rank. Bosses drop two weapon ranks.
+- Drops tumble to the ground, bounce and hover briefly before flying to the hero. Rarer finds fall from higher up, shine more brightly and hover longer. Epic and Legendary items show a small name banner. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Switch between Arsenal, Relics and Rillhaven to see all 14 weapons. Tap a locked item to read its ability. Duplicate drops improve its rank. Bosses drop two weapon ranks.
 - Use pause (P or Escape) for your current objective, skill cooldowns, guard timing, audio and graphics. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Resume** returns to the current region’s entrance, last shrine, mirror, Saffron Pass or the final gate. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
 
 ![Routes across the Dawnwild](docs/routes.png)
@@ -197,7 +212,7 @@ done
 
 ## Offline audio
 
-The game plays 171 local Ogg Vorbis files. Ten stereo cues cover the loading panorama, home, five regions and three bosses. Starfall Strand has a coastal theme, breaking surf, gulls and a set of discovery chimes. In the Sunmeads, a 24-bar pastoral theme plays under larks and rustling rye. The cathedral bells begin in Aurelis. The Sun Regent’s score reprises its melody over brass and drums. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
+The game plays 171 local Ogg Vorbis files. Ten stereo cues cover the loading panorama, home, six regions and boss encounters. Rillhaven reuses the pastoral score with local swallows, trade bells and two distinct boss tracks. Starfall Strand has a coastal theme, breaking surf, gulls and a set of discovery chimes. In the Sunmeads, a 24-bar pastoral theme plays under larks and rustling rye. The cathedral bells begin in Aurelis. The Sun Regent’s score reprises its melody over brass and drums. The score crossfades on boss engagement and defeat, drops behind menus and yields briefly to powerful spells. Wind, trees, water and fire follow the region and nearby terrain. The Vault has a longer room response than the open countryside.
 
 Each weapon has a windup, swing, release and contact layer. A miss plays the motion without a hit. Thrown magic and arrows remember the firing item even if you change equipment mid-flight. Damage adds the enemy's material, weight, critical accent and reaction. Footfalls follow the planted foot with separate gravel, stone, bridge and water variations. Each of the 17 abilities has a release cue and delayed effects play when the simulation resolves them.
 
@@ -240,30 +255,32 @@ With a graphical display, run the following checks from the project root.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/camps.avi --fixed-fps 30 --resolution 1280x720 -s tests/camps.gd` records the opening and the first camp before and after the player moves.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause, resuming a live encounter, recovering a pre-update countryside checkpoint and switching maps without overwriting campaign progress. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for all 12 equipped weapons and the four enemy types. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for the original 12 equipped weapons and four enemy types. Append `-- --rill` to check the other two weapons, the Copper Brigandine, the Millrace Boots and all five new enemies. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/perspective.gd` checks the scenery meshes, the eight original river spans, square pillar proportions, the gate angle, statue and prop depth, mill scale, foliage on both sides of the trunk, stationary roots, wind and stability when returning to a view. Record a staged walk through the first two combat regions with `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/crossings.avi --fixed-fps 30 --resolution 1280x720 -s tests/crossings.gd`.
-- `./tests/layout.sh` checks drag rotation, all 30 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in the first two combat regions.
+- `./tests/layout.sh` checks drag rotation, all 34 equipment selections, locked skill previews, inventory redraws and input across six landscape aspect ratios, grass contact and recovery, stable scenery during a fractional camera pan, and map and bag access after the camera moves. It also checks gate framing, unlocking and camera tracking during combat in the first two combat regions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --resolution 960x540 -s tests/lighting.gd` checks the rendered hero, enemy, shadow, scenery occlusion, brazier light, inventory and moonlight. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/light.avi --fixed-fps 30 -s tests/sunlight.gd` to capture a walk through the light in the first two combat regions.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all 17 abilities in the first two combat regions, checks damage, lighting, projected shadows and wave state, and verifies cleanup after reset.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 -s tests/skills.gd` renders all 19 abilities in the Dawnwild and Nightfall Vault, checks damage, lighting, projected shadows and wave state, and verifies cleanup after reset.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/motion.avi --fixed-fps 60 -s tests/motion.gd` runs a scripted walk, turn, run and moving sword combo.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/turntable.avi --fixed-fps 30 -s tests/turntable.gd` shows each solid turning in place, followed by its equipped views and a slowed basic attack.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/grips.avi --fixed-fps 30 -s tests/grips.gd` records a 14-second close-up of both sets of grips through idle, turning, running and slowed attacks.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/combat.avi --fixed-fps 60 -s tests/combat.gd` records six weapon families with the same timing and targets for animation comparisons.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/rewards.avi --fixed-fps 30 -s tests/rewards.gd` stages a moving sword combo, slow-motion rod and bow releases, and a drop of each rarity.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/battlefield.avi --fixed-fps 30 -s tests/battlefield.gd` stages sword combos, grass fires, a tidal wave and a Nightfall fight.
-- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/abilities.avi --fixed-fps 30 -s tests/abilities.gd` stages the 12 weapon skills and five cape specials with captions.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/abilities.avi --fixed-fps 30 -s tests/abilities.gd` stages the 14 weapon skills and five cape specials with captions.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1920x1080 -s tests/facings.gd` samples 192 equipped poses at rest and at four points in each of the three combo steps.
 - `XDG_DATA_HOME="$(mktemp -d)" godot -s tests/capture.gd` writes reference frames in /tmp.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/reel.avi --fixed-fps 30 -s tests/reel.gd` records a scripted showcase. It follows the hero under the oaks, across the bridge, up to the open gate and into a staged Nightfall guardian fight.
 
 ## Equipment and abilities
 
-The vault contains 30 items across 12 weapons, five armors, five capes, four pairs of boots and four crowns. Existing saves keep their equipped items and ranks. Newly added items start locked.
+The vault contains 34 items across 14 weapons, six armors, five capes, five pairs of boots and four crowns. Existing saves keep their equipped items and ranks. Newly added items start locked.
 
-Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuses. At rank one, the four weapon tiers grant 15, 17, 20 and 23 power respectively. Each additional rank adds three power. Drops prioritize missing items. Chests and guardians have better odds of granting high-tier items.
+Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuses. At rank one, the four weapon tiers grant 15, 17, 20 and 23 power respectively. Each additional rank adds three power. Outside the introductory chapters, drops prioritize missing items. Chests and guardians have better odds of granting high-tier items.
 
 | Relic | Rarity | Skill | Effect |
 | --- | --- | --- | --- |
+| Orchard Saber | Rare | Blossom Cut | Sweep a wide arc and recover 1.5 seconds of cape cooldown per target, up to three seconds. |
+| Abbey Maul | Epic | Vespers | Strike in a circle and clear nearby enemy shots. |
 | Nightglass | Epic | Blood Moon | Restore 7 HP per enemy in the arc, up to 28 HP. |
 | Emberfang | Epic | Aftershock | Strike once, then erupt beneath the group. |
 | Stormspire | Legendary | Chain Lightning | Jump between up to five enemies with diminishing damage. |
@@ -285,7 +302,8 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 - battle.gd owns the simulation, follow camera, encounters, targeting and input. Melee collision and blade trails sample the same wrist position, angle and projected length as the rendered weapon. Each strike can hit a given enemy once. Camera look-ahead eases toward the direction of travel and is capped at 18 world pixels. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.
 - footwork.gd keeps each supporting foot at its planted position, predicts the other foot’s landing and solves each knee in 3D before projecting it onto the sprite. The walk, jog and run share a continuous step phase. At running speed the trailing foot pushes off before the lead foot lands. The pelvis compresses on landing and the heel rises into recovery. The heel lifts first during a stride and the boot settles flat on contact, triggering a footstep sound. The shoulders turn opposite the hips. Acceleration and braking shift the torso over the planted foot. The trailing boot folds higher and later as speed rises.
 - magic.gd draws effects grounded in the world. Cracks and sigils sit under the combatants. Fire, ice, waves and projectiles share the character depth sort. Curved attacks sort in narrow strips around the hero. Four moving lights guide rim highlights, cast shadows and broken reflections on the water. A traveling wave refracts the floor and pushes aside grass.
-- gear.gd defines 30 items in five slots. sound.gd manages positional voices, nearby ambience, menu feedback and music transitions. default_bus_layout.tres defines the room, compression and master limiter.
+- `rill.gd` directs the Cider Road, its encounters, checkpoints, chart and guaranteed drops. `bestiary.gd` handles the five local enemies and their warnings. `tools/rillhaven.py` builds the riverbanks, roads, houses, landscape and navigation grid.
+- gear.gd defines 34 items in five slots. sound.gd manages positional voices, nearby ambience, menu feedback and music transitions. default_bus_layout.tres defines the room, compression and master limiter.
 
 ## Code-drawn art
 
@@ -304,7 +322,7 @@ Characters and solid scenery use real-time geometry. The landscapes, grass, surf
 - `tools/wilds.py` packs grass and gate bars into a sprite sheet, places the props and checks that every objective is reachable. The older standalone sanctuary backgrounds remain reproducible and are excluded from Android exports.
 - `tools/ancients.py` supplies the broadleaf forks and twig tips. `tools/relief.py` places curved groups of leaves at different depths around them. `tools/conifers.py` builds fir whorls, coastal cypresses and their root flares. Each tree uses a shared mesh with painted textures and a fixed ground pivot.
 - `tools/relief.py` builds the scenery meshes and paints their textures. Run it after `tools/wilds.py`. The fixed camera pitch is built into the mesh coordinates. `relief.gd` loads each mesh once, encoding its depth in the red vertex channel. `art/actors.gdshader` projects the surfaces relative to the center of the view. The deck, far railing and near parapet have separate meshes on all 14 bridges.
-- `tools/figures.py` builds 65 joint-local parts in `art/cast.meshbin`, a nine-ramp palette and 259 pose samples in `art/rig.json`. The hero has five armor assemblies, five mantles, four sets of greaves and boots and four helmets. The character builder reuses the color ramps and action curves in `tools/draw.py` and the solid geometry in `tools/armory.py`. The 45 earlier character sheets and the old frame table remain available for comparison and are excluded from Android exports.
+- `tools/figures.py` builds 87 joint-local parts in `art/cast.meshbin`, a nine-ramp palette and 259 pose samples in `art/rig.json`. The hero has six armor assemblies, five mantles, five sets of greaves and boots and four helmets. The character builder reuses the color ramps and action curves in `tools/draw.py` and the solid geometry in `tools/armory.py`. The 45 earlier character sheets and the old frame table remain available for comparison and are excluded from Android exports.
 - `arms.gd` solves elbows in 3D, blends stride effort into the torso pose and holds both palms at a fixed spacing for two-handed items. Hands, collars and the projected blade turn in the same coordinate system. The model axis drives the attack sweep and projectile socket. Arrows draw from the animated bowstring and both Oracle and player spell effects use their respective crystal positions.
 - `cast.gd` uses one orthographic 3D viewport. It reuses geometry instances and gives each visible character a separate region. Depth testing resolves the limbs, cape and held item. The canvas compositor uses the stored depth to sort sections of the knight around props, enemies and trails in the 2D world. Inventory portraits, slot icons, dash echoes and tumbling drops use the same meshes.
 - `art/cast.gdshader` deforms cloth and crests from fixed anchors, shades broad facets in discrete bands and packs material, shade and depth into the render target. Embroidery, visor slits and trim use palette steps chosen in the model builder. Both kinds of surface still receive light from the scene. `art/actors.gdshader` resolves the palette and draws silhouette outlines, contact seams and highlights from the world lights. The shadow is projected from the live silhouette.
@@ -377,7 +395,7 @@ Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests
 
 Run `godot --headless -s tests/lamplight.gd` to check regional light coverage, fixture selection, range and activation. Use `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/lighting.gd` to measure the rendered light and shadows on the knight.
 
-Run `godot --headless -s tests/depth.gd` to check both sides of the walls, overlap order, bridge rails, shared gate steps and camera culling on all five maps.
+Run `godot --headless -s tests/depth.gd` to check both sides of the walls, overlap order, bridge rails, shared gate steps and camera culling on all six maps.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/prologue.gd` to play the opening, revive, reload, equip Frostbrand and enter the Dawnwild. Run the same command with `tests/strand_reel.gd` and `--write-movie /tmp/strand.avi --fixed-fps 30` in place of the headless and dummy drivers to record the route.
 

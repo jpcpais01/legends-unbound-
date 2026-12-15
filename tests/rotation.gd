@@ -3,6 +3,9 @@ extends SceneTree
 # between the old sectors. Freeze cloth and phase so only yaw can vary.
 class Gallery extends "res://arena.gd":
 	var degree = 0
+	var rill = OS.get_cmdline_user_args().has("--rill")
+	var heroes = 2 if rill else 12
+	var total = 7 if rill else 16
 	var regions = []
 	var placements = []
 	const ENEMIES = ["Husk","Nightwing","Oracle","Hollow King"]
@@ -12,7 +15,7 @@ class Gallery extends "res://arena.gd":
 		placements.clear()
 		draw_rect(Rect2(0,0,1600,1080),Color("0c1421"))
 		var yaw = PI*.5+deg_to_rad(degree)
-		for index in 16:
+		for index in total:
 			var corner = Vector2(index%4*400,int(index/4)*270)
 			var p = corner+Vector2(200,204)
 			draw_rect(Rect2(corner+Vector2.ONE*3,Vector2(394,264)),Color("162333"))
@@ -25,18 +28,21 @@ class Gallery extends "res://arena.gd":
 			var text
 			var rect
 			var zoom = 1.48
-			if index<12:
-				gear.equipped = [index,index%5,(index*2)%5,index%4,index%4]
-				var held = Arms.pose(self,index,"idle",0.,yaw,true)
+			if index<heroes:
+				var item = index+12 if rill else index
+				gear.equipped = [item,5,index,4,index] if rill else [item,item%5,(item*2)%5,item%4,item%4]
+				var held = Arms.pose(self,item,"idle",0.,yaw,true)
 				rect = stage3d.knight(self,held,Transform2D.IDENTITY,yaw,true)
-				text = Gear.NAMES[0][index]
+				text = Gear.NAMES[0][item]
 				zoom = [1.43,1.26,1.27,1.23,1.23,1.48][index%6]
 			else:
-				var k = index-12
-				rect = stage3d.creature(self,k,yaw,.24,"idle",.18,[.92,.77,.94,1.27][k])
+				var species = index-heroes
+				var k = mini(3,species)
+				rect = stage3d.creature(self,k,yaw,.24,"idle",.18,[.92,.77,.94,1.27][k],null,species if rill else -1)
 				p.y -= [0.,34.,12.,0.][k]
-				text = ENEMIES[k]
-				if k==3: zoom = 1.28
+				text = Bestiary.TITLES[species] if rill else ENEMIES[k]
+				if k==3: zoom = 1.1 if rill else 1.28
+				if rill and k==3: p.y -= 9.
 			regions.append(rect)
 			placements.append(Transform2D(0.,Vector2.ONE*zoom,0.,p-corner-stage3d.PIVOT*zoom))
 			cast_piece(rect,p,Color(1,0,1),zoom)
@@ -80,7 +86,7 @@ func run():
 	g.sound.music.stop()
 	g.sound.suspend(true)
 	var seen = []
-	for i in 16: seen.append({})
+	for i in g.total: seen.append({})
 	var errors = 0
 	var escaped = {}
 	for degree in 360:
@@ -88,18 +94,18 @@ func run():
 		g.queue_redraw()
 		await RenderingServer.frame_post_draw
 		var img = g.stage3d.get_texture().get_image()
-		for i in 16:
+		for i in g.total:
 			var tile = img.get_region(Rect2i(g.regions[i]))
 			var bounds = tile.get_used_rect()
 			if bounds.get_area()<350 or not Rect2i(2,2,296,296).encloses(bounds): errors+=1
-			elif i<12 and degree%15==0: sample_clusters(tile,bounds)
+			elif i<g.heroes and degree%15==0: sample_clusters(tile,bounds)
 			var drawn = g.placements[i]*Rect2(bounds)
 			if not Rect2(5,5,390,224).encloses(drawn.grow(2.)):
 				escaped[i] = drawn
 			seen[i][hash(tile.get_data())] = true
 		if OS.get_cmdline_user_args().has("--frames") or degree in [0,42,90,160,180,270]:
 			root.get_texture().get_image().save_png(OS.get_environment("XDG_DATA_HOME")+"/cast-%03d.png"%degree)
-	for i in 16:
+	for i in g.total:
 		if seen[i].size()<360:
 			printerr("FAIL: ",i," only ",seen[i].size()," unique rotations")
 			errors+=1

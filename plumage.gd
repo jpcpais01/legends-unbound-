@@ -7,8 +7,8 @@ enum { REST, BLINK, ALERT, LEFT, RIGHT, LEAN, DIP, PECK, TURN, PREEN,
 const CELL = 42
 const FOOT = Vector2i(21,32)
 const BEAT = [HIGH,DRIVE,LEVEL,LOW,RECOVER,RAISE]
-const HZ = [4.6,3.6,4.9,4.3,3.2]
-const SIZE = [1.,1.06,1.,1.,1.04]
+const HZ = [4.6,3.6,4.9,4.3,3.2,5.6]
+const SIZE = [1.,1.06,1.,1.,1.04,.94]
 var sheets = {}
 
 func paint(a,p:Vector2,area:int,heading:Vector2,t:float,flap:float,peck:float,preen:float,step:float,alpha:float):
@@ -38,21 +38,23 @@ func paint(a,p:Vector2,area:int,heading:Vector2,t:float,flap:float,peck:float,pr
 
 # Ink, primary feathers, coverts and bars (0-5), bib (6-8), belly (9-B),
 # then bill, cheek, legs and nape (C-F). Rows follow the world area IDs.
-enum { ROBIN, RAVEN, FINCH, DOVE, GULL }
+enum { ROBIN, RAVEN, FINCH, DOVE, GULL, SWALLOW }
 const PALETTES = [
 	"241b2a 49303b 774435 a66342 d99c66 ffdea0 a93523 ed5620 ff9a38 c78b60 fce2ae fff9de e49c41 ffca79 8b492c 955535",
 	"100f20 1b1a34 252747 393969 5562a0 918bc8 20182f 382551 714d82 18172e 26263f 849ac4 635e85 f59749 463651 374573",
 	"281b28 31273a 453244 665055 d5ad6a fff3cb c56913 ffb915 ffe250 ebaf3a ffee88 fffde0 ff9250 ffe04c b36339 dfa631",
 	"312337 4d465e 827f97 b2b2c7 e3dedb fff8dc 654774 448782 80c6ad a7959e e3d7c6 fffbeb ee7750 dcad78 b44b42 d6d0cf",
-	"202038 28283d 53607c 889ab1 bccfd8 fffff3 9da0ae e1e4df fffdf0 9b9fb8 e8ece8 fffff9 ffb527 d28426 df722e fffbec"
+	"202038 28283d 53607c 889ab1 bccfd8 fffff3 9da0ae e1e4df fffdf0 9b9fb8 e8ece8 fffff9 ffb527 d28426 df722e fffbec",
+	"181528 1e2644 243d68 296995 37a2bf 90e8ec 715767 cbbab0 fff7dc b2a4a1 f9f2d9 fffff7 86746e 91e4df 915f51 275579"
 ]
-const LIDS = ["888","333","888","BBB","BBB"]
+const LIDS = ["888","333","888","BBB","BBB","333"]
 const HEADS = [
 	["..00000",".0344440","0344D8880","033DDB070","023870070","027877780",".2677770","..66770"],
 	["..00000",".0354430","034433320","0332DD010","0321D0010","022221110",".1277710","..17761"],
 	["..00000",".0D11110","0DDD11180","0DD88B080","0D8870080","078887780",".7788880","..77770"],
 	["..00000",".0BBBBB0","0BBBBBBB0","0FBBBD0B0","0FFBB00A0","0FFFAAAB0",".2888770","..87776"],
-	["..00000",".0BBBBB0","0BBBBBBB0","0BBBBB0B0","0FBBA00B0","0FABBBBB0",".7AABBB0","..78BB7"]
+	["..00000",".0BBBBB0","0BBBBBBB0","0BBBBB0B0","0FBBA00B0","0FABBBBB0",".7AABBB0","..78BB7"],
+	["..00000",".0344440","034D54320","0222DD010","011110010","0FF1AAAB0",".2888BB0","..77BB7"]
 ]
 const BODY = [
 	"......000000","....0334FFFF0","..033444FF8880",".023344FF788880",
@@ -68,7 +70,8 @@ const TAIL = [
 	["..000000","00344332000","02333322222",".0122221111","...0111110",".....000"],
 	["00..000","015011100",".011251110","..00111111",".....00000"],
 	[".0000000","03455554400","02444433333",".0122333333","..01112221","....00000"],
-	["0000","0BB50000",".0ABBBBBB0","..0AAAAAAA","...0999999",".....00000"]
+	["0000","0BB50000",".0ABBBBBB0","..0AAAAAAA","...0999999",".....00000"],
+	["003100","..00133100","....0012322",".......0111","....0012211","..0134100","000000"]
 ]
 
 # The outer primaries separate at the top of the stroke. On recovery
@@ -181,7 +184,7 @@ func _head(img,ink,head,area,pose):
 
 func _wing(img,ink,shoulder,pose,area):
 	var feathers = BENT
-	if pose==HIGH or pose==LOW: feathers = POINTED if area==GULL else FAN
+	if pose==HIGH or pose==LOW: feathers = POINTED if area in [GULL,SWALLOW] else FAN
 	if pose==DRIVE: feathers = SWEEP
 	if pose==LEVEL: feathers = EDGE
 	if pose==OPEN: feathers = FOLDED

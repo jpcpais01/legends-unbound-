@@ -6,6 +6,8 @@ const BEACHES = [Vector2(754,369),Vector2(521,1742),Vector2(1630,1940),
 	Vector2(3230,1870),Vector2(1202,739)]
 const FORDS = [Vector2(1119,614),Vector2(1302,1488),Vector2(2209,1560),
 	Vector2(2304,561),Vector2(1010,1030),Vector2(2080,235)]
+const RILLS = [Vector2(780,290),Vector2(873,1276),Vector2(1620,701),
+	Vector2(1788,1630),Vector2(2616,340)]
 const BACK = Color("103956")
 const SILVER = Color("a8efdf")
 const GLINT = Color("fff7cf")
@@ -17,6 +19,7 @@ func reset():
 func pools(a):
 	if a.gear.reduced_motion: return []
 	if a.area==a.world.MEADOW: return FORDS
+	if a.area==a.world.RILL: return RILLS
 	if a.area==a.world.PROLOGUE: return BEACHES
 	return []
 
@@ -85,7 +88,8 @@ func _fish(a,p:Vector2,course:Vector2,t:float,jump:float,alpha:float):
 	var back = Color(BACK,alpha)
 	var flash = smoothstep(.47,1.,cos(t*3.1+course.angle()))
 	var light = .92 if a.area==a.world.PROLOGUE else .68
-	var silver = Color(SILVER.lerp(GLINT,flash),lerpf(light,1.,flash)*alpha)
+	var stripe = Color("ffc165") if a.area==a.world.RILL else SILVER
+	var silver = Color(stripe.lerp(GLINT,flash),lerpf(light,1.,flash)*alpha)
 	a.draw_line(root+shade,nose+shade,Color(BACK,.33*alpha),4.)
 	a.draw_line(root,tip+y*2.3,back,1.5)
 	a.draw_line(root,tip-y*2.3,back,1.5)

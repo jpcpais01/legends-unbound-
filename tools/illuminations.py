@@ -19,10 +19,10 @@ def signet(i):
     # Work in the same 160-unit frame as the copper seal on the action bar.
     glow=['ea5223','3dabe7','478cff','f78c22','7c55fc','379c8d',
           'd11649','f6541c','347bd9','9d3cce','5597ea','e7a235',
-          'f49222','24aaaa','844ce2','639331','4e69c6'][i]
+          'f49222','24aaaa','844ce2','639331','4e69c6','d94273','cd7139'][i]
     light=['ffdf82','bcffff','bffafa','ffc457','ffd9ff','acfce4',
            'ff9599','ffb84e','98ffff','ffbef9','c4ffff','ffda74',
-           'ffe56c','abffff','d19bff','cdf581','a7bdff'][i]
+           'ffe56c','abffff','d19bff','cdf581','a7bdff','ffc8dc','ffdc83'][i]
     rng=Random(i*37)
     y,x=np.mgrid[-80:80,-80:80]
     r=np.hypot(x,y)
@@ -127,6 +127,19 @@ def signet(i):
             for t in (0,1):
                 edge([(80+j*(10+14*t),93-t*17),(80+j*(17+22*t),88-t*17),(80+j*(28+10*t),80-t*21)])
         edge([(80,43),(91,65),(80,88),(69,65)])
+    elif i==17:
+        for j in range(5):
+            a=tau*j/5-pi/2
+            edge([radial(p,a,8),radial(p,a-.37,29),radial(p,a-.22,42),
+                  radial(p,a,38),radial(p,a+.22,42),radial(p,a+.37,29)])
+        star(p,13,5)
+    elif i==18:
+        line([(48,99),(57,90),(62,62),(80,48),(98,62),(103,90),(112,99),(48,99)])
+        line([(80,48),(80,40)],4)
+        line([(73,69),(68,86)],2)
+        for j in (-1,1):
+            line([(80+32*j,61),(80+39*j,69),(80+41*j,81)],2)
+        star((80,111),11)
     else:
         line([(80,44),(114,60),(105,95),(80,117),(55,95),(46,60),(80,44)])
         star(p,24)
@@ -184,7 +197,7 @@ def lancet():
 
 def ornaments():
     sheet=Image.new('RGBA',(800,960))
-    for j in range(17):
+    for j in range(19):
         sheet.paste(signet(j),(160*(j%5),160*(j//5)))
     sheet.paste(lancet(),(0,640))
     sheet.save('art/enamel.png')
@@ -195,7 +208,8 @@ def atlas():
     maps=json.loads(Path('art/wilds.json').read_text())['regions']
     maps.append(json.loads(Path('art/sunmeads.json').read_text())['region'])
     maps.append(json.loads(Path('art/aurelis.json').read_text())['region'])
-    maps.append(json.loads(Path('art/strand.json').read_text())['region'])
+    for name in ('strand','rillhaven'):
+        maps.append(json.loads(Path('art/'+name+'.json').read_text())['region'])
     # Atlas pages share an exact mapping with chart_point(). Bake the fine
     # coastline and hachures once instead of uploading the grid at startup.
     book=Image.new('RGB',(1280,3360))
@@ -219,8 +233,8 @@ def atlas():
         height=distance_transform_edt(land)-distance_transform_edt(~land)
         jitter=np.random.default_rng(42).normal(0,1,x.shape)
         grain=gaussian_filter(jitter,4)*38+gaussian_filter(jitter,1)*18+3*jitter
-        ink=tint(['102732','181a2a','142d38','123a44','103843'][k])
-        parchment=tint(['b2966b','958699','c69d60','c9ab7f','e2be86'][k])
+        ink=tint(['102732','181a2a','142d38','123a44','103843','163e41'][k])
+        parchment=tint(['b2966b','958699','c69d60','c9ab7f','e2be86','e6ba76'][k])
         ocean=ink+np.exp(-abs(height[:,:,None])/46.)*[23,40,44]+grain[:,:,None]*.33
         for n in [8,15,28]:
             ocean[abs(height+n)<.62]+=np.array([17,28,29])*(1.3-n/33)
@@ -242,13 +256,14 @@ def atlas():
         for _ in range(2600):
             i,j=r(8,1272),r(15,817)
             if height[j,i]<-36: d.line((i,j,i+r(2,12),j),(160,209,221,r(8,39)))
-        if city or k==4:
+        if city or k>=4:
             # Scribes mark the skyline on the same ink plate as the canals.
             for key,u,v,z in data['props']:
                 i,j=pt((u,v))
                 if key=='basin':
                     d.ellipse((i-6,j-4,i+6,j+4),'#305356','#fce39d')
-                if key not in ('minster','chapel','lantern','beacon','priory'): continue
+                if key.startswith('cider'): key='cottage'
+                if key not in ('cottage','minster','chapel','lantern','beacon','priory'): continue
                 count=3 if key in ('minster','priory') else 1
                 for n in range(count):
                     x0=i+12*n-6*(count-1)
@@ -277,8 +292,8 @@ def atlas():
             l,h=pt(data['nodes'][start]),pt(data['nodes'][end])
             d.line([l,h],(68,45,38,158),4)
             d.line([l,h],(248,208,135,176),2)
-        if k==4:
-            canvas.save('art/strand_chart.png')
+        if k>=4:
+            canvas.save('art/strand_chart.png' if k==4 else 'art/rillhaven_chart.png')
         else:
             book.paste(canvas,(0,k*840))
     book.save('art/charts.png')
@@ -328,19 +343,22 @@ def clerestory():
         [(480,290,215,0),(770,615,248,1),(1710,600,230,0),(1710,1540,250,0),
          (2940,1520,250,0),(2960,700,252,1),(2020,255,163,0),(540,1460,164,0)],
         [(485,295,226,0),(534,1148,181,0),(842,1034,216,1),(1465,926,152,0),
-         (2280,1430,180,0),(2915,843,240,1),(3080,375,206,0)]]
+         (2280,1430,180,0),(2915,843,240,1),(3080,375,206,0)],
+        [(475,310,193,1),(255,1060,195,0),(290,1640,162,0),(1165,792,191,1),
+         (2150,315,198,0),(2110,1200,165,0),(2290,1680,165,0),
+         (3090,562,221,1),(3270,1255,174,0)]]
     yy,xx=np.mgrid[:336,:512]*8+4
     x,y=xx-416,yy-336
-    atlas=Image.new("RGB",(512,336*5))
-    for k,name in enumerate(('reach','vault','sunmeads','aurelis','strand')):
+    atlas=Image.new("RGB",(512,336*6))
+    for k,name in enumerate(('reach','vault','sunmeads','aurelis','strand','rillhaven')):
         rng=np.random.default_rng(4118+k)
         def noise(sigma):
             a=gaussian_filter(rng.standard_normal(x.shape),sigma)
             return a/a.std()
         clouds=noise(23)*.59+noise(10)*.29+noise(4)*.12
         gaps=noise(3)*.65+noise(1)*.35
-        base=[.28,.116,.61,.41,.39][k]
-        cover=base+clouds*[.21,.058,.19,.15,.19][k]
+        base=[.28,.116,.61,.41,.39,.45][k]
+        cover=base+clouds*[.21,.058,.19,.15,.19,.16][k]
         beam=np.zeros_like(cover)
         for cx,cy,r,aperture in clearings[k]:
             # Align apertures with the cast direction in tools/wilds.py.

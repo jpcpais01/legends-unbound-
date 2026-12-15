@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 import armory
+import bestiary as orchard
 import draw
 
 IRON, SILVER, GOLD, BLUE, RED, VIOLET, HIDE, BONE, GREEN = range(9)
@@ -70,16 +71,20 @@ def breast(k,m):
         turn(m,[(z-1,w-.7,d-.4),(z,w,d),(z+3,w-.15,d-.55)],-.6)
         ring(IRON,z,w+.2,d+.15,.82,10)
         ring(m,z+1.1,w+.3,d+.24,.58,14)
-    trim = [GOLD,GOLD,GOLD,GOLD,SILVER][k]
+    trim = [GOLD,GOLD,GOLD,GOLD,SILVER,HIDE][k]
     for s in sides:
         for j in range(1+(k>1)):
             path=[(0,10.45-j*.46,63-4*j),(s*6,9.24-j*.46,66-4*j),(s*12,5,71-3*j)]
             thread(IRON,path,1.52,10)
             thread(trim,[(x,b+.86,z+.5) for x,b,z in path],.95,14)
         thread(HIDE,[(s*10,-5,71),(0,-10,62),(-s*9,-4,49)],1.9)
+    if k==5:
+        for i in range(3):
+            for x in (-7,-3.5,0,3.5,7):
+                gem(GOLD,x,7.53+.38*i-.034*x*x,51+3.45*i,.84,.9,.82,15)
     gem(IRON,0,10,66,5.25,5.85,2.1,10)
     gem(trim,0,11,66,4.2,4.78,2,1.35)
-    gem([GOLD,BLUE,RED,BLUE,VIOLET][k],0,12.5,66,2.2,2.74,1.4,2)
+    gem([GOLD,BLUE,RED,BLUE,VIOLET,BLUE][k],0,12.5,66,2.2,2.74,1.4,2)
     gem(SILVER,-.52,13.85,66.84,.96,1.26,.66,16,4)
     gem(GOLD,0,-10,62,3,4,1.2)
     for j in range(3):
@@ -93,9 +98,17 @@ def breast(k,m):
     # Enamel pins and swept fins distinguish the suits in silhouette.
     gem(IRON,w*.78,w*.59,1.8,3.8,4.35,3.74,10,4)
     gem(trim,w*.87,w*.66,1.8,3.1,3.34,2.94,1.36,4)
-    gem([GOLD,BLUE,RED,BLUE,VIOLET][k],w*1.05,w*.77,1.8,1.44,1.85,1.54,2.6,4)
+    gem([GOLD,BLUE,RED,BLUE,VIOLET,BLUE][k],w*1.05,w*.77,1.8,1.44,1.85,1.54,2.6,4)
     gem(SILVER,w*1.12,w*.86,2.4,.94,1.13,.97,16,4)
-    for j in range([0,2,2,3,3][k]):
+    if k==5:
+        # Riveted copper lames over moss-green cloth. The shoulder cap
+        # echoes the scalloped sills of the water abbey.
+        turn(HIDE,[(2,9.8,9.6),(5,8.6,8.3),(8,5.2,5.2),(9,2,2)],1.9)
+        for j in range(8):
+            a=tau*j/8
+            gem(GOLD,9.1*cos(a),9.1*sin(a),4,1.26,1.3,1.26,15)
+        ring(GOLD,7,6.6,6.6,.64,15)
+    for j in range([0,2,2,3,3,0][k]):
         if k==1:
             thread(SILVER,[(2,-j*2,4,2),(5,-4-j*2,8,1.5),(7,-8-j*2,11-j,0)])
         elif k==3:
@@ -224,13 +237,17 @@ def limbs():
         ring(IRON,z,4.5,4.68,1.12,10)
         ring(IRON,z+.92,4.68,4.78,.74,14)
     gem(GOLD,2.6,2.9,1,1.93,3,2.14)
-    for k,m in enumerate([IRON,SILVER,GOLD,BLUE]):
+    for k,m in enumerate([IRON,SILVER,GOLD,BLUE,GREEN]):
         part('shin%d'%k)
         turn(m,[(0,3.9,3.8),(5,4.4,4.3),(16,3,3),(20.25,3,3)],.85,9)
         for j,w in [(6,4.55),(16,3.6)]:
             ring(IRON,j,w,w,.94,10)
             ring(GOLD,j-.83,w+.24,w+.24,.54,14)
         thread(m,[(0,4.2,6,.72),(0,3.34,12,.87),(0,3,15,.36)],bias=15)
+        if k==4:
+            for j in range(2):
+                for s in sides:
+                    thread(BLUE,[(0,4,8+j*4,1.25),(s*4,1,11+j*4,1.3),(s*4,-5,13+j*4,0)],bias=15)
         part('knee%d'%k)
         gem(m,0,1,0,4.85,5.65,5.6,.24)
         gem(GOLD,0,5,0,2.35,3.3,1.9,.85,4)
@@ -242,7 +259,10 @@ def limbs():
             thread(IRON,path,1.1,10)
             thread(m,[(x,y,h+.86) for x,y,h in path],.72,14)
             thread(m,[(-2.2,3.46+i*2.7,1.34-i*.68),(0,4+i*2.7,3.19-i*1.32)],.61,15)
-        if k>1: thread(m,[(0,-3,0,1.55),(0,-8,3,0)])
+        if k==4:
+            ring(GOLD,3.7,4.6,5.9,.86,14)
+            thread(BLUE,[(0,-3,1,2.1),(0,-8,5,1.75),(0,-10,11,0)],bias=15)
+        elif k>1: thread(m,[(0,-3,0,1.55),(0,-8,3,0)])
     part('string')
     turn(BONE,[(0,.55,.55),(1,.55,.55)],2,4)
     part('arrow')
@@ -383,12 +403,13 @@ def build():
             skeleton.append([round(x,4) for x in row])
     data=dict(hero_clips=draw.CLIPS,skeleton=skeleton)
     Path('art/rig.json').write_text(json.dumps(data,separators=(',',':'))+'\n')
-    for k,m in enumerate([IRON,SILVER,GREEN,RED,VIOLET]): breast(k,m)
+    for k,m in enumerate([IRON,SILVER,GREEN,RED,VIOLET,GREEN]): breast(k,m)
     for k,m in enumerate([SILVER,IRON,GOLD,VIOLET]): helmet(k,m)
     for k,m in enumerate([RED,BLUE,VIOLET,GREEN,IRON]): mantle(k,m)
     limbs()
     bestiary()
-    for i in range(12):
+    orchard.build(part,turn,gem,thread,triangle,(IRON,SILVER,GOLD,BLUE,RED,VIOLET,HIDE,BONE,GREEN))
+    for i in range(14):
         part('weapon%d'%i)
         solid=armory.model(i)
         # Extend the ice and ember inlay to the reverse face. Keep the

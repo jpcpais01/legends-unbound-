@@ -15,7 +15,7 @@ func check(ok,what):
 func _initialize():
 	var field = preload("res://art/clerestory.png").get_image()
 	if field.is_compressed(): field.decompress()
-	for i in 5:
+	for i in world.regions.size():
 		world.begin(i,false)
 		lights.build(self)
 		var shafts = 0

@@ -2,7 +2,7 @@ extends RefCounted
 
 # Drawing and touch input share the arena's centered 960 × 540 coordinates.
 const REGIONS = preload("res://art/regions.png")
-const PLACES = ["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starfall Strand"]
+const PLACES = ["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starfall Strand","Rillhaven"]
 const TABS = ["Audio","Graphics"]
 const MIX = ["Music","Sound effects","Ambience","Steps & armor"]
 const VIDEO = ["World detail","Frame limit","Camera shake","Motion"]
@@ -228,7 +228,7 @@ func journey(a):
 	if a.area==w.PROLOGUE: objective = a.strand.cue(a)[1]
 	elif w.pinned!=Vector2.INF: objective = "Follow your marker to the chest" if w.pinned in w.data.caches else "Follow your map marker"
 	elif a.area==w.MEADOW: objective = "Cross Saffron Pass to reach Aurelis"
-	elif not w.unlocked and w.lit.size()<w.data.shrines.size():
+	elif a.area!=w.RILL and not w.unlocked and w.lit.size()<w.data.shrines.size():
 		var count = "%d / %d"%[w.lit.size(),w.data.shrines.size()]
 		objective = ("Awaken the mirrors    " if a.area==w.CITY else "Light the shrines    ")+count
 	else: objective = objective.capitalize()
@@ -241,7 +241,7 @@ func journey(a):
 		var at = Vector2(106,y)
 		a.draw_circle(at,22,Color("090f17"))
 		a.ring(at,22,a.BRASS,1.)
-		a.emblem(at,23,id+i*12)
+		a.emblem(at,23,a.Gear.emblem_index(i*2,id))
 		left(a,142,y-9,skill,17,PAPER,true,212)
 		left(a,142,y+12,a.Gear.NAMES[i*2][id],14,SOFT)
 		var time = a.cooldown[i+1]

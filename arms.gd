@@ -17,7 +17,7 @@ const GUARD = [
 const SWING = [10.,4.,3.,5.,6.,5.]
 const SIZE = [.94,.98,1.06,.96,.93,.91]
 const REACH = 31.
-const SPAN = [71.,74.,84.,76.,80.,0.,73.,77.,84.,72.,82.,0.]
+const SPAN = [71.,74.,84.,76.,80.,0.,73.,77.,84.,72.,82.,0.,71.,74.]
 
 class Local:
 	var lead: Vector3

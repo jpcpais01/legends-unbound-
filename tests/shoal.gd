@@ -40,10 +40,10 @@ func _initialize():
 	var shoal = Shoal.new()
 	var a = Recorder.new()
 	var w = a.world
-	for region in [w.MEADOW,w.PROLOGUE]:
+	for region in [w.MEADOW,w.RILL,w.PROLOGUE]:
 		w.begin(region,false)
 		a.area = region
-		var path = "res://art/%s.png"%("sunmeads" if region==w.MEADOW else "strand")
+		var path = "res://art/%s.png"%{w.MEADOW:"sunmeads",w.RILL:"rillhaven",w.PROLOGUE:"strand"}[region]
 		var terrain = load(path).get_image()
 		var clear = true
 		for site in shoal.pools(a):

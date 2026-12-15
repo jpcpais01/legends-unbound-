@@ -35,6 +35,13 @@ func run():
 	root.add_child(a)
 	a.set_process(false)
 	a.sound.muted = true
+	var g = a.gear
+	g.equipped[3] = 1
+	var drag = g.movement_speed(0.)-g.movement_speed(1.)
+	g.equipped[3] = g.MILLRACE
+	check(is_equal_approx(g.movement_speed(0.)-g.movement_speed(1.),drag*.5),
+		"Millrace Boots halve the slowdown compared to Silver Greaves")
+	g.equipped[3] = 0
 	var w = a.world
 	for region in w.regions.size():
 		w.begin(region,false)

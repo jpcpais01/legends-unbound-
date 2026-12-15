@@ -3,13 +3,13 @@ extends RefCounted
 # The loading worker bakes these short mono phrases alongside the Ogg bank.
 # The world mixer supplies the stereo image, distance and room reflections.
 const RATE = 16000
-const CALLS = ["thrush","raven","finch","dove","plover"]
+const CALLS = ["thrush","raven","finch","dove","plover","swallow"]
 var noise = RandomNumberGenerator.new()
 var pcm = PackedByteArray()
 
 func prepare() -> Dictionary:
 	var songs = {}
-	for kind in CALLS+["drum","crickets","wings"]:
+	for kind in CALLS+["drum","crickets","wings","bell"]:
 		songs["wild/"+kind] = [phrase(kind,0),phrase(kind,1)]
 	return songs
 
@@ -37,6 +37,27 @@ func phrase(kind:String,variant:int) -> AudioStreamWAV:
 			note(.156,1480,2210,264,.81)
 			if variant: note(.126,1510,2070,273,.62,.094)
 			note(.095,1950,1420,319,.46,.076)
+		"swallow":
+			# A liquid upstroke, a broken trill, then a soft falling answer.
+			note(.096,1520,2650,195,.72)
+			note(.064,2490,1760,175,.59,.028)
+			for i in 3+variant:
+				note(.045,2120-110*i,2490-130*i,-340,.67-.08*i,.016)
+			note(.118,2120,1370,412,.52,.057 if variant else .015)
+		"bell":
+			# D and A, shared by the pastoral score and the cloister.
+			# The clapper and partials die away before the bronze hum.
+			var hz := 293.66 if variant else 440.
+			var count := roundi(RATE*1.17)
+			pcm.resize(count*2)
+			for i in count:
+				var t := float(i)/RATE
+				var phase := TAU*hz*t
+				var ring := sin(phase)+.35*sin(.5*phase)+.19*sin(phase*1.006)
+				var strike := .48*sin(phase*2.39)+.32*sin(phase*3.13)
+				var decay := (ring+strike*exp(-9.*t))*exp(-3.7*t)
+				var weight := smoothstep(0.,.004,t)*(1.-smoothstep(1.,1.17,t))
+				pcm.encode_s16(i*2,roundi(12400.*decay*weight))
 		"wings":
 			for i in 4+variant: wing(.083+i*.004,.97-i*.18)
 		"drum":

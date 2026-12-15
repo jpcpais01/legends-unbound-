@@ -5,14 +5,16 @@ extends RefCounted
 const SLOTS = ["Weapon","Armor","Cape","Boots","Crown"]
 const NAMES = [
 	["Sunsteel","Frostbrand","Sky Pike","Rift Axe","Star Rod","Windbow",
-	"Nightglass","Emberfang","Stormspire","Starfall","Winterbloom","Dawnstring"],
-	["Scout Tunic","Moon Plate","Drake Mail","Ashen Guard","Dusk Carapace"],
+	"Nightglass","Emberfang","Stormspire","Starfall","Winterbloom","Dawnstring",
+	"Orchard Saber","Abbey Maul"],
+	["Scout Tunic","Moon Plate","Drake Mail","Ashen Guard","Dusk Carapace","Copper Brigandine"],
 	["Dawn Mantle","Tide Cloak","Void Silk","Briar Shroud","Eclipse Veil"],
-	["Trail Boots","Silver Greaves","Ember Striders","Gale Spurs"],
+	["Trail Boots","Silver Greaves","Ember Striders","Gale Spurs","Millrace Boots"],
 	["Sun Circlet","Winged Helm","Lion Crown","Dusk Diadem"]
 ]
 const SKILLS = ["Flame Rush","Ice Cleave","Piercing Rush","Cyclone","Star Volley","Arrow Fan",
-	"Blood Moon","Aftershock","Chain Lightning","Gravity Well","Glacial Seed","Sun Lance"]
+	"Blood Moon","Aftershock","Chain Lightning","Gravity Well","Glacial Seed","Sun Lance",
+	"Blossom Cut","Vespers"]
 const SUPERS = ["Solar Flare","Tidal Heal","Void Storm","Wild Bind","Night Ward"]
 const SKILL_TEXT = [
 	"Dash through enemies in a trail of fire.",
@@ -26,7 +28,9 @@ const SKILL_TEXT = [
 	"Jump between up to five enemies. Each jump deals less damage.",
 	"Pull nearby enemies into a well, then detonate it.",
 	"Shatter a crystal on impact and slow nearby enemies for 3.2 seconds.",
-	"Send three rays through enemies in their path."
+	"Send three rays through enemies in their path.",
+	"Slash ahead. Each foe hit cuts 1.5s off your cape cooldown, up to 3s.",
+	"Ring the abbey bell to repel nearby foes and clear their shots."
 ]
 const SUPER_TEXT = [
 	"Burn nearby enemies and knock them away.",
@@ -37,11 +41,18 @@ const SUPER_TEXT = [
 ]
 const RARITY = ["Common","Rare","Epic","Legendary"]
 const COLORS = [Color("dad6c8"),Color("67d6ff"),Color("d89bff"),Color("ffc35e")]
-const TIERS = [[0,1,1,1,1,0,2,2,3,3,2,3],[0,1,2,2,3],[0,1,2,2,3],[0,1,2,3],[0,1,2,3]]
-# The second row of six shares basic attack families with the first.
-enum Weapon { SUNSTEEL, FROSTBRAND, PIKE, AXE, ROD, BOW, NIGHTGLASS, EMBERFANG, STORMSPIRE, STARFALL, WINTERBLOOM, DAWNSTRING }
+const TIERS = [[0,1,1,1,1,0,2,2,3,3,2,3,1,2],[0,1,2,2,3,1],[0,1,2,2,3],[0,1,2,3,1],[0,1,2,3]]
+# The new pieces come from Rillhaven. Leave all older treasure pools intact.
+const RANDOM_POOL = [12,5,5,4,4]
+# Successive pages share basic attack families with the first.
+enum Weapon { SUNSTEEL, FROSTBRAND, PIKE, AXE, ROD, BOW, NIGHTGLASS, EMBERFANG, STORMSPIRE, STARFALL, WINTERBLOOM, DAWNSTRING, POMMEL, BELL }
 const FAMILIES = 6
 const PAGE_SIZE = 6
+const WEAPON_PAGES = ["Arsenal","Relics","Rillhaven"]
+const TAB_WIDTH = 118.
+const MILLRACE = 4
+const BLOSSOM = Color("ff86ac")
+const COPPER = Color("ffa65c")
 const PATH = "user://relics.cfg"
 var equipped = [0,0,0,0,0]
 var ranks = []
@@ -99,13 +110,14 @@ func _init():
 		row[0] = 1
 		ranks.append(row)
 
-func practice_copy():
+func practice_copy(fresh=false):
 	var copy = get_script().new()
 	copy.campaign = self
-	copy.ranks = ranks.duplicate(true)
-	copy.equipped = equipped.duplicate()
-	copy.kills = kills
-	copy.cycle = cycle
+	if not fresh:
+		copy.ranks = ranks.duplicate(true)
+		copy.equipped = equipped.duplicate()
+		copy.kills = kills
+		copy.cycle = cycle
 	copy_settings(copy)
 	return copy
 
@@ -160,6 +172,12 @@ func save():
 	file.set_value("graphics","shake",camera_shake)
 	file.save(PATH)
 
+# The first twelve weapon signets and five cape signets occupy the
+# original atlas cells. New weapon signets follow the capes.
+static func emblem_index(slot,item):
+	if slot==2: return 12+item
+	return item if item<12 else item+SUPERS.size()
+
 func rank_at(s):
 	return ranks[s][equipped[s]]
 
@@ -168,13 +186,17 @@ func bonus(s,i):
 	var tier = TIERS[s][i]
 	match s:
 		0: return 12+3*r+[0,2,5,8][tier]
-		1: return 8*r+[0,12,24,30,40][i]
+		1: return 8*r+[0,12,24,30,40,16][i]
 		2: return 5*r+3*tier
 		3: return mini(r,10)*3+8*tier
 		_: return mini(r,15)*2+6*tier
 
 func stats(s,i):
 	return ["%d power","+%d HP","+%d blast","+%d speed","+%d%% crit"][s] % bonus(s,i)
+
+func movement_speed(immersion):
+	var drag = .095 if equipped[3]==MILLRACE else .19
+	return (162+bonus(3,equipped[3]))*(1.-drag*immersion)
 
 func max_hp():
 	return 112+bonus(1,equipped[1])
@@ -183,10 +205,10 @@ func roll_drop(slot,pending,boss=false):
 	# Prefer discoveries. A guardian or chest favors rarer uncollected items.
 	var choices = []
 	var weights = PackedFloat32Array()
-	for i in ranks[slot].size():
+	for i in RANDOM_POOL[slot]:
 		if ranks[slot][i]==0 and not pending.any(func(d): return d.slot==slot and d.item==i):
 			choices.append(i)
-	if choices.is_empty(): choices = range(ranks[slot].size())
+	if choices.is_empty(): choices = range(RANDOM_POOL[slot])
 	var total = 0.
 	for i in choices:
 		total += ([1.,2.,4.,6.] if boss else [8.,5.,2.,1.])[TIERS[slot][i]]

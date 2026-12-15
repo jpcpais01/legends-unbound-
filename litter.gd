@@ -29,6 +29,7 @@ func _load(world):
 		var color = TONES[int(key.right(1))%5] if oak else Color("98b869")
 		var tree = {"root":p,"scale":entry[3],"width":world.atlas[key][2],
 			"height":-world.atlas[key][5],"profile":profile,"oak":oak,
+			"blossom":area==World.RILL and oak and int(key.right(1))<5,
 			"tone":color.lerp(TINT[profile],MIX[profile]),"slots":[]}
 		dice.seed = hash(p)
 		for i in (3 if oak else 2):
@@ -64,6 +65,11 @@ func _release(tree,m,cycle):
 	m.wind = Vector2(dice.randf_range(19.,34.),dice.randf_range(3.,16.))
 	m.size = dice.randf_range(.86,1.14) if tree.oak else .78
 	m.tone = tree.tone.lerp(Color("ffb64a"),dice.randf_range(0.,.23))
+	m.petal = tree.blossom
+	if m.petal:
+		m.tone = Color("ffacbf").lerp(Color("fffbeb"),dice.randf())
+		m.rate *= 1.24
+		m.fall *= 1.31
 	m.kick = -1.
 	m.drift = -1.
 	m.wet = false
@@ -140,6 +146,17 @@ func paint(a,m):
 	var alpha = m.alpha*lerpf(.23,1.,smoothstep(18.,53.,center.distance_to(a.hero-Vector2(0,51))))
 	var axis = Vector2.from_angle(m.angle)*m.size
 	var across = axis.orthogonal()
+	if m.petal:
+		# Two cupped lobes turn on the same axis. They lie nearly flat
+		# after landing, until lifted by the boot or taken by the current.
+		var width = 1.+2.4*absf(m.roll)
+		var base = center-axis*3.2
+		for side in [-1,1]:
+			var end = center+axis*2.7+across*(side*width*.55)
+			var color = m.tone if side<0 else m.tone.darkened(.13)
+			a.draw_line(base,end,Color("973652",alpha*.78),1.+width)
+			a.draw_line(base+Vector2.UP,end+Vector2.UP,Color(color,alpha),width)
+		return
 	var tip = center+axis*5.
 	var stem = center-axis*3.4
 	var tone = m.tone.darkened(.24 if m.roll<0. else .03)

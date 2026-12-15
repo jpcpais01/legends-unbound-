@@ -736,14 +736,108 @@ def strand(scene,rng):
             l('ffbc43',(x-3,y-3),(x,y-4))
 
 
+def rillhaven(scene,rng):
+    """The orchard road at first light, looking uphill to the abbey."""
+    p,l,e,r=paint(scene,(0,0))
+    light,gold,ink='fff6bb','ffb947','272340'
+    for y in range(84):
+        l(mix('599cb7','ffdb93',y/56),(0,y),(679,y))
+    for _ in range(95):
+        x,y=rng.randint(280,680),rng.randrange(53)
+        l(mix('92ced3','fff5ad',y/48),(x,y),(x+rng.randint(6,54),y))
+    y,x=np.ogrid[:136,:680]
+    sky=np.array(scene,dtype=float)
+    tint(sky,'ffda87',np.exp(-((x-456)**2+(y-38)**2)/4300))
+    scene.paste(Image.fromarray(np.uint8(sky)))
+    e('ffe78a',456,38,21,21)
+    e('fffadb',456,38,19,19)
+    for x in range(240,680):
+        h=48+9*sin(x*.047)+4*sin(x*.15)+rng.uniform(-1,1)
+        l('bc8981',(x,h),(x,84))
+        l('70688a',(x,64+8*sin(x*.06)+rng.uniform(-3,1)),(x,84))
+        l('384464',(x,74+5*sin(x*.032)+rng.uniform(-6,1)),(x,84))
+    # Sun path on the river, broken by ripples of teal.
+    for y in range(84,136):
+        l(mix('65e7cc','046691',(y-84)/43),(0,y),(679,y))
+        for _ in range(18):
+            x=rng.randint(365,560)
+            l(rng.choice(['078092','1bafab','4aede3']),(x,y),(x+rng.randint(3,14),y))
+        for _ in range(4):
+            x=456+rng.uniform(-1,1)*(9+(y-84)*.7)
+            l(mix(light,'72dfcc',rng.random()*(y-84)/42),(x,y),(x+rng.randrange(2,11),y))
+    # Stepped hill with an ochre path curling down from the west door.
+    for y in range(63,136):
+        t=(y-63)/72
+        x=541-61*sin(t*3.1)+9*sin(t*12)+rng.uniform(-2,2)
+        l('713e45',(x,y),(679,y))
+        l(mix('dcbb47','38513d',t),(x+3,y),(679,y))
+        for _ in range(36):
+            u=x+rng.uniform(0,142)
+            l(rng.choice(['957632','cd8b2f','b0ad4a']),(u,y),(u+3,y-2))
+        u=531+26*t+17*sin(t*8)
+        l('ba612e',(u-6-21*t*t,y),(u+5+21*t*t,y))
+        l('ffda7e',(u-5-21*t*t,y),(u+4+21*t*t,y))
+    for y in range(84,136):
+        x=425+13*cos(y*.113)+rng.uniform(-1,1)
+        l('68f0d7',(280,y),(x+3,y))
+        l('673739',(280,y),(x,y))
+        l('40543e',(280,y),(x-4,y))
+    # Blue slate roofs and paired arched openings in the bell towers.
+    for x,y,w,h in [(562,37,11,20),(584,46,9,15),(512,42,10,19),(546,31,13,26),(531,50,16,14)]:
+        r('9f5747',x-w+2,y,x+w-2,66)
+        r('ffcb84',x-w+2,y,x+3,66)
+        l(light,(x-w+2,y),(x-w+2,66),w=2)
+        p(ink,(x-w,y),(x,y-h),(x+w,y))
+        p('23637c',(x-w+1,y),(x,y-h),(x+3,y))
+        for j in range(3,h,4):
+            l('61a7ab',(x-w*(1-j/h),y-j),(x+1,y-j))
+        l(light,(x-w,y),(x,y-h-1),(x,y-h-4))
+        for j in (y,y+12):
+            l(ink,(x-w,j),(x+w,j),w=2)
+            l(gold,(x-w,j-1),(x+3,j-1))
+        for j in (-w+6,0,w-5):
+            e(ink,x+j,y+5,1,2)
+            r(ink,x+j-1,y+5,x+j+1,y+10)
+            l(light,(x+j-2,y+5),(x+j-2,y+10))
+    e(ink,531,58,5,6)
+    r(ink,526,58,536,66)
+    e(gold,531,57,2,2)
+    # Twisted trunks under bunches of backlit leaves.
+    for x,y,h in [(496,82,28),(570,83,30),(603,89,50),(416,105,42),(374,134,85),(624,130,101),(666,132,80)]:
+        for i in (-1,1):
+            l(ink,(x,y),(x-3*i,y-h*.33),(x+i*h*.23,y-h*.64),w=max(2,h//15))
+            l('be6131',(x-2,y),(x-3*i-2,y-h*.33),(x+i*h*.23-2,y-h*.64))
+        for _ in range(110):
+            a=rng.uniform(-1,1)
+            b=rng.uniform(-1,1)*(1-a*a)**.5
+            u=x+a*h*.47
+            v=y-h*(.77+b*.34)
+            rad=rng.uniform(.035,.12)*h
+            tone=round(2.2+1.6*b+a*(1 if x<456 else -1)+rng.uniform(-1,1))
+            c=['40243a','712236','aa3225','de5022','fa8822','ffcd55'][max(0,min(5,tone))]
+            e(c,u,v,rad,rad*.75)
+            if tone>=3:
+                l(gold,(u-rad*.6,v-rad*.6),(u,v-rad*.7))
+                if h>40 and tone>=4:
+                    e('fda48c',u+1,v,3,2)
+                    e('ffe4c7',u,v-1,2,1)
+    for _ in range(440):
+        x=rng.choice([rng.randrange(312,423),rng.randrange(584,680)])
+        y=142-abs(x-505)*.32+rng.randrange(27)
+        l(rng.choice(['1e3942','505832','a88925']),(x,y),(x+3,y-8),w=2)
+        if rng.random()<.19: e(rng.choice([light,'e95522',gold]),x+2,y-8,2,2)
+
+
 def landscapes():
-    """Miniature paintings for the five map choices. Text sits on the left."""
+    """Miniature paintings for the map choices. Text sits on the left."""
     rng = Random(538)
-    canvas = Image.new("RGB",(680,5*136))
-    for k in range(5):
+    canvas = Image.new("RGB",(680,6*136))
+    for k in range(6):
         scene=Image.new("RGB",(680,136))
         p,l,e,r=paint(scene,(0,0))
-        if k==4:
+        if k==5:
+            rillhaven(scene,rng)
+        elif k==4:
             strand(scene,rng)
         elif k==3:
             aurelis(scene,rng)

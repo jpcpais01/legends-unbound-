@@ -60,7 +60,7 @@ func run():
 	var preview = Rect2i(164,225,164,258)
 	check(arena.gear.equipped[0]==1,"weapon selection stored")
 	check(before.get_region(preview).get_data()!=after.get_region(preview).get_data(),"equipped weapon visibly updates without closing")
-	tap(Vector2(713,132)+arena.BAG_OFFSET)
+	tap(Vector2(620,132)+arena.BAG_OFFSET)
 	arena.gear.ranks[0][8] = 0
 	tap(Vector2(638,274)+arena.BAG_OFFSET)
 	var relics = await snapshot()
@@ -72,11 +72,15 @@ func run():
 	for s in 5:
 		tap(Vector2(326,197+52*s)+arena.BAG_OFFSET)
 		for i in arena.gear.ranks[s].size():
-			if s==0 and i==6: tap(Vector2(713,132)+arena.BAG_OFFSET)
+			if s==0 and i==6: tap(Vector2(620,132)+arena.BAG_OFFSET)
+			if s==0 and i==12: tap(Vector2(738,132)+arena.BAG_OFFSET)
 			tap(Vector2(638,176+49*(i%6))+arena.BAG_OFFSET)
 			await snapshot()
 			if arena.gear.equipped[s]!=i: all_items=false
-	check(all_items,"all 30 items can be equipped by touch")
+			if s==0 and i==13:
+				var abbey = await snapshot()
+				abbey.save_png(OS.get_environment("XDG_DATA_HOME")+"/abbey.png")
+	check(all_items,"all 34 items can be equipped by touch")
 	tap(Vector2(326,197)+arena.BAG_OFFSET)
 	tap(Vector2(521,132)+arena.BAG_OFFSET)
 	tap(Vector2(650,222)+arena.BAG_OFFSET)

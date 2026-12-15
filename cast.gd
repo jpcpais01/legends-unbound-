@@ -189,7 +189,7 @@ static func oracle_gem(face):
 	var p = PROJECTION*heading(face)*(oracle(.625)*Vector3(0,0,36))
 	return Vector2(p.x,-p.y)*.94
 
-func creature(a,k,face,t,state,u,scale_factor,patrol=null):
+func creature(a,k,face,t,state,u,scale_factor,patrol=null,species=-1):
 	var rect = tile(a)
 	var phase = TAU*u
 	# Keep the last contact phase on the way into rest. Each part settles
@@ -227,28 +227,35 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null):
 		var pitch = -.18-.43*reach+.25*wind+calm*(.08*breath-.16*move)
 		pitch += .085*cos(flap-.35)*(1.-reach)+.33*flinch
 		var body = root*at(Vector3(0,7.*reach,34.-reach*6.),spin(.36*gaze)*Basis(Vector3.UP,bank*.73)*Basis(Vector3.RIGHT,pitch))
-		put("bat",body)
+		put("moth" if species==1 else "bat",body)
 		for s in [-1,1]:
 			var beat = sin(flap+.21*cos(flap))*(.73+.11*breath*calm-glide)
 			beat = beat*(1.-.81*reach)-.88*reach+.58*wind-.14*s*bank
 			var fold = .21+.17*cos(flap)+.88*reach+.12*finish
 			var wing = spin(-s*fold)*Basis(Vector3.UP,-s*beat)*Basis.from_scale(Vector3(s,1,1))
-			put("wing",body*at(Vector3(s*5,0,3),wing))
+			put("pane" if species==1 else "wing",body*at(Vector3(s*5,0,3),wing))
 		return rect
 	var mage = k==2
+	var roots = species==0 or species==3
+	var abbess = species==4
 	var power = 1.53 if king else 1.
-	put("king" if king else ("robe" if mage else "ribs"),torso)
+	var chest = "king" if king else ("robe" if mage else "ribs")
+	if species>=0: chest = ["sapling","","cantor","graft","tides"][species]
+	put(chest,torso)
 	var nod = .07*sin(1.9*t)*calm-.09*absf(gaze)+.18*flinch-.53*lean
 	var gaze_pose = spin(-twist*.72+.76*gaze)*Basis(Vector3.RIGHT,nod)
 	var head = torso*at(Vector3(0,4 if not mage else 0,81 if king else 74),gaze_pose*(1.27 if king else 1.))
-	put("hood" if mage else "skull",head)
-	if king: put("crown",head)
+	if species>=0:
+		put(["bud","","blossom","heartwood","mitre"][species],head)
+	else:
+		put("hood" if mage else "skull",head)
+		if king: put("crown",head)
 	var staff = Transform3D.IDENTITY
 	if mage:
 		staff = oracle(u if state=="strike" else 0.)
 		staff.origin += Vector3(balance,3.*sin(t*1.77),sway+1.6*breath)*calm
 		staff.basis = spin(-.23*gaze)*Basis(Vector3.RIGHT,.095*sin(t*1.8)*calm)*staff.basis
-		put("staff",root*staff)
+		put("chime" if species==2 else "staff",root*staff)
 	for s in [-1,1]:
 		var shoulder = Vector3(s*(21 if king else 11),1,65)
 		# The leading arm travels across the body and the other arm
@@ -259,6 +266,8 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null):
 			34.+lead*(30.*wind+14.*reach)+absf(stride)*5.)
 		if mage:
 			claw = (torso.affine_inverse()*root*staff).origin if s==1 else Vector3(-21,17.+19.*reach,50.+16.*wind)
+		if abbess:
+			claw = Vector3(s*(42.-25.*reach),23.+reach*25.,51.+wind*31.+4.*sin(3.*t+s))
 		var drift = sin(1.85*t+s*.72)*calm
 		var length = 18.*power
 		if not mage or s<0:
@@ -267,11 +276,15 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null):
 		var axis = claw-shoulder
 		var pole = Vector3(s*(1.14+.54*load),-.97,-1.)
 		var elbow = (shoulder+claw)*.5+pole.slide(axis.normalized()).normalized()*sqrt(maxf(0.,length*length-.25*axis.length_squared()))
-		put("shoulder%d"%(2 if king else 0),torso*at(shoulder,Basis.from_scale(Vector3(s,1,1))*power))
-		put("arm",torso*aim(shoulder,elbow,15.6)*at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1))))
-		put("bracer" if king else "bone",torso*aim(elbow,claw,15.6)*at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1))))
-		put("fist" if mage else "claw",torso*at(claw,Basis(Vector3.RIGHT,reach)*power))
-		if mage: continue
+		if species<0 or abbess:
+			put("shoulder%d"%(1 if abbess else (2 if king else 0)),torso*at(shoulder,Basis.from_scale(Vector3(s,1,1))*power))
+		put("bough" if roots else "arm",torso*aim(shoulder,elbow,15.6)*at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1))))
+		put("bough" if roots else ("bracer" if king else "bone"),torso*aim(elbow,claw,15.6)*at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1))))
+		put("root" if roots else ("fist" if mage or abbess else "claw"),torso*at(claw,Basis(Vector3.RIGHT,reach)*power))
+		if abbess:
+			var orb = claw+Vector3(0,6,16.+sin(t*3.+s)*3.+wind*7.)
+			put("pearl",torso*at(orb,spin(t*s)*(1.+wind*.5)))
+		if mage or abbess: continue
 		var p = Vector3(s*6+balance,0,41+sway)
 		# A planted foot travels back at the same rate as the ground.
 		# Fold the knee on the swing half and keep both long bones connected.
@@ -290,10 +303,14 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null):
 		var bend = Vector3(.21*s,1,0).slide(p.direction_to(h)).normalized()
 		var q = (p+h)*.5+bend*sqrt(maxf(2.,19.5*19.5-.25*p.distance_squared_to(h)))
 		var width = at(Vector3.ZERO,Basis.from_scale(Vector3(power,power,1)))
-		put("thigh",root*aim(p,q,20.25)*width)
-		put("shin2" if king else "bone",root*aim(q,h,20.25 if king else 16.)*width)
+		if roots:
+			put("bough",root*aim(p,q,16.)*width)
+			put("bough",root*aim(q,h,16.)*width)
+		else:
+			put("thigh",root*aim(p,q,20.25)*width)
+			put("shin2" if king else "bone",root*aim(q,h,20.25 if king else 16.)*width)
 		var roll = lift_arc*(.46-.65*smoothstep(.22,.74,swing))
-		put("boot2" if king else "boot0",root*at(h,spin(-s*.19)*Basis(Vector3.RIGHT,-roll)*power))
+		put("root" if roots else ("boot2" if king else "boot0"),root*at(h,spin(-s*.19)*Basis(Vector3.RIGHT,-roll)*power))
 	return rect
 
 # The vault and loot use the same solids and material ramps as the rig.

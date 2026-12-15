@@ -33,7 +33,7 @@ func advance(world,feet,dt):
 	var wet = moisture[foot]
 	moisture[foot] = maxf(0.,wet-.34)
 	var material = surface(world,p)
-	if material==".": return
+	if material in [".","p"]: return
 	var forward = Vector2.from_angle(feet.heading[foot])
 	var sole = Transform2D(forward*feet.FLOOR,forward.orthogonal()*feet.FLOOR*(1. if foot==0 else -1.),p)
 	if world.wet(sole*Vector2(9,0)) or world.wet(sole*Vector2(-4,0)): return

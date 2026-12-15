@@ -12,9 +12,9 @@ func _initialize():
 	var w = preload("res://exploration.gd").new()
 	var catalog = preload("res://facets.gd")
 	var meshes = catalog.build(w.atlas,[load("res://art/harvest.png").get_size(),
-		load("res://art/headland.png").get_size(),load("res://art/civic.png").get_size()])
+		load("res://art/headland.png").get_size(),load("res://art/civic.png").get_size(),load("res://art/rillhouses.png").get_size()])
 	for key in catalog.WALLS:
-		var mesh = meshes[key]
+		var mesh = meshes["cider0" if key=="cider" else key]
 		var arrays = mesh.surface_get_arrays(0)
 		var floor_found = false
 		var elevated = false

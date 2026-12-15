@@ -112,6 +112,40 @@ def model(item):
         m.wings(GOLD, [(0, end, 3.4, 3.2), (size*.74, end+2, 2.1, 1.9),
                        (size, end+8, 0, 0)], 1)
         m.seal(end, ICE, 4.9)
+    elif item == 12:
+        # Leaf-shaped silver with a blush enamel spine, a swept basket
+        # and a five-petalled blossom in relief on both sides.
+        m.ridge(STEEL, [(0,13,0,3,1.8),(-2,32,0,5,2),(0,52,0,6,2.5),(4,63,0,4,2),(9,71,0,0,0)],1)
+        m.ridge(STEEL, [(-4,19,0,.8,.75),(-7,32,0,.9,.8),(-6,52,0,1,.95),(1,65,0,1,.8),(9,71,0,0,0)],3)
+        m.ridge(GOLD, [(0,-11,0,1,1),(-13,-3,0,2,1.8),(-15,10,0,3,2),(0,14,0,3,2),(14,20,0,0,0)],1)
+        for s in (-1,1):
+            m.ridge(RED, [(0,17,s*1.7,2,1),(-2,32,s*1.9,1,1),(0,52,s*2.35,1.7,1),(6,66,s*.9,0,0)],2)
+            for j in range(5):
+                a=j*tau/5
+                m.stone(BONE, 5*sin(a),14+5*cos(a),s*3,3.1,3.4,1.75,2)
+            m.stone(RED,0,14,s*4,3.8,4,3,2)
+    elif item == 13:
+        # A pair of flaring bell mouths flank a tall cloister window.
+        m.lathe(LEATHER, [(10,2.9),(56,3.1)], bias=1)
+        for y in (13,24,35,46,51):
+            m.lathe(GOLD,[(y-1,3),(y,4.4),(y+1,3)],8,1)
+        for s in (-1,1):
+            for material,profile in [(LEATHER,[(0,7),(9,8),(16,11),(20,13)]),
+                                     (GOLD,[(12,9),(14,11),(15,10)]),
+                                     (GOLD,[(18,12),(21,14),(23,13)])]:
+                m.strip([[(s*x,60+r*cos(tau*j/12),r*.64*sin(tau*j/12)) for j in range(12)]
+                         for x,r in profile],material,1)
+            # A raised rosette also reads when the flat strikes face the viewer.
+            for x,r,material in ((23.25,10,IRON),(23.55,8,ICE),(23.85,4,GOLD)):
+                m.strip([[(s*u,60+r*cos(tau*j/8),r*.64*sin(tau*j/8)) for j in range(8)]
+                         for u in (x-.5,x)],material,1)
+            for j in range(4):
+                a=tau*j/4
+                m.stone(STEEL,s*24,60+7*cos(a),4.4*sin(a),.8,2,1.3,2)
+            m.stone(IRON,0,60,s*5,10,14,3)
+            m.stone(GOLD,0,60,s*7,8,13,2.5,1)
+            m.stone(ICE,0,60,s*9,5,10,2,2,4)
+        m.lathe(GOLD,[(68,3),(71,4),(74,0)],6,1)
     elif item == 6:
         m.wings(AMETHYST, [(0, 12, 3, 3), (15, 14, 3, 2), (13, 26, 0, 0)], 1)
         m.wings(IRON, [(0, 13, 4, 2.5), (7, 32, 4.4, 2), (8, 55, 3, 1.6), (0, 73, 0, 0)])

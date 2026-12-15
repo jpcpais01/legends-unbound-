@@ -35,9 +35,9 @@ func run():
 			print("%s %d: %.1f dBFS RMS, %.1f dBFS peak"%[kind,variant,rms,linear_to_db(peak)])
 			distinct[hash(data)] = true
 			check(clip.get_length()<1.2 and peak<.95 and rms>-35. and rms<-8.,"cached, bounded "+kind)
-	check(distinct.size()==16,"16 distinct phrases")
+	check(distinct.size()==20,"20 distinct phrases")
 	var calls = []
-	for area in 5:
+	for area in a.world.regions.size():
 		a.area = area
 		a.reset()
 		a.mobs = []
@@ -55,7 +55,29 @@ func run():
 			check(s.next.has("wild/drum"),"a tree in earshot carries the taps")
 		if area==1:
 			check(s.next.has("wild/crickets"),"crickets sing in Nightfall")
-	check(calls.size()==5 and calls.all(func(c):return calls.count(c)==1),"all five regions sound different")
+		if area==a.world.RILL:
+			check(s.track==4 and s.beds[0].playing and s.beds[4].playing,"orchard leaves and rye at Cider Green")
+			check(s.paving(a,a.hero) and not s.paving(a,a.world.PLANE*Vector2(425,480)),"stone gives way to earth on leaving the green")
+			a.hero = a.world.PLANE*Vector2(599,204)
+			s.scan_water(a)
+			check(s.flow>.15 and s.river.is_finite(),"current audible on the first bank away from bridges")
+			a.hero = a.world.PLANE*Vector2(3036,1167)
+			s._process(2.)
+			check(s.next.has("wild/bell") and s.beds[5].playing,"directional bell and cloister at Water Abbey")
+			var boss = a.dict_mob(a.hero,3,200)
+			boss.awake = true
+			a.mobs = [boss]
+			a.Bestiary.configure(boss)
+			s.environment(a)
+			check(s.track==2,"Graftkeeper score")
+			a.Bestiary.configure(boss,true)
+			s.environment(a)
+			check(s.track==6,"Abbess score")
+			a.mobs.clear()
+			a.hero = a.world.START
+			s.environment(a)
+			s.threat = 0.
+	check(calls.size()==a.world.regions.size() and calls.all(func(c):return calls.count(c)==1),"all regions sound different")
 	s.muted = true
 	s.next.clear()
 	s.bird_call(a.hero,false)

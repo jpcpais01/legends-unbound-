@@ -22,7 +22,7 @@ vec3 sky_sample(vec2 pos,float time) {
 		drift = vec2(sin(time*.16+pos.y*.003),sin(time*.12+pos.x*.005))*(meadow ? .022 : .002);
 	}
 	vec2 cell = clamp(uv+drift,vec2(.002),vec2(.998));
-	vec3 field = texture(clerestory,vec2(cell.x,(cell.y+sky_row)*.2)).rgb;
+	vec3 field = texture(clerestory,vec2(cell.x,(cell.y+sky_row)/6.)).rgb;
 	// Painted limestone and white sand need room for the brighter
 	// reflections from glass and flames. Keep them below the sunlit sky.
 	if (city || coast) field.r *= .82;

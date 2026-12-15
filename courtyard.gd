@@ -50,6 +50,25 @@ func prepare(world):
 			pivot.x += CELL.x
 			manuscript()
 			place(world.PLANE*Vector2(322,1753),12,.7)
+		world.RILL:
+			# From the vats at Cider Green down to the stalls on Reed
+			# Market. The last delivery waits on the abbey steps.
+			apples()
+			for p in [Vector2(314,207),Vector2(599,204),Vector2(570,927),Vector2(2190,1467)]:
+				place(world.PLANE*p,0,.92)
+			pivot.x += CELL.x
+			cider()
+			for p in [Vector2(369,225),Vector2(1212,1551),Vector2(2132,1455),Vector2(3036,1217)]:
+				place(world.PLANE*p,1)
+			pivot.x += CELL.x
+			sheaves()
+			place(world.PLANE*Vector2(1137,1549),2,.83)
+			pivot.x += CELL.x
+			manuscript()
+			place(world.PLANE*Vector2(3320,899),3,.86)
+			pivot.x += CELL.x
+			catch_basket()
+			place(world.PLANE*Vector2(2276,1493),4,.87)
 		world.PROLOGUE:
 			# Catch brought to the priory and nets drying by the boats.
 			catch_basket()
@@ -305,6 +324,64 @@ func florist():
 		stamp(p,7,2,ROSE[0])
 		stamp(p+Vector2i.RIGHT,4,1,ROSE[1])
 		stamp(p+Vector2i.RIGHT,1,1,ROSE[2])
+
+func apple(p,gold):
+	var fruit = SUN if gold else ROSE
+	oval(p,6,6,INK)
+	oval(p,5,5,fruit[0])
+	oval(p-Vector2i.ONE,4,4,fruit[1])
+	oval(p-Vector2i(2,2),2,2,fruit[2])
+	stamp(p-Vector2i(3,3),2,1,IVORY)
+	stroke(p+Vector2i(0,-3),p+Vector2i(2,-8),INK)
+	if rng.randi_range(0,1):
+		oval(p+Vector2i(4,-7),3,2,LEAF[1])
+		stamp(p+Vector2i(4,-8),4,1,LEAF[4])
+
+func apples():
+	petals(Vector2i.ZERO,LILY)
+	var rim = basket(Vector2i(-5,0))
+	for row in 3:
+		for i in row+2:
+			var p = rim+Vector2i((2*i-row-1)*5,-13+row*7+rng.randi_range(-1,1))
+			apple(p,i==row)
+	for p in [Vector2i(23,4),Vector2i(37,9),Vector2i(-27,13)]:
+		oval(p,8,4,CONTACT)
+		apple(p+Vector2i.UP*5,p.x==37)
+
+func cider():
+	# Dark glazed bottles in a split ash crate with brass nail heads.
+	# Lay in the back wall before the glass so only the necks protrude.
+	oval(Vector2i(4,1),38,11,PENUMBRA)
+	oval(Vector2i(0,0),31,8,CONTACT)
+	stamp(Vector2i(-29,-31),59,24,INK)
+	stamp(Vector2i(-27,-29),55,21,REED[1])
+	for i in 4:
+		var p = Vector2i(i*13-20,-24)
+		var glass = LEAF if i%2 else REED
+		oval(p,7,10,INK)
+		oval(p,6,9,glass[2])
+		stamp(p+Vector2i(-4,-21),8,15,INK)
+		stamp(p+Vector2i(-3,-20),5,16,glass[2])
+		stamp(p+Vector2i(-3,-23),6,4,REED[3])
+		stamp(p+Vector2i(-5,-19),10,3,glass[1])
+		stamp(p+Vector2i(-4,-19),6,1,IVORY)
+		stamp(p+Vector2i(-2,-15),1,7,glass[4])
+		stamp(p+Vector2i(-4,-5),2,4,IVORY)
+		stamp(p+Vector2i(-5,0),10,6,Color("d8bb7e"))
+		stamp(p+Vector2i(-3,1),4,3,ROSE[0])
+	for i in 3:
+		var p = Vector2i(-30,-18+i*7)
+		stamp(p,61,7,INK)
+		stamp(p+Vector2i.ONE,59,5,REED[2])
+		stamp(p+Vector2i.ONE,59,1,REED[4])
+		for j in 5: stamp(p+Vector2i(rng.randi_range(4,42),rng.randi_range(2,5)),9,1,REED[1])
+	for x in [-28,22]:
+		stamp(Vector2i(x,-19),7,23,INK)
+		stamp(Vector2i(x+1,-18),5,21,REED[3])
+		for y in [-16,-1]:
+			stamp(Vector2i(x+2,y),3,3,INK)
+			stamp(Vector2i(x+2,y),2,1,IVORY)
+	apple(Vector2i(0,-7),false)
 
 func forage():
 	var rim = basket(Vector2i(-7,1))

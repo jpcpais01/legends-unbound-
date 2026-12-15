@@ -2,6 +2,7 @@ extends SceneTree
 # Run with a fresh XDG_DATA_HOME. With --write-movie, capture the real startup path.
 var home
 var failures = 0
+const SCREENS = [Vector2i(960,720),Vector2i(960,540),Vector2i(1200,540),Vector2i(1620,540),Vector2i(1350,540)]
 
 # Keep automated menu tests offline. Deliver a response only after the
 # checking state has drawn and received normal input.
@@ -105,7 +106,7 @@ func check_postcards():
 	var rows = home.buttons()
 	for region in home.MAP_NAMES.size():
 		var p = home.title+rows[home.map_choices().find(region)].position+Vector2(193,3)
-		var crop = Rect2i(Vector2i(p),Vector2i(130,53))
+		var crop = Rect2i(Vector2i(p),Vector2i(130,40))
 		var changed = 0
 		for x in range(crop.position.x,crop.end.x):
 			for y in range(crop.position.y,crop.end.y):
@@ -174,6 +175,9 @@ func run():
 	root.add_child(home)
 	check(home.view==home.View.LOADING and home.arena==null,"panorama starts before the arena")
 	await wait_opening()
+	if not home.arena:
+		quit(1)
+		return
 	var a = home.arena
 	check(home.progress==1. and not a.visible and not a.can_process(),"world loaded behind title")
 	if OS.get_cmdline_user_args().has("--film"):
@@ -189,16 +193,16 @@ func run():
 		choose(0)
 		await shot("maps")
 		press_key(KEY_UP)
-		check(home.focus==5,"keyboard wraps to Back")
+		check(home.focus==6,"keyboard wraps to Back")
 		press_key(KEY_ESCAPE)
 		check(home.view==home.View.HOME,"Escape returns to the title")
 		await check_panorama()
-		for dimensions in [Vector2i(960,720),Vector2i(960,540),Vector2i(1200,540),Vector2i(1620,540),Vector2i(1350,540)]:
+		for dimensions in SCREENS:
 			root.size = dimensions
 			await process_frame
 			await process_frame
 			choose(0)
-			check(home.view==home.View.MAPS and home.map_choices()==[4,0,1,2,3,home.BACK],"all maps available at "+str(dimensions))
+			check(home.view==home.View.MAPS and home.map_choices()==[5,4,0,1,2,3,home.BACK],"all maps available at "+str(dimensions))
 			check_picker_geometry()
 			if dimensions==Vector2i(960,540): await check_postcards()
 			home._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
@@ -304,17 +308,25 @@ func run():
 		check(is_equal_approx(AudioServer.get_bus_volume_linear(score),.25),"music volume restored on cold launch")
 		check(a.hero==saved_at and a.area==a.world.MEADOW and a.loaded_area==a.area,"cold launch resumes on the road to Aurelis")
 		check(a.mobs.is_empty() and a.sound.track==4 and a.world.unlocked and a.world.lit.is_empty() and a.world.opened.is_empty(),"quiet meadow and open road after resume")
+		# A veteran profile should still get the intended first fight on a Rillhaven test.
+		a.gear.kills = 120
+		a.gear.cycle = 2
+		a.gear.save()
 		var saved = FileAccess.get_file_as_bytes("user://relics.cfg")
-		for region in [1,2,3,0,4]:
+		for region in [1,2,3,0,4,5]:
 			home.back_home()
 			await wait_view(home.View.HOME)
 			choose(0)
 			if region==1: await shot("resume")
 			if region==2:
 				await shot("testing")
-				check_picker_geometry()
+				for dimensions in SCREENS:
+					root.size = dimensions
+					await process_frame
+					await process_frame
+					check_picker_geometry()
 				press_key(KEY_UP)
-				check(home.focus==7,"keyboard includes both resume options and Back")
+				check(home.focus==8,"keyboard includes both resume options and Back")
 				press_key(KEY_DOWN)
 				press_key(KEY_ENTER)
 				await wait_view(home.View.PLAY)
@@ -325,10 +337,18 @@ func run():
 			choose(home.map_choices().find(region))
 			await wait_view(home.View.PLAY)
 			check(a.area==region and a.loaded_area==region and a.hero==a.world.checkpoint and a.world.lit.is_empty() and a.world.unlocked==(region==a.world.MEADOW),"fresh entrance to "+home.MAP_NAMES[region])
-			check(a.gear.campaign!=null and a.gear.equipped[0]==1 and a.sound.track==[0,1,4,5,7][region] and (region==4 or a.mobs.is_empty()==(region==2)),"loadout, music and encounters match selected region")
+			var weapon = 0 if region==a.world.RILL else 1
+			check(a.gear.campaign!=null and a.gear.equipped[0]==weapon and a.sound.track==[0,1,4,5,7,4][region] and (region in [a.world.PROLOGUE,a.world.RILL] or a.mobs.is_empty()==(region==a.world.MEADOW)),"loadout, music and encounters match selected region")
 			if region==a.world.CITY:
 				check(a.arrival>0. and a.world.data.shrines.size()==3,"Aurelis starts with its arrival banner and three mirrors")
-			if region==a.world.PROLOGUE:
+			if region==a.world.RILL:
+				var starter = a.Gear.new()
+				check(a.gear.ranks==starter.ranks and a.gear.equipped==starter.equipped and a.gear.cycle==0 and a.gear.kills==0,"Rillhaven test starts with basic equipment at cycle zero")
+				check(a.gear.campaign.equipped[0]==1 and a.gear.volumes[0]==50,"starter test retains settings and the saved loadout")
+				a.world.seek_lesson(1,a.hero)
+				a.remember_journey()
+				check(a.gear.journey.lesson==1,"Rillhaven practice tracks its own milestone")
+			elif region==a.world.PROLOGUE:
 				check(a.arrival>0.,"Starfall Strand begins with its introduction")
 			elif region==a.world.MEADOW:
 				check(a.hero==a.world.START and a.world.destination==a.world.data.exit,"a meadow test starts at the entrance with an open route")
@@ -346,31 +366,44 @@ func run():
 		choose(home.map_choices().find(home.RETURN_TO_SAVE))
 		await wait_view(home.View.PLAY)
 		check(a.gear.campaign==null and a.area==a.world.MEADOW and a.hero==saved_at and a.world.unlocked,"load the original checkpoint after map testing")
-		# Start the tutorial in a new disposable profile and reload it
-		# from disk to exercise the prologue save and resume paths.
-		home.back_home()
-		await wait_view(home.View.HOME)
-		home.returning = false
-		home.gear.journey = {}
-		home.gear.save()
-		choose(0)
-		check(home.map_choices().front()==a.world.PROLOGUE and home.focus==0,"the tutorial is the first campaign choice")
-		press_key(KEY_ENTER)
-		await wait_view(home.View.PLAY)
-		check(a.area==4 and a.gear.campaign==null and a.gear.journey.area==4 and a.arrival>0.,"the first chapter starts a saved campaign with an arrival banner")
-		a.sound.suspend(true)
-		home.queue_free()
-		await create_timer(.3).timeout
-		home = load("res://Home.tscn").instantiate()
-		root.add_child(home)
-		home.skip = true
-		await wait_view(home.View.HOME)
-		choose(0)
-		check(home.map_choices().front()==home.RESUME,"the title offers to resume the tutorial after a restart")
-		choose(0)
-		await wait_view(home.View.PLAY)
-		a = home.arena
-		check(a.area==4 and a.loaded_area==4 and a.sound.track==7 and a.gear.campaign==null,"cold launch resumes Starfall Strand with its music")
+		check(a.gear.equipped[0]==1 and a.gear.kills==120 and a.gear.cycle==2,"returning restores gear, kills and cycle")
+		# Exercise both the default campaign and the optional tutorial on disk.
+		for region in [a.world.RILL,a.world.PROLOGUE]:
+			home.back_home()
+			await wait_view(home.View.HOME)
+			home.returning = false
+			home.gear = a.Gear.new()
+			home.gear.save()
+			choose(0)
+			check(home.map_choices().front()==a.world.RILL and home.focus==0,"Rillhaven is the first campaign choice")
+			if region==a.world.PROLOGUE: press_key(KEY_DOWN)
+			press_key(KEY_ENTER)
+			await wait_view(home.View.PLAY)
+			var place = home.MAP_NAMES[region]
+			check(a.area==region and a.gear.campaign==null and a.gear.journey.area==region and a.arrival>0.,place+" starts a saved campaign with an arrival banner")
+			if region==a.world.RILL:
+				press_key(KEY_P)
+				await shot("rillpause")
+				press_key(KEY_P)
+				a.world.seek_lesson(1,a.hero)
+				a.remember_journey()
+				saved_at = a.world.checkpoint
+			a.sound.suspend(true)
+			home.queue_free()
+			await create_timer(.3).timeout
+			home = load("res://Home.tscn").instantiate()
+			root.add_child(home)
+			home.skip = true
+			await wait_view(home.View.HOME)
+			choose(0)
+			check(home.map_choices().front()==home.RESUME,"the title offers to resume "+place+" after a restart")
+			choose(0)
+			await wait_view(home.View.PLAY)
+			a = home.arena
+			var track = 7 if region==a.world.PROLOGUE else 4
+			check(a.area==region and a.loaded_area==region and a.sound.track==track and a.gear.campaign==null,"cold launch resumes "+place+" with its music")
+			if region==a.world.RILL:
+				check(a.hero==saved_at and a.world.lesson==1,"Rillhaven restores the first milestone")
 	home.music.stop()
 	a.sound.music.stop()
 	a.sound.outgoing.stop()

@@ -57,7 +57,7 @@ func _process(_delta):
 		230:
 			for i in 12: a.gear.ranks[0][i] = 1
 			a.change_screen("bag")
-		251: a.menu_click(Vector2(704,132))
+		251: a.menu_click(Vector2(620,132))
 		277: a.menu_click(Vector2(602,274))
 		309: a.change_screen("")
 		323:

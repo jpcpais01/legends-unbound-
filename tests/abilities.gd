@@ -3,7 +3,7 @@ extends SceneTree
 const SPAN = 51
 var arena
 var frame = 0
-const WEAPONS = 12
+const WEAPONS = 14
 const SKILLS = WEAPONS+5
 
 func _initialize():
@@ -42,7 +42,7 @@ func _process(_delta):
 			arena.dict_mob(arena.hero+Vector2(-172,-56),0,160)
 		]
 		for m in arena.mobs: m.wait = 2.
-		if k in [6,13]: arena.hp=72
+		if k in [6,WEAPONS+1]: arena.hp=72
 		arena.face = -.14
 		arena.travel_face = arena.face
 		arena.news = arena.Gear.SKILLS[k] if k<WEAPONS else arena.Gear.SUPERS[k-WEAPONS]

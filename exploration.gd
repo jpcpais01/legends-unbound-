@@ -4,6 +4,9 @@ extends RefCounted
 const MEADOW = 2
 const CITY = 3
 const PROLOGUE = 4
+const RILL = 5
+const CiderRoad = preload("res://rill.gd")
+var hunt = Vector2.INF
 const STEPS = ["First steps","First strike","The shrine","Weapon art","The cache","Cape power","The beacon","The trial","Dawn Gate"]
 var lesson = 0
 # Author terrain and save points in plan coordinates. Simulation and the
@@ -38,7 +41,7 @@ func _init():
 	var source = JSON.parse_string(FileAccess.get_file_as_string("res://art/wilds.json"))
 	atlas = source.atlas
 	regions = source.regions
-	for path in ["res://art/sunmeads.json","res://art/aurelis.json","res://art/strand.json"]:
+	for path in ["res://art/sunmeads.json","res://art/aurelis.json","res://art/strand.json","res://art/rillhaven.json"]:
 		var field = JSON.parse_string(FileAccess.get_file_as_string(path))
 		atlas.merge(field.atlas)
 		regions.append(field.region)
@@ -57,6 +60,7 @@ func _init():
 
 func begin(region,retry):
 	pinned = Vector2.INF
+	hunt = Vector2.INF
 	if not retry or region!=area:
 		lesson = 0
 		lit.clear()
@@ -85,19 +89,22 @@ func begin(region,retry):
 	guide(checkpoint)
 
 func milestones():
+	if area==RILL: return CiderRoad.STOPS.map(func(i): return data.nodes[i])
 	return [data.nodes[1],data.packs[0],data.shrines[0],data.packs[1],data.caches[0],
 		data.packs[2],data.shrines[1],data.packs[3],data.exit]
 
 func seek_lesson(index,here):
-	lesson = clampi(index,0,STEPS.size()-1)
-	unlocked = lesson==STEPS.size()-1
+	hunt = Vector2.INF
+	var last = milestones().size()-1
+	lesson = clampi(index,0,last)
+	unlocked = lesson==last
 	# Use authored, reachable points. Never write the player's mid-fight
 	# position, or place a returning player on the far side of the gate.
 	checkpoint = START if lesson==0 else milestones()[lesson-1]
 	if checkpoint in data.caches: checkpoint = move(checkpoint,Vector2(0,51))
 	if checkpoint in data.shrines: checkpoint = move(checkpoint,Vector2(0,39))
 	last_cell = Vector2i(-1,-1)
-	pinned = Vector2.INF
+	if area!=RILL: pinned = Vector2.INF
 	guide(here)
 
 func threshold(p):
@@ -121,8 +128,8 @@ func choose_route(p,here):
 	var nearest = 23.
 	var target = Vector2.INF
 	var choices = data.caches+data.shrines
-	if area==PROLOGUE:
-		choices = data.caches.slice(1)
+	if area in [PROLOGUE,RILL]:
+		choices = data.caches.slice(1) if area==PROLOGUE else data.caches
 		if p.distance_to(chart_point(milestones()[lesson]))<16.:
 			pinned = Vector2.INF
 			last_cell = Vector2i(-1,-1)
@@ -222,8 +229,8 @@ func guide(p):
 			destination = pinned
 			return
 		pinned = Vector2.INF
-	if area==PROLOGUE:
-		destination = milestones()[lesson]
+	if area in [PROLOGUE,RILL]:
+		destination = hunt if hunt.is_finite() else milestones()[lesson]
 		route = path(p,destination)
 	elif lit.size()==data.shrines.size():
 		destination = data.exit if unlocked else data.boss
@@ -239,6 +246,7 @@ func guide(p):
 				route = points
 
 func task():
+	if area==RILL: return CiderRoad.OBJECTIVES[lesson].to_upper()
 	if area==PROLOGUE: return STEPS[lesson].to_upper()
 	if area==MEADOW: return "TO AURELIS"
 	if unlocked: return "ENTER GATE"
