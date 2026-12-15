@@ -3,14 +3,17 @@ extends SceneTree
 # Run with a fresh XDG_DATA_HOME, --resolution 960x540 and a graphical display.
 class Probe extends "res://arena.gd":
 	var mode = "hero"
+	var wall_offset = Vector2(0,128)
 	var blank = ImageTexture.new()
 
 	# Compare the same cut stone with and without a knight behind it.
 	# Suppress every other draw so the difference is the actual shader mask.
 	func wall():
-		var at = hero+Vector2(0,128)
+		var at = hero+wall_offset
 		draw_set_transform_matrix(Transform2D(world.EAST,Vector2.DOWN,at))
 		var opacity = .035 if mode=="covered" else 1.
+		if mode=="covered":
+			cover.mesh(Transform2D(world.EAST,Vector2.DOWN,at),scenery["gate1"],RELIEF)
 		draw_mesh(scenery["gate1"],RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 		draw_set_transform(Vector2.ZERO)
 
@@ -22,13 +25,22 @@ class Probe extends "res://arena.gd":
 
 	func _draw():
 		super()
+		if mode=="scene": return
 		if mode=="fixtures_off": material.set_shader_parameter("fixture_count",0)
 		var ground_pass = mode=="shadow"
 		var backdrop = Color.WHITE if ground_pass else Color.BLACK
 		draw_rect(Rect2(camera-extra,get_viewport_rect().size),backdrop)
 		material.set_shader_parameter("light_field",blank if mode=="clear" else LIGHT_FIELDS[area])
+		if mode in ["covered","wall","tree","behind_tree"]:
+			cover.begin(self,camera+CENTER)
+			cover.layers = 5
 		if mode in ["covered","wall"]:
 			wall()
+			cover.finish(self)
+		elif mode in ["tree","behind_tree"]:
+			var oak = {"name":"oak","key":"oak0","scale":1.,"crown":world.tree_size("oak0",1.),"p":hero+Vector2(0,110),"bounds":cover.region}
+			grove.paint(self,oak,mode=="behind_tree")
+			cover.finish(self)
 		elif mode=="inventory":
 			drawing_ui = true
 			ui_offset = camera
@@ -72,16 +84,16 @@ func sample(point,mode="hero",pan=Vector2.ZERO):
 	if mode=="shadow": total = Vector3.ONE*crop.get_width()*crop.get_height()-total
 	return total
 
-func stone_frame(mode):
+func occlusion_frame(mode):
 	await sample(Vector2(447,293),mode)
 	var at = Vector2i(a.hero-a.camera)
 	return root.get_texture().get_image().get_region(Rect2i(at-Vector2i(154,200),Vector2i(308,308)))
 
-func contour():
-	var wall = await stone_frame("wall")
-	var front = await stone_frame("covered")
+func contour(plain,covered,subject):
+	var wall = await occlusion_frame(plain)
+	var front = await occlusion_frame(covered)
 	a.face += PI*.5
-	var side = await stone_frame("covered")
+	var side = await occlusion_frame(covered)
 	var outlined = 0
 	var outside = 0
 	var changed = 0
@@ -93,8 +105,44 @@ func contour():
 			if c.r>.94 and c.g>.76 and c.b<.57: outlined+=1
 			if abs(x-154)>119 or y<40 or y>233: outside+=1
 	print("Contour, outside, pose difference: ",[outlined,outside,changed])
-	check(outlined>35 and changed>160,"the contour behind stone follows the live pose")
-	check(outside==0,"stone beyond the knight stays intact")
+	check(outlined>35 and changed>160,"the contour behind %s follows the live pose"%subject)
+	check(outside==0,"%s beyond the knight stays intact"%subject)
+
+# Stage a real drop behind the red oak at the Shrine of Rain, then
+# move it into the open. Compare both the label and the item itself.
+func loot_frame():
+	for i in 3:
+		a.queue_redraw()
+		await process_frame
+		await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
+
+func loot_depth():
+	a.mode = "scene"
+	a.area = a.world.RILL
+	a.reset()
+	a.clock = 6.
+	var oak = a.world.PLANE*Vector2(505,1521)
+	a.hero = oak-Vector2(147,210)
+	a.feet.reset(a.hero,a.face)
+	a.follow(0.)
+	var empty = await loot_frame()
+	var point = oak-Vector2(0,109)
+	a.spawn_drop(point,0,8)
+	a.drops.back().t = .98
+	a.potions.bottles.append({"p":point,"kind":0,"id":-1,"pull":0.,"age":.7})
+	var hidden = await loot_frame()
+	var at = Vector2i((point-a.camera).round())
+	for offset in [61,18]:
+		var box = Rect2i(at-Vector2i(10,offset+5),Vector2i(20,10))
+		check(empty.get_region(box).get_data()==hidden.get_region(box).get_data(),"no loot shows through the oak at height %d"%offset)
+	var clear = point-Vector2(152,0)
+	a.drops.back().p = clear
+	a.potions.bottles.back().p = clear
+	var visible = await loot_frame()
+	for offset in [61,18]:
+		var box = Rect2i(at-Vector2i(162,offset+5),Vector2i(20,10))
+		check(empty.get_region(box).get_data()!=visible.get_region(box).get_data(),"loot is visible in the open at height %d"%offset)
 
 func _initialize():
 	run.call_deferred()
@@ -108,6 +156,7 @@ func run():
 	a.exploring = false
 	root.add_child(a)
 	a.set_process(false)
+	a.sound.set_process(false)
 	a.gear.equipped = [1,1,0,1,0]
 	a.face = PI*.5
 	var beam = a.world.PLANE*Vector2(396,680)
@@ -146,7 +195,14 @@ func run():
 	var vault_shade = await sample(Vector2(788,293))
 	print("Moon, vault shade: ",[moon,vault_shade])
 	check(moon.z>moon.x and moon.z>vault_shade.z*1.2,"silver moonlight reaches the knight in Nightfall")
-	await contour()
+	var arch = await occlusion_frame("wall")
+	var edge = await occlusion_frame("covered")
+	var ratio = a.cover.result.get_texture().get_image().get_pixel(0,0).g
+	print("Partial gate coverage ",ratio)
+	check(ratio>0. and ratio<=.4 and arch.get_data()==edge.get_data(),"small overlap at the gate leaves the contour off")
+	a.wall_offset = Vector2(94,35)
+	await contour("wall","covered","stone")
+	await contour("tree","behind_tree","bark")
 	a.area = a.world.CITY
 	a.reset()
 	a.face = PI*.5
@@ -165,6 +221,9 @@ func run():
 	check(iris.z>plain.z*1.03,"blue glass reaches armor before activation")
 	check(awakened.x>iris.x*1.03,"awakening the mirror turns reflected light to gold")
 	check(cast.distance_to(passive)>.03,"a nearby mirror redirects the projected shadow")
+	await loot_depth()
+	a.sound.suspend(true)
+	a.sound.outgoing.stop()
 	a.sound.music.stop()
 	a.queue_free()
 	await create_timer(.2).timeout

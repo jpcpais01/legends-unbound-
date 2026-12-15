@@ -26,7 +26,7 @@ func reaches(base,height,radius):
 	for y in range(box.position.y,box.end.y):
 		for x in range(box.position.x,box.end.x):
 			var sample = field.get_pixel(x,y)
-			if sample.r>.5 and 1020.*sample.g/sample.r>=height*.9: return true
+			if sample.r>.5 and 1275.*sample.g/sample.r>=height*.9: return true
 	return false
 
 func isolated_column(plan,top):

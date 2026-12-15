@@ -150,13 +150,21 @@ func run():
 	var delta = arena.camera*root.get_screen_transform().get_scale()
 	var changed = 0
 	var samples = 0
-	for x in range(744,985,2):
-		for y in range(138,473,2):
+	# The solid crown now fills the old sample. Check the road and grass
+	# beyond it, clear of the HUD and the raised branches with parallax.
+	for x in range(944,1164,2):
+		for y in range(108,395,2):
 			var c = still.get_pixel(x,y)
 			var d = shifted.get_pixel(x-roundi(delta.x),y-roundi(delta.y))
 			if absf(c.r-d.r)+absf(c.g-d.g)+absf(c.b-d.b)>.09: changed+=1
 			samples+=1
 	check(delta.is_equal_approx(delta.round()) and changed<samples*.01,"aligned scenery stays stable during fractional camera movement")
+	arena.hero = arena.CENTER
+	arena.follow(0.)
+	arena.queue_redraw()
+	var returned = await snapshot()
+	var crown = Rect2i(744,138,241,335)
+	check(still.get_region(crown).get_data()==returned.get_region(crown).get_data(),"solid crown returns to the same texels after a fractional pan")
 	root.size = Vector2i(1320,540)
 	await process_frame
 	await process_frame

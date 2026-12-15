@@ -9,6 +9,8 @@ from random import Random
 
 from PIL import Image, ImageDraw
 
+MINSTER_DEPTH = 590
+CHAPEL_DEPTH = 340
 INK = "131623"
 SUN = "fff4b7"
 GILT = "dda447"
@@ -25,11 +27,11 @@ def rgb(c, bias=0):
 
 
 class Painter:
-    def __init__(self):
-        self.art = Image.new("RGBA", (1024, 1250))
+    def __init__(self, origin=(550,1000)):
+        self.art = Image.new("RGBA", (origin[0]+474, origin[1]+250))
         self.pen = ImageDraw.Draw(self.art)
         self.rng = Random(48553)
-        self.origin = (550, 1000)
+        self.origin = origin
 
     def xy(self, x, y, h):
         return (self.origin[0]+round(x+.8125*y),
@@ -363,6 +365,18 @@ def nave(a,r,d,h,rise):
         a.ledge(0,3,2*r+5,d+6,z,b)
     # Back the stepped joints so even the narrowest roof sliver is opaque.
     # Project each shingle course independently on the visible roof plane.
+    # The far roof plane is shallow in this projection but visible
+    # behind the ridge tower. Its eaves rest on the east wall.
+    def back(u,t):
+        return a.xy((r+6)*(1-t),u,h+t*rise)
+    a.poly([back(-d-5,0),back(-d-5,1),back(0,1),back(0,0)],TEAL[4])
+    for j in range(12):
+        t=j/12
+        a.line([back(-d-5,t),back(0,t)],TEAL[2],2)
+        a.line([back(-d-5,t+.023),back(0,t+.023)],TEAL[6])
+    for u in range(-d,2,41):
+        a.line([back(u,0),back(u,1)],TEAL[2],4)
+        a.line([back(u,0),back(u,1)],TEAL[6])
     def tile(u,t):
         return a.xy((-r-6)*(1-t),u,h+t*rise)
     a.poly([tile(-d-5,0),tile(-d-5,1),tile(2,1),tile(2,0)],TEAL[2])
@@ -535,21 +549,111 @@ def tower(a,x,w,h,top,freestanding=False):
         a.spire(x+u*(w/2-5),-2,8,h+3,33 if freestanding else 64)
 
 
+def aisle(a, outer, inner, depth, eaves, ridge, bays, palette, roof):
+    # A lower roof meets the clerestory just below its line of glass.
+    # Run the masonry behind the towers, so there is no seam at the join.
+    wall = a.face(-outer, 0, True)
+    a.masonry(a.face(-outer, -depth/2, True), depth, 0, eaves, palette)
+    a.band(wall, -depth, 0, 15, [palette[7], palette[4], palette[5], palette[1]]*3)
+    for y in bays:
+        a.lancet(wall, y, 27, eaves-74, 14, palette)
+    def tile(y, t):
+        return a.xy(-outer-4+(outer-inner+4)*t, y, eaves+(ridge-eaves)*t)
+    a.poly([tile(-depth,0),tile(-depth,1),tile(0,1),tile(0,0)],roof[2])
+    for j in range(10):
+        t = j/10
+        for y in range(-depth-8*(j%2), 0, 16):
+            u,v = max(y,-depth), min(y+16,0)
+            a.poly([tile(u,t),tile(u,t+.1),tile(v,t+.1),tile(v,t)],roof[3],a.rng.randint(-12,10))
+            a.line([tile(u,t+.1),tile(u,t),tile(v,t)],roof[1])
+            a.line([tile(u,t+.023),tile(v,t+.023)],roof[5])
+    for y in bays:
+        a.line([tile(y,.02),tile(y,1)],INK,4)
+        a.line([tile(y,.02),tile(y,1)],roof[6])
+        a.gem(tile(y,.1),4,7,GILT)
+    a.band(wall,-depth,0,eaves,[GILT,BRONZE,INK,palette[7],palette[6],palette[3],INK])
+
+
+def ridge_tower(a,y,r,base,ridge,top):
+    # Fit the stonework to both slopes. A line of stepped flashing
+    # follows the tiles where the ridge meets the tower.
+    side=a.face(-r,y,True)
+    front=a.face(0,y+r)
+    a.masonry(side,2*r,base,top,SHADE)
+    a.masonry(front,2*r,ridge,top,LIGHT)
+    for sign in (-1,1):
+        a.poly([front(sign*r,base),front(sign*r,ridge),front(0,ridge)],LIGHT[5])
+        for z in range(base+8,ridge,9):
+            end=sign*r*(ridge-z)/(ridge-base)
+            a.band(front,sign*r,end,z,[LIGHT[6],LIGHT[4]])
+    for wall,palette in [(side,SHADE),(front,LIGHT)]:
+        for i in [-r+2,r-2]:
+            for dx,k in [(-2,2),(-1,5),(0,7),(1,4),(2,2)]:
+                a.line([wall(i+dx,base),wall(i+dx,top)],palette[k])
+    for width,c in [(7,INK),(5,BRONZE),(2,GILT)]:
+        a.line([side(-r,base),front(-r,base),front(0,ridge),front(r,base)],c,width)
+
+
+def crossing(a,y):
+    # A lantern tower breaks the long copper ridge over the transept.
+    # The roof flares out beneath four corner pinnacles.
+    ridge_tower(a,y,53,451,502,575)
+    for f,palette in [(a.face(0,y+53),LIGHT), (a.face(-53,y,True),SHADE)]:
+        for u in (-27,0,27):
+            a.lancet(f,u,507,34,7,palette)
+    for z,b in [(506,8),(565,5),(576,10)]:
+        a.ledge(0,y+57,114,114,z,b,z==565,z==576)
+    a.spire(0,y,59,576,165)
+    a.weathercock(0,y,756)
+    for x,v in [(-49,-49),(-49,49),(49,49)]:
+        a.spire(x,y+v,11,576,66)
+    # West arm, with a second rose overlooking the water.
+    f = a.face(-229,y,True)
+    a.walls(-169,y+66,120,132,0,346)
+    a.poly([f(-66,346),f(0,454),f(66,346)],SHADE[5])
+    def roof(x,t):
+        return a.xy(x, y+69*(1-t), 346+t*108)
+    a.poly([roof(-232,0),roof(-232,1),roof(-52,1),roof(-52,0)],TEAL[4])
+    for j in range(12):
+        t = j/12
+        for x in range(-232+(j%2)*8,-52,16):
+            a.line([roof(x,t),roof(x,t+.083)],TEAL[2],2)
+        a.line([roof(-232,t),roof(-52,t)],TEAL[1],3)
+        a.line([roof(-232,t+.016),roof(-52,t+.016)],TEAL[6])
+    for x in range(-232,-51,30):
+        a.line([roof(x,0),roof(x,1)],INK,4)
+        a.line([roof(x,0),roof(x,1)],GILT)
+    for k,c in [(8,INK),(6,SHADE[7]),(3,SHADE[2]),(1,GILT)]:
+        a.line([f(-69,346),f(0,454),f(69,346),roof(-52,0)],c,k)
+    a.rose(f,0,265,48,12)
+    for u in [-32,0,32]:
+        a.lancet(f,u,36,105,9,SHADE)
+    for z in [19,184,345]:
+        a.ledge(-169,y+69,124,138,z,9,z==184)
+    for v in [-60,60]:
+        a.pilaster(-229,y+v+8,17,17,350,68)
+    a.lancet(f,0,355,35,10,SHADE)
+    a.weathercock(-229,y,459)
+    a.foliage(f,-33,185,69,25)
+
+
 def minster():
-    a=Painter()
+    a=Painter((786,1190))
     # Draw back to front so the nearest west tower occludes its aisle.
     tower(a,158,91,399,156)
     a.pilaster(218,0,25,48,253,66)
-    nave(a,110,245,391,111)
-    side=a.face(-110,-122,True)
-    for j in range(3):
-        u=-90+j*59
-        a.lancet(side,u,48,114,15,SHADE)
-        a.lancet(side,u,233,93,15,SHADE)
-    for j in range(3):
-        v=-212+j*58
-        a.pilaster(-112,v-18,14,13,390,36)
-        flying(a,v)
+    nave(a,110,MINSTER_DEPTH,391,111)
+    side=a.face(-110,0,True)
+    bays=range(-548,-100,64)
+    for v in bays:
+        a.lancet(side,v,233,93,15,SHADE)
+        a.pilaster(-112,v-25,14,13,390,36)
+    aisle(a,196,110,MINSTER_DEPTH,153,214,bays,SHADE,TEAL)
+    for v in bays:
+        if v==-420:
+            crossing(a,-388)
+        elif v!=-356:
+            flying(a,v-32)
     f=a.face(0,0)
     a.lancet(f,0,5,109,49,LIGHT,True)
     for u in [-94,94]:
@@ -580,10 +684,18 @@ def minster():
 
 def chapel():
     a=Painter()
-    nave(a,94,150,221,77)
-    side=a.face(-94,-75,True)
-    for u in [-47,0,47]:
+    nave(a,94,CHAPEL_DEPTH,221,77)
+    side=a.face(-94,-CHAPEL_DEPTH//2,True)
+    for u in range(-140,141,56):
         a.lancet(side,u,42,100,12,SHADE)
+        a.rose(side,u,181,13,8)
+    # A raised bellcote marks the choir end of the chapel.
+    y=-CHAPEL_DEPTH+68
+    ridge_tower(a,y,28,276,298,352)
+    for face,palette in [(a.face(0,y+28),LIGHT),(a.face(-28,y,True),SHADE)]:
+        a.lancet(face,0,308,14,9,palette)
+    a.ledge(0,y+31,62,62,354,8,True,True)
+    a.spire(0,y,33,354,82)
     f=a.face(0,0)
     a.lancet(f,0,5,67,28,LIGHT,True)
     a.rose(f,0,170,30,8)
@@ -592,7 +704,7 @@ def chapel():
     a.shadow([f(-89,204),f(89,204),f(89,197),f(-89,188)],99)
     for u in [-47,47]:
         a.reliquary(f,u,79)
-    for y in [-133,-91,-45]:
+    for y in range(-CHAPEL_DEPTH+13,-26,56):
         a.pilaster(-100,y,19,17,216,39)
     for u in [92,-92]:
         a.pilaster(u,7,19,16,226,52)

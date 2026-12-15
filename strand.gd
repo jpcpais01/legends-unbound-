@@ -15,6 +15,7 @@ var herald = GUIDE.new()
 var read_map = false
 var tried = [false,false,false]
 var bird = Vector2.INF
+var velocity = Vector2.ZERO
 var heading = Vector2.RIGHT
 var flourish = 0.
 
@@ -23,7 +24,8 @@ func reset():
 	read_map = false
 	tried.fill(false)
 	flourish = 0.
-	herald.retreat = 0.
+	herald = GUIDE.new()
+	velocity = Vector2.ZERO
 
 func travel(a):
 	var w = a.world
@@ -108,13 +110,25 @@ func fly(a,dt):
 		goal = w.data.exit+Vector2(94.,-79.)
 	elif goal.distance_to(a.hero)<52.:
 		goal += Vector2(44,-40)
+	var still = a.gear.reduced_motion
 	if bird==Vector2.INF or bird.distance_to(goal)>530.:
+		herald.wake.clear()
 		bird = goal
-	var delta = goal-bird
-	if delta.length_squared()>64.: aim = delta.normalized()
-	if aim.length_squared()>.01:
-		heading = Vector2.from_angle(lerp_angle(heading.angle(),aim.angle(),1.-exp(-dt*9.)))
-	bird = bird.lerp(goal,1.-exp(-dt*7.))
+		heading = aim if aim.length_squared()>.01 else Vector2.RIGHT
+		velocity = Vector2.ZERO
+	var drift = Vector2.ZERO if still else herald.drift()
+	var delta = goal+aim*drift.x+aim.orthogonal()*drift.y-bird
+	# A damped chase takes the chatter out of cell-to-cell path changes.
+	# On a detour, turn into the new path before pointing down it again.
+	velocity = velocity.lerp((delta*7.).limit_length(425.),1.-exp(-dt*15.))
+	bird += velocity*dt
+	if not still:
+		aim = aim.rotated(-.15*cos(herald.time*1.72)*(1.-herald.cruise))
+	if aim==Vector2.ZERO: aim = heading
+	var pursuit = smoothstep(42.,86.,delta.length())
+	var turn = heading.angle_to(aim.rotated(aim.angle_to(delta)*pursuit))
+	heading = heading.rotated(clampf(turn*(1.-exp(-dt*8.)),-dt*8.,dt*8.)).normalized()
+	herald.advance(dt,velocity.length(),turn,still,bird,heading)
 	flourish = maxf(0.,flourish-1.25*dt)
 
 func marker(a):

@@ -278,17 +278,7 @@ func gather(a,actors,view):
 				depth = depth.lerp(b.tree.p+Vector2(0,.2),attach)
 			actors.append({"k":-12,"p":depth,"b":b,"attach":attach})
 
-# Keep the landing twig and any resting bird attached while the camera
-# passes under their parent. Away from the branch, flight stays visible.
-func perch_alpha(a,b):
-	var fade = a.grove.tree_opacity(a,b.tree)
-	var ahead = smoothstep(-36.,0.,b.tree.p.y-a.hero.y)
-	var gap = b.root.distance_to(a.hero-Vector2(0,42))
-	return fade*lerpf(1.,smoothstep(90.,182.,gap),ahead)
-
 func branch(a,b):
-	var alpha = perch_alpha(a,b)
-	if alpha<.02: return
 	var tip = b.home-Vector2(0,b.lift)+sway(a,b)
 	var sign_x = signf(tip.x-b.root.x)
 	var bend = b.root.lerp(tip,.54)+Vector2(0,8)
@@ -296,15 +286,12 @@ func branch(a,b):
 	var end = tip+Vector2(sign_x*15,-4)
 	var bark = Color("251c23") if a.area!=1 else Color("100f23")
 	var rim = Color("966444") if a.area!=1 else Color("484869")
-	bark.a = alpha
-	rim.a = alpha
 	for limb in [[b.root,bend,5.],[bend,elbow,3.5],[elbow,tip,2.6],[tip,end,2.],[bend,bend+Vector2(sign_x*6,-15),1.6]]:
 		a.draw_line(limb[0],limb[1],bark,limb[2])
 		a.draw_line(limb[0]-Vector2(0,limb[2]*.38),limb[1]-Vector2(0,limb[2]*.38),rim,1.)
 	for i in 5:
 		var v = Vector2.from_angle(i*2.4)*5.
 		var leaf = Color("454e36") if a.area!=1 else Color("274050")
-		leaf.a = alpha
 		a.draw_line(end+v*.45,end+v*1.38,leaf,3.)
 		a.draw_line(end+v*.93,end+v*1.38,leaf.lightened(.35),1.)
 
@@ -316,18 +303,17 @@ func branch(a,b):
 		a.draw_line(rim_left,rim_right,bark,6.)
 		for i in 3:
 			var egg = tip+Vector2(i*5-5,-3)
-			a.draw_line(egg,egg+Vector2.UP*2.,Color("b8e3df",alpha),3.6)
+			a.draw_line(egg,egg+Vector2.UP*2.,Color("b8e3df"),3.6)
 		for i in 5:
 			var reed = Color("c48c4d") if i%2 else Color("794733")
-			a.draw_line(rim_left+Vector2(i*1.6,i),rim_right+Vector2(-i*1.6,i),Color(reed,alpha),1.8)
+			a.draw_line(rim_left+Vector2(i*1.6,i),rim_right+Vector2(-i*1.6,i),reed,1.8)
 		for i in 4:
 			var q = rim_left+Vector2(3+i*5,0)
-			a.draw_line(q,q+Vector2(4,4),Color("deb76f",alpha),1.)
+			a.draw_line(q,q+Vector2(4,4),Color("deb76f"),1.)
 
 func paint(a,m,plumage):
 	var b = m.b
 	var pos = b.p-Vector2(0,b.h)
 	if b.tree: pos += sway(a,b)*m.attach
 	var alpha = b.alpha*lerpf(.18,1.,smoothstep(15.,56.,pos.distance_to(a.hero-Vector2(0,47))))
-	if b.tree and m.attach>0.: alpha *= lerpf(1.,perch_alpha(a,b),m.attach)
 	plumage.paint(a,pos,a.area,b.heading,a.clock+b.phase,b.flap,b.peck,b.preen,b.step,alpha)

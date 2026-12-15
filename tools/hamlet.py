@@ -27,7 +27,7 @@ class Building:
             f=self.face(s,r)
             for _ in range(24):
                 u=self.rng.randint(-r+8,r-8)
-                if not s and abs(u)<39: continue
+                if s == (0 if name == 'cider0' else 1) and abs(u)<39: continue
                 x,y=f(u,self.rng.randint(0,6))
                 weathering.growth(self.pen,x,y,self.rng,False,self.rng.randint(4,12))
         b = self.im.getbbox()
@@ -166,8 +166,9 @@ def mill(table):
         a.course(98,h,10,'8b6754',slab=False)
     for s in range(2):
         f=a.face(s,94)
-        if s==0:
-            a.opening(f,0,4,80,32,True)
+        # Enter from the south, clear of the sails on the west wall.
+        if s==1:
+            a.opening(f,0,4,88,32,True)
         else:
             for x in [-42,42]:
                 a.opening(f,x,62,43,12)

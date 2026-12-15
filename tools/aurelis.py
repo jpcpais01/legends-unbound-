@@ -11,6 +11,7 @@ import json
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import label
+from basilica import MINSTER_DEPTH, CHAPEL_DEPTH
 import sanctuary as s
 import weathering
 import wilds
@@ -41,14 +42,14 @@ LINKS = [(i,i+1,92) for i in range(11)] + [
     (1,12,56),(12,13,56),(13,14,56),(14,6,56),(4,15,56),(15,10,56),
     (13,16,38),(12,17,38),(4,18,38),(6,19,38),(8,20,38)]
 BUILDINGS = [
-    ('chapel',285,163,1.35),('lantern',81,516,1.55),('lantern',806,191,1.78),
+    ('chapel',248,336,1.35),('lantern',-76,459,1.55),('lantern',806,191,1.78),
     ('chapel',145,997,1.23),('lantern',815,1436,1.52),('chapel',650,2170,1.35),
-    ('minster',1620,320,1.18),('lantern',1235,198,1.45),('lantern',2100,138,1.65),
-    ('chapel',1970,1030,1.20),('lantern',1448,1235,1.45),('chapel',1715,2150,1.23),
+    ('minster',1620,416,1.18),('lantern',1218,198,1.45),('lantern',2100,138,1.65),
+    ('chapel',1972,1144,1.20),('lantern',1448,1235,1.45),('chapel',1715,2150,1.23),
     ('lantern',2665,217,1.77),('lantern',3270,217,1.77),('chapel',3335,825,1.26),
     ('chapel',3336,1440,1.35),('lantern',2630,865,1.65),('lantern',3380,2050,1.75)]
-SIZES = {'minster':(240,245),'chapel':(118,150),'lantern':(55,110)}
-BASINS = [(575,975),(1420,891),(2130-86,1295),(3250,1100),(748,1850),(2905,1895)]
+SIZES = {'minster':(240,MINSTER_DEPTH),'chapel':(118,CHAPEL_DEPTH),'lantern':(55,110)}
+BASINS = [(575,975),(1420,891),(2130-86,1295),(3250,1100),(867,1812),(2905,1895)]
 ISLANDS = [(-226,990),(1290,2190),(2490,3570)]
 START = (480,293)
 def offset(p):
@@ -91,6 +92,9 @@ def layout(data):
         dy=np.minimum(y+170,2250-y)
         side=dx-np.where((abs(y-1100)<192)|(y<270)|(y>1880),39,0)
         edge=np.maximum(edge,np.minimum(np.minimum(side,dy),(dx+dy-193)*.7071).astype('i2'))
+    # The choir occupies its own chamfered headland at the north quay.
+    dx,dy=362-abs(x-1620),np.minimum(y+324,180-y)
+    edge=np.maximum(edge,np.minimum(np.minimum(dx,dy),(dx+dy-58)*.7071).astype('i2'))
     cells=edge[8::16,8::16]>23
     yy,xx=y[8::16],x[:,8::16]
     keep=[(*p,92) for p in MIRRORS+TREASURE+CAMP+[START,GATE]]+[(*REGENT,294)]
@@ -106,6 +110,8 @@ def layout(data):
     for key,u,v,z in BUILDINGS:
         w,d=[round(z*k) for k in SIZES[key]]
         cells[(abs(xx-u)<w+12)&(yy>v-d-9)&(yy<v+9)]=False
+        i,j=offset((u,v))
+        assert edge[j-d:j,i-w:i+w].min()>0,(key,u,v)
         prop(key,u,v,z)
         keep.append((u,v-d//2,max(w,d//2)+28))
     for p in MIRRORS: prop('mirror',*p)
@@ -119,13 +125,13 @@ def layout(data):
         # Leave an uninterrupted sightline from the reliquary to the
         # east walk. A matching pair on the entrance axis would put the
         # eastern halo directly around the chest in projected space.
-        prop('watchman0',1345 if sign<0 else 2075,414,.94,54)
-        prop('fire0',1620+sign*154,462,1.,18)
+        prop('watchman0',1361 if sign<0 else 2075,497 if sign<0 else 414,.94,54)
+        prop('fire0',1620+sign*154,510,1.,18)
         for v in [914,1050]:
             prop('pillar0_2',2960+sign*181,v,.93,34)
             prop('lamp',2960+sign*136,v+41,.93,12)
         for v in [811,1179,1375]:
-            prop('lamp',1720+sign*131,v,.93,13)
+            prop('lamp',1720+sign*(98 if v==811 else 131),v,.93,13)
         prop('lamp',480+sign*129,466,.93,12)
     # Taller trees frame public squares. Keep paths and sightlines clear.
     lanes=Image.new('L',(W,H))
@@ -138,6 +144,8 @@ def layout(data):
         if edge[j,i]<38 or lanes.getpixel((i,j)) or not cells[j//16,i//16]: continue
         if any(a-150<u<b+150 and abs(v-h)<210 for a,b,h in CROSSINGS): continue
         if edge[j,i]>124 and rng.random()<.77: continue
+        if any(abs(u-a+.8125*(v-b))<193 and 0<.75*(v-b)-.625*(u-a)<490
+               for _,a,b,_ in BUILDINGS): continue
         z=rng.uniform(.56,1.05)
         if any((u-a)**2+(v-b)**2<(103*z+r)**2 for a,b,r in keep): continue
         kind='oak'+str(rng.choice([0,5,6,7,2,1]))
@@ -156,6 +164,8 @@ def layout(data):
     assert start
     for p in MIRRORS+CAMP+TREASURE+[GATE,REGENT]+[p for _,p in NODES]+[(u-25,v+31) for u,v in MIRRORS]:
         assert zone(p)==start,p
+    for key,u,v,z in BUILDINGS:
+        assert zone((u,v+36))==start,(key,u,v)
     cells &= zones==start
     data['grid']=[''.join(map(str,row)) for row in cells.astype(int)]
     print('Aurelis:',cells.sum(),'connected cells,',len(data['props']),'landmarks',flush=True)
@@ -202,6 +212,7 @@ def avenues(im):
     for a,b,w in reversed(LINKS):
         if w==92: continue
         path=[offset(NODES[i][1]) for i in (a,b)]
+        if b==18: path.insert(1,offset((1989,500)))
         for inset,ink in bands[:3]:
             pen.line(path,'#'+ink,2*(w-inset))
     path=[offset(START)]+[offset(NODES[b][1]) for a,b,w in LINKS if w==92]
@@ -371,7 +382,7 @@ def terrain(data,edge,art):
         radius=round(z*(SIZES[key][0] if key in SIZES else 72 if key=='basin' else
                  36 if key.startswith(('oak','watchman','pillar','mirror')) else 18))
         if key in SIZES:
-            shadow.rectangle((i-radius,j-47*z,i+radius,j+22*z),155)
+            shadow.rectangle((i-radius,j-SIZES[key][1]*z,i+radius,j+22*z),155)
             for a in range(-radius,radius,7):
                 if ri(0,3)==0: weathering.growth(pen,i+a,j+ri(3,18),rng,False,ri(3,9))
         if key in ['minster','chapel']:

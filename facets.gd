@@ -4,8 +4,8 @@ extends RefCounted
 # Each profile gives half the facade width, rear and front wall positions.
 # The lighthouse and basin use a round section instead of a square seam.
 const WALLS = {
-	"minster": Vector3(205,-245,0), "chapel": Vector3(94,-150,0),
-	"priory": Vector3(145,-164,0), "lantern": Vector3(50,-99,0),
+	"minster": Vector3(205,-590,0), "chapel": Vector3(94,-340,0),
+	"priory": Vector3(145,-408,0), "lantern": Vector3(50,-99,0),
 	"cider": Vector3(76,-76,76), "mill": Vector3(98,-98,98), "beacon": Vector3(100,-200,0),
 	"mirror": Vector3(36,-32,32), "lamp": Vector3(16,-16,16),
 	"basin": Vector3(65,-65,65), "skiff": Vector3(109,-27,27)
@@ -50,7 +50,7 @@ static func build(atlas,sheets):
 				var lift = maxf(0.,floor_y-start.y-p.y)
 				# Colour carries recess and elevation. The red tag is
 				# separate from grass, frozen blades and the portcullis.
-				colors.append(Color(.82353,(front+255.)/384.,minf(1.,lift/850.)))
+				colors.append(Color(.82353,(front+639.)/768.,minf(1.,lift/1150.)))
 				vertices.append(start+p)
 				uv.append((cell+p)/sheet)
 				if i>0 and j>0:

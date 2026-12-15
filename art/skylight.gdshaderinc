@@ -35,7 +35,7 @@ const vec2 FLOOR_RAY = vec2(.38,1.38);
 float cover_at(vec2 point, float height, float bias) {
 	vec2 uv = (plan(point+height*FLOOR_RAY)-map_origin)/map_span;
 	vec2 mask = texture(light_field,uv).rg;
-	float blocker = mask.g*1020./max(.0039,mask.r);
+	float blocker = mask.g*1275./max(.0039,mask.r);
 	return mask.r*smoothstep(bias-5.,bias+8.,blocker-height);
 }
 

@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy.interpolate import CubicSpline
 from scipy.ndimage import distance_transform_edt, label
 
+from beacon import PRIORY_DEPTH
 import sanctuary as s
 import weathering
 import wilds
@@ -21,7 +22,7 @@ SHRINES = [(835,1010),(2590,1410)]
 CACHES = [(1910,930),(324,1500),(1700,420)]
 BRIDGES = [(940,1240,1000),(2090,2390,1440)]
 GATE = (3100,308)
-PRIORY = (780,802)
+PRIORY = (824,802)
 BEACON = (3060,1300)
 PRIORY_SCALE = 1.55
 BEACON_SCALE = 1.7
@@ -39,8 +40,8 @@ LINKS = [(i,i+1,60) for i in range(11)] + [
 # Smooth bays separated by narrow limestone promontories. Both banks of a
 # crossing are snapped to the actual piers after introducing wave-cut facets.
 COASTS = [
-    [(400,165),(640,81),(751,133),(698,296),(604,360),(726,469),(1032,502),
-     (1102,703),(1039,862),(948,1112),(800,1209),(744,1455),(458,1622),
+    [(400,165),(640,81),(792,111),(966,61),(1109,139),(1146,272),
+     (1120,451),(1145,711),(1074,856),(948,1112),(800,1209),(744,1455),(458,1622),
      (340,1738),(182,1643),(75,1425),(204,1264),(130,1000),(243,883),
      (182,700),(260,486),(179,390),(200,220)],
     [(1257,865),(1400,695),(1357,554),(1600,345),(1720,187),(1870,251),
@@ -118,7 +119,7 @@ def layout(edge,cliff):
         place('pillar0_0',GATE[0]+128*sign,386,.74,26)
     place('priory',*PRIORY,PRIORY_SCALE)
     place('beacon',*BEACON,BEACON_SCALE)
-    cells[(abs(x-PRIORY[0])<160*PRIORY_SCALE+10)&(y>PRIORY[1]-170*PRIORY_SCALE)&(y<PRIORY[1]+12)]=0
+    cells[(abs(x-PRIORY[0])<160*PRIORY_SCALE+10)&(y>PRIORY[1]-PRIORY_DEPTH*PRIORY_SCALE-10)&(y<PRIORY[1]+12)]=0
     cells[(x-BEACON_CENTER[0])**2+(y-BEACON_CENTER[1])**2<(107*BEACON_SCALE)**2]=0
     zones,_=label(cells>0)
     def zone(p):
@@ -246,7 +247,7 @@ def scenery(data,edge,road,dune,court):
     rng=Random(17015)
     ri,ru,pick=rng.randint,rng.uniform,rng.choice
     keep=[(*p,183) for p in PACKS]+[(*p,106) for p in CACHES+SHRINES+[START,MARK,GATE]]
-    keep.extend([(PRIORY[0],PRIORY[1]-85*PRIORY_SCALE,205*PRIORY_SCALE),
+    keep.extend([(PRIORY[0],PRIORY[1]-PRIORY_DEPTH*.5*PRIORY_SCALE,265*PRIORY_SCALE),
                  (*BEACON_CENTER,132*BEACON_SCALE)])
     keep.extend((u,v,55) for key,u,v,z in data["props"] if key.startswith(("pillar","fire","watchman")))
     y,x=np.ogrid[8-OY:H-OY:16,8-OX:W-OX:16]
@@ -255,7 +256,7 @@ def scenery(data,edge,road,dune,court):
         data['props'].append((key,u,v,round(z,3)))
         if radius: cells[(x-u)**2+(y-v)**2<radius**2]=0
     # Skiffs moored in the lee of each promontory.
-    for u,v,key,z in [(381,59,'skiff2',.94),(931,355,'skiff',1.08),
+    for u,v,key,z in [(381,59,'skiff2',.94),(1022,-52,'skiff',1.08),
                       (1429,1943,'skiff2',1.),(2251,752,'skiff',.93),
                       (3573,1444,'skiff2',1.08),(614,1831,'skiff',.94)]:
         prop(key,u,v,z)
@@ -271,6 +272,8 @@ def scenery(data,edge,road,dune,court):
         if any((u-a)**2+(v-b)**2<(r+w+21)**2 for a,b,w in keep): continue
         if any(abs(u-a+.8125*(v-b))<r+42 and -65<.75*(v-b)-.625*(u-a)<227
                for a,b in PACKS+CACHES+SHRINES+[START,MARK,GATE]): continue
+        if any(abs(u-a+.8125*(v-b))<241 and 0<.75*(v-b)-.625*(u-a)<710
+               for a,b in (START,(466,390),(452,489),(439,587),MARK,PRIORY,BEACON)): continue
         keep.append((u,v,r))
         prop(key,u,v,z,round(.54*r))
     for _ in range(1900):
@@ -281,7 +284,7 @@ def scenery(data,edge,road,dune,court):
             i,j=offset((a,b))
             if edge[j,i]<6 or road[j,i]<82 or dune[j,i]<.42 or court[j,i]>.18: continue
             if any((a-c)**2+(b-d)**2<142**2 for c,d in PACKS): continue
-            if abs(a-PRIORY[0])<179*PRIORY_SCALE and PRIORY[1]-188*PRIORY_SCALE<b<PRIORY[1]+15: continue
+            if abs(a-PRIORY[0])<179*PRIORY_SCALE and PRIORY[1]-(PRIORY_DEPTH+18)*PRIORY_SCALE<b<PRIORY[1]+15: continue
             if (a-BEACON_CENTER[0])**2+(b-BEACON_CENTER[1])**2<(112*BEACON_SCALE)**2: continue
             prop('grass0_'+str(variant if ri(0,2) else ri(0,7)),a,b,ru(.61,1.04))
     zones,_=label(cells>0)
@@ -394,7 +397,7 @@ def finish(im,alpha,cloud,data,sprites):
         if key.startswith('fire'):
             spots.ellipse((i-81,j-81,i+81,j+81),204)
         if key=='priory':
-            shadow.rectangle((i-161*z,j-166*z,i+161*z,j+11*z),178)
+            shadow.rectangle((i-161*z,j-PRIORY_DEPTH*z,i+161*z,j+11*z),178)
         if key=='beacon':
             shadow.ellipse((i-100*z,j-202*z,i+100*z,j+10*z),177)
         r={'gate0':134,'altar0':57,'watchman0':59,'chest0':31,'fire0':19}.get(key,33)*z

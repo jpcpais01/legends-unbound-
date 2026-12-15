@@ -8,6 +8,8 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import label
 
 from wilds import W, H, OX, OY, crossing, anchor_banks, bank_depth, lamp_field
+from basilica import CHAPEL_DEPTH
+from beacon import PRIORY_DEPTH
 from strand import blend, blur, distance, mix, offset
 import sanctuary
 import weathering
@@ -15,7 +17,7 @@ import weathering
 START = (480, 293)
 BRIDGES = [(735, 1035, 1730), (1592, 1892, 300), (2530, 2854, 1680)]
 PACKS = [(210, 729), (520, 1138), (1345, 1665), (1165, 792),
-         (2150, 315), (2050, 1200), (3145, 1630), (3320, 1130)]
+         (2150, 315), (2050, 1200), (3060, 1675), (2900, 1130)]
 SHRINES = [(290, 1640), (2290, 1680)]
 CACHES = [(675, 699), (153, 1305), (1510, 120), (2420, 1100), (3320, 1950)]
 BOSS = (3090, 562)
@@ -44,8 +46,8 @@ SHELVES = [
      (1510, 902, 1600), (1730, 1035, 1597), (2100, 1110, 1460)],
     [(0, 1940, 2380), (300, 1892, 2420), (735, 1990, 2600),
      (1190, 1820, 2550), (1680, 2000, 2530), (2100, 2080, 2480)],
-    [(0, 2710, 3440), (575, 2800, 3500), (870, 2770, 3540),
-     (1160, 2730, 3580), (1680, 2854, 3460), (1990, 3040, 3495)]]
+    [(0, 2710, 3440), (575, 2710, 3635), (870, 2670, 3640),
+     (1160, 2660, 3620), (1510, 2745, 3630), (1680, 2854, 3550), (1990, 3040, 3495)]]
 SAMPLE = np.s_[8::16, 8::16]
 
 
@@ -81,7 +83,7 @@ def lanes():
             (1340, 300), (1592, 300), (1742, 300), (1892, 300), PACKS[4],
             (2335, 498), (2410, 747), (2240, 921), PACKS[5], SHRINES[1],
             (2530, 1680), (2692, 1680), (2854, 1680), PACKS[6], PACKS[7],
-            (3170, 834), BOSS, GATE]
+            (2960, 772), BOSS, GATE]
     pen.line(spline(path), 255, 4)
     main = distance(np.asarray(route)[::4, ::4] == 0)
     route.paste(0, (0, 0, W, H))
@@ -142,6 +144,15 @@ def terrain(edge, road):
                            (START, 101), (SHRINES[0], 109), (SHRINES[1], 109)]:
         court = np.maximum(court, blend((radius+roll*23-np.hypot(x-u, y-v))/36))
     path = blend((78-road+roll*31+patch*22+grit*11)/42)
+    # Worn earth extends out past the threshold on the door side.
+    for building in BUILDINGS:
+        if not building[0].startswith('cider'):
+            continue
+        i, j = offset(entrance(*building, 29))
+        patch_area = np.s_[j-90:j+90, i-90:i+90]
+        dy, dx = np.ogrid[-90:90, -90:90]
+        yard = blend((78+patch[patch_area]*17-np.hypot(dx, dy))/39)
+        path[patch_area] = np.maximum(path[patch_area], yard)
     soil = mix('c08443', 'f6d794', blend(.49+.61*roll+.68*patch+.27*grit))
     soil *= (1-.115*blend((6-abs(road+patch*6-26))/4))[..., None]
     field = mix(grass, soil, path)
@@ -175,8 +186,8 @@ def cottages():
         house.course(79, 10, 10, '886456', slab=False)
         for side in range(2):
             f = house.face(side, 76)
-            if side == k % 2:
-                house.opening(f, 0, 5, 65, 24, True)
+            if side == (0 if k == 0 else 1):
+                house.opening(f, 0, 5, 73, 26, True)
             else:
                 for u in (-37, 37):
                     house.opening(f, u, 30, 43, 13)
@@ -215,15 +226,23 @@ def cottages():
 # Buildings face into the clearings. A high roof goes on the far side of
 # a vista, so the hero and the approach to a chest stay in view.
 BUILDINGS = [
-    ('cider0', 330, 102, .97), ('cider1', 592, 87, .87),
-    ('cider2', 163, 327, .86), ('cider1', 652, 908, .83),
-    ('cider2', 1173, 1430, 1.03), ('cider1', 1165, 1253, .81),
+    ('cider0', 330, 74, 1.24), ('cider1', 560, 50, 1.20),
+    ('cider2', 235, 335, 1.24), ('cider1', 615, 920, 1.18),
+    ('cider2', 1265, 1440, 1.28), ('cider0', 1285, 1200, 1.18),
     ('lantern', 1386, 704, 1.36), ('lantern', 1224, 107, 1.38),
-    ('cider0', 2110, 756, 1.02), ('cider1', 2302, 1388, .87),
-    ('chapel', 3340, 740, 1.12), ('priory', 3020, 1152, 1.51),
-    ('lantern', 3382, 1490, 1.36)]
-FOOT = {'chapel': (118, -150, 0), 'lantern': (55, -110, 0),
-        'priory': (160, -170, 0), 'cider': (76, -76, 76)}
+    ('cider0', 2200, 710, 1.24), ('cider1', 2312, 1378, 1.20),
+    ('chapel', 3415, 820, 1.12), ('priory', 3320, 1540, 1.51),
+    ('lantern', 2815, 485, 1.36)]
+FOOT = {'chapel': (118, -CHAPEL_DEPTH, 0), 'lantern': (55, -110, 0),
+        'priory': (160, -PRIORY_DEPTH, 0), 'cider': (76, -76, 76)}
+
+
+def entrance(key, u, v, z, step=0):
+    if key == 'cider0':
+        return u-round(76*z)-step, v
+    if key.startswith('cider'):
+        return u, v+round(76*z)+step
+    return u, v+step
 
 
 def layout(edge, road, court, surface):
@@ -234,6 +253,8 @@ def layout(edge, road, court, surface):
     cells = edge[SAMPLE] > 15
     keep = [(*p, 163) for p in PACKS] + [(*p, 91) for p in CACHES+SHRINES+[START, GATE]]
     keep.append((*BOSS, 220))
+    doors = [entrance(*building) for building in BUILDINGS]
+    sightlines = doors + [(BOSS[0]+dx, BOSS[1]) for dx in (-185, 0, 185)]
 
     def prop(key, u, v, z=1., radius=0):
         props.append((key, u, v, round(z, 3)))
@@ -262,7 +283,10 @@ def layout(edge, road, court, surface):
     for key, u, v, z in BUILDINGS:
         w, a, b = [round(s*z) for s in FOOT[key.rstrip('012')]]
         prop(key, u, v, z)
-        keep.append((u, v+(a+b)//2, w+15))
+        i, j = offset((u, v))
+        assert edge[j+a:j+b, i-w:i+w].min() > 0, (key, u, v)
+        keep.append((*entrance(key, u, v, z, 45), 52))
+        keep.append((u, v+(a+b)//2, max(w, (b-a)//2)+15))
         cells[(abs(x-u) < w+9) & (y > v+a-9) & (y < v+b+9)] = False
     for i, (u, v) in enumerate([(845, 412), (938, 1207), (1650, 824),
                                 (1724, 1505), (2600, 443), (2670, 1930)]):
@@ -287,6 +311,11 @@ def layout(edge, road, court, surface):
             radius = round((95 if key.startswith('oak') else 44)*z)
         if any((u-a)**2+(v-b)**2 < (radius+r+18)**2 for a, b, r in keep):
             continue
+        # Leave a clear view of the doors beneath the full-grown crowns.
+        if not key.startswith('rock') and any(
+                abs(u-a+.8125*(v-b)) < radius*4+52 and 0 < .75*(v-b)-.625*(u-a) < 750*z+125
+                for a, b in sightlines):
+            continue
         if not key.startswith('rock') and any(
                 abs(u-a+.8125*(v-b)) < radius*1.65+48 and -53 < .75*(v-b)-.625*(u-a) < 297
                 for a, b in PACKS+CACHES+SHRINES+[START, BOSS, GATE]):
@@ -301,6 +330,8 @@ def layout(edge, road, court, surface):
             i, j = offset((a, b))
             if edge[j, i] < 9 or road[j, i] < 73 or court[j, i] > .15:
                 continue
+            if surface[j//16, i//16] == 'e':
+                continue
             if any((a-c)**2+(b-d)**2 < 125**2 for c, d in PACKS):
                 continue
             if not cells[j//16, i//16]:
@@ -314,6 +345,9 @@ def layout(edge, road, court, surface):
     main = zone(START)
     for name, p in NODES:
         assert zone(p) == main and main, (name, p)
+    for building in BUILDINGS:
+        for step in (24, 64):
+            assert zone(entrance(*building, step)) == main, building
     cells = zones == main
     return dict(names=[n for n, p in NODES], nodes=[p for n, p in NODES], links=LINKS,
                 bridges=BRIDGES, shrines=SHRINES, caches=CACHES, packs=PACKS,

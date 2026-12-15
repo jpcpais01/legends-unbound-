@@ -1,0 +1,84 @@
+extends RefCounted
+
+# A 300 px square centered on the current hero tile, followed by two
+# reductions. Keep all three on the GPU. The game never reads pixels back.
+var mask: SubViewport
+var blocks: SubViewport
+var result: SubViewport
+var ink: ShaderMaterial
+var count: ShaderMaterial
+var canvas: Node2D
+var layers = 0
+var active = false
+var region: Rect2
+
+func target(parent,width):
+	var view = SubViewport.new()
+	view.size = Vector2i(width,width)
+	view.disable_3d = true
+	view.transparent_bg = true
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	parent.add_child(view)
+	return view
+
+func screen(view,shader):
+	var rect = ColorRect.new()
+	rect.size = view.size
+	rect.material = ShaderMaterial.new()
+	rect.material.shader = shader
+	view.add_child(rect)
+	return rect.material
+
+func install(a):
+	# Child viewports render first. This also keeps the pose and its
+	# coverage in sync during a fast turn or a weapon change.
+	result = target(a,2)
+	blocks = target(result,20)
+	mask = target(blocks,a.stage3d.TILE)
+	mask.add_child(a.stage3d)
+	canvas = Node2D.new()
+	ink = ShaderMaterial.new()
+	ink.shader = a.material.shader
+	ink.set_shader_parameter("measuring",true)
+	ink.set_shader_parameter("relief_sheet",a.RELIEF)
+	ink.set_shader_parameter("south",a.world.SOUTH)
+	canvas.material = ink
+	mask.add_child(canvas)
+	count = screen(blocks,preload("res://art/coverage_blocks.gdshader"))
+	count.set_shader_parameter("hero_pose",a.stage3d.get_texture())
+	count.set_shader_parameter("blockers",mask.get_texture())
+	var final = screen(result,preload("res://art/coverage_total.gdshader"))
+	final.set_shader_parameter("blocks",blocks.get_texture())
+	a.material.set_shader_parameter("coverage",result.get_texture())
+
+func begin(a,eye):
+	layers = 0
+	active = false
+	var offset = a.stage3d.PIVOT-a.hero-Vector2.DOWN*a.wading.depth
+	region = Rect2(-offset,Vector2.ONE*a.stage3d.TILE)
+	canvas.position = offset
+	RenderingServer.canvas_item_clear(canvas.get_canvas_item())
+	ink.set_shader_parameter("origin",offset)
+	ink.set_shader_parameter("eye",eye)
+	ink.set_shader_parameter("time_of_day",a.clock)
+	ink.set_shader_parameter("city",a.area==a.world.CITY)
+	ink.set_shader_parameter("meadow",a.area==a.world.MEADOW)
+	ink.set_shader_parameter("grove_sheet",a.HARVEST if a.area==a.world.MEADOW else a.GROVE)
+
+func mesh(frame,shape,sheet):
+	var rid = canvas.get_canvas_item()
+	RenderingServer.canvas_item_add_set_transform(rid,frame)
+	RenderingServer.canvas_item_add_mesh(rid,shape.get_rid(),Transform2D.IDENTITY,Color(1,1,1,.1*layers),sheet.get_rid())
+	active = true
+
+func panel(frame,sheet,rect,source,color):
+	var rid = canvas.get_canvas_item()
+	RenderingServer.canvas_item_add_set_transform(rid,frame)
+	RenderingServer.canvas_item_add_texture_rect_region(rid,rect,sheet.get_rid(),source,Color(color,.1*layers))
+	active = true
+
+func finish(a):
+	a.material.set_shader_parameter("has_blockers",active)
+	if not active: return
+	count.set_shader_parameter("tile",a.knight_tile.position)
+	for view in [mask,blocks,result]: view.render_target_update_mode = SubViewport.UPDATE_ONCE

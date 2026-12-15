@@ -61,7 +61,7 @@ func run():
 			a.hero = a.world.PLANE*Vector2(599,204)
 			s.scan_water(a)
 			check(s.flow>.15 and s.river.is_finite(),"current audible on the first bank away from bridges")
-			a.hero = a.world.PLANE*Vector2(3036,1167)
+			a.hero = a.world.data.nodes[a.world.data.names.find("The Cloister")]
 			s._process(2.)
 			check(s.next.has("wild/bell") and s.beds[5].playing,"directional bell and cloister at Water Abbey")
 			var boss = a.dict_mob(a.hero,3,200)

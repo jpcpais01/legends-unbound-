@@ -354,6 +354,108 @@ def lantern(k,x):
                  [.55,.74,1.06,1.19,.82][i+1])
 
 
+def pillar_materials(k, mason):
+    # One pointed window per facet keeps the glazing legible at a distance.
+    c, g = mason.stone, METAL
+    glass = ("642721 ad4921 f38b32 ffd76c fff9be" if not k else
+             "122b4a 145586 269ead 7de1de f1ffff").split()
+    def lancet():
+        s.box(0,0,20,40,c[1])
+        for x,level in enumerate([0,5,7,4,2]):
+            s.box(x,0,1,40,c[level])
+            s.box(19-x,0,1,40,c[max(0,level-2)])
+        for inset,shade in [(0,g[4]),(1,g[1]),(3,INK)]:
+            x = 1+inset
+            s.poly(shade,x,39, x,15, 4+inset,8, 10,1+inset,
+                   16-inset,8, 19-inset,15, 19-inset,39)
+        for y in range(8,37):
+            r = min(5,1+(y-8)//2)
+            s.box(10-r,y,2*r,1,glass[min(3,(y-8)//6)])
+        s.gem(10,26,3,9,glass[4])
+        s.path(g[2],5,19,14,19)
+        s.path(g[1],5,33,14,33)
+        s.box(2,37,16,1,g[5])
+    def slate():
+        for i in range(6):
+            y = i*6
+            for j,level in enumerate([1,2,3,4,5,1]):
+                s.box(0,y+j,24,1,c[level])
+            s.box(6+10*(i%2),y,1,5,c[1])
+        s.box(0,0,2,36,g[5])
+        s.box(22,0,2,36,g[2])
+    def split():
+        rng = Random(61+k)
+        s.box(0,0,38,38,c[5])
+        for _ in range(63):
+            x,z = rng.randrange(37), rng.randrange(37)
+            s.box(x,z,rng.randint(1,4),2,rng.choice(c[3:7]))
+        for fissure in [(0,14,9,18,16,15,20,19,18,23,26,30,26,38),
+                        (20,19,24,17,27,11,33,9,33,5)]:
+            s.path(c[7],*(a+1 for a in fissure),w=2)
+            s.path(c[1],*fissure,w=2)
+    capture('break%d'%k,split,(0,0,38,38))
+    return (capture('lancet%d'%k,lancet,(0,0,20,40)),
+            capture('slate%d'%k,slate,(0,0,24,36)))
+
+
+def pinnacle(k, base, radius, window, roof, glass, slate):
+    # Seat the octagon on the capital. Paint the far roof slopes before
+    # the near ones, with a single gold finial above the ridge.
+    trim, gold = 'molding%d'%k, 'nimbus%d'%k
+    def point(i,h,r):
+        angle = (i+.5)*pi/4
+        return round(r*cos(angle)),-base-h,round(r*sin(angle))
+    def ring(material,low,high,r,t):
+        for i in [6,5,7,4,0,3,1,2]:
+            shade = [.58,.78,1.04,1.27,1.13,.91,.72,.64][i]
+            quad(material,[point(i+1,high,t),point(i,high,t),
+                           point(i,low,r),point(i+1,low,r)],shade)
+    ring(trim,0,7,radius+4,radius)
+    ring(gold,7,11,radius,radius)
+    eave = 11+window
+    if window:
+        ring(glass,11,eave,radius-1,radius-1)
+    ring(gold,eave,eave+4,radius+2,radius+4)
+    peak = eave+4+roof
+    if roof>36:
+        ring(slate,eave+4,eave+17,radius+4,radius-3)
+        ring(gold,eave+17,eave+21,radius-3,radius)
+        ring(slate,eave+21,peak,radius,4)
+    else:
+        ring(slate,eave+4,peak,radius+4,4)
+    ring(gold,peak,peak+5,4,6)
+    ring(gold,peak+5,peak+20,6,0)
+
+
+def fracture(k, top, tilt, side, front_tex, cap):
+    # Clip both fluted walls at the same torn edge. The exposed stone
+    # spans the whole section and slopes toward the missing corner.
+    rng = Random(top)
+    stone = 'break%d'%k
+    rim = []
+    for x,z in [(-22,-22),(-22,0),(-22,22),(0,22),(22,22),(22,0),(22,-22),(0,-22)]:
+        height = top + round(x*tilt) + rng.randrange(-8,9)
+        rim.append((x,-height,z))
+    for j in range(4):
+        a,b = rim[j:j+2]
+        pts = [a,b,(b[0],-24,b[2]),(a[0],-24,a[2])]
+        if j<2:
+            quad(side,pts,1.07,LEFT,[((z+22)*32/44,136+y) for x,y,z in pts])
+        else:
+            quad(front_tex,pts,.87,uv=[(49+x,cap+y) for x,y,z in pts])
+    # Follow the full perimeter with a chipped bevel. Sample one
+    # continuous crack across the top, even where the facets change.
+    bevel = [(round(x*.84),y-rng.randrange(2,7),round(z*.84)) for x,y,z in rim]
+    center = (0,-top-3,0)
+    for j in range(8):
+        i = (j+1)%8
+        quad(stone,[bevel[j],bevel[i],rim[i],rim[j]],1.18 if j<2 else .85,
+             uv=[(0,0),(32,0),(32,4),(0,4)])
+        pts = [bevel[j],bevel[i],center,center]
+        quad(stone,pts,rng.uniform(.94,1.14),
+             uv=[(19+x,19+z) for x,y,z in pts])
+
+
 def architecture(k):
     s.palette(bool(k))
     m = Cathedral(k)
@@ -367,70 +469,48 @@ def architecture(k):
     model(key+"_1")
     faces.extend(base)
     guardian(body,55,.93,1.19,.65,.82)
-    bed = Image.new("RGBA",(57,13))
-    brush = ImageDraw.Draw(bed)
-    for r in range(5):
-        brush.ellipse((2*r,r,56-2*r,12-r),fill=(15,12,25,40+29*r))
-    bed_tex = material("bed%d"%k,bed)
-    for i, h in enumerate([89,166,210]):
+
+    glass, slate = pillar_materials(k,m)
+    for i, h in [(1,166),(2,210)]:
         key = 'pillar%d_%d'%(k,i)
         model(key)
-        # Isolate the hanging pennant from a fully painted fluted shaft.
         def carve():
-            if i==2:
-                m.shaft(210,400,21,h)
-                m.finial(210,185,14,67)
-                for sign in (-1,1):
-                    m.finial(210+sign*24,186,6,32)
-            elif i==1:
-                m.shaft(210,400,21,h)
-            else:
-                m.ruin(210,400,i)
+            m.shaft(210,400,21,h)
             m.weather()
-        cap = [133,274,285][i]
+        cap = h+4
         tex = capture(key,carve,(161,400-cap,260,404))
         # Square courses. Build upwards so projecting rims always hide
         # the upper edge of the course below, even at the near corner.
         def block(r,top,bottom,wall,front_tex,uv=None):
             prism(0,top,bottom,r,2*r,wall,lid)
             quad(front_tex,[(-r,top,r),(r,top,r),(r,bottom,r),(-r,bottom,r)],.87,uv=uv)
-        def shaft(height):
-            for j,r in enumerate([34,30,26]):
-                block(r,-8*(j+1),-8*j,trim,trim)
-            block(22,-height,-24,side,tex,[(27,cap-height),(71,cap-height),(71,cap-24),(27,cap-24)])
-        shaft(h-24)
+        for j,r in enumerate([34,30,26]):
+            block(r,-8*(j+1),-8*j,trim,trim)
+        foot = faces.copy()
+        block(22,24-h,-24,side,tex,[(27,cap+24-h),(71,cap+24-h),(71,cap-24),(27,cap-24)])
         for j,r in enumerate([25,29,34]):
             block(r,16-h-8*j,24-h-8*j,trim,trim)
-        # Bed the carving in a contact shadow on top of the capital.
-        quad(bed_tex,[(-28,-h-9,-14),(28,-h-9,-14),(28,-h-9,14),(-28,-h-9,14)])
-        if i==0:
-            # Expose different lengths of shaft below the break. The
-            # fracture itself uses the same surfaces as the fallen blocks.
-            for j,height in enumerate([56,85,36],1):
-                model(key+'_%d'%j)
-                shaft(height)
-            continue
+        contact(k,0,0,31,31,h)
         if i==1:
             courses=faces.copy()
-            guardian(body,h+7,.345,.43)
-            for index,angle,spread,sweep in [(1,1.23,.94,.87),(2,.07,.63,-.25)]:
-                model(key+"_%d"%index)
-                faces.extend(courses)
-                guardian(body,h+7,.34,angle,spread,sweep)
+            for index,(radius,window,roof) in enumerate([(21,43,29),(16,33,49),(24,30,18)]):
+                if index:
+                    model(key+"_%d"%index)
+                    faces.extend(courses)
+                pinnacle(k,h,radius,window,roof,glass,slate)
+            # Ruins share the plinth and fluting of the lantern columns.
+            for index,(top,tilt) in enumerate([(104,.48),(62,-.52),(84,-.23),(39,.17)]):
+                model('pillar%d_0'%k+('_%d'%index if index else ''))
+                faces.extend(foot)
+                fracture(k,top,tilt,side,tex,cap)
             continue
-        cut = cap-h-2
-        xs = [-49,-27,-14,-6,6,14,27,50]
-        depths = [-5,-4,1,11,11,1,-4,-5]
-        for j,(a,b) in enumerate(zip(xs,xs[1:])):
-            u,v = depths[j:j+2]
-            quad(tex,[(a,-cap-4,u),(b,-cap-4,v),(b,-h-6,v),(a,-h-6,u)],
-                 uv=[(a+49,0),(b+49,0),(b+49,cut),(a+49,cut)])
-        if i==2:
-            cloth = capture('banner%d'%k,lambda: m.banner(210,200,124),(180,196,241,331))
-            for j in range(15):
-                a, b = 9*j, 9*(j+1)
-                quad(cloth,[(-30,a-195,24),(31,a-195,24),(31,b-195,24),(-30,b-195,24)],
-                     1.07,SILK,[(0,a),(61,a),(61,b),(0,b)],(a/135,b/135))
+        # Omit the lantern housing on the taller pennant shafts.
+        pinnacle(k,h,19,0,42,glass,slate)
+        cloth = capture('banner%d'%k,lambda: m.banner(210,200,124),(180,196,241,331))
+        for j in range(15):
+            a, b = 9*j, 9*(j+1)
+            quad(cloth,[(-30,a-195,24),(31,a-195,24),(31,b-195,24),(-30,b-195,24)],
+                 1.07,SILK,[(0,a),(61,a),(61,b),(0,b)],(a/135,b/135))
     for name in ['gate','altar','chest','fire']:
         key = name+str(k)
         model(key)
@@ -721,19 +801,10 @@ def outcrops(k):
             z=sin(t)*rng.uniform(16,26)
             chip(rng,k,x,z,rng.uniform(1,5))
 
-    # Fractures run across the entire shaft. Split off a second
-    # tilted wedge on two variants and leave spalls around the break.
+    # Fallen fragments belong on the ground around the broken shafts.
     key='pillar%d_0'%k
-    for i,cap in enumerate([97,56,85,36]):
+    for i in range(4):
         faces=models[key+('_%d'%i if i else '')]
-        if i in (0,2):
-            shard(rng,k,7,-4,12,16,24,-.41,cap,True)
-            shard(rng,k,-10,5,10,13,11,.34,cap)
-        else:
-            shard(rng,k,0,0,21,21,[0,28,0,10][i],.01,cap,i==3)
-        for j in range(3+i):
-            shard(rng,k,rng.uniform(-17,17),rng.uniform(10,17),rng.uniform(3,6),
-                  rng.uniform(2,6),rng.uniform(3,8),j,cap)
         for j in range(10):
             chip(rng,k,rng.uniform(-33,33),rng.uniform(35,46),rng.uniform(1,5))
 
@@ -751,10 +822,10 @@ def chip(rng,k,x,z,r):
     quad('stone%d'%k,[(x-r,-d,z),(x+.4*r,-d,z+.6*d),(x+.4*r,0,z+.6*d),(x-r,0,z)],.53)
 
 
-def shard(rng,k,x,z,r,d,h,angle,floor=0,mossy=False):
+def shard(rng,k,x,z,r,d,h,angle,mossy=False):
     # Cut a different amount from each corner. Splay the sides up from
     # the footing to a tilted fracture plane with a freshly exposed lip.
-    contact(k,x,z,r*1.6,d*1.8,floor)
+    contact(k,x,z,r*1.6,d*1.8)
     corners=[]
     for i in range(4):
         for u,v in [(1,rng.uniform(.1,.8)),(rng.uniform(.1,.8),1)]:
@@ -762,7 +833,7 @@ def shard(rng,k,x,z,r,d,h,angle,floor=0,mossy=False):
                 u,v=-v,u
             corners.append((u,v))
     def point(u,v,lift):
-        return (x+u*r*cos(angle)-v*d*sin(angle),-floor-lift,
+        return (x+u*r*cos(angle)-v*d*sin(angle),-lift,
                 z+u*r*sin(angle)+v*d*cos(angle))
     slope=rng.uniform(-.43,.43)
     pitch=rng.uniform(-.23,.23)

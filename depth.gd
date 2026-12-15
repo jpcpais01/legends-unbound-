@@ -9,10 +9,10 @@ const FOOT = {
 	"gate":Vector3(166,-58,0),"pillar":Vector3(34,-34,34),
 	"watchman":Vector3(51,-34,19),"altar":Vector3(45,-36,36),
 	"chest":Vector3(28,-16,16),
-	"mill":Vector3(103,-103,103),"minster":Vector3(240,-245,0),
-	"chapel":Vector3(118,-150,0),"lantern":Vector3(55,-110,0),
+	"mill":Vector3(103,-103,103),"minster":Vector3(240,-590,0),
+	"chapel":Vector3(118,-340,0),"lantern":Vector3(55,-110,0),
 	"mirror":Vector3(36,-32,32),"basin":Vector3(65,-65,65),
-	"cider":Vector3(76,-76,76),"priory":Vector3(160,-170,0),"beacon":Vector3(82,-188,0),
+	"cider":Vector3(76,-76,76),"priory":Vector3(160,-408,0),"beacon":Vector3(100,-200,0),
 	"skiff":Vector3(109,-27,27)
 }
 const STRIP = 96.

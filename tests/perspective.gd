@@ -89,28 +89,17 @@ func forest(world):
 				if (left.get_pixel(x,y)!=Color.BLACK)!=(right.get_pixel(x,y)!=Color.BLACK): slip+=1
 		print(key, " root silhouette movement ",slip)
 		check(slip<12 and left.get_data()==repeat.get_data(),"planted roots and stable return on "+key)
-	# Put an enlarged trunk directly in front of each subject. Compare
-	# against the same wood, same time and same camera without a subject.
-	gallery.subject = "oak0"
-	gallery.tree_size = world.tree_size(gallery.subject,1.)
-	var plain = await capture(0.,2.)
-	var at = gallery.FOOT-Vector2(0,83)
-	var view = Rect2(0,0,960,540)
-	for k in [-1,0,-9,-15]:
-		gallery.material.set_shader_parameter("hero_at",at if k==-1 else Vector2.ZERO)
-		gallery.grove.clear_sight(gallery,[{"k":k,"p":at}],view)
-		var clear = await capture(0.,2.)
-		var uncovered = 0
-		var hidden = 0
-		for y in range(268,310):
-			for x in range(462,498):
-				if plain.get_pixel(x,y)==Color.BLACK: continue
-				if clear.get_pixel(x,y)==Color.BLACK: uncovered += 1
-				else: hidden += 1
-		check(uncovered>200 and hidden==0,"foreground trunk yields to actor %d"%k)
-	gallery.grove.clear_sight(gallery,[],view)
-	var restored = await capture(0.,2.)
-	check(plain.get_data()==restored.get_data(),"trunk returns after actors leave")
+	# Proximity alone must not thin the trunk or the overhanging canopy.
+	# The live hero contour itself is checked in lighting.gd.
+	for key in ["oak0","fir0","cypress"]:
+		gallery.subject = key
+		gallery.tree_size = world.tree_size(key,1.)
+		gallery.material.set_shader_parameter("hero_at",Vector2(-900,-900))
+		var plain = await capture(0.,2.)
+		for offset in [83,305]:
+			gallery.material.set_shader_parameter("hero_at",gallery.FOOT-Vector2(0,offset))
+			var near_tree = await capture(0.,2.)
+			check(plain.get_data()==near_tree.get_data(),"%s stays solid at distance %d"%[key,offset])
 	gallery.tree = false
 
 func run():

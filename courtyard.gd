@@ -54,11 +54,11 @@ func prepare(world):
 			# From the vats at Cider Green down to the stalls on Reed
 			# Market. The last delivery waits on the abbey steps.
 			apples()
-			for p in [Vector2(314,207),Vector2(599,204),Vector2(570,927),Vector2(2190,1467)]:
+			for p in [Vector2(314,207),Vector2(599,204),Vector2(494,1000),Vector2(2190,1467)]:
 				place(world.PLANE*p,0,.92)
 			pivot.x += CELL.x
 			cider()
-			for p in [Vector2(369,225),Vector2(1212,1551),Vector2(2132,1455),Vector2(3036,1217)]:
+			for p in [Vector2(369,225),Vector2(1199,1568),Vector2(2132,1455),Vector2(3036,1217)]:
 				place(world.PLANE*p,1)
 			pivot.x += CELL.x
 			sheaves()

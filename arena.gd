@@ -20,6 +20,7 @@ var drawing_ui = false
 var loaded_area = -1
 var lamplight = preload("res://lamplight.gd").new()
 var stage3d = preload("res://cast.gd").new()
+var cover = preload("res://occlusion.gd").new()
 var knight_tile: Rect2
 var landscape
 var vault
@@ -57,9 +58,9 @@ func _ready():
 			return
 		install(data)
 	super()
-	add_child(stage3d)
 	material = ShaderMaterial.new()
 	material.shader = preload("res://art/actors.gdshader")
+	cover.install(self)
 	material.set_shader_parameter("grove_sheet",GROVE)
 	material.set_shader_parameter("relief_sheet",RELIEF)
 	material.set_shader_parameter("livery",preload("res://art/livery.png"))
@@ -163,7 +164,7 @@ func _process(elapsed):
 		var facade = world.PLANE*Vector2(world.data.minster[0],world.data.minster[1])
 		var sweep = smoothstep(.95,3.98,arrival)
 		var pixels = get_viewport().get_screen_transform().get_scale()
-		var frame = facade-Vector2(517.+sweep*52.,438.+sweep*263.)
+		var frame = facade-Vector2(517.+sweep*233.,438.+sweep*542.)
 		camera = (frame*pixels).round()/pixels
 		position = extra-camera
 	elif overlooking:
@@ -284,23 +285,26 @@ func _draw():
 	actors.append({"p":hero,"k":-1})
 	for d in drops: actors.append({"k":-9,"p":d.p,"drop":d})
 	potions.gather(self,actors,view.grow(110.))
-	grove.clear_sight(self,actors,view)
 	actors = grove.ordered(world,actors,view,gear.detail)
-	var foreground = false
+	var occupied = []
+	cover.begin(self,view.get_center())
 	for m in actors:
 		if m.k==-1:
 			draw_hero(false,held,actors)
-			foreground = true
+			cover.layers += 1
 		elif m.k==-12: roosts.paint(self,m,plumage)
 		elif m.k==-13: courtyard.paint(self,m)
 		elif m.k==-14: roosts.branch(self,m.b)
 		elif m.k==-10: fauna.paint(self,m)
 		elif m.k==-11: litter.paint(self,m)
-		elif m.k==-9: draw_drop(m.drop)
+		elif m.k==-9:
+			draw_drop(m.drop)
+			# Labels share the item's depth so walls and foliage can cover them.
+			drop_banner(m.drop,occupied)
 		elif m.k==-15: potions.paint(self,m.bottle)
 		elif m.k==-8:
 			cast_piece(knight_tile,hero+Vector2.DOWN*wading.depth,m.tint)
-			foreground = true
+			cover.layers += 1
 		elif m.k==-2: magic.paint(self,m)
 		elif m.k==-3: magic.ribbon(self,m)
 		elif m.k==-5: magic.contact(self,m.effect)
@@ -308,8 +312,9 @@ func _draw():
 		elif m.k==-6:
 			draw_polyline(m.path,Color(magic.GALE,.39*m.fade),7.)
 			draw_polyline(m.path,Color(Color.WHITE,m.fade),2.)
-		elif m.k==-4: grove.paint(self,m,foreground)
+		elif m.k==-4: grove.paint(self,m,cover.layers>0)
 		else: monster(m,false)
+	cover.finish(self)
 	if gear.detail: grove.insects.airborne(self)
 	# The active pose is shared with the river reflection. The shader
 	# clips it to shallow water and breaks it up with the current.
@@ -325,8 +330,6 @@ func _draw():
 		if f.kind=="spark": magic.contact(self,f)
 	if area==world.PROLOGUE and strand.bird.is_finite():
 		strand.herald.paint(self,strand.bird,strand.heading,strand.flourish)
-	var occupied = []
-	for d in drops: drop_banner(d,occupied)
 	for f in effects:
 		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
 	if gear.detail and not gear.reduced_motion: ambience()

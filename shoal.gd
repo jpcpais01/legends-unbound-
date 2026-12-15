@@ -2,12 +2,12 @@ extends RefCounted
 
 # Plan coordinates. Each pool has 84 pixels of open water in every
 # direction, including room for the startled fish and their shadows.
-const BEACHES = [Vector2(754,369),Vector2(521,1742),Vector2(1630,1940),
-	Vector2(3230,1870),Vector2(1202,739)]
+const BEACHES = [Vector2(761,24),Vector2(521,1742),Vector2(1630,1940),
+	Vector2(3230,1870),Vector2(1224,562)]
 const FORDS = [Vector2(1119,614),Vector2(1302,1488),Vector2(2209,1560),
 	Vector2(2304,561),Vector2(1010,1030),Vector2(2080,235)]
 const RILLS = [Vector2(780,290),Vector2(873,1276),Vector2(1620,701),
-	Vector2(1788,1630),Vector2(2616,340)]
+	Vector2(1788,1630),Vector2(2582,322)]
 const BACK = Color("103956")
 const SILVER = Color("a8efdf")
 const GLINT = Color("fff7cf")

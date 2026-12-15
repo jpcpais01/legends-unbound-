@@ -22,7 +22,7 @@ ink = '241f30'
 gold = 'e09a39'
 sun = 'fff6ae'
 sprites = {}
-mills = [(201,473,.94),(1360,964,1.),(1900,1760,.97),(2770,1740,1.02)]
+mills = [(826,325,1.11),(1370,974,1.15),(1860,1740,1.12),(2770,1740,1.16)]
 rises = [(805,515),(1680,1380),(2640,990)]
 wade_limit = .37
 fords = [(1120,656),(1245,1380),(2220,1460),(2300,630)]
@@ -328,7 +328,7 @@ def landscape():
     # into the bright, well-worn trail towards Aurelis.
     path=np.maximum(path,blend((65+patch*22+grain*17-road)/38)*autumn)
     for u,v,z in mills:
-        clearing=blend((154*z+roll*22-np.hypot(x-u+48,y-v))/34)*.89
+        clearing=blend((158*z+roll*22-np.hypot(x-u,y-v-48))/34)*.89
         path=np.maximum(path,clearing)
         cropped=np.maximum(cropped,clearing)
     soil=blend(.53+field*1.1+roll*.62+patch*.24+sunbreak*.46)
@@ -412,8 +412,11 @@ def landscape():
                     grid[region][np.maximum(abs(dx),abs(dy))<104*z]=0
                 else:
                     grid[region][dx**2+(dy*1.5)**2<(radius*.77)**2]=0
+    doors=[]
     for u,v,z in mills:
-        assert dist[v+OY,u+OX]>130, (u,v,dist[v+OY,u+OX])
+        r=round(104*z)
+        assert np.all(grid[v+OY-r:v+OY+r,u+OX-r:u+OX+r]==1), (u,v)
+        doors.append((u,v+r))
         place('mill',u,v,z,round(151*z))
     # Stone shoulders frame the open track through Saffron Pass.
     ridge=[(2592,643),(2750,735),(2880,690),(3000,650),(3110,676),(3350,574)]
@@ -449,6 +452,10 @@ def landscape():
         tree=ri(0,4)>0
         r=round((73 if tree else 44)*z)
         if any((u-a)**2+(v-b)**2<(r+c+27)**2 for a,b,c in reserved+bounds): continue
+        # A tree lower on the hill can completely hide a mill doorway.
+        if tree and any(abs(u-a+.8125*(v-b)) < 380*z+60 and
+                        0 < .75*(v-b)-.625*(u-a) < 750*z+125
+                        for a,b in doors): continue
         if tree:
             key=pick(['oak1','fir2']) if grove else 'oak'+str(pick([0,1,2,5,6,7]))
         else:
@@ -485,6 +492,9 @@ def landscape():
     def zone(pt): return zones[(pt[1]+OY)//16,(pt[0]+OX)//16]
     start=zone((480,293))
     assert start
+    for u,v in doors:
+        for step in (24,64):
+            assert zone((u,v+step))==start, (u,v)
     for goal in rises+pastures+[exit_at,(3000,650),(3000,438)]+[(u,v+39) for u,v in rises]:
         assert zone(goal)==start,goal
     for u,v in fords:

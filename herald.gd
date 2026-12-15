@@ -1,120 +1,207 @@
 extends RefCounted
 
-# A little sun swallow. The leading edge runs shoulder -> elbow -> wrist
-# -> long primaries. The hand folds on recovery, lagging the upper arm.
-const INK = Color("492638")
-const UMBER = Color("99492c")
-const GOLD = Color("ffb735")
-const SILK = Color("ffe6a0")
-const LIGHT = Color("ffffe6")
-const SEAGLASS = Color("3ecbc2")
-var retreat = 0.
+# Sun swallow. Coordinates are in the bird's frame, with the bill pointing
+# along x. The ground contracts to .78 in the distance, leaving .63 for lift.
+const INK = Color("301932")
+const BRONZE = Color("93402a")
+const COPPER = Color("e2601e")
+const GOLD = Color("ffb323")
+const SILK = Color("ffe594")
+const LIGHT = Color("ffffee")
+const SEA = Color("08617a")
+const FOAM = Color("61f5e1")
+const UP = Vector2(0,-.63)
+const GLINT_INTERVAL = .06
+const MAX_GLINTS = 9
 var _empty_uv = PackedVector2Array()
+var retreat = 0.
+var time = 0.
+var beat = 0.
+var power = 0.
+var bank = 0.
+var cruise = 0.
+var wake = PackedVector3Array()
+var wake_time = 0.
+
+func advance(dt:float,speed:float,turn:float,still:bool,at:Vector2,heading:Vector2):
+	if still:
+		time = 0.
+		beat = 0.
+		power = 0.
+		bank = 0.
+		cruise = 0.
+		wake.clear()
+		wake_time = 0.
+		return
+	time += dt
+	cruise = lerpf(cruise,smoothstep(30.,165.,speed),1.-exp(-dt*5.))
+	bank = lerpf(bank,clampf(turn*.65,-.56,.56),1.-exp(-dt*8.))
+	# Short, supple strokes into the sea breeze when waiting. Once the
+	# knight sets off, let the swallow coast on the lift of each burst.
+	beat += TAU*dt*(4.7+.23*sin(time*4.)-.48*cruise)
+	var cycle = fposmod(beat/TAU,7.)
+	var coast = smoothstep(3.75,4.7,cycle)*(1.-smoothstep(6.18,7.,cycle))
+	power = (1.-coast*lerpf(.5,1.,cruise))*smoothstep(0.,.75,beat/TAU)
+
+	# Drop a glint from alternating tail feathers. Leave them in the world
+	# so that a turn traces a curve rather than swinging a rigid trail.
+	if retreat>.01:
+		wake.clear()
+		wake_time = time
+	elif time>=wake_time:
+		wake_time += GLINT_INTERVAL
+		var point = at-Vector2(0,altitude())-heading*25.+heading.orthogonal()*sin(beat*1.9)*7.
+		wake.append(Vector3(point.x,point.y,time))
+		if wake.size()>MAX_GLINTS: wake.remove_at(0)
+
+func altitude():
+	# Crest at the end of the powered strokes and lose height on the glide.
+	var lift = lerpf(5.*sin(time*3.1),-6.*sin(beat/7.+.68),cruise)
+	return 55.+lift+2.*sin(time*5.4)-1.3*power*sin(beat-.8)
+
+func drift():
+	return Vector2(11.*sin(time*2.7),15.*sin(time*1.72))*(1.-.52*cruise)
 
 func paint(a, at:Vector2, direction:Vector2, glow:float):
 	if retreat>=.98: return
-	var still = a.gear.reduced_motion
-	var t:float = 0. if still else a.clock
 	var fire = clampf(glow,0.,1.)
-	# Four quick beats, then an open-winged glide and a gentle bank.
-	var cycle = fposmod(t,1.58)
-	var strength = smoothstep(.0,.13,cycle)*(1.-smoothstep(.85,1.08,cycle))
-	var beat = cycle*TAU*4.
-	var stroke = strength*sin(beat)
-	var bank = .15*sin(3.1*t)+.07*sin(5.5*t)
-	var rise = 55.+3.6*sin(t*4.)-1.6*stroke+5.*fire
 	var f = Vector2(direction.x,direction.y/.78).normalized()
 	if f==Vector2.ZERO: f = Vector2.RIGHT
-	var forward = Vector2(f.x,.78*f.y)
-	var side = Vector2(-f.y,.78*f.x)
-	var spread = 1.-.2*absf(stroke)
+	var x = Vector2(f.x,.78*f.y)
+	var y = Vector2(-f.y,.78*f.x)
+	var roll = bank+.11*sin(time*1.72)
+	var near_side = 1. if y.y>0. else -1.
+	var spread = 1.-.38*power*absf(sin(beat-.49))
 	a.draw_set_transform(at+Vector2(3,1),0.,Vector2(1.,.51)*(1.-retreat))
-	a.halo(Vector2.ZERO,Color("1e1634"),19.,.51)
+	a.halo(Vector2.ZERO,Color("1e1634"),22.,.53)
 	for s in [-1,1]:
-		a.halo(Vector2(side.x,side.y*1.68)*10.*s*spread,Color("251839"),13.*spread,.25)
-	a.draw_set_transform(at-Vector2(0,rise+retreat*75.),0.,Vector2.ONE*(1.-retreat))
-	a.halo(Vector2.ZERO,Color("ffbb39"),41.+15.*fire,.32+.24*fire)
-	a.halo(Vector2.ZERO,Color("2c1722"),32.,.74)
-	# Sparks drop behind the two trailing streamers.
-	for i in 7:
-		var u = fposmod(.88*t+i*.38197,1.)
-		var p = -forward*(12.+u*31.)+side*(4.+4.*u)*sin(i*11.+t*2.)+Vector2.DOWN*(13.*u*u)
-		var pulse = sin(u*PI)*(.67+.33*sin(t*7.+i*5.))
-		a.halo(p,GOLD,6.+4.*fire,.58*pulse)
-		a.diamond(p,.72+pulse*1.08,Color(SILK,pulse))
-		if pulse>.74:
+		a.halo(Vector2(y.x,y.y*1.68)*14.*s*spread,Color("251839"),16.*spread,.31)
+	var center = at-Vector2(0,altitude()+5.*fire+retreat*75.)
+	a.draw_set_transform(Vector2.ZERO)
+	for glint in wake:
+		var age = clampf((time-glint.z)/(MAX_GLINTS*GLINT_INTERVAL),0.,1.)
+		var p = Vector2(glint.x,glint.y+age*age*15.)
+		var pulse = (1.-age)*(.75+.25*sin(time*13.+glint.z*47.))
+		a.halo(p,GOLD,9.+4.*fire,.65*pulse)
+		a.diamond(p,.7+pulse*1.4,Color(SILK,pulse))
+		if pulse>.66:
 			a.draw_line(p-Vector2(0,3),p+Vector2(0,3),Color(LIGHT,pulse),1.)
-	_tail(a,forward,side,t,stroke)
-	var near_side = 1. if side.y>0. else -1.
-	_wing(a,forward,side*(-near_side),beat,strength,-near_side*bank,false)
-	_body(a,forward,side)
-	_wing(a,forward,side*near_side,beat,strength,near_side*bank,true)
+	a.draw_set_transform(center,0.,Vector2.ONE*(1.-retreat))
+	a.halo(Vector2.ZERO,Color("ffbb39"),49.+15.*fire,.39+.24*fire)
+	a.halo(Vector2.ZERO,Color("2c1722"),36.,.58)
+	_tail(a,x,y)
+	_wing(a,x,y*(-near_side),near_side*roll)
+	_body(a,x,y)
+	_wing(a,x,y*near_side,-near_side*roll)
+	_head(a,x,y)
 	a.draw_set_transform(Vector2.ZERO)
 
+func _panel(a,p:Vector2,q:Vector2,r:Vector2,s:Vector2,top:Color,bottom:Color):
+	a.draw_primitive(PackedVector2Array([p,q,r,s]),PackedColorArray([top,top,bottom,bottom]),_empty_uv,null)
 
-func _tail(a,x:Vector2,y:Vector2,t:float,stroke:float):
-	var sway = y*sin(4.4*t)*1.6+Vector2.DOWN*(1.4*stroke+sin(7.*t))
+func _tail(a,x:Vector2,y:Vector2):
+	# A fanned rump and a deeply forked pair of trailing feathers. The
+	# streamers spread for braking, narrowing during a fast straight glide.
+	var sway = y*(-bank*7.+sin(time*4.)*1.5)+UP*(power*2.*sin(beat-1.6)+sin(time*6.))
+	var spread = 9.-3.*cruise+3.*absf(bank)
+	var rump = -x*6.
+	var cleft = -x*15.+sway*.46
 	for s in [-1,1]:
-		var root = -x*4.+y*s*.75
-		var knee = -x*10.+y*s*2.7+sway*.4
-		var end = -x*18.+y*s*(5.6+1.2*sin(4.*t))+sway
-		var fork = PackedVector2Array([root,knee,end])
-		a.draw_polyline(fork,INK,3.)
-		a.draw_polyline(fork,GOLD,1.7)
-		a.draw_line(knee,end,LIGHT,1.)
-		a.draw_line(root,knee,SILK,1.5)
-
+		var edge = -x*14.+y*s*4.2+sway*.43
+		var tip = -x*27.+y*s*spread+sway
+		var root = rump+y*s*2.
+		var bend = cleft+y*s*.95
+		a.draw_polyline(PackedVector2Array([root,edge,tip,bend,cleft]),INK,2.4)
+		_panel(a,rump,root,edge,cleft,COPPER,GOLD)
+		_panel(a,edge,tip,tip,bend,GOLD,COPPER)
+		a.draw_line(edge,tip,LIGHT,1.3)
+		a.draw_line(root,edge,SILK,1.3)
+		a.draw_line(edge.lerp(tip,.3),edge.lerp(tip,.55),GOLD,1.3)
 
 func _body(a,x:Vector2,y:Vector2):
-	# A teardrop breast, a warm nape and a bright white brow.
-	var head = x*6.+Vector2.UP*1.5
-	var neck = x*2.
-	var tail = -x*8.
+	var rump = -x*10.
+	var breast = x*2.
+	a.draw_circle(breast,6.6,INK)
+	a.draw_circle(breast,5.5,LIGHT)
+	for s in [-1,1]:
+		var hip = -x*2.+y*s*6.
+		var shoulder = x*4.+y*s*5.
+		a.draw_line(rump,hip,INK,2.5)
+		_panel(a,rump,breast,shoulder,hip,GOLD,COPPER)
+		a.draw_line(rump,hip,SILK,1.3)
+	a.draw_line(rump,x*2.,BRONZE,4.)
+	a.draw_line(rump,x*2.,GOLD,3.)
+	a.draw_line(-x*7.,-x*4.,LIGHT,2.)
+	a.draw_circle(x*2.,4.7,SEA)
+	a.draw_circle(x,3.8,FOAM)
+	a.draw_circle(-x*.5,3.3,GOLD)
+	a.draw_line(-x,x*1.6,LIGHT,1.8)
+
+func _head(a,x:Vector2,y:Vector2):
+	var head = x*7.8+UP*2.
+	var bill = head+x*10.+Vector2.DOWN*.5
 	var n = Vector2(-x.y,x.x).normalized()
-	a.draw_line(tail,neck,INK,5.)
-	a.draw_line(tail,neck,GOLD,3.)
-	a.draw_circle(Vector2.ZERO,4.7,INK)
-	a.draw_circle(Vector2.ZERO,3.8,UMBER)
-	a.draw_circle(Vector2.UP*.53,3.6,SILK)
-	a.draw_line(-x*6.-n*.9,neck-n*.9,LIGHT,2.)
-	a.draw_line(head,head+x*6.,INK,2.)
-	a.draw_line(head,head+x*5.+Vector2.UP*.4,GOLD,1.)
-	a.draw_circle(head,3.9,INK)
-	a.draw_circle(head,3.12,GOLD)
-	a.draw_circle(head+Vector2.UP*.5,2.7,LIGHT)
-	a.draw_line(neck-n*2.,neck+n*2.,UMBER,2.2)
-	a.draw_line(neck-n*2.,neck+n*2.,GOLD,1.)
-	a.diamond(neck,1.7,SEAGLASS)
-	if x.y>-.69:
-		var eye = head+x*1.12+Vector2(y.x*signf(y.y)*.86,.24)
-		a.draw_circle(eye,1.18,INK)
+	_panel(a,head-n*3.,bill,bill,head+n*3.,INK,INK)
+	a.draw_line(head,bill-x*2.,COPPER,1.)
+	a.draw_circle(head,5.7,INK)
+	a.draw_circle(head,4.7,COPPER)
+	a.draw_circle(head+UP*1.4,4.,GOLD)
+	a.draw_circle(head-x+UP*2.,3.,SILK)
+	for s in [-1,1]:
+		var cheek = head-x*4.2+y*s*2.5
+		var eye = head+x*2.35+y*s*3.+Vector2.DOWN*1.2
+		_panel(a,cheek,eye,head+x*3.,head-x*5.,COPPER,SILK)
+		# The far eye disappears around the crown in profile.
+		if s*y.y<-.3 or x.y<-.62: continue
+		a.draw_line(cheek+x*1.5,eye,INK,2.4)
+		a.draw_line(cheek+Vector2.UP,eye+Vector2.UP*1.4,LIGHT,1.5)
+		a.draw_circle(eye,1.72,INK)
+		a.draw_circle(eye+Vector2(.33,-.46),.59,LIGHT)
 
+func _spars(x:Vector2,y:Vector2,roll:float):
+	# The elbow lifts first, with the wrist and flexible primaries following.
+	# During recovery the wrist draws in and the hand sweeps aft, slicing
+	# back through the air instead of tracing the downstroke in reverse.
+	var arm = .16+roll+.82*power*sin(beat)
+	var wrist = .1+roll+.86*power*sin(beat-.46)
+	var fingers = -.08+roll+.97*power*sin(beat-1.04)
+	var fold = power*smoothstep(-.14,.91,cos(beat-.24))
+	var shoulder = y*3.1+UP
+	var elbow = shoulder+(y*cos(arm)+UP*sin(arm))*7.5-x*(.3+2.6*fold)
+	var joint = elbow+(y*cos(wrist)+UP*sin(wrist))*8.+x*(1.-2.*fold)
+	var hand = (y*cos(fingers)+UP*sin(fingers))*(1.-.32*fold)-x*(.73+.4*fold)
+	return [shoulder,elbow,joint,hand]
 
-func _wing(a,x:Vector2,y:Vector2,beat:float,strength:float,bank:float,near_wing:bool):
-	var arm = .17+bank+.91*strength*sin(beat)
-	var wrist = .11+bank+1.12*strength*sin(beat-.42)
-	var finger = .03+bank+1.32*strength*sin(beat-.85)
-	var fold = maxf(0.,cos(beat))*strength
-	var base = y*1.7+Vector2.UP
-	var elbow = base+(y*cos(arm)+Vector2.UP*sin(arm))*5.2
-	var joint = elbow+(y*cos(wrist)+Vector2.UP*sin(wrist))*7.-x*(2.5*fold)
-	var axis = y*cos(finger)+Vector2.UP*sin(finger)
-	var tip = joint+axis*13.8-x*(10.+3.*fold)
-	var front = PackedVector2Array([base+x*2.3,elbow+x*2.,joint+x*3.,joint+axis*5.+x*.25,tip])
-	var back = PackedVector2Array([base-x*4.,elbow-x*4.8,joint-x*3.,joint+axis*5.-x*5.4,tip])
-	var lit = LIGHT if near_wing else SILK
-	# Quads stay drawable even while seen edge-on during a wingbeat.
-	a.draw_polyline(front,INK,3.2)
-	a.draw_polyline(back,INK,3.)
-	for j in 4:
-		var fills = PackedVector2Array([front[j],front[j+1],back[j+1],back[j]])
-		a.draw_primitive(fills,PackedColorArray([lit,lit,GOLD,GOLD]),_empty_uv,null)
-		var root = front[j].lerp(back[j],.46)
-		var end = front[j+1].lerp(back[j+1],.46)
-		a.draw_line(root,end,lit,1.75)
-		if j<3:
-			a.draw_line(root,back[j+1],UMBER,1.)
-			a.draw_line(root,back[j+1].lerp(back[j],.21),SILK,1.)
-	a.draw_line(front[1],front[2],LIGHT,1.)
-	a.draw_line(front[2],front[3],LIGHT,1.)
-	a.draw_line(front[3],front[4],LIGHT,1.)
+func _wing(a,x:Vector2,y:Vector2,roll:float):
+	var pose = _spars(x,y,roll)
+	var base = pose[0]
+	var elbow = pose[1]
+	var wrist = pose[2]
+	var hand = pose[3]
+	var lead = [base+x*2.,elbow+x*3.9,wrist+x*4.2,wrist+hand*5.+x*5.7,
+		wrist+hand*11.+x*3.8,wrist+hand*17.-x*1.4]
+	var trail = [base-x*4.5,elbow-x*7.,wrist-x*9.,wrist+hand*5.-x*6.8,
+		wrist+hand*11.-x*4.1,lead[5]]
+	a.draw_polyline(PackedVector2Array(lead),INK,2.8)
+	a.draw_polyline(PackedVector2Array(trail),INK,2.6)
+	var shading = smoothstep(-.4,.7,y.y*sin(beat)*power)
+	var edge = GOLD.lerp(COPPER,shading*.65)
+	for i in 5:
+		var root = lead[i].lerp(trail[i],.44)
+		var end = lead[i+1].lerp(trail[i+1],.44)
+		_panel(a,root,end,trail[i+1],trail[i],BRONZE,COPPER)
+		# Short scalloped secondaries give way to long swept primaries.
+		var count = 2 if i<2 else 1
+		for j in count:
+			var start = float(j)/count
+			var stop = float(j+1)/count
+			var p = root.lerp(end,start)
+			var q = root.lerp(end,stop)
+			var heel = trail[i].lerp(trail[i+1],start)
+			var tip = trail[i].lerp(trail[i+1],stop)
+			_panel(a,p,q,tip,heel.lerp(tip,.32),COPPER,edge)
+			a.draw_line(p,tip,SILK,1.25)
+		_panel(a,lead[i],lead[i+1],end,root,LIGHT,edge)
+		a.draw_line(lead[i],lead[i+1],LIGHT,1.2)
+		if i<4:
+			a.draw_line(root,end,SILK,1.4)

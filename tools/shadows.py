@@ -17,10 +17,10 @@ SUN = np.array([.38, .38])
 ORIGIN = np.array([-416, -336])
 START = np.array([480, 293])
 RAY = INVERSE @ SUN
-MAX_HEIGHT = 1020.
+MAX_HEIGHT = 1275.
 # Same wall sections as facets.gd. Front coordinate is depth along south.
 WALLS = {
-    'minster': (205,-245,0), 'chapel': (94,-150,0), 'priory': (145,-164,0),
+    'minster': (205,-590,0), 'chapel': (94,-340,0), 'priory': (145,-408,0),
     'lantern': (50,-99,0), 'cider': (76,-76,76), 'mill': (98,-98,98),
     'beacon': (100,-200,0), 'mirror': (36,-32,32), 'lamp': (16,-16,16),
     'basin': (65,-65,65), 'skiff': (109,-27,27)

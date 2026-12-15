@@ -11,8 +11,9 @@ varying float canopy_depth;
 varying float receiver_height;
 uniform vec2 origin;
 uniform vec2 hero_at;
-uniform int glade_count = 0;
-uniform vec4 glades[8];
+uniform sampler2D coverage : filter_nearest, repeat_disable;
+uniform bool measuring = false;
+uniform bool has_blockers = false;
 uniform sampler2D hero_pose : filter_nearest, repeat_disable;
 uniform vec2 hero_pivot;
 uniform float waterline;
@@ -211,10 +212,13 @@ void vertex() {
 	// footings to baked steps and contact shadows as the camera travels.
 	if (abs(COLOR.r-210./255.)<.003 && (abs(TEXTURE_PIXEL_SIZE.x-1./1024.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./2048.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./1920.)<.000001)) {
 		float turn = clamp((MODEL_MATRIX[3].x-origin.x-eye.x)/1050.,-.76,.76);
-		float lift = COLOR.b*850.;
+		float lift = COLOR.b*1150.;
 		receiver_height = lift*MODEL_MATRIX[1].y;
-		float side = COLOR.g*384.-255.;
-		VERTEX.x += turn*(lift*.021+side*.058*smoothstep(0.,96.,lift));
+		float side = COLOR.g*768.-639.;
+		// Cap the visual shift of distant piers without shortening
+		// the depth used for lighting on a long aisle.
+		float sway = side*inversesqrt(1.+side*side/(125.*125.));
+		VERTEX.x += turn*(lift*.021+sway*.058*smoothstep(0.,96.,lift));
 		relief = vec3(8.,side,lift);
 		COLOR.rgb = vec3(1.);
 	}
@@ -252,13 +256,19 @@ void vertex() {
 
 // A foreground object may have many faces. Give the parts of the knight
 // behind it a single, restrained brass contour. It follows the live pose
-// (including equipment) and leaves the masonry intact between limbs.
+// (including equipment) and preserves the scenery between limbs.
 // Composite into the *front face* rather than multiplying transparency
 // through the stacked faces of a building.
 vec4 foreground(vec4 surface) {
-	if (tint.a>=.99) return surface;
+	if (measuring) {
+		// Red records the last hero depth slice drawn below this pixel.
+		if (surface.a<.5) discard;
+		return vec4(tint.a*2.,0.,0.,1.);
+	}
+	if (tint.a>=.99 || !has_blockers) return surface;
 	vec2 relative = world-hero_at-vec2(0.,waterline);
 	if (any(greaterThan(abs(relative-vec2(0.,-48.)),vec2(147.)))) return surface;
+	if (texelFetch(coverage,ivec2(0),0).r<.5) return surface;
 	ivec2 uv = ivec2(floor(hero_pivot+relative));
 	vec4 figure = texelFetch(hero_pose,uv,0);
 	if (figure.a<.5) return surface;
@@ -394,32 +404,6 @@ void fragment() {
 		}
 		vec4 stone = texture(relief_sheet,sample_at);
 		if (stone.a<.02) discard;
-		if (kind==3. || kind==5.) {
-			// Branches overlap in many layers. Part them around the full
-			// action radius and ease the outer leaves back into the view.
-			float fade = tint.a*tint.a;
-			vec2 delta = world-hero_at+vec2(0.,42.);
-			float ahead = smoothstep(-36.,0.,pivot_y-hero_at.y);
-			// Keep the low, planted root fan visible beneath a lifted
-			// canopy. Open the longest sight line along the upper road.
-			float high = smoothstep(74.,235.,pivot_y-world.y);
-			float dist = length(delta*vec2(.86,1.));
-			float side = abs(delta.x)+max(0.,delta.y+24.)*.46;
-			float body = smoothstep(84.,143.,dist);
-			float leaves = smoothstep(174.,335.,side);
-			fade *= mix(1.,mix(body,leaves,high),ahead);
-			for (int i=0; i<glade_count; i++) {
-				vec4 focus = glades[i];
-				if (pivot_y>=focus.w-24.) {
-					vec2 d = world-focus.xy;
-					float r2 = focus.z*focus.z;
-					float clear = smoothstep(-24.,0.,pivot_y-focus.w);
-					fade = min(fade,mix(1.,smoothstep(r2,3.8*r2,dot(d,d)),clear));
-				}
-			}
-			stone.a *= fade;
-			if (stone.a<.004) discard;
-		}
 		vec2 n = vec2(kind==1. ? -1. : (kind==2. ? 1. : 0.),0.);
 		vec3 base = stone.rgb*relief.z;
 		if (kind==3. || kind==5.) {
@@ -458,7 +442,7 @@ void fragment() {
 			c += base*vec3(.13,.41,.58)*tide*(.71+.36*glimmer);
 			c += vec3(1.,.48,.13)*torch*(.38+.08*glimmer)*(.12+base);
 		}
-		COLOR = (kind==3. || kind==5.) ? vec4(c,stone.a) : foreground(vec4(c,stone.a));
+		COLOR = foreground(vec4(c,stone.a));
 	}
 	else if (textureSize(TEXTURE,0).x == 2048 || relief.x>7.5) {
 		// Aurelis. The baked facets remain crisp as the sun moves over
@@ -477,12 +461,6 @@ void fragment() {
 		c += (.17+.59*base)*(radiance(world,1.,vec2(0.,.26))+flare_color*flash);
 		vec3 excess = max(c-.75,vec3(0.));
 		c = min(c,vec3(.75))+excess/(1.+excess*3.6);
-		// At Water Abbey the approach runs behind two pitched roofs.
-		// Clear a small window over the knight and nearby attack marks.
-		if (sky_row==5. && tint.a<.99) {
-			float d = length((world-hero_at+vec2(0.,38.))*vec2(1.,.89));
-			stone.a *= mix(.13,1.,smoothstep(66.,158.,d));
-		}
 		COLOR = foreground(vec4(c,stone.a));
 	}
 	else if (textureSize(TEXTURE,0).x == 1920 && tint.b<.5) {

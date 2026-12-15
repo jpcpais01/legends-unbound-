@@ -2,8 +2,9 @@
 from math import sin, cos, pi, tau
 from random import Random
 
-from basilica import Painter, INK, SUN, GILT, BRONZE, rgb
+from basilica import Painter, INK, SUN, GILT, BRONZE, rgb, aisle
 
+PRIORY_DEPTH = 408
 PEARL = "241f35 453345 72515a 956e67 b3947c d8b993 ebd4ac ffebbe fffad9".split()
 DUSK = "17182f 282442 3b3456 514767 6a5d78 827990 a49bab c3b7b2 e3d6c1".split()
 BLUE = "0e1631 142046 1a3261 274c82 3164a1 468bc0 6bafcb b0d5d4".split()
@@ -300,10 +301,10 @@ class Priory(Coast):
     def roof(self):
         def tile(u,t):
             return self.xy(-73*(1-t),u,239+t*77)
-        self.poly([tile(-168,0),tile(-168,1),tile(0,1),tile(0,0)],BLUE[1])
+        self.poly([tile(-PRIORY_DEPTH,0),tile(-PRIORY_DEPTH,1),tile(0,1),tile(0,0)],BLUE[1])
         for j in range(14):
             t=j/14
-            for k in range(-168,0,12):
+            for k in range(-PRIORY_DEPTH,0,12):
                 u=k+6
                 def p(i,v):
                     return tile(u+i,t+v/14)
@@ -312,11 +313,11 @@ class Priory(Coast):
                 self.line(pts,BLUE[1])
                 self.line([p(-5,.41),p(-2,.17),p(2,.17),p(5,.41)],BLUE[5])
                 self.line([p(4,.48),p(4,.80)],BLUE[6])
-        for k in range(-165,1,33):
+        for k in range(-PRIORY_DEPTH,1,34):
             self.rod([tile(k,0),tile(k,1)])
             self.gem(tile(k,.92),4,7,BLUE[6],BRONZE)
             self.gem(self.xy(0,k,323),4,11,GILT)
-        self.rod([tile(-168,1),tile(0,1)])
+        self.rod([tile(-PRIORY_DEPTH,1),tile(0,1)])
         f=self.face(0,0)
         self.poly([f(-73,239),f(0,316),f(73,239)],PEARL[5])
         for j in range(7):
@@ -329,20 +330,25 @@ class Priory(Coast):
         self.rose(f,0,266,16,8)
         for j in [-23,23]:
             self.gem(f(j,266),6,12,GILT)
-        self.ledge(0,3,144,168,242,9)
-        self.ledge(0,3,145,168,233,6,True)
+        self.ledge(0,3,144,PRIORY_DEPTH+3,242,9)
+        self.ledge(0,3,145,PRIORY_DEPTH+3,233,6,True)
 
     def paint(self):
         self.campanile(108)
         f=self.face(0,0)
-        side=self.face(-69,-82,True)
-        self.masonry(side,164,0,239,DUSK)
+        side=self.face(-69,0,True)
+        self.masonry(self.face(-69,-PRIORY_DEPTH//2,True),PRIORY_DEPTH,0,239,DUSK)
         self.masonry(f,138,0,239,PEARL)
         self.roof()
-        for u in (-53,0,53):
-            self.lancet(side,u,30,122,14,DUSK)
-            self.rose(side,u,204,12,8)
-            self.pilaster(-73,u-101,14,16,243,40)
+        bays=range(-378,-80,60)
+        for u in bays:
+            for v in [-12,12]:
+                self.lancet(side,u+v,160,40,6,DUSK)
+        aisle(self,144,69,PRIORY_DEPTH,106,153,bays,DUSK,BLUE)
+        for i,u in enumerate(bays):
+            self.pilaster(-147,u-20,14,16,117,43)
+            if i%2==0:
+                self.bloom(self.face(-144,u,True),-19,97,46,16)
         self.lancet(f,0,3,60,24,PEARL,True)
         self.rose(f,0,178,45,12)
         for u in [-50,50]:

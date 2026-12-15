@@ -20,8 +20,6 @@ const FIRE_LIMIT = 64
 var area = -1
 var spans = []
 var trees = []
-const GLADES = 8
-var glades = PackedVector4Array()
 var foundations = []
 var depth = preload("res://depth.gd").new()
 var ripples = PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
@@ -274,23 +272,6 @@ func ordered(world,actors,view,detail=true):
 		index+=1
 	return ordered_items
 
-# Open the foreground around nearby drops and combatants. Send only the
-# footprints inside this view, with a fixed budget even in a crowded camp.
-func clear_sight(a,actors,view):
-	glades.resize(GLADES)
-	var n = 0
-	var frame = view.grow(88.)
-	for actor in actors:
-		var loot = actor.k==-15 or actor.k==-9
-		if not loot and actor.k<0: continue
-		if not frame.has_point(actor.p): continue
-		var radius = 52. if loot else (105. if actor.k==3 else 78.)
-		glades[n] = Vector4(actor.p.x,actor.p.y-(27. if loot else 52.),radius,actor.p.y)
-		n += 1
-		if n==GLADES: break
-	a.material.set_shader_parameter("glade_count",n)
-	if n: a.material.set_shader_parameter("glades",glades)
-
 # Draw contact on the soil before feet, wildlife and grass are sorted.
 # The large projected shadows already live in the region lighting maps.
 func root_shadows(a,view):
@@ -338,7 +319,7 @@ func masonry(m):
 func socket(a,m,lift,depth):
 	return m.p+(a.world.SOUTH*depth-Vector2(0,lift))*m.scale
 
-func roots(a,m,gust,opacity):
+func roots(a,m,gust):
 	# Small sprays grow through the exposed ends of the roots. They
 	# belong to the tree, with no separate collision or fuel patch.
 	var span = (23. if area==World.CITY else 81.) if m.name=="oak" else 26.
@@ -355,13 +336,8 @@ func roots(a,m,gust,opacity):
 			size *= Vector2(.78,.93+.20*side)
 		a.draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(-gust*.1,1.),base))
 		a.draw_texture_rect_region(a.HARVEST if area==World.MEADOW else a.GROVE,
-			Rect2(-size*Vector2(.5,.91),size),fittings.tuft,Color(.5,1.,1.,opacity))
+			Rect2(-size*Vector2(.5,.91),size),fittings.tuft,Color(.5,1.,1.))
 	a.draw_set_transform(Vector2.ZERO)
-
-# Only the overhang remains once a tree's foot crosses the bottom edge.
-# By the time the camera is fully under it we can skip the entire mesh.
-func tree_opacity(a,m):
-	return 1.-smoothstep(-36.,129.,m.p.y-(a.camera.y+a.DESIGN_SIZE.y+a.extra.y))
 
 func paint(a,m,foreground=false):
 	var p = m.p
@@ -423,18 +399,16 @@ func paint(a,m,foreground=false):
 		height = (1.-.53*m.squash)*(1.-.78*charred)
 	elif m.name=="cider" or m.name in CIVIC or m.name in HEADLAND:
 		opacity = .11 if foreground else 1.
-	elif m.name in ["gate","pillar","watchman","altar"]:
-		# Several carved surfaces can overlap the same pixel. Lower
-		# their combined density only in the hero's silhouette.
+	elif m.name in ["gate","pillar","watchman","altar"] or "crown" in m:
+		# The mesh shader reads alpha as a foreground tag. Only the
+		# covered parts of the hero's live pose receive a contour.
 		opacity = .035 if foreground else 1.
-	elif m.name in ["oak","fir","cypress"]:
-		opacity = tree_opacity(a,m)
-		if opacity<.05: return
 	elif m.name=="mill":
 		opacity = .14 if foreground else 1.
 	elif m.name=="chest":
 		chests.paint(a,m)
 		return
+	var measure = opacity<.99 and m.bounds.intersects(a.cover.region)
 	if m.name=="watchman":
 		a.halo(m.eyes-Vector2(0,38)*m.scale,a.ICE if a.area==1 else a.GOLD,130.,.21+.023*gust)
 	if m.name=="gate":
@@ -442,22 +416,26 @@ func paint(a,m,foreground=false):
 		a.draw_set_transform_matrix(masonry(m))
 		if not a.world.unlocked:
 			a.draw_texture_rect_region(a.GROVE,bar_rect,bar_source,Color(0.,1.,1.,opacity))
+			if measure: a.cover.panel(masonry(m),a.GROVE,bar_rect,bar_source,Color(0,1,1))
 		a.draw_set_transform(Vector2.ZERO)
 	if m.key in a.facets:
 		var bob = m.name=="skiff" and not a.gear.reduced_motion
 		var swell = sin(t*1.83+p.x*.03) if bob else 0.
 		var sheet = a.HOUSES if m.name=="cider" else a.HARVEST if m.name=="mill" else (a.HEADLAND if m.name in HEADLAND else a.CIVIC)
-		a.draw_set_transform(p+Vector2(0,swell*2.7),swell*.013,Vector2.ONE*m.scale)
+		var frame = Transform2D(swell*.013,p+Vector2(0,swell*2.7)).scaled_local(Vector2.ONE*m.scale)
+		a.draw_set_transform_matrix(frame)
+		if measure: a.cover.mesh(frame,a.facets[m.key],sheet)
 		a.draw_mesh(a.facets[m.key],sheet,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 	elif m.key in a.scenery:
-		if facade(m): a.draw_set_transform_matrix(masonry(m))
-		elif "crown" in m: a.draw_set_transform(p,0.,m.crown)
-		else: a.draw_set_transform(p,0.,Vector2.ONE*m.scale)
+		var frame = masonry(m) if facade(m) else Transform2D(0.,p).scaled_local(m.crown if "crown" in m else Vector2.ONE*m.scale)
+		a.draw_set_transform_matrix(frame)
+		if measure: a.cover.mesh(frame,a.scenery[m.key],a.RELIEF)
 		a.draw_mesh(a.scenery[m.key],a.RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 		# The veil touches the front edge of the opening. The soffit
 		# behind it can no longer hide one half of the luminous curtain.
 		if m.name=="gate" and a.world.unlocked:
 			a.draw_texture_rect_region(a.GROVE,Rect2(-61,-247,122,247),bar_source,Color(1.,1.,0.,opacity))
+			if measure: a.cover.panel(frame,a.GROVE,Rect2(-61,-247,122,247),bar_source,Color(1,1,0))
 			if not a.gear.reduced_motion:
 				for i in 26:
 					var u = fposmod(t*(.21+.047*sin(i))+i*.38197,1.)
@@ -475,7 +453,7 @@ func paint(a,m,foreground=false):
 	a.draw_set_transform(Vector2.ZERO)
 	match m.name:
 		"oak","cypress","fir":
-			roots(a,m,gust,opacity)
+			roots(a,m,gust)
 		"beacon":
 			var lamp = p+Vector2(-81,-497)*m.scale
 			var turn_view = clampf((p.x-a.camera.x-a.CENTER.x)/1050.,-.76,.76)
@@ -528,7 +506,9 @@ func paint(a,m,foreground=false):
 			var spin = .42*t+.087*sin(t*1.6)+p.x*.023
 			for i in 4:
 				var turn = spin+i*PI*.5
-				a.draw_set_transform_matrix(plane*Transform2D(turn,Vector2.ZERO).scaled_local(Vector2.ONE*m.scale))
+				var frame = plane*Transform2D(turn,Vector2.ZERO).scaled_local(Vector2.ONE*m.scale)
+				a.draw_set_transform_matrix(frame)
+				if measure: a.cover.panel(frame,a.HARVEST,sail[0],sail[1],Color.WHITE)
 				a.draw_texture_rect_region(a.HARVEST,sail[0],sail[1],Color(1,1,1,opacity))
 			# The axle projects out from the wall. The brass cap and
 			# rivets turn with the cloth while the upper rim catches sun.
