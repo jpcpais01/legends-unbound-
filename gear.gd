@@ -52,6 +52,7 @@ var campaign = null
 var kills = 0
 var muted = false
 var reduced_motion = false
+var still_title = false
 
 func _init():
 	for items in NAMES:
@@ -70,6 +71,7 @@ func practice_copy():
 	copy.cycle = cycle
 	copy.muted = muted
 	copy.reduced_motion = reduced_motion
+	copy.still_title = still_title
 	return copy
 
 func restore():
@@ -92,12 +94,14 @@ func restore():
 		kills = file.get_value("hero","kills",0)
 		muted = file.get_value("hero","muted",false)
 		reduced_motion = file.get_value("hero","reduced_motion",false)
+		still_title = reduced_motion and file.get_value("hero","still_title",false)
 
 func save():
 	if campaign:
-		if campaign.muted!=muted or campaign.reduced_motion!=reduced_motion:
+		if campaign.muted!=muted or campaign.reduced_motion!=reduced_motion or campaign.still_title!=still_title:
 			campaign.muted = muted
 			campaign.reduced_motion = reduced_motion
+			campaign.still_title = still_title
 			campaign.save()
 		return
 	var file = ConfigFile.new()
@@ -108,6 +112,7 @@ func save():
 	file.set_value("hero","kills",kills)
 	file.set_value("hero","muted",muted)
 	file.set_value("hero","reduced_motion",reduced_motion)
+	file.set_value("hero","still_title",still_title)
 	file.save(PATH)
 
 func rank_at(s):

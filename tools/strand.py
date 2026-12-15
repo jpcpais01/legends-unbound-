@@ -225,8 +225,12 @@ def terrain(edge,cliff):
     field=mix(field,blocks,cobble)
     field*=(1.+.16*roll+.18*patch+.11*grit)[...,None]
     sea[land]=field[land]
+    # Use the same cell centres as navigation. Omit the limestone paving
+    # and keep the exposed lip of the beach clear of the water.
+    sample=np.s_[8::16,8::16]
+    sand=(dune[sample]<.52)&(paving[sample]<.32)&(edge[sample]>11)
     del field,shell,blocks,cobble,dx,dy,joint,meadow,patch,grit,roll
-    return Image.fromarray(np.uint8(np.clip(sea,0,255))),alpha,road,dune,cloud,court
+    return Image.fromarray(np.uint8(np.clip(sea,0,255))),alpha,road,dune,cloud,court,sand
 
 
 def scenery(data,edge,road,dune,court):
@@ -425,10 +429,12 @@ if __name__=='__main__':
     atlas=pack(sprites)
     edge,cliff=geography()
     data=layout(edge,cliff)
-    im,alpha,road,dune,cloud,court=terrain(edge,cliff)
+    im,alpha,road,dune,cloud,court,sand=terrain(edge,cliff)
     scenery(data,edge,road,dune,court)
     for key,*_ in data['props']:
         assert key in sprites or key.startswith(('gate','chest','watchman','pillar','fire','altar','grass','oak','rock')),key
+    cells=np.array([list(row) for row in data['grid']])
+    data['surface']=[''.join(row) for row in np.where(sand&(cells=='1'),'s','.')]
     save(data,atlas)
     inlay(im)
     flecks(im,edge,alpha,road,dune,court)

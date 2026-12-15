@@ -10,6 +10,14 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore five regions with 74 named locations, 14 bridges, four meadow fords and 14 treasure chests.
 
+## Along the trail in v0.19.2
+
+On Pilgrim’s Beach, walk along the waterline and turn back. Each boot leaves its own heel and toe impression. The first steps out of the surf are darker. Dry sand holds a print for up to eleven seconds, meadow paths for five. Watch for crabs on the sand and minnows darting through the shallows.
+
+Brush the grass to flush out grasshoppers. Butterflies return to their flowers, and moths circle the lights in Nightfall. A leaf falling from a tree can catch under a running boot or land in the river and ripple downstream. Approach a hare in the Sunmeads or a squirrel in the Dawnwild slowly to see it stop and listen. Give the doves at the fountains in Aurelis a quiet moment to come back.
+
+The castle scene animates during loading, on the title screen and when you return home. Tap **Options → Motion** to cycle between **Full**, **Reduced** and **Still**. Full includes wildlife, wind and camera motion. Reduced keeps the camera fixed, slows the landscape and omits the new wildlife and falling leaves. Still also freezes the title landscape. Existing Reduced saves keep Reduced. The brief Android launch icon before the castle scene is static.
+
 ## Open country and combat in v0.19.1
 
 The Sunmeads is a quiet stretch of the journey. Follow the tracks or explore the river at your own pace. Swallows bank over the grain, the current parts around your boots and the hem of your cape slowly dries when you climb ashore. Keep an eye on how deep you go. Wading slows you down by up to 19%.
@@ -265,7 +273,7 @@ Characters and solid scenery use real-time geometry. The landscapes, grass, surf
 - `art/cast.gdshader` deforms cloth and crests from fixed anchors, shades broad facets in discrete bands and packs material, shade and depth into the render target. Embroidery, visor slits and trim use palette steps chosen in the model builder. Both kinds of surface still receive light from the scene. `art/actors.gdshader` resolves the palette and draws silhouette outlines, contact seams and highlights from the world lights. The shadow is projected from the live silhouette.
 - The Husk, Nightwing, Oracle and Hollow King each have a separate set of parts. The shared runtime poses their limbs through pursuit, anticipation, attack, recoil and recovery. Wings fold on the dive and the Oracle's staff passes through the same release pose used by the projectile code.
 - `tools/magic.py` bakes 157 pixel sprites into a single sheet. The frame table records the ground anchor of each trimmed sprite, including separate near and far halves for Tidal Heal.
-- `tools/horizon.py` draws the castle, lake, foreground, knight, windblown fabric, embossed title and map illustrations. The cloud field moves behind the sunlit towers. A shared gust drives 20 pennants, swaying pines, branches, meadow flowers, the helmet plume and the cape. The knight's shoulder movement carries the cloth and blade while the boots stay planted. Options → Motion → Reduced freezes the panorama.
+- `tools/horizon.py` draws the castle, lake, foreground, knight, windblown fabric, embossed title and map illustrations. The cloud field moves behind the sunlit towers. A shared gust drives 20 pennants, swaying pines, branches, meadow flowers, the helmet plume and the cape. The knight's shoulder movement carries the cloth and blade while the boots stay planted. The plume and cape use separate panels in `mantle.gd` so their free ends can move independently. Options → Motion → Still freezes the panorama.
 - `tools/daybreak.cjs` draws the winged Daybreak knight. `tools/icon.py` renders the launcher icon, startup portrait and separate sky, armor and themed icon layers for Android.
 - `tools/metal.py` draws the interface medallions and sets the same portrait inside the health bezel. The Relic Vault displays equipped gear on a larger character model.
 - `tools/music.py` and `tools/overture.py` reproduce the earlier synthesized scores in `art/`. Android exports exclude those tracks.
@@ -309,6 +317,14 @@ adb install -r ../build/LegendsUnbound.apk
 ```
 
 Keep signing keys outside the repository. The test build is debug signed. Before distribution, profile on actual phones, including simultaneous touch, background/resume, sustained frame time and thermal load. The landscape viewport expands to reveal more of the landscape on wide phones. Android uses immersive edge-to-edge rendering. HUD anchors and their touch targets share a 3% margin on each side. Menus are centered in the full viewport. A store release needs private release signing and an Android App Bundle. iOS export will require macOS, Xcode, a separate preset, provisioning and device validation.
+
+Run `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --audio-driver Dummy -s tests/backdrop.gd` to check rendered motion during loading, on an older Reduced save, after changing the setting and after returning from gameplay. For the environmental checks, run the following from the project root.
+
+```bash
+for suite in tracks insects litter fauna shoal; do
+    XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s "tests/$suite.gd" || exit 1
+done
+```
 
 Run `godot --headless -s tests/depth.gd` to check both sides of the walls, overlap order, bridge rails, shared gate steps and camera culling on all five maps.
 

@@ -1,6 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
-uniform float time;
+uniform highp float time;
 uniform float gust;
 uniform bool near_layer;
 
@@ -14,8 +14,8 @@ void fragment() {
 		if (p.y < 300.) {
 			// Weight bends toward the unsupported ends of the branch.
 			float flex = smoothstep(-225.,130.,min(p.x,960.-p.x));
-			shift = flex*vec2(7.*wind,4.2*cos(phase+p.y*.021)*gust+1.6*wind);
-			float flutter = sin(p.x*.17+p.y*.12-time*5.2);
+			shift = flex*vec2(9.5*wind,5.6*cos(phase+p.y*.021)*gust+1.6*wind);
+			float flutter = sin(p.x*.12+p.y*.09-time*4.4);
 			shift += flex*gust*vec2(1.7,-1.3)*flutter;
 			shine = .25*flutter*gust;
 		} else {
@@ -28,7 +28,7 @@ void fragment() {
 		// Follow the tree line. Fall off above the rock shelf and the boots.
 		float height = p.y+.56*max(470.-p.x,p.x-785.);
 		float flex = (1.-smoothstep(375.,490.,height))*(1.-smoothstep(355.,408.,p.y));
-		shift.x = flex*(wind*3.1+.65*sin(phase*2.+p.y*.09));
+		shift.x = flex*(wind*4.6+.65*sin(phase*2.+p.y*.09));
 	}
 	vec4 plant = texture(TEXTURE, UV-shift*TEXTURE_PIXEL_SIZE);
 	COLOR = vec4(plant.rgb*(1.+shine),plant.a);

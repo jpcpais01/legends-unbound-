@@ -8,6 +8,7 @@ class Recorder:
 	const PROLOGUE = 4
 	var world:
 		get: return self
+	var mobs = []
 	var gear = {"reduced_motion":false}
 	var strand = {"bird":Vector2.INF}
 	var hero = Vector2(158.,439.)
@@ -46,7 +47,31 @@ func check(ok,what):
 		printerr("FAIL: ",what)
 		failures+=1
 
+func fountain(a,basin,t):
+	a.clear()
+	a.clock = t
+	preload("res://heliostat.gd")._doves(a,basin,t,1.)
+	return a.lines.duplicate()
+
+func test_doves():
+	var a = Recorder.new()
+	var basin = {"p":Vector2.ZERO}
+	var resting = fountain(a,basin,1.)
+	check(not resting.is_empty() and not basin.alert,"doves drink on the quiet rim")
+	a.hero = Vector2(0,156)
+	var start = fountain(a,basin,2.)
+	var rising = fountain(a,basin,2.4)
+	check(basin.departed==2. and not rising.is_empty() and rising!=start,"doves take off once as the hero approaches")
+	check(fountain(a,basin,5.).is_empty() and basin.departed==2.,"waiting near the basin cannot restart takeoff")
+	a.hero.y = 310.
+	check(fountain(a,basin,12.).is_empty(),"fountain stays empty until the square quiets down")
+	check(not fountain(a,basin,18.).is_empty(),"doves return to the quiet basin")
+	a.mobs = [{"p":Vector2(163.,3.),"awake":true}]
+	fountain(a,basin,19.)
+	check(basin.departed==19. and fountain(a,basin,22.).is_empty(),"nearby combat empties the rim")
+
 func _initialize():
+	test_doves()
 	var a = Recorder.new()
 	var view = Rect2(-20,-20,1100,570)
 	for region in [a.MEADOW,a.PROLOGUE]:

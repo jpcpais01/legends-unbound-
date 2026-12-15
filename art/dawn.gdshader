@@ -1,6 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
-uniform float time;
+uniform highp float time;
 uniform float reveal;
 uniform sampler2D clouds : repeat_enable, filter_linear;
 
@@ -20,10 +20,12 @@ void fragment() {
 	// cloud banks pass the sun, without moving the peaks or the solar disc.
 	if (land.a < .999 && at.y < 285.) {
 		vec2 uv = (at + vec2(300.,90.))/vec2(1400.,392.);
-		uv.x -= time * (.0054 - .0021 * UV.y);
+		uv.x -= time * (.0112 - .0032 * UV.y);
 		uv.y += .005*sin(uv.x*34.+time*.45);
-		float bank = texture(clouds,uv).r;
-		float rim = max(0.,bank-texture(clouds,uv+vec2(.0,.012)).r);
+		// Two independent banks drift across the far peaks.
+		vec2 wisp = uv*vec2(1.42,1.8)+vec2(.34-time*.009,.13);
+		float bank = mix(texture(clouds,uv).r,texture(clouds,wisp).r,.30);
+		float rim = max(0.,bank-mix(texture(clouds,uv+vec2(.0,.012)).r,texture(clouds,wisp+vec2(0.,.019)).r,.30));
 		float near_sun = exp(-d*d/81225.);
 		float density = (bank-.502)*4.9-.1-(at.y-70.)/184.-near_sun*.74;
 		float opacity = clamp(density*3.,0.,1.) * (1.-land.a)*1.6;
@@ -35,7 +37,7 @@ void fragment() {
 	}
 	float a = atan(ray.y,ray.x);
 	float beam = max(0.,cos(a*22.+sin(a*9.+time*.22)*1.8));
-	c += vec3(.14,.099,.034)*pow(beam,6.)*smoothstep(70.,120.,d)*(1.-smoothstep(125.,335.,d));
+	c += vec3(.18,.127,.046)*pow(beam,6.)*smoothstep(70.,120.,d)*(1.-smoothstep(125.,335.,d));
 	c += vec3(.085,.062,.025)*(.5+.5*sin(time*1.4))*(1.-smoothstep(70.,195.,d));
 	// Low mist spills through the arches and across the waterline.
 	if (abs(at.y-345.) < 40.) {
@@ -47,6 +49,10 @@ void fragment() {
 	// Gold diffuses along the reflection of the gate. Short, travelling
 	// glints break the vertical column along the surface of the lake.
 	if (at.y>354.) {
+		// Fine wave crests travel shoreward across the sky reflection.
+		float wave = sin(at.y*.47+time*2.18+sin(at.x*.031-time*1.45));
+		float crest = smoothstep(.72,1.,wave)*smoothstep(.48,1.5,ripple);
+		c += vec3(.34,.24,.14)*crest*smoothstep(.03,.38,c.r)*depth;
 		float surface = floor(at.y*.7);
 		float drift = sin(surface*1.7+time*1.14)+sin(surface*.51-time*1.9);
 		float path = abs(at.x-638.+drift*(4.+12.*depth));

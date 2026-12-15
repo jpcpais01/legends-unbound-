@@ -231,7 +231,14 @@ func run():
 		var t = home.clock
 		await process_frame
 		await process_frame
-		check(t==home.clock,"reduced motion stops animation")
+		check(home.clock>t,"reduced motion keeps the backdrop alive")
+		choose(1)
+		loaded.restore()
+		check(loaded.still_title and loaded.reduced_motion,"Still is a separate, persistent choice")
+		t = home.clock
+		await process_frame
+		await process_frame
+		check(t==home.clock,"Still stops title motion")
 		choose(1)
 		choose(0)
 		choose(3)

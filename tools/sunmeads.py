@@ -492,6 +492,9 @@ def landscape():
     levels=np.ceil(blend(depth[8::16,8::16]/wade_limit)*9).astype('uint8')
     data['depth']=[''.join(map(str,row)) for row in levels]
     data['grid']=[''.join(map(str,row)) for row in cells]
+    # Sand at the river and packed earth on the wheel tracks and trails.
+    ground=np.where(grassland[8::16,8::16]<.5,'s',np.where(path[8::16,8::16]>.35,'d','.'))
+    data['surface']=[''.join(row) for row in np.where(cells==1,ground,'.')]
     print('Sunmeads',len(data['props']),'objects',np.count_nonzero(cells),'walkable cells',flush=True)
 
 

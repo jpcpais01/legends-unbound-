@@ -8,6 +8,7 @@ const CIVIC = ["mirror","lamp","basin","minster","chapel","lantern"]
 const CHUNK = 384.
 var buckets = {}
 var fuel = {}
+var insects = preload("res://insects.gd").new()
 var braziers = PackedVector2Array()
 var burning = []
 var next_heat = 0.
@@ -47,6 +48,7 @@ func load_region(world):
 	braziers.clear()
 	burning.clear()
 	next_heat = 0.
+	insects.reset()
 	var items = []
 	for index in spans.size():
 		var span = spans[index]
@@ -91,10 +93,7 @@ func load_region(world):
 			item.damp = -INF
 			item.ice = -INF
 			item.spread = false
-			# Flowers carry a small fraction of the animated pollinators.
-			if area==world.MEADOW and int(key.get_slice("_",1))>=9 and int(entry[1]+entry[2])%7==0:
-				item.flight = 0.
-				item.side = 1. if sin(point.x)>0. else -1.
+			insects.inhabit(item,area)
 			var patch = Vector2i((point/PATCH).floor())
 			if not patch in fuel: fuel[patch] = []
 			fuel[patch].append(item)
@@ -170,26 +169,6 @@ func gather(world,actors,view):
 			for item in buckets.get(Vector2i(x,y),[]):
 				if item.bounds.intersects(view): actors.append(item)
 
-func pollinator(a,m,t,contact,dt):
-	# Rest on a flower head, then flutter away from a nearby footstep.
-	# Hold the side of departure through the landing to avoid flipping.
-	var phase = t+m.p.x*.29
-	var close = 1.-smoothstep(31.,105.,contact)
-	if close>.1 and m.flight<.1: m.side = 1. if m.p.x>a.hero.x else -1.
-	m.flight = lerpf(m.flight,close,1.-exp(-dt*(9. if close>m.flight else .72)))
-	var flight = m.flight
-	var range_y = m.rect.size.y*.91
-	var p = m.p+Vector2(sin(phase*1.3)*13.+m.side*48.*flight,-range_y-6.-flight*55.+sin(phase*2.)*5.)
-	var beat = sin(phase*17.)
-	var spread = 1.6+absf(beat)*4.3
-	var wing = Color("fff7cb") if m.side>0 else Color("f49e27")
-	var fade = smoothstep(24.,72.,p.distance_to(a.hero-Vector2(0,52)))
-	for sign_x in [-1,1]:
-		var tip = p+Vector2(sign_x*spread,-3.3+beat*1.9)
-		a.draw_line(p,tip,Color("5c3619",fade),3.7)
-		a.draw_line(p,tip,Color(wing,fade),2.1)
-	a.draw_line(p-Vector2(0,1.6),p+Vector2(0,1.6),Color("372f26",fade),1.1)
-
 func crossings(a,view):
 	# A boot's wave remains at its contact point after the hero moves on.
 	var count = 0
@@ -243,6 +222,8 @@ func paint(a,m,foreground=false):
 	var t = a.clock
 	var slant = 0.
 	var height = 1.
+	var distance = 0.
+	var contact = 0.
 	var dt = 0.
 	# The grass tint carries burn and frost state to the shader.
 	var tint = Color.WHITE
@@ -252,8 +233,8 @@ func paint(a,m,foreground=false):
 		tint.r = .5
 		dt = maxf(0.,t-m.last)
 		m.last = t
-		var distance = (hero_offset*Vector2(1.,1.43)).length()
-		var contact = 1.-smoothstep(8.,56.,distance)
+		distance = (hero_offset*Vector2(1.,1.43)).length()
+		contact = 1.-smoothstep(8.,56.,distance)
 		var lean = clampf(hero_offset.x*.061+a.velocity.x*.002,-1.,1.)*contact
 		# The same elliptical crest that refracts the floor parts the grass.
 		var wave = a.magic.wave
@@ -393,8 +374,9 @@ func paint(a,m,foreground=false):
 				a.draw_circle(pin,1.9,Color(a.GOLD,opacity))
 			a.draw_set_transform(Vector2.ZERO)
 		"grass":
-			if area==World.MEADOW and "flight" in m and m.lit_at==-INF and m.blackened<t:
-				pollinator(a,m,t,hero_offset.length(),dt)
+			if ("flight" in m or "startled" in m) and m.lit_at==-INF and m.blackened<t and m.ice<t and not a.gear.reduced_motion:
+				if "flight" in m: insects.butterfly(a,m,distance,contact,dt,slant,height)
+				else: insects.disturb(a,m,distance,contact)
 			if m.lit_at>-INF:
 				var age = t-m.lit_at
 				var heat = intensity(age)
@@ -436,6 +418,7 @@ func paint(a,m,foreground=false):
 				a.label(caption,"Light shrine",15,Color(a.CREAM,room*clearance))
 		"fire":
 			var q = socket(a,m,36.,0.)
+			if area==1 and not a.gear.reduced_motion: insects.moth(a,q)
 			a.halo(q,Color("ff801f"),96.,.41+.065*gust)
 			a.magic.stamp(a,"flame",q,t*20+p.x,Vector2(.55,.79))
 			# Short-lived sparks lift from the coals into the crosswind.

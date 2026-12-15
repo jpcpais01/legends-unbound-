@@ -45,6 +45,10 @@ var impact_load = 0.
 var hero_length = 0
 var hero_start = {}
 var feet = preload("res://footwork.gd").new()
+var litter = preload("res://litter.gd").new()
+var fauna = preload("res://fauna.gd").new()
+var tracks = preload("res://tracks.gd").new()
+var shoal = preload("res://shoal.gd").new()
 var wading = preload("res://wading.gd").new()
 var entry_pose
 var recovery
@@ -203,6 +207,10 @@ func reset(prepared=false):
 	hp = gear.max_hp()
 	wading = preload("res://wading.gd").new()
 	strand.reset()
+	tracks = preload("res://tracks.gd").new()
+	litter.reset()
+	fauna.reset()
+	shoal.reset()
 	if not prepared:
 		world.begin(area,screen=="lost")
 		grove.load_region(world)
@@ -1178,6 +1186,7 @@ func advance_hero(input,dt):
 			weight = front*(load-2.*drive)
 	var closing = (swing>0. or chain_left>.27) and velocity.length()<30.
 	feet.advance(hero,hero-start,face,dt,dashing,weight,closing,twist,bend)
+	tracks.advance(world,feet,dt)
 	wading.advance(world.water_depth(hero),hero-start,gear.equipped[2],dt)
 	if pending and progress()>=CONTACT:
 		release_attack()
@@ -1197,8 +1206,6 @@ func advance_hero(input,dt):
 			fx("ripple",foot,ICE,.56)
 			for i in 4:
 				fx("spark",foot,ICE,.18,2.,Vector2(randf_range(-48.,48.),randf_range(-81.,-28.)))
-		elif not splash:
-			fx("spark",foot,Color("d4b989"),.15,3.,-input*28.)
 		sound.step(feet.landed,feet.speed,splash)
 
 # Present the contact drawing on the first frame that crosses release.
@@ -1487,6 +1494,8 @@ func _process(elapsed):
 		dt -= stop
 		if dt<=0: return
 	clock += dt
+	fauna.advance(self,dt)
+	shoal.advance(self,dt)
 	arrival = maxf(0.,arrival-dt)
 	var v = Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized()
 	if stick.length()>.09: v = stick.normalized()*clampf((stick.length()-.09)*1.18,0.,1.)

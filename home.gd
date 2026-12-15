@@ -46,7 +46,7 @@ var packed_world
 var resources_total = 0
 var prepared = false
 var knight: Sprite2D
-var silk: Sprite2D
+var silk: MeshInstance2D
 var view = View.LOADING
 var next_view = View.HOME
 var returning = false
@@ -101,7 +101,9 @@ func _ready():
 		node.region_enabled = true
 		node.region_rect = Rect2(0,0,840,720) if node in [woods,boughs] else Rect2(840,0,720,720)
 	knight = layer(preload("res://art/sentinel.png"),-2,preload("res://art/sentinel.gdshader"))
-	silk = layer(preload("res://art/mantle.png"),-1,preload("res://art/silk.gdshader"))
+	silk = preload("res://mantle.gd").new()
+	silk.z_index = -1
+	add_child(silk)
 	leaves.z_index = -1
 	leaves.draw.connect(windblown_leaves)
 	add_child(leaves)
@@ -293,7 +295,7 @@ func animate_scene():
 	# through the foreground trees with zero velocity at both endpoints.
 	var u = reveal*reveal*reveal*(10.+reveal*(-15.+6.*reveal))
 	var zoom = lerpf(1.30+(.0 if gear.reduced_motion else .1*exp(-age*1.12)),1.,u)
-	var drift = Vector2(3.*sin(clock*.21),2.*sin(clock*.34))
+	var drift = Vector2.ZERO if gear.reduced_motion else Vector2(5.*sin(clock*.36),2.8*sin(clock*.45))
 	var pan = Vector2(625,218).lerp(CENTER,u)+drift
 	sky.scale = Vector2.ONE*zoom
 	sky.position = CENTER-(pan+Vector2(300,90))*zoom
@@ -315,12 +317,14 @@ func animate_scene():
 	boughs.transform = woods.transform
 	flowers.transform = ridge.transform
 	# All moving parts use the same pausable clock, even after returning from play.
-	gust = .6+.27*sin(clock*1.52)+.13*sin(clock*2.7+.3)
-	breath = Vector2(.88*sin(clock*1.58),-2.2*sin(clock*1.58+.6))
+	var strength = .32 if gear.reduced_motion else 1.
+	gust = (.62+.25*sin(clock*1.52)+.13*sin(clock*2.7+.3))
+	silk.material.set_shader_parameter("strength",strength)
+	breath = Vector2(1.23*sin(clock*1.58),-2.7*sin(clock*1.58+.6))*strength
 	for node in [woods,boughs,knight,silk]:
 		node.material.set_shader_parameter("time",clock)
 	for node in [woods,boughs,silk]:
-		node.material.set_shader_parameter("gust",gust)
+		node.material.set_shader_parameter("gust",gust if node==silk else gust*strength)
 	for node in [knight,silk]:
 		node.material.set_shader_parameter("breath",breath)
 	pennants.scale = sky.scale
@@ -352,7 +356,9 @@ func _process(elapsed):
 			arena.set_process(view==View.PLAY)
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(&"Score"),-fade*23.)
 	if view not in [View.PLAY,View.VAULT]:
-		if not gear.reduced_motion: clock += dt
+		# Reduced motion omits camera moves and flying particles. The
+		# landscape keeps breathing unless Still was explicitly selected.
+		if not gear.still_title: clock += dt*(.24 if gear.reduced_motion else 1.)
 		animate_scene()
 	queue_redraw()
 
@@ -440,7 +446,13 @@ func activate(index):
 			prologue.stream_paused = gear.muted
 			arena.sound.muted = gear.muted
 		elif index==1:
-			gear.reduced_motion = not gear.reduced_motion
+			if gear.still_title:
+				gear.still_title = false
+				gear.reduced_motion = false
+			elif gear.reduced_motion:
+				gear.still_title = true
+			else:
+				gear.reduced_motion = true
 		elif index==2:
 			view = View.UPDATES
 			arena.sound.ui("open")
@@ -550,13 +562,13 @@ func draw_pennants():
 		var hem = PackedVector2Array()
 		var colors = PackedColorArray()
 		var phase = clock*6.6-pole.x*.084+pole.y*.12
-		var length = pole.z*(.83+.14*gust+.04*cos(phase))
+		var length = pole.z*(.89+.19*gust+.08*cos(phase))
 		for i in 11:
 			var u = i*.1
 			var wave = phase-u*7.
-			var dy = u*((2.-4.*gust)+(1.6+3.*gust)*sin(wave)+sin(wave*1.8))
+			var dy = u*((2.-4.*gust)+(2.+3.4*gust)*sin(wave)+sin(wave*1.8))*(.32 if gear.reduced_motion else 1.)
 			var at = Vector2(pole.x+u*length,pole.y+dy)
-			var width = pole.z*.26*(1.-.78*u*u)
+			var width = pole.z*.30*(1.-.78*u*u)
 			top.append(at)
 			hem.append(at+Vector2(0,width))
 			colors.append(Color("730e2b").lerp(Color("f53226"),.52+.44*cos(wave)))
@@ -568,6 +580,7 @@ func draw_pennants():
 		pennants.draw_circle(Vector2(pole.x,pole.y-1),1.,PALE)
 
 func windblown_leaves():
+	if gear.reduced_motion: return
 	# Detached leaves tumble across the vista in front of the treetops.
 	for i in 32:
 		var seed_phase = i*2.417
@@ -587,9 +600,10 @@ func windblown_leaves():
 		leaves.draw_line(at-axis,at+side,Color(GOLD,alpha*.67),.65,true)
 
 func draw_flock():
+	if gear.reduced_motion: return
 	# Two arms of a loose migrating flock. Far wings bank on a different
 	# beat and foreshorten as each bird banks into the sun.
-	var lead = 440.+fposmod(clock*17.+161.,604.)
+	var lead = 440.+fposmod(clock*29.+161.,604.)
 	for i in 9:
 		var t = clock+i*.71
 		var distance_back = 13.*i+8.*sin(t)
@@ -604,6 +618,7 @@ func atmosphere():
 	for point in [Vector2(641,215),Vector2(638,311)]:
 		var shine = .35+.15*sin(clock*1.6+point.y)
 		glow(origin+point*sky.scale,28.*sky.scale.x,Color(1.,.51,.08,shine))
+	if gear.reduced_motion: return
 	for m in motes:
 		var t = clock*m.z
 		var at = Vector2(fposmod(m.x+t*21.,1950.)-475.+12.*sin(t+m.w),
@@ -865,14 +880,14 @@ func settings_row(at,i):
 
 func options(at):
 	settings_frame(at,"Options")
-	var detail = ["Music and effects","Title and arrival animations","Installed version  "+updates.installed,"Changes are saved automatically"][focus]
+	var detail = ["Music and effects","Full, gentle or still backdrop","Installed version  "+updates.installed,"Changes are saved automatically"][focus]
 	label(at-Vector2(0,103),detail,15,Color("eadbc4"),1.,ThemeDB.fallback_font)
 	for j in 2:
 		var row = settings_row(at,j)
 		var enabled = not (gear.muted if j==0 else gear.reduced_motion)
 		cabochon(row-Vector2(116,0),9,Color("8df0e3") if enabled else Color("6c4a39"))
 		label(row-Vector2(53,0),"Sound" if j==0 else "Motion",17,PALE)
-		label(row+Vector2(76,0),("On" if enabled else "Off") if j==0 else ("Full" if enabled else "Reduced"),16,GOLD)
+		label(row+Vector2(76,0),("On" if enabled else "Off") if j==0 else ("Full" if enabled else ("Still" if gear.still_title else "Reduced")),16,GOLD)
 	var row = settings_row(at,2)
 	var mark = row-Vector2(115,0)
 	draw_line(mark-Vector2(0,10),mark+Vector2(0,4),GOLD,2.)

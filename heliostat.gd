@@ -18,6 +18,7 @@ static func light(a,m,opacity):
 			_mirror(a,frame,t,opacity,m.p in a.world.lit,age)
 		"basin":
 			_basin(a,t,opacity)
+			if not a.gear.reduced_motion: _doves(a,m,t,opacity)
 		"lamp":
 			_lamp(a,frame,t,opacity)
 	a.draw_set_transform(Vector2.ZERO)
@@ -142,3 +143,56 @@ static func _basin(a,t:float,alpha:float):
 		_stream(a,Vector2(14*sign,-109),Vector2(24*sign,-73),45.,t*2.1+sign*.2,alpha)
 		_stream(a,Vector2(0,-122),Vector2(11*sign,-111),65.+7.*sin(t*2.),t*1.03+sign*.41,alpha*.87)
 	_gleam(a,Vector2(0,-123),4.+sin(t*2.),SKY,alpha)
+
+# Doves drink from the near lip, react to the approaching party and
+# return only after the fountain has been quiet for a while.
+static func _doves(a,m,t,opacity):
+	var close = a.hero.distance_squared_to(m.p)<162.*162.
+	for enemy in a.mobs:
+		if enemy.awake and enemy.p.distance_squared_to(m.p)<265.*265.:
+			close = true
+			break
+	if close:
+		if not m.get("alert",false) and a.clock>=m.get("return_at",-1.):
+			m.departed = a.clock
+		m.return_at = a.clock+12.
+	m.alert = close
+	var elapsed = a.clock-m.get("departed",-1000.)
+	var settling = a.clock-m.get("return_at",-1000.)
+	if elapsed>1.55 and settling<0.: return
+	for j in 2:
+		var wait = elapsed-.135*j
+		var perch = _point(1.48 if j==0 else 3.03,69.,26.)
+		var side = 1. if j==0 else -1.
+		var phase = t*2.15+j*2.7
+		var fade = opacity*maxf(1.-smoothstep(.76,1.36,wait),smoothstep(.07,.61,settling-.25*j))
+		if fade<.025: continue
+		var lift = maxf(0.,wait) if settling<0. else 0.
+		var step = lift*(62.+lift*85.)
+		var pos = perch+Vector2(side*step,-6.-lift*124.-step*.31)
+		var flap = sin(lift*25.)*smoothstep(.0,.08,lift)
+		pos.y += sin(phase)*.5+flap*1.6
+		if lift<.28:
+			a.draw_line(perch-Vector2(7,0),perch+Vector2(6,0),Color("30253b",.73*fade),3.)
+		var dip = pow(maxf(0.,cos(phase)),7.)*(1.-smoothstep(0.,.07,lift))
+		var dir = side*(2.*smoothstep(.0,.115,lift)-1.)
+		var head = pos+Vector2(dir*(4.4+dip*3.1),-4.8+dip*6.8)
+		var tip = pos+Vector2(-dir*11.,1.+dip*2.-lift*2.)
+		var ink = Color("322638",fade)
+		var ivory = Color("fff3dc",fade)
+		var blue = Color("8997b3",fade)
+		a.draw_line(pos,tip,ink,4.)
+		a.draw_line(pos,tip,blue,2.)
+		a.draw_line(pos,head,ink,6.)
+		a.draw_line(pos,head,ivory,4.)
+		a.draw_circle(pos,5.5,ink)
+		a.draw_circle(pos,4.6,ivory)
+		var elbow = pos+Vector2(-3.*dir,-3.-flap*5.)
+		var feather = pos+Vector2(-8.*dir,1.-flap*13.)
+		a.draw_line(pos,elbow,blue,5.)
+		a.draw_line(elbow,feather,blue,4.)
+		a.draw_line(elbow-Vector2(0,1),feather,ivory,1.55)
+		a.draw_circle(head,3.55,ink)
+		a.draw_circle(head,2.77,ivory)
+		a.draw_line(head+Vector2(dir*2.,1.),head+Vector2(dir*5.,1.+dip),Color(GOLD,fade),1.6)
+		a.draw_circle(head+Vector2(dir,-.45),.91,ink)

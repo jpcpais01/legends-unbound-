@@ -193,13 +193,17 @@ func _draw():
 	for shader in [ground.material,material]:
 		shader.set_shader_parameter("pulse",pulse)
 		shader.set_shader_parameter("flare_color",Vector3(flash_color.r,flash_color.g,flash_color.b))
+	tracks.draw(self,view,gear.reduced_motion)
+	shoal.draw(self,view)
 	grove.crossings(self,view)
 	if area==world.PROLOGUE: strand.marker(self)
 	var actors = mobs.filter(func(m): return view.grow(160.).has_point(m.p))
 	magic.ground_pass(self,actors)
 	for m in actors:
 		if m.k>=0: monster(m,true)
+	fauna.gather(self,actors,view)
 	grove.gather(world,actors,view)
+	litter.gather(self,actors,view)
 	if not started: feet.reset(hero,face)
 	var held = current_pose(gear.equipped[0])
 	draw_hero(true,held,actors)
@@ -247,6 +251,8 @@ func _draw():
 		if m.k==-1:
 			draw_hero(false,held,actors)
 			foreground = true
+		elif m.k==-10: fauna.paint(self,m)
+		elif m.k==-11: litter.paint(self,m)
 		elif m.k==-9: draw_drop(m.drop)
 		elif m.k==-8:
 			cast_piece(knight_tile,hero+Vector2.DOWN*wading.depth,m.tint)
@@ -260,6 +266,7 @@ func _draw():
 			draw_polyline(m.path,Color(Color.WHITE,m.fade),2.)
 		elif m.k==-4: grove.paint(self,m,foreground)
 		else: monster(m,false)
+	grove.insects.airborne(self)
 	# The active pose is shared with the river reflection. The shader
 	# clips it to shallow water and breaks it up with the current.
 	ground.material.set_shader_parameter("actor_sheet",stage3d.get_texture())
@@ -276,7 +283,7 @@ func _draw():
 	for d in drops: drop_banner(d,occupied)
 	for f in effects:
 		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
-	ambience()
+	if not gear.reduced_motion: ambience()
 	preload("res://birds.gd").flight(self,view)
 	drawing_ui = true
 	ui_offset = camera
@@ -589,11 +596,9 @@ func ambience():
 	if area==world.MEADOW:
 		meadow_air(size)
 		return
-	# Ash curls upwards through the Vault. The larger cinders cool
-	# into blue pinpoints. In the Dawnwild, copper leaves tumble on
-	# the same prevailing wind as the banners and grass.
+	# Sparse dust between the crowns. Fallen leaves belong to real trees.
 	var span = size+Vector2(48,48)
-	for i in 69:
+	for i in (54 if area==1 else 40):
 		var depth = .79 + .18*(i%4)
 		var t = clock+i
 		var wind = Vector2(i*173.+clock*27+13*sin(t),i*99.+clock*(8+i%16)+8*sin(i+clock*.61))
@@ -602,12 +607,7 @@ func ambience():
 		var p = (wind-camera*depth).posmodv(span)+camera-extra-Vector2(24,24)
 		var fade = smoothstep(44.,125.,p.distance_to(hero-Vector2(0,51)))
 		var pulse = .5+.5*sin(i+clock*2)
-		if i%8==0 and area!=1:
-			var u = Vector2.from_angle(t*2.2)*3.9
-			var v = u.orthogonal()*(.07+.47*absf(sin(3.1*t)))
-			draw_colored_polygon(PackedVector2Array([p-u,p+v,p+u,p-v]),Color("ba4b21",.79*fade))
-			draw_line(p-u,p+u,Color("ffb64f",(.28+.55*pulse)*fade),1.)
-		elif area==1 and i%6==0:
+		if area==1 and i%6==0:
 			halo(p,ICE,13.+6.*pulse,pulse*.21*fade)
 			draw_line(p,p+Vector2(1,3),Color(ICE,pulse*.35*fade),1.)
 			draw_rect(Rect2(p,Vector2(2,2)),Color("e2f6ff",pulse*fade))
