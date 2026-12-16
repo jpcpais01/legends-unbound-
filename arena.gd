@@ -376,8 +376,6 @@ func _draw():
 	if gear.detail: grove.insects.airborne(self)
 	# The active pose is shared with the river reflection. The shader
 	# clips it to shallow water and breaks it up with the current.
-	material.set_shader_parameter("hero_pose",stage3d.get_texture())
-	material.set_shader_parameter("hero_pivot",knight_tile.position+stage3d.PIVOT)
 	ground.material.set_shader_parameter("actor_sheet",stage3d.get_texture())
 	ground.material.set_shader_parameter("actor_pivot",knight_tile.position+stage3d.PIVOT)
 	ground.material.set_shader_parameter("actor_at",hero)

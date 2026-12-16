@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://art/pose_depth.gdshaderinc"
 #include "res://art/radiance.gdshaderinc"
 #include "res://art/skylight.gdshaderinc"
 uniform sampler2D grove_sheet : source_color, filter_linear, repeat_disable;
@@ -14,13 +15,9 @@ varying float canopy_depth;
 varying float receiver_height;
 uniform vec2 origin;
 uniform vec2 hero_at;
-uniform sampler2D coverage : filter_nearest, repeat_disable;
 uniform bool measuring = false;
-uniform bool has_blockers = false;
 uniform float combat_view;
 uniform vec4 fighters[8];
-uniform sampler2D hero_pose : filter_nearest, repeat_disable;
-uniform vec2 hero_pivot;
 uniform float waterline;
 uniform float water_time;
 uniform float time_of_day;
@@ -272,11 +269,8 @@ void vertex() {
 	}
 }
 
-// A foreground object may have many faces. Give the parts of the knight
-// behind it a single, restrained brass contour. It follows the live pose
-// (including equipment) and preserves the scenery between limbs.
-// Composite into the *front face* rather than multiplying transparency
-// through the stacked faces of a building.
+// Only combat softens the scenery. Exploration uses a separate
+// pose-sized contour pass after the last foreground surface.
 vec4 foreground(vec4 surface) {
 	if (measuring) {
 		// Red records the last hero depth slice drawn below this pixel.
@@ -305,18 +299,6 @@ vec4 foreground(vec4 surface) {
 		float fade = round(relief.x)==3. ? .94 : (round(relief.x)==5. ? .85 : .80);
 		surface.a *= 1.-reveal*fade;
 	}
-	if (!front || !has_blockers) return surface;
-	if (any(greaterThan(abs(relative-vec2(0.,-48.)),vec2(147.)))) return surface;
-	if (texelFetch(coverage,ivec2(0),0).r<.5) return surface;
-	ivec2 uv = ivec2(floor(hero_pivot+relative));
-	vec4 figure = texelFetch(hero_pose,uv,0);
-	if (figure.a<.5) return surface;
-	float side = texelFetch(hero_pose,uv+ivec2(1,0),0).a+texelFetch(hero_pose,uv-ivec2(1,0),0).a;
-	float vert = texelFetch(hero_pose,uv+ivec2(0,1),0).a+texelFetch(hero_pose,uv-ivec2(0,1),0).a;
-	vec3 ink = mix(vec3(.037,.062,.105),vec3(.98,.65,.25),figure.g*.72);
-	bool edge = side+vert<3.5;
-	vec3 contour = edge ? vec3(1.,.91,.56) : mix(surface.rgb,ink,.94);
-	surface.rgb = mix(contour,surface.rgb,reveal);
 	return surface;
 }
 
@@ -385,8 +367,7 @@ void fragment() {
 			bool split = tint.a>.79 && tint.a<.91;
 			float h = max(0.,pivot_y-world.y);
 			if (split) {
-				float z = ((code.b-.5)*384.-.5*h)*.4;
-				float slice = ink ? 2. : step(-25.,z)+step(-9.,z)+step(9.,z)+step(25.,z);
+				float slice = ink ? 2. : pose_slice(code.b,h);
 				if (abs(tint.a-(.81+.02*slice))>.009) discard;
 			}
 			int ramp = clamp(int(code.r*10.+.5),0,8);

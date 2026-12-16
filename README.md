@@ -10,6 +10,10 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Through the trees · v0.24.3
+
+When trees or buildings hide more than 40% of the knight, a gold outline marks the covered part of the current pose. The game now draws it in one pass over the scenery. During combat the view still opens around the knight and attacking enemies. Dropped items stay at their normal depth.
+
 ## The golden swallow · v0.24.2
 
 In **Begin Journey → Starfall Strand**, follow the swallow from Pilgrim’s Beach. Watch the wings sweep down and fold on the return stroke. The bird banks into bends and glides between bursts of wingbeats.
@@ -393,7 +397,7 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 - exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement. The campaign stores landmarks in the original map coordinates. The `PLANE` transform projects them at load time, and its inverse maps movement and light samples back to the grid.
 - `depth.gd` projects the footprint of each building. It orders overlapping structures once per region and indexes them by screen column. Each moving foot, item and effect sorts against the local cross-section of the walls in that column. The camera can cull objects without changing the order of the remaining scenery.
 - `strand.gd` advances the nine opening milestones, handles the four encounters and the two optional treasures, and points the swallow along the navigation route. `herald.gd` draws its wings, tail, wake and shadow.
-- grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground branches and trunks use the same pose contour as masonry. `occlusion.gd` measures the union of foreground surfaces against the current pose on the GPU. Run `tests/coverage.gd` with a graphical Godot session to check the threshold. A separate grid tracks grass roots. Fire stops at water and blocked terrain. Up to 64 clumps can burn at once and scorched grass recovers after 26 seconds.
+- grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground branches and trunks use the same pose contour as masonry. `occlusion.gd` measures the union of foreground surfaces against the current pose on the GPU. Run `tests/coverage.gd` with a graphical Godot session to check the threshold. Run `tests/tree_contour.gd` at 1280×588 to verify the final image at Shrine of Rain and Shell Cove, including the return from combat. A separate grid tracks grass roots. Fire stops at water and blocked terrain. Up to 64 clumps can burn at once and scorched grass recovers after 26 seconds.
 - patrol.gd gives each creature a local random stream, a home radius, a route and a rest schedule. Only walkable routes qualify. The same stride phase drives the 3D walk and its footstep cues.
 - formation.gd scores enemy positions against nearby scenery, other enemies and the hero's silhouette. Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/formation.gd` to check spawn spacing and sustained engagements.
 - battle.gd owns the simulation, follow camera, encounters, targeting and input. Melee collision and blade trails sample the same wrist position, angle and projected length as the rendered weapon. Each strike can hit a given enemy once. Camera look-ahead eases toward the direction of travel and is capped at 18 world pixels. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.

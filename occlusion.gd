@@ -1,7 +1,10 @@
 extends RefCounted
 
 # A 300 px square centered on the current hero tile, followed by two
-# reductions. Keep all three on the GPU. The game never reads pixels back.
+# reductions and a single contour, all on the GPU. The game never reads
+# pixels back or asks each individual tree face to reconstruct the pose.
+var overlay: SubViewport
+var contour: ShaderMaterial
 var mask: SubViewport
 var blocks: SubViewport
 var result: SubViewport
@@ -39,7 +42,8 @@ func install(a):
 	fighters.resize(LIMIT)
 	# Child viewports render first. This also keeps the pose and its
 	# coverage in sync during a fast turn or a weapon change.
-	result = target(a,2)
+	overlay = target(a,a.stage3d.TILE)
+	result = target(overlay,4)
 	blocks = target(result,20)
 	mask = target(blocks,a.stage3d.TILE)
 	mask.add_child(a.stage3d)
@@ -56,7 +60,10 @@ func install(a):
 	count.set_shader_parameter("blockers",mask.get_texture())
 	var final = screen(result,preload("res://art/coverage_total.gdshader"))
 	final.set_shader_parameter("blocks",blocks.get_texture())
-	a.material.set_shader_parameter("coverage",result.get_texture())
+	contour = screen(overlay,preload("res://art/contour.gdshader"))
+	contour.set_shader_parameter("coverage",result.get_texture())
+	contour.set_shader_parameter("hero_pose",a.stage3d.get_texture())
+	contour.set_shader_parameter("blockers",mask.get_texture())
 
 func begin(a,eye):
 	used = 0
@@ -115,7 +122,11 @@ func detail_alpha(a,point,front):
 
 func finish(a):
 	if used: a.material.set_shader_parameter("fighters",fighters)
-	a.material.set_shader_parameter("has_blockers",active)
 	if not active: return
 	count.set_shader_parameter("tile",a.knight_tile.position)
-	for view in [mask,blocks,result]: view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	contour.set_shader_parameter("tile",a.knight_tile.position)
+	contour.set_shader_parameter("combat_view",smoothstep(0.,1.,a.combat_view))
+	for view in [mask,blocks,result,overlay]: view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	# Draw once at the same pivot as cast_piece, before FX, labels and HUD.
+	a.draw_set_transform(Vector2.ZERO)
+	a.draw_texture(overlay.get_texture(),region.position)
