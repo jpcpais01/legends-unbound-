@@ -138,7 +138,9 @@ func tick(a,dt: float) -> bool:
 				people.enter(a,inside)
 	else:
 		fade = maxf(0.,fade-dt*speed)
-		if not a.gear.reduced_motion: room_time += dt
+		if not a.gear.still_title:
+			room_time += dt
+			people.actor.advance(dt,people.shopping)
 	return true
 
 func back():
@@ -254,13 +256,14 @@ func pin(a,p: Vector2) -> bool:
 
 func draw_room(a):
 	a.draw_rect(Rect2(-a.extra,a.get_viewport_rect().size),Color("0d0a13"))
-	Homes.draw(a,inside.room,room_time,inside.look,inside.id)
+	Homes.draw(a,inside.room,room_time)
+	people.actor.draw(a,inside.room,room_time)
 	# Use the live equipment rig without advancing the outdoor timers.
 	var facing := .22+.038*sin(room_time*1.9)
-	var held = Arms.pose(a,a.gear.equipped[0],"idle",0.,facing,true)
-	held.lean += .76*sin(room_time*2.35)
+	var held = Arms.visitor(room_time,facing)
 	var pose = a.stage3d.knight(a,held,Transform2D.IDENTITY,facing,true)
-	var at := Vector2(382,351)
+	a.stage3d.display_paint.set_shader_parameter("wind",room_time)
+	var at := Vector2(382,345)
 	a.shadow(at,33.)
 	a.cast_piece(pose,at,Color(1,0,1),1.31)
 	people.draw(a)

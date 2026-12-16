@@ -196,7 +196,7 @@ func knight(a,held,body,face,preview=false):
 	# the foot leaves the ground. Keep gaze level across shoulder roll.
 	var run = 0. if preview else feet.run_mix
 	var spring = run*(feet.dip-1.35)
-	var nod = 0. if preview else .018*sin(a.clock*2.7-.64)+.009*feet.dip
+	var nod = held.nod if preview else .018*sin(a.clock*2.7-.64)+.009*feet.dip
 	var neck = spin(twist*lerpf(.16,.085,run)+look)*Basis(Vector3.RIGHT,lean*.011-nod)
 	neck *= Basis(Vector3.UP,-body.get_rotation()*sin(face)*.54*run)
 	display_piece = preview
@@ -204,7 +204,7 @@ func knight(a,held,body,face,preview=false):
 	put("traveler" if traveler and e[4]==0 else "helm%d"%e[4],chest*(rig.neck if rig else at(Vector3(0,lean*1.24,84.+.29*spring),neck)))
 	display_piece = false
 	var weapon = root*at(unproject(held.grip),turn*held.model)
-	put("worn" if traveler and e[0]==0 else "weapon%d"%e[0],weapon)
+	if not held.visiting: put("worn" if traveler and e[0]==0 else "weapon%d"%e[0],weapon)
 	for i in 2:
 		var arm = held.rig[i]
 		var s = 1.-2.*i
@@ -219,10 +219,11 @@ func knight(a,held,body,face,preview=false):
 		put("sleeve" if linen else "shoulder%d"%e[1],root*at(p,cap))
 		put("rolled" if linen else "arm",root*aim(p,q,15.6,turn.x))
 		put("forearm" if linen else "bracer",root*aim(q,hand,15.6,turn.x))
-		var fist = aim(hand,hand+turn*held.model.y.normalized(),1.,turn*held.model.x)
-		if i==1 and not held.rig[2]: fist = at(hand,frame_arm)
+		var fist = at(hand,frame_arm)
+		if not held.visiting and (i==0 or held.rig[2]):
+			fist = aim(hand,hand+turn*held.model.y.normalized(),1.,turn*held.model.x)
 		put("hand" if linen else "fist",root*fist)
-	if e[0]%6==5:
+	if not held.visiting and e[0]%6==5:
 		var mid = weapon*Vector3(-18,0,0)
 		var pull = root*unproject(held.rig[1][2])
 		var shooting = not preview and a.swing>0 and a.clip=="draw"

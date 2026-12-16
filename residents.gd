@@ -148,6 +148,8 @@ func house(area:int, prop:String, sequence:int) -> Dictionary:
 		"shop":GOODS[id][0] if id in GOODS else ""}
 
 enum { VISITED = 1, TALKED = 2, HELPED = 4, DELIVERED = 8 }
+const Actor = preload("res://room_actor.gd")
+var actor := Actor.new()
 var resident := {}
 var shopping := false
 var focus := 0
@@ -185,6 +187,7 @@ func greeting(a):
 
 # Wrap once per conversation turn with the same font used on the canvas.
 func say(a,text,note=""):
+	actor.respond(Actor.SPEAK,clampf(text.length()*.041,1.5,5.))
 	story = false
 	feedback = note
 	lines.clear()
@@ -199,6 +202,7 @@ func say(a,text,note=""):
 
 func enter(a,home):
 	resident = home
+	actor.enter(home)
 	shopping = false
 	focus = 0
 	selection = 0
@@ -261,8 +265,10 @@ func purchase(a):
 	var cost = price(a,item)
 	if at_limit(a,item) or a.gear.coins<cost:
 		feedback = "Already at full strength" if at_limit(a,item) else "You need %d more gold."%(cost-a.gear.coins)
+		actor.respond(Actor.DECLINE)
 		a.sound.ui("locked",1.08,-12.)
 		return
+	actor.respond(Actor.ACCEPT)
 	a.gear.coins -= cost
 	if item.size()==2:
 		a.gear.potions[item[0]] += 1
@@ -291,6 +297,7 @@ func box(index):
 
 func back():
 	if not shopping: return true
+	actor.respond(Actor.LISTEN)
 	shopping = false
 	focus = 1
 	feedback = ""
@@ -301,6 +308,7 @@ func activate(a,index):
 	if shopping:
 		if index<3:
 			selection = index
+			actor.respond(Actor.BROWSE)
 			feedback = ""
 			a.sound.ui("select",1.+index*.08,-11.)
 		elif index==3: purchase(a)
@@ -314,6 +322,7 @@ func activate(a,index):
 				if resident.shop.is_empty(): help_out(a)
 				else:
 					shopping = true
+					actor.respond(Actor.SHOW)
 					focus = selection
 					feedback = ""
 					a.sound.ui("open",1.15,-9.)
@@ -332,6 +341,7 @@ func key(a,code:int):
 	if code in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_E]:
 		if shopping and focus<3:
 			selection = focus
+			actor.respond(Actor.BROWSE)
 			focus = 3
 			feedback = ""
 		else: return activate(a,focus)
@@ -347,6 +357,7 @@ func key(a,code:int):
 		else: focus ^= 2
 	else: return false
 	if shopping and focus<3:
+		if selection!=focus: actor.respond(Actor.BROWSE)
 		selection = focus
 		feedback = ""
 	a.queue_redraw()

@@ -17,6 +17,7 @@ func run():
 	var a = load("res://Arena.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
+	a.sound.suspend(true)
 	var d = a.doors
 	var npc = d.people
 	var seen = {}
@@ -32,27 +33,38 @@ func run():
 			a.hero = place.p
 			d.update(a)
 			a.stick = Vector2.RIGHT
+			var outdoor = a.clock
+			var equipment = a.gear.equipped.duplicate()
 			d.begin(a)
 			for i in 12: a._process(.05)
 			check(a.screen=="inside" and a.stick.is_zero_approx() and npc.resident.id==place.id,"entry or touch reset")
+			check(d.room_time>0. and npc.actor.slot==npc.actor.COSTUMES.find(place.id)
+					and npc.actor.action==npc.Actor.SPEAK and npc.actor.gesture.x>.1,"greeting "+place.id)
 			var before = a.gear.coins
 			npc.activate(a,0)
 			npc.activate(a,1)
 			if place.shop:
 				shops += 1
+				check(npc.actor.action==npc.Actor.SHOW,"present stock "+place.id)
+				var age = d.room_time
+				for i in 8: a._process(.05)
+				check(d.room_time>age and npc.actor.attention>.5,"animated shop "+place.id)
+				npc.activate(a,0)
+				check(npc.actor.action==npc.Actor.BROWSE,"browse "+place.id)
 				var item = npc.GOODS[place.id][1]
 				var count = a.gear.potions[item[0]]
 				a.gear.coins = 0
 				npc.activate(a,3)
-				check(a.gear.potions[item[0]]==count and a.gear.coins==0,"unfunded sale")
+				check(npc.actor.action==npc.Actor.DECLINE and a.gear.potions[item[0]]==count and a.gear.coins==0,"unfunded sale")
 				a.gear.coins = before
 				npc.activate(a,3)
-				check(a.gear.potions[item[0]]==count+1 and a.gear.coins==before-item[1],"one sale")
+				check(npc.actor.action==npc.Actor.ACCEPT and a.gear.potions[item[0]]==count+1 and a.gear.coins==before-item[1],"one sale")
 				d.back()
 				check(not npc.shopping and not d.closing,"back from shop")
 			else:
 				npc.activate(a,1)
 				check(a.gear.coins==before+npc.favor_pay(place.id),"favor paid once")
+			check(a.clock==outdoor and equipment==a.gear.equipped,"frozen encounter and loadout "+place.id)
 			d.back()
 			for i in 12: a._process(.05)
 			check(a.screen=="" and a.hero==place.p,"same doorstep on departure")
@@ -69,6 +81,11 @@ func run():
 	check(restore.traveler and restore.coins==4 and restore.journey.area==4,"new character saved separately")
 	old = restore.other_hero()
 	check(not old.traveler and old.coins==98 and old.journey.area==3 and old.atlas_progress().journey.area==4,"original journey preserved")
+	a.sound.suspend(true)
+	a.sound.music.stop()
+	a.sound.outgoing.stop()
+	await create_timer(.35).timeout
 	a.queue_free()
-	await process_frame
+	await create_timer(.3).timeout
+	if not failures: print("PASS: visits, animation, trading and save checks for 26 residents and 10 shops")
 	quit(failures)

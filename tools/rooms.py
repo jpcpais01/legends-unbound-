@@ -119,7 +119,7 @@ def lancet(x,y,r,h,stained=False):
         box(INK,x-r,v,r*2,3)
         box(GOLD,x-r,v,r*2,1)
     trim(x-r-17,y,r*2+35,STONE)
-    if stained:
+    if stained and r!=61:
         sunburst(x,y-h+8,r*.8,12)
     lights.append((x,(y+top)//2,r*2.7,(52,67,86) if stained else (77,67,38)))
 
@@ -155,6 +155,13 @@ def pennant(x,kind):
     stroke(INK,[(x-51,51),(x+51,51)],7)
     stroke(GOLD,[(x-51,50),(x+51,50)],2)
     for i in [-51,51]: gem(GOLD,x+i,51,5,8,INK)
+    for u in (x-42,x+42):
+        stroke(INK,[(u,-3),(u,57)],4)
+        for v in range(-1,53,6): oval(GOLD,u,v,2,4,INK)
+
+
+def cloth(x, kind):
+    c=("8d1931","14685d","a54826","253789")[kind]
     for i in range(-38,39):
         h=152-abs(i)+int(6*cos(i*.16))
         v=round(13*cos(i*.17)+6*sin(i*.36))
@@ -168,9 +175,6 @@ def pennant(x,kind):
     gem(SUN,x,118,22,32)
     gem(INK,x,118,20,29)
     sunburst(x,118,18,8)
-    for u in (x-42,x+42):
-        stroke(INK,[(u,-3),(u,57)],4)
-        for v in range(-1,53,6): oval(GOLD,u,v,2,4,INK)
 
 
 def walls(kind):
@@ -298,8 +302,6 @@ def candle(x,y,h):
     box(WAX,x-2,y-h,4,h)
     box(SUN,x+2,y-h,2,h//2)
     stroke(INK,[(x,y-h),(x,y-h-5)])
-    gem("ff7e2a",x,y-h-6,3,7)
-    gem(WAX,x,y-h-6,2,4)
     lights.append((x,y-h,65,(85,46,3)))
 
 
@@ -429,10 +431,7 @@ def hearth():
     oval("53111b",480,213,50,12)
     for _ in range(65):
         u=rng.randrange(438,522)
-        h=rng.randint(9,72-abs(480-u))
-        fill(rng.choice(["e3340a","f34c0c","ff7e11"]),[(u-8,218),(u+3,218-h*.54),
-             (u+rng.randint(-6,8),218-h),(u+9,218)])
-        gem("fff68b",u,210,5,h*.45)
+        gem(rng.choice(["e3340a","f34c0c","ff7e11"]),u,217,3,rng.randint(1,5))
     for j in range(4):
         u=rng.randint(433,470)
         stroke(INK,[(u,218+j),(u+42,209+j*4)],6)
@@ -536,7 +535,6 @@ def furniture(kind):
         cask(99,352,32)
         books(79,288,42)
     else:
-        wheel(480,101,103)
         for x in (322,638):
             cask(x,235,33)
             greenery(x,154,True)
@@ -578,7 +576,7 @@ def lighting(kind):
             a=u+rng.randint(-40,40)
             delta=X-a-(Y-68)*.59
             strength=np.exp(-(delta/rng.randint(7,25))**2-((Y-215)/170)**2)
-            field+=strength[:,:,None]*np.array(light)*.29
+            field+=strength[:,:,None]*np.array(light)*.165
         pool=np.exp(-((X-u-152)/146)**2-((Y-317)/54)**2)
         field+=pool[:,:,None]*np.array(light)*.53
     noise=np.random.default_rng(kind).normal(0,1.35,(HEIGHT,WIDTH,1))
@@ -597,14 +595,89 @@ def interior(kind):
     pen=ImageDraw.Draw(im)
     floor(kind)
     walls(kind)
+    # Keep a matching foreground cutout so turning spokes pass behind
+    # the counter and hanging cloth can never cover the nearer shelves.
+    wall = im
+    im = Image.new("RGBA",wall.size)
+    pen = ImageDraw.Draw(im)
     furniture(kind)
-    lighting(kind).save(f"art/rooms{kind}.png", optimize=True)
+    front = im.getchannel("A")
+    wall.paste(im,mask=front)
+    im = wall
+    lit = lighting(kind)
+    lit.save(f"art/rooms{kind}.png", optimize=True)
+    mask = lit.convert("RGBA")
+    mask.putalpha(front)
+    for i,x in enumerate((93,867)):
+        at = PAD+x
+        motion.paste(mask.crop((at-52,48,at+52,220)),(i*108,kind*176))
+    if kind==2:
+        motion.paste(mask.crop((PAD+361,126,PAD+599,222)),(226,240))
 
 
+def moving_parts():
+    global im,pen,offset
+    def canvas(w,h,origin=0):
+        global im,pen,offset
+        offset=origin
+        im=Image.new("RGBA",(w,h))
+        pen=ImageDraw.Draw(im)
+    canvas(232,232)
+    wheel(116,116,103)
+    motion.paste(im,(226,0))
+    for k in range(4):
+        canvas(84,216)
+        cloth(42,k)
+        motion.paste(im.crop((0,48,84,216)),(470+88*k,0))
+    # Pierced brass censer. The hanger is the pivot of all three chains.
+    canvas(58,144)
+    for dx in (-15,0,15):
+        for j in range(20):
+            x=29+dx*j/19
+            oval(DARK,x,6*j+3,2,4,GOLD)
+            box(SUN,x,6*j,1,2)
+    for y,r,c in [(107,5,GOLD),(111,9,OAK),(116,14,HONEY),(121,17,INK),
+                  (123,16,GOLD),(127,12,DARK),(130,9,HONEY),(134,5,DARK)]:
+        oval(c,29,y,r,5,INK)
+    for dx in (-9,-4,1,6,11): gem(SUN,29+dx,116,1,3)
+    gem(GOLD,29,137,3,5,DARK)
+    motion.paste(im,(475,189))
+    # The shopkeeper's armillary has a moving dial and two separate hoops.
+    canvas(112,112)
+    sunburst(56,56,46,12)
+    motion.paste(im,(552,194))
+    canvas(116,116)
+    for r,c in [(54,INK),(53,GOLD),(52,SUN),(51,HONEY),(50,DARK)]:
+        pen.ellipse((58-r,58-r,58+r,58+r),outline=shade(c))
+    for n in range(12):
+        x,y=radial(58,58,52,tau*n/12)
+        gem(SUN,x,y,2,3,DARK)
+    motion.paste(im,(674,194))
+    # A seamless hearth cycle. Color layers share the same fluctuating
+    # roots, with tongues peeling off as they rise into the chimney.
+    for frame in range(40):
+        canvas(108,84)
+        t=tau*frame/40
+        for layer,c in enumerate(("b42714","ee4512","ff8a17","ffcb43","fff6b0")):
+            for j in range(23):
+                x=10+j*4
+                wave=sin(t*3+j*.75)+.48*cos(t*5-j*1.7)
+                power=(1-abs(x-54)/64)
+                h=(47+16*wave)*power*(1-.16*layer)
+                for k in range(max(1,round(h))):
+                    v=k/max(h,1)
+                    u=x+(4*sin(4*t+v*6+j*.61)+2*sin(t*7-v*4))*v
+                    r=round((5-layer*.6)*(1-v)**.8)
+                    box(c,u-r,80-k,1+2*r,1)
+        for j in range(25):
+            age=(j*.618+frame/40*(2+j%3))%1
+            u=54+sin(j*3.1)*34+sin(7*age+j)*5
+            v=78-67*age
+            gem(("ff9542","ffdf71")[j%2],u,v,1,2)
+        motion.paste(im,(224+112*(frame%6),348+88*(frame//6)))
+    motion.save("art/room_motion.png",optimize=True)
 
 
-# Each keeper has a full walking-height silhouette, with the head, sleeve
-# and held object drawn in moving local frames. Ground contact stays fixed.
 def head(look,x,y,hair,skin,cloth,blink):
     shade_skin=shade(skin,-62)
     lit=shade(skin,38)
@@ -690,66 +763,87 @@ COSTUMES = [
 ]
 
 
-def keeper(costume,frame):
+def keeper(costume,part):
     look,cloth,hair,skin,prop=costume
     long=look%2==0 or look==3
     hi,lo=shade(cloth,42),shade(cloth,-35)
-    bob=[0,-1,-2,-2,-1,0,1,1][frame]
-    gesture=[0,0,1,3,4,3,1,0][frame]
-    # Boots, hose and curved lapels.
-    for sign in (-1,1):
-        x,y=sign*9,128+sign*2
-        stroke(INK,[(sign*6,67),(x,101),(x-1,y-6)],14)
-        stroke("493444",[(sign*6,67),(x,101),(x-1,y-6)],11)
-        box(DARK,x-5,y-26,11,26)
-        box(OAK,x-4,y-23,4,21)
-        box(HONEY,x-4,y-23,1,19)
-        for j in (6,20,23): box(HONEY,x-6,y-j,13,1)
-        fill(DARK,[(x-5,y-8),(x-13,y-4),(x-14,y),(x+5,y),(x+4,y-6)],INK)
-        stroke(HONEY,[(x-12,y-3),(x-6,y-5)])
-        box(OAK,x-11,y-1,15,1)
-    hem = 119 if long else 90
-    w = 24 if long else 20
-    fill(lo,[(-10,54),(11,54),(w,hem-1),(w-9,hem+1),(0,hem-1),(-12,hem+1),(-w,hem-1)],INK)
-    for i in range(-w+1,w-1):
-        c=shade(cloth,int(21*sin(.72*i)+10*sin(.33*i)-1.04*i))
-        stroke(c,[(i*.4,58),(i*.66,78),(i,hem-2+sin(i*.33))])
-    for n in (3,6):
-        stroke(GOLD,[(i,hem-n+sin(i*.33)) for i in range(-w+2,w)])
-    if look in (0,2):
-        fill("e3cb9d",[(-10,59),(5,59),(7,105),(-9,109),(-19,107)],DARK)
-        fill("b59882",[(-2,63),(6,104),(-1,103)])
-        fill(WAX,[(-9,67),(-13,100),(-8,105)])
-        stroke(cloth,[(-17,102),(-10,104),(6,101)],2)
-    else:
-        fill(lo,[(-6,61),(-1,61),(-3,hem+1),(-12,hem+1)],INK)
-        stroke(GOLD,[(-6,62),(-11,hem)])
-        for j in range(72,hem-3,10): gem(SUN,-6,j,2,3)
-    # Far sleeve and gesturing left hand.
-    a,b=-25-gesture,57+bob-gesture*2
-    for n,c in [(13,INK),(11,lo),(6,cloth)]:
-        stroke(c,[(-12,35+bob),(-17,55+bob),(a+4,b)],n)
-    oval(skin,a,b-1,5,4,DARK)
-    stroke(shade(skin,30),[(a-7,b-4),(a-4,b-1),(a,b-1)],2)
-    stroke(GOLD,[(a+2,b-5),(a+4,b+4)],2)
-    fill(cloth,[(-13,32+bob),(-5,28+bob),(5,28+bob),(15,33+bob),
-                (10,57),(-11,57),(-16,43+bob)],INK)
-    fill(hi,[(-13,33+bob),(-6,32+bob),(-8,54),(-15,42+bob)])
-    fill(lo,[(11,35+bob),(10,56),(0,56),(4,42)])
-    for i in range(4): gem(GOLD,-6,39+bob+4*i,1,1)
-    box(DARK,-12,56,25,6)
-    box(HONEY,-12,57,25,1)
-    box(GOLD,-9,57,6,4)
-    box(DARK,-8,58,4,2)
-    oval(OAK,11,66,6,6,INK)
-    gem(GOLD,10,65,2,2)
-    box(shade(skin,-48),-6,23+bob,9,9)
-    fill(lo,[(-16,32+bob),(-8,27+bob),(-5,33+bob),(7,27+bob),
-             (17,35+bob),(8,34+bob),(-5,40+bob)],INK)
-    stroke(SUN,[(-13,31+bob),(-5,37+bob),(6,32+bob)])
-    gem(GOLD,-5,37+bob,3,4,DARK)
-    head(look,-3-(gesture//3),8+bob+gesture//4,hair,skin,cloth,frame==5)
-    y=58+bob-gesture
+    if part>=6:
+        head(look,-3,8,hair,skin,cloth,part==7)
+        if part>=8:
+            y=26 if look in (1,3,5) else 25
+            oval("50222b",-10,y,2,part-7)
+            box("e68d77",-11,y+1,3,1)
+        return
+    if part==1:
+        for w,c in [(13,INK),(11,lo),(6,cloth)]:
+            stroke(c,[(-12,35),(-17,55)],w)
+            oval(c,-17,55,w//2)
+        return
+    if part==2:
+        for w,c in [(12,INK),(10,lo),(6,cloth)]:
+            stroke(c,[(-17,55),(-29,60)],w)
+        oval(skin,-33,60,5,4,DARK)
+        stroke(shade(skin,30),[(-40,58),(-36,60),(-32,59)],2)
+        stroke(skin,[(-35,58),(-34,55)],2)
+        stroke(GOLD,[(-30,56),(-27,64)],2)
+        return
+    if part==4:
+        sleeve="d1b695" if look in (0,2) else cloth
+        for n,c in [(15,INK),(13,shade(sleeve,-39)),(10,sleeve),(5,shade(sleeve,26))]:
+            stroke(c,[(12,36),(15,53)],n)
+            for x,y in [(12,36),(15,53)]: oval(c,x,y,n//2)
+        stroke(SUN,[(8,32),(12,30),(15,31)])
+        return
+    if part==0:
+        # Boots, hose and curved lapels.
+        for sign in (-1,1):
+            x,y=sign*9,128+sign*2
+            stroke(INK,[(sign*6,67),(x,101),(x-1,y-6)],14)
+            stroke("493444",[(sign*6,67),(x,101),(x-1,y-6)],11)
+            box(DARK,x-5,y-26,11,26)
+            box(OAK,x-4,y-23,4,21)
+            box(HONEY,x-4,y-23,1,19)
+            for j in (6,20,23): box(HONEY,x-6,y-j,13,1)
+            fill(DARK,[(x-5,y-8),(x-13,y-4),(x-14,y),(x+5,y),(x+4,y-6)],INK)
+            stroke(HONEY,[(x-12,y-3),(x-6,y-5)])
+            box(OAK,x-11,y-1,15,1)
+        hem = 119 if long else 90
+        w = 24 if long else 20
+        fill(lo,[(-10,54),(11,54),(w,hem-1),(w-9,hem+1),(0,hem-1),(-12,hem+1),(-w,hem-1)],INK)
+        for i in range(-w+1,w-1):
+            c=shade(cloth,int(21*sin(.72*i)+10*sin(.33*i)-1.04*i))
+            stroke(c,[(i*.4,58),(i*.66,78),(i,hem-2+sin(i*.33))])
+        for n in (3,6):
+            stroke(GOLD,[(i,hem-n+sin(i*.33)) for i in range(-w+2,w)])
+        if look in (0,2):
+            fill("e3cb9d",[(-10,59),(5,59),(7,105),(-9,109),(-19,107)],DARK)
+            fill("b59882",[(-2,63),(6,104),(-1,103)])
+            fill(WAX,[(-9,67),(-13,100),(-8,105)])
+            stroke(cloth,[(-17,102),(-10,104),(6,101)],2)
+        else:
+            fill(lo,[(-6,61),(-1,61),(-3,hem+1),(-12,hem+1)],INK)
+            stroke(GOLD,[(-6,62),(-11,hem)])
+            for j in range(72,hem-3,10): gem(SUN,-6,j,2,3)
+        return
+    if part==3:
+        fill(cloth,[(-13,32),(-5,28),(5,28),(15,33),
+                    (10,57),(-11,57),(-16,43)],INK)
+        fill(hi,[(-13,33),(-6,32),(-8,54),(-15,42)])
+        fill(lo,[(11,35),(10,56),(0,56),(4,42)])
+        for i in range(4): gem(GOLD,-6,39+4*i,1,1)
+        box(DARK,-12,56,25,6)
+        box(HONEY,-12,57,25,1)
+        box(GOLD,-9,57,6,4)
+        box(DARK,-8,58,4,2)
+        oval(OAK,11,66,6,6,INK)
+        gem(GOLD,10,65,2,2)
+        box(shade(skin,-48),-6,23,9,9)
+        fill(lo,[(-16,32),(-8,27),(-5,33),(7,27),
+                 (17,35),(8,34),(-5,40)],INK)
+        stroke(SUN,[(-13,31),(-5,37),(6,32)])
+        gem(GOLD,-5,37,3,4,DARK)
+        return
+    y=58
     if prop=="book":
         fill("86313b",[(-21,y-20),(-4,y-23),(1,y-2),(-17,y+2)],INK)
         stroke(SUN,[(-19,y-18),(-6,y-21),(-2,y-4),(-16,y)])
@@ -792,28 +886,29 @@ def keeper(costume,frame):
     stroke(shade(skin,30),[(-15,y-4),(-10,y-5),(-8,y-7)],2)
     sleeve = "d1b695" if look in (0,2) else cloth
     for n,c in [(15,INK),(13,shade(sleeve,-39)),(10,sleeve),(5,shade(sleeve,26))]:
-        stroke(c,[(12,36+bob),(15,53+bob),(-3,y)],n)
-        oval(c,12,36+bob,n//2)
-        oval(c,15,53+bob,n//2)
+        stroke(c,[(15,53),(-3,y)],n)
+        oval(c,15,53,n//2)
     stroke(DARK,[(-5,y-6),(-2,y+6)],4)
     stroke(GOLD,[(-4,y-6),(-1,y+5)],2)
-    stroke(SUN,[(8,32+bob),(12,30+bob),(15,31+bob)])
+
 
 
 def keepers():
     global im,pen,offset
-    atlas=Image.new("RGBA",(16*72,13*132))
+    atlas=Image.new("RGBA",(10*88,26*136))
     for slot,costume in enumerate(COSTUMES):
-        for frame in range(8):
-            im=Image.new("RGBA",(72,132))
+        for part in range(10):
+            im=Image.new("RGBA",(88,136))
             pen=ImageDraw.Draw(im)
-            offset=40
-            keeper(costume,frame)
-            atlas.paste(im,((slot%2*8+frame)*72,slot//2*132))
+            offset=44
+            keeper(costume,part)
+            atlas.paste(im,(part*88,slot*136))
     atlas.save("art/rooms_people.png",optimize=True)
 
 
 if __name__=="__main__":
+    motion=Image.new("RGBA",(896,968))
     for kind in range(4):
         interior(kind)
+    moving_parts()
     keepers()

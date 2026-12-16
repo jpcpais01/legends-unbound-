@@ -10,6 +10,14 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## A welcome indoors · v0.25.7
+
+Firelight moves across the hearth, mill wheels turn behind the grain counter, brass rings turn in the shop window and censers swing beneath the chapel arches. The rooms keep moving through conversations and purchases while the outdoor encounter stays paused.
+
+All 26 residents breathe and gesture as they speak. Merchants respond to browsing and purchases. The traveler puts their weapon away during visits and returns outside with the same equipment.
+
+**Pause → Graphics → Motion** controls interior animation. Reduced slows the room and removes drifting particles. Still holds the scene in place.
+
 ## Sword motion · v0.25.6
 
 All five swords have their own three-strike chains and weapon arts. The traveler shifts weight onto a planted boot, turns through the hips and shoulders, then follows the blade into the next guard. The two-handed grips stay connected as the elbows fold. Triggering a weapon art during a follow-through carries the outgoing pose into the new movement.
@@ -571,6 +579,8 @@ Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/prologue.gd` to play the opening, revive, reload, equip Frostbrand and enter the Dawnwild. Run the same command with `tests/strand_reel.gd` and `--write-movie /tmp/strand.avi --fixed-fps 30` in place of the headless and dummy drivers to record the route.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/updates.gd` for offline checks of version selection, release validation, failed transfers, checksum verification and cleanup. The home tests exercise the update menu with simulated responses.
+
+Use `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/residents.gd` to check all 26 visits and ten shops. With a display, run `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/interiors.gd` to check the four rooms in each motion mode.
 
 For combat timing, navigation and spell placement, run the first loop below. The remaining checks need a graphical display. Each test uses a fresh save directory.
 

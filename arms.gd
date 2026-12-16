@@ -42,6 +42,8 @@ class Local:
 
 class Pose:
 	var skeleton: SwordRig
+	var visiting := false
+	var nod := 0.
 	var local: Local
 	var rig: Array
 	var model: Basis
@@ -82,6 +84,24 @@ static func reachable(root,other,goal):
 	var mid = (root+other)*.5
 	var radius = sqrt(maxf(0.,REACH*REACH-root.distance_squared_to(mid)))
 	return mid+(goal-mid).slide(root.direction_to(other)).limit_length(radius)
+
+# Hands at rest in conversation. Use the same joint lengths as the
+# field rig without reading or changing the frozen combat pose.
+static func visitor(t:float,face:float) -> Pose:
+	var held := Pose.new()
+	held.visiting = true
+	var inhale := sin(t*2.35)
+	var sway := sin(t*1.17+.54)
+	var listen := smoothstep(.44,.9,t)*(1.-smoothstep(.9,1.4,t))
+	held.twist = .19+.069*sway
+	held.lean = .9+.86*inhale+1.3*listen
+	held.nod = .124*listen+.024*sin(t*2.35-.41)
+	var socket := Vector3(13.*cos(held.twist),13.*sin(held.twist),0.)
+	var center := Vector3(0,held.lean,70.)
+	var lead := Vector3(16.,6.+2.3*sway,42.+inhale)
+	var other := Vector3(-12.,14.-1.4*sway,51.+inhale)
+	held.rig = [solve(center+socket,lead,1.,face),solve(center-socket,other,-1.,face),0.]
+	return held
 
 static func carry(a,k,preview,item=-1):
 	var stride = 0. if preview else smoothstep(4.,126.,a.feet.speed)
