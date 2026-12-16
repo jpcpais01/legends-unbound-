@@ -772,8 +772,12 @@ func run():
 	touch(0,Vector2(860,45)+a.top_right)
 	var idx = 1
 	while idx<12 and a.gear.ranks[0][idx]==0: idx+=1
-	if idx>=6: touch(0,a.BAG_OFFSET+Vector2(620,131))
-	touch(0,a.BAG_OFFSET+Vector2(600,172+(idx%6)*49))
+	# Opening the bag focuses the most recent drop, which may be
+	# armor or a later weapon page. Select the intended tab explicitly.
+	touch(0,a.BAG_OFFSET+Vector2(321,203))
+	var tab = int(idx/a.Gear.PAGE_SIZE)
+	touch(0,a.BAG_OFFSET+Vector2(442+(tab+.5)*a.Gear.TAB_WIDTH,131))
+	touch(0,a.BAG_OFFSET+Vector2(600,172+(idx%a.Gear.PAGE_SIZE)*49))
 	check(idx<12 and a.gear.equipped[0]==idx,"equip dropped weapon")
 	var reader = a.Gear.new()
 	reader.restore()

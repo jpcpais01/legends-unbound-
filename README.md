@@ -10,6 +10,12 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Sword motion · v0.25.6
+
+All five swords have their own three-strike chains and weapon arts. The traveler shifts weight onto a planted boot, turns through the hips and shoulders, then follows the blade into the next guard. The two-handed grips stay connected as the elbows fold. Triggering a weapon art during a follow-through carries the outgoing pose into the new movement.
+
+The same joints drive the visible sword and its melee contact path, including the curved tip of the Orchard Saber. Full combo durations and weapon cooldowns are unchanged.
+
 ## Clear sightlines · v0.25.5
 
 The cliffs below Beacon Hill now have continuous chalk faces. Wet ledges pick up turquoise light from the shallows, with broken foam along the waterline.
@@ -557,6 +563,8 @@ Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests
 Run `godot --headless -s tests/lamplight.gd` to check regional light coverage, fixture selection, range and activation. Use `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/lighting.gd` to measure the rendered light and shadows on the knight.
 
 Run `godot --headless -s tests/depth.gd` to check both sides of the walls, overlap order, bridge rails, shared gate steps and camera culling on all six maps.
+
+Run `godot --headless -s tests/sword_rig.gd` to sample joint lengths, elbow continuity and floor clearance in 16 directions, with and without a shortened grip.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/swords.gd` to check all 15 strikes, hand placement, contact and recovery. With a graphical display, run `XDG_DATA_HOME="$(mktemp -d)" godot --fixed-fps 30 --write-movie /tmp/swords.avi -s tests/sword_reel.gd` to compare each combo at two angles at 66% speed.
 

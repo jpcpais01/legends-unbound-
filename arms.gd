@@ -2,6 +2,7 @@ extends RefCounted
 
 # Local right, forward, up. The axes channel is yaw, elevation, then
 # bank around the shaft. Never interpolate projected angles through a thrust.
+const SwordRig = preload("res://sword_rig.gd")
 const REST = [
 	Vector3(20,14,47), Vector3(7,19,58), Vector3(12,22,57),
 	Vector3(10,18,56), Vector3(23,13,57), Vector3(17,26,54)
@@ -29,6 +30,7 @@ class Local:
 	var trail = 0.
 	var spread = 0.
 	var balance = Vector2.ZERO
+	var outgoing: SwordRig
 
 	func blend(from,amount):
 		lead = lead.lerp(from.lead,amount)
@@ -39,6 +41,7 @@ class Local:
 		balance = balance.lerp(from.balance,amount)
 
 class Pose:
+	var skeleton: SwordRig
 	var local: Local
 	var rig: Array
 	var model: Basis
@@ -139,16 +142,24 @@ static func channel(frame,offset):
 
 static func sword_motion(a,form,t,twist,rest):
 	var local = Local.new()
-	local.lead = form.sample(form.palm,t)
-	local.angles = form.sample(form.angles,t)
-	# Counterbalance the sword arm with the free shoulder. The
-	# two-handed forms replace this with the solved support grip.
-	var tension = 1.-smoothstep(.59,1.,t)
-	var counter = Vector3(-17.-6.*twist,7.-19.*twist,56.-5.*twist)
-	local.free = rest.free.lerp(counter,tension)
-	if t<.15:
+	local.lead = form.sample(form.palm,t,form.PALM)
+	local.angles = form.wrist(t)
+	var reach = SwordRig.pulse(t,.11,.32,.61)
+	var follow = SwordRig.pulse(t,.325,.51,.85)
+	var lift = SwordRig.pulse(t,0.,.162,.45)
+	var counter = Vector3(-16.-7.*twist-6.*reach,9.-20.*twist-7.*reach+8.*follow,
+			55.+10.*lift-6.*reach+5.*follow)
+	local.free = rest.free.lerp(counter,1.-smoothstep(.6,1.,t))
+	if t<.162:
 		var start = a.entry_pose if a.entry_pose else rest
-		local.blend(start,1.-smoothstep(0.,.15,t))
+		# The hand leaves the carry first. The wrist follows it instead of
+		# snapping from a hanging or trailing pose to the full windup.
+		var palm = local.lead
+		local.blend(start,1.-smoothstep(0.,.162,t))
+		var gather = smoothstep(0.,.135,t)
+		local.lead = start.lead.lerp(palm,gather)
+		# Route the change of guard around the rib cage.
+		local.lead.y += 4.*gather*(1.-gather)*minf(10.,start.lead.distance_to(palm)*.27)
 	return local
 
 static func motion(a,item,state,t,active,preview,first,next,mix):
@@ -195,23 +206,25 @@ static func motion(a,item,state,t,active,preview,first,next,mix):
 static func pose(a,item,state,t,facing,preview=false):
 	var k = item%6
 	var active = state not in ["idle","walk","jog","run"]
-	var count = int(a.frames.hero_clips[state])
-	var cursor = clampf(t,0.,1.)*(count-1 if active else count)
-	var i = int(cursor)
-	var start = a.hero_start[state]
-	var first = a.frames.skeleton[start+i%count]
-	var next = a.frames.skeleton[start+(mini(count-1,i+1) if active else (i+1)%count)]
-	var weight = cursor-i
-	var twist = lerpf(first[0],next[0],weight)
-	var lean = lerpf(first[1],next[1],weight)*.8
 	var sword = a.stroke if active and item==a.attack_item and state==a.clip else null
 	var result = Pose.new()
+	var twist: float
+	var lean: float
 	if sword:
-		var chest = sword.sample(sword.chest,t)
+		var chest = sword.sample(sword.chest,t,sword.SPINE)
 		twist = chest.x
 		lean = chest.y
 		result.local = sword_motion(a,sword,t,twist,carry(a,k,preview,item))
 	else:
+		var count = int(a.frames.hero_clips[state])
+		var cursor = clampf(t,0.,1.)*(count-1 if active else count)
+		var i = int(cursor)
+		var start = a.hero_start[state]
+		var first = a.frames.skeleton[start+i%count]
+		var next = a.frames.skeleton[start+(mini(count-1,i+1) if active else (i+1)%count)]
+		var weight = cursor-i
+		twist = lerpf(first[0],next[0],weight)
+		lean = lerpf(first[1],next[1],weight)*.8
 		result.local = motion(a,item,state,t,active,preview,first,next,weight)
 	if active and state not in ["cast","draw"]:
 		# Depth is foreshortened. Lift long weapons on the uphill pass
@@ -238,13 +251,22 @@ static func pose(a,item,state,t,facing,preview=false):
 		var gait_lean = stride*(1.15+3.45*effort-.60*sin(beat*2.-.35))
 		gait_lean += 2.6*a.feet.bank.dot(Vector2.from_angle(facing))
 		gait_lean *= lerpf(.25,1.,maxf(a.feet.direction,0.))
-		var blend = smoothstep(0.,.15 if sword else .155,t)*(1.-smoothstep(.72,1.,t)) if active else 0.
+		var blend = smoothstep(0.,.106 if sword else .155,t)*(1.-smoothstep(.72,1.,t)) if active else 0.
 		lean = lerpf(gait_lean,lean,blend)
 		twist = lerpf(gait_twist,twist,blend)
 	twist += result.local.balance.x
 	lean += result.local.balance.y
 	var shoulder = Vector3(13.*cos(twist),13.*sin(twist)+lean,70.)
 	var other = Vector3(-shoulder.x,2.*lean-shoulder.y,70.)
+	if sword:
+		var f = a.feet
+		result.skeleton = SwordRig.new()
+		result.skeleton.solve(sword,t,twist,lean,f.run_mix,f.turn_lag,a.clock,f.dip)
+		if t<.155 and a.entry_pose and a.entry_pose.outgoing:
+			if t==0.: result.skeleton = a.entry_pose.outgoing
+			else: result.skeleton.inherit_pose(a.entry_pose.outgoing,t)
+		shoulder = result.skeleton.right
+		other = result.skeleton.left
 	var local = result.local
 	result.twist = twist
 	result.lean = lean
@@ -258,6 +280,17 @@ static func pose(a,item,state,t,facing,preview=false):
 	var reach_scale = a.feet.stature if k<4 and not preview else 1.
 	var length_scale = SIZE[k]/reach_scale
 	var hand = shoulder+(local.lead-shoulder).limit_length(REACH)
+	if sword and elevation<0. and t>.125:
+		# Ease the wrist above the floor as the knees compress. The point
+		# of the curved blade projects beyond the central shaft.
+		var arc = CURVE*SIZE[k]*sin(bank) if item==SABER else 0.
+		var span = SPAN[item]*length_scale
+		var knee = maxf(a.feet.dip,SwordRig.transfer(sword,t).z)
+		var lower = asin(clampf((knee+3.-hand.z)/span,-.99,0.))-atan2(arc,span)
+		var margin = maxf(0.,.08-absf(lower-elevation))
+		var limit = maxf(lower,elevation)+margin*margin/.32
+		elevation = lerpf(elevation,limit,smoothstep(.125,.19,t))
+		local.angles.y = elevation
 	if not active and local.trail>.5:
 		var curve = CURVE*SIZE[k] if item==SABER else 0.
 		var pitch_floor = a.carriage.pitch(hand,forward,side,bank,SPAN[item]*length_scale,curve)
@@ -287,9 +320,17 @@ static func pose(a,item,state,t,facing,preview=false):
 		hand = reachable(shoulder,other+offset,local.lead)
 		free = hand-offset
 	var pump = 0. if preview else a.feet.run_mix
-	if active: pump *= 1.-smoothstep(0.,.16,t)*(1.-smoothstep(.72,1.,t))
+	if sword: pump *= 1.-result.skeleton.influence
+	elif active: pump *= 1.-smoothstep(0.,.16,t)*(1.-smoothstep(.72,1.,t))
 	if brace: pump *= .3
-	result.rig = [solve(shoulder,hand,1.,facing,pump),solve(other,free,-1.,facing,pump),float(brace)]
+	if sword:
+		var bone = result.skeleton
+		var elbow = bone.elbow(shoulder,hand,1.,pump)
+		var support = bone.elbow(other,free,-1.,pump)
+		result.rig = [[project(shoulder,facing),project(elbow,facing),project(hand,facing)],
+			[project(other,facing),project(support,facing),project(free,facing)],float(brace)]
+	else:
+		result.rig = [solve(shoulder,hand,1.,facing,pump),solve(other,free,-1.,facing,pump),float(brace)]
 	result.grip = result.rig[0][2]
 	result.tip = result.grip+result.shaft*SPAN[item]
 	return result

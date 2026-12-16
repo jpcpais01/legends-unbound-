@@ -44,6 +44,7 @@ var launch_pitch = 0.
 var first_step = true
 var brace = 0.
 var hip_turn = 0.
+var heel = 0.
 var flex = 0.
 var momentum = Vector2.ZERO
 var bank = Vector2.ZERO
@@ -80,6 +81,7 @@ func reset(point,angle,keep_drag=false):
 	first_step = true
 	brace = 0.
 	hip_turn = 0.
+	heel = 0.
 	flex = 0.
 	momentum = Vector2.ZERO
 	bank = Vector2.ZERO
@@ -108,7 +110,7 @@ func secondary_motion(angle,velocity,dt):
 	# Side loading curls the hem outside the turn. Backpedalling reduces
 	# the lift. The two signals continue settling after the boots stop.
 	var target = Vector3(
-		clampf(-lateral-yaw*.067,-1.,1.),
+		clampf(-lateral-yaw*.067-hip_turn*.82,-1.,1.),
 		clampf((velocity.dot(front)+.4*absf(velocity.dot(side)))/165.,0.,1.),
 		clampf(-bank.dot(front),-.7,.7))
 	# Closed form of x'' + 2*b*x' + (b^2+w^2)*(x-target) = 0.
@@ -156,7 +158,7 @@ func push_off(rear,velocity,dt,previous,fast):
 		lift[rear] = lerpf(lift[rear],19.*launch_mix,air)
 		clear_floor(rear)
 
-func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn=0.,bend=0.):
+func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn=0.,bend=0.,pivot=0.,plant=0.):
 	landed = -1
 	var velocity = delta/dt
 	var rate = velocity.length()
@@ -178,7 +180,8 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 		travel += PI
 	var align = smoothstep(25.,95.,rate)*smoothstep(.24,1.3,turning)
 	facing = rotate_toward(facing,lerp_angle(angle,travel,align),dt*17.)
-	brace = move_toward(brace,1. if closing else 0.,dt*9.)
+	brace = move_toward(brace,1. if closing else 0.,dt*(17. if plant>0. else 9.))
+	heel = move_toward(heel,pivot*(1.-smoothstep(5.,50.,maxf(speed,rate))),dt*10.)
 	hip_turn = lerpf(hip_turn,turn,1.-exp(-dt*39.))
 	flex = lerpf(flex,bend,1.-exp(-dt*40.))
 	speed = move_toward(speed,minf(210.,rate),dt*1190.)
@@ -202,13 +205,18 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 	cadence = minf(cadence,31./((1.-flight)*maxf(ground_rate,1.)))
 	cadence = maxf(dt,roundf(cadence/dt)*dt)
 	if closing and speed<120.: cadence = .172
-	if active<0:
+	# Keep the rear toe fixed until the weight has passed back. Player
+	# movement and turns take priority over a stationary planted pose.
+	var planted = heel>0. and rate<4. and lift[1]==0. and absf(angle_difference(heading[1],facing))<.28
+	if active<0 and not planted:
 		var offset = point+stance(next)-sole[next]
 		var other = point+stance(1-next)-sole[1-next]
 		var toe_error = absf(angle_difference(heading[next],facing))
 		var other_error = absf(angle_difference(heading[1-next],facing))
 		if rate>4. or lift[next]>0. or maxf(offset.length(),other.length())>2. or maxf(toe_error,other_error)>.28:
-			if first_step and rate>4.:
+			if plant>0. and first_step and rate<4.:
+				next = 0
+			elif first_step and rate>4.:
 				next = 0 if (sole[0]-sole[1]).dot(velocity)<0. else 1
 			elif rate<4. and lift[next]==0. and other.length()+other_error*4.>offset.length()+toe_error*4.:
 				next = 1-next
@@ -220,7 +228,7 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 			u = 0.
 			# Start with a half step from rest.
 			pace = cadence*(.5 if first_step else 1.)
-			if rate<4.: pace = .135
+			if rate<4.: pace = plant if plant>0. and active==0 else .135
 			stride_height = step_height(rate)
 		elif speed<1.:
 			first_step=true
@@ -300,6 +308,11 @@ func advance(point,delta,angle,dt,dashing,attack=Vector2.ZERO,closing=false,turn
 	shift = shift.lerp(bias,1.-exp(-dt*32.))
 	solve(point,dt)
 
+func boot_pitch(i):
+	# A planted back foot rolls around its toe. Hand it back to the
+	# walking cycle as soon as the heel lifts into a moving stride.
+	return pitch[i]+(heel*(1.-smoothstep(0.,3.,lift[i])) if i==1 else 0.)
+
 func sole_depth(i):
 	# The ankle sits six pixels above a sole extending ten forward and
 	# five back. A rolling boot must not sink through the floor at toe-off.
@@ -343,7 +356,10 @@ func solve(point,dt=0.):
 		front = (front+lateral*.023).normalized()
 		var root = Vector3(lateral.x,lateral.y,HIP_HEIGHT-dip)
 		var foot = ((sole[i]-point)/FLOOR-shift)/stature
-		var end = Vector3(foot.x,foot.y,ANKLE_HEIGHT+lift[i])
+		var roll = boot_pitch(i)-pitch[i]
+		var rise = TOE*sin(roll)-ANKLE_HEIGHT*(1.-cos(roll))
+		foot += Vector2.from_angle(heading[i])*toe_shift(roll)
+		var end = Vector3(foot.x,foot.y,ANKLE_HEIGHT+lift[i]+rise)
 		var axis = end-root
 		var bend = Vector3(front.x,front.y,0.).slide(axis.normalized()).normalized()
 		var height = sqrt(maxf(4.,BONE*BONE-axis.length_squared()*.25))
@@ -351,4 +367,4 @@ func solve(point,dt=0.):
 		spatial[i] = [root,mid,end]
 		hip[i] = point+shift*FLOOR+Vector2(root.x,root.y*FLOOR.y-root.z)*stature
 		knee[i] = point+shift*FLOOR+Vector2(mid.x,mid.y*FLOOR.y-mid.z)*stature
-		ankle[i] = sole[i]-Vector2(0,ANKLE_HEIGHT+lift[i])*stature
+		ankle[i] = point+shift*FLOOR+Vector2(end.x,end.y*FLOOR.y-end.z)*stature

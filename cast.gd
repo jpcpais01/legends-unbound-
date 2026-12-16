@@ -159,7 +159,7 @@ func skeleton(root,feet,boots,leather):
 		put("trousers" if leather else "thigh",root*aim(joints[0],joints[1],20.25,leg.x))
 		put("leather" if leather else "shin%d"%boots,root*aim(joints[1],joints[2],20.25,leg.x))
 		put("breeches" if leather else "knee%d"%boots,root*at(joints[1],leg))
-		put("shoe" if leather else "boot%d"%boots,root*at(joints[2],leg*Basis(Vector3.RIGHT,-feet.pitch[i])))
+		put("shoe" if leather else "boot%d"%boots,root*at(joints[2],leg*Basis(Vector3.RIGHT,-feet.boot_pitch(i))))
 
 func knight(a,held,body,face,preview=false):
 	var rect = tile(a)
@@ -179,14 +179,16 @@ func knight(a,held,body,face,preview=false):
 	var chest = root*at(Vector3.ZERO,turn)
 	var twist = held.twist
 	var lean = held.lean
-	var plate = spin(twist)
+	var rig = held.skeleton
+	var plate = rig.torso.basis if rig else spin(twist)
 	var floor_basis = Basis(Vector3.RIGHT,Vector3(0,-.75,1.),Vector3(0,1,.5))
 	var belt = at(base(rect)+Vector3(feet.shift.x,-feet.shift.y*.75,feet.shift.y),floor_basis*feet.stature)
 	skeleton(belt,feet,e[3],traveler and e[3]==0)
 	display_piece = preview
 	put("hem" if linen else "skirt%d"%e[1],belt*at(Vector3(0,0,45.-feet.dip),heading(feet.hip_angle())))
 	display_piece = false
-	put("tunic" if linen else "chest%d"%e[1],chest*at(Vector3(0,lean*1.03,70),plate*Basis(Vector3.RIGHT,-lean/28.))*at(Vector3(0,0,-70)))
+	var armor = rig.torso if rig else at(Vector3(0,lean*1.03,70),plate*Basis(Vector3.RIGHT,-lean/28.))*at(Vector3(0,0,-70))
+	put("tunic" if linen else "chest%d"%e[1],chest*armor)
 	# Keep the clasp with the armor. Stabilize the head over the neck
 	# while the shoulders roll, with a slight gaze into a change of heading.
 	var look = 0. if preview else .006*feet.turn_lag
@@ -198,8 +200,8 @@ func knight(a,held,body,face,preview=false):
 	var neck = spin(twist*lerpf(.16,.085,run)+look)*Basis(Vector3.RIGHT,lean*.011-nod)
 	neck *= Basis(Vector3.UP,-body.get_rotation()*sin(face)*.54*run)
 	display_piece = preview
-	put("wool" if traveler and e[2]==0 else "cape%d"%e[2],chest*at(Vector3(0,lean,73),spin(twist*.63)))
-	put("traveler" if traveler and e[4]==0 else "helm%d"%e[4],chest*at(Vector3(0,lean*1.24,84.+.29*spring),neck))
+	put("wool" if traveler and e[2]==0 else "cape%d"%e[2],chest*(rig.clasp if rig else at(Vector3(0,lean,73),spin(twist*.63))))
+	put("traveler" if traveler and e[4]==0 else "helm%d"%e[4],chest*(rig.neck if rig else at(Vector3(0,lean*1.24,84.+.29*spring),neck)))
 	display_piece = false
 	var weapon = root*at(unproject(held.grip),turn*held.model)
 	put("worn" if traveler and e[0]==0 else "weapon%d"%e[0],weapon)

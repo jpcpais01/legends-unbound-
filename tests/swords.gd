@@ -35,6 +35,7 @@ func run():
 				for distance in [39.,a.REACH[item%Gear.FAMILIES]*.95]:
 					targets(item,row*TAU/8.,distance,fps)
 		running_exit(item)
+		interrupt(item)
 	if not failures: print("PASS: 15 distinct sword strokes, continuous grips, recovery and contact at two ranges")
 	a.sound.music.stop()
 	for voice in a.sound.voices: voice.stop()
@@ -147,3 +148,23 @@ func running_exit(item):
 		"%s running recovery shoulder movement %.1f px"%[Gear.NAMES[0][item],jump])
 	a.stick = Vector2.ZERO
 	for i in 60: a._process(1./120.)
+
+func interrupt(item):
+	var ok = true
+	for beat in 3:
+		stage(.47)
+		a.chain_left = .4
+		a.combo = beat
+		a.cast(0)
+		while a.swing>a.duration*.4: a._process(1./120.)
+		var prior = a.current_pose(item)
+		a.cast(1)
+		var art = a.current_pose(item)
+		if a.action!=1 or not art.skeleton or not art.skeleton.torso.is_equal_approx(prior.skeleton.torso):
+			ok = false
+		for i in 2:
+			for j in 3:
+				if prior.rig[i][j].distance_to(art.rig[i][j])>.001: ok = false
+		for i in 60: a._process(1./120.)
+		a.cooldown.fill(0.)
+	check(ok,Gear.NAMES[0][item]+" weapon art inherits both arms and torso mid-strike")
