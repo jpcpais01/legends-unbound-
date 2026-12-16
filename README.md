@@ -10,6 +10,12 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Highwatch and the river crossings · v0.24.4
+
+The sealed gates now have recessed oak doors, iron ribs, crossed chains and a raised enamel lock. The inner walls sit behind the doors, leaving the full seal visible. Unlocking the gate clears the doors and reveals the portal.
+
+All five capes keep their folds and swing as the hem dries. The wet mark still follows the deepest water reached and fades separately on each cape.
+
 ## Through the trees · v0.24.3
 
 When trees or buildings hide more than 40% of the knight, a gold outline marks the covered part of the current pose. The game now draws it in one pass over the scenery. During combat the view still opens around the knight and attacking enemies. Dropped items stay at their normal depth.

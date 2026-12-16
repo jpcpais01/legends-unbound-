@@ -25,7 +25,9 @@ void vertex() {
 		damp = smoothstep(0.,12.,soak)*smoothstep(-2.,3.,soak-seam);
 		float t = clamp(-p.z/62.,0.,1.);
 		float v = wind*3.1 - t*4.6 + p.x*.09;
-		float drag = clamp(drape.y,0.,1.08)*(1.-.52*damp);
+		// Keep the whole cloth on one continuous curve. The receding
+		// waterline affects the dye only, never the positions of vertices.
+		float drag = clamp(drape.y,0.,1.08);
 		float wave = sin(footbeat - t*3.1);
 		float curl = drape.x*(.52+.48*t);
 		float braking = drape.z*(1.-t*.32);

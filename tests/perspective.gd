@@ -102,6 +102,28 @@ func forest(world):
 			check(plain.get_data()==near_tree.get_data(),"%s stays solid at distance %d"%[key,offset])
 	gallery.tree = false
 
+func gate(area):
+	# A return face on the right once hid half of the lock. Look at
+	# both halves of the seal and both jambs across a full camera pan.
+	for offset in [-480.,0.,480.]:
+		gallery.subject = "gate%d"%area
+		var open = await capture(offset,2.)
+		gallery.subject = "sealed%d"%area
+		var shut = await capture(offset,2.)
+		var left = 0
+		var right = 0
+		var spill = 0
+		for x in range(-95,96):
+			for h in range(24,163):
+				var at = Vector2i(gallery.FOOT+gallery.world.EAST*x-Vector2(0,h))
+				if open.get_pixelv(at)==shut.get_pixelv(at): continue
+				if abs(x)>66: spill += 1
+				if x*x+(h-101)*(h-101)<21*21:
+					if x<0: left += 1
+					else: right += 1
+		check(left>620 and right>620 and spill==0,
+				"complete lock and untouched jambs on gate %d at offset %d"%[area,offset])
+
 func run():
 	if FileAccess.file_exists("user://relics.cfg") or root.size!=Vector2i(960,540):
 		quit(2)
@@ -114,13 +136,14 @@ func run():
 	gallery.ground.hide()
 	gallery.sound.music.stop()
 	gallery.sound.suspend(true)
-	check(gallery.scenery.size()==66+2*(gallery.world.regions[0].bridges.size()+gallery.world.regions[1].bridges.size()),"all scenery meshes loaded")
+	check(gallery.scenery.size()==68+2*(gallery.world.regions[0].bridges.size()+gallery.world.regions[1].bridges.size()),"all scenery meshes loaded")
 	var world = gallery.world
 	await forest(world)
 	check(world.atlas.mill[3]>600 and world.atlas.sail[2]>210,"mill, gallery and sails at actor scale")
 	var frame = gallery.grove.masonry({"p":Vector2.ZERO,"scale":1.})
 	check(frame.x==world.EAST and frame.y==Vector2.DOWN,"gate courses align with steps and walls rise vertically")
 	for area in 2:
+		await gate(area)
 		var region = gallery.world.regions[area]
 		for subject in ["watchman","altar","chest","fire"]:
 			var key = subject+str(area)

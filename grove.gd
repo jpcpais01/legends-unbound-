@@ -96,7 +96,6 @@ var depth = preload("res://depth.gd").new()
 var ripples = PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
 var fittings = {}
 var bar_source
-var bar_rect
 
 func load_region(world):
 	area = world.area
@@ -117,7 +116,6 @@ func load_region(world):
 		spans.append({"p":at,"key":"span%d_%d"%[1 if area==1 else 0,i%2 if area==World.CITY else i],"bounds":box})
 	var gate_bars = world.atlas["bars%d"%(1 if area==1 else 0)]
 	bar_source = Rect2(gate_bars[0],gate_bars[1],gate_bars[2],gate_bars[3])
-	bar_rect = Rect2(Vector2(gate_bars[4],gate_bars[5]),bar_source.size)
 	cached.clear()
 	rows.clear()
 	window = Rect2()
@@ -502,11 +500,6 @@ func paint(a,m,foreground=false):
 		a.halo(m.eyes-Vector2(0,38)*m.scale,a.ICE if a.area==1 else a.GOLD,130.,.21+.023*gust)
 	if m.name=="gate":
 		a.halo(socket(a,m,283.,0.),a.RED if a.area==1 else a.ICE,100.,.27+.05*gust)
-		a.draw_set_transform_matrix(masonry(m))
-		if not a.world.unlocked:
-			a.draw_texture_rect_region(a.GROVE,bar_rect,bar_source,Color(0.,1.,1.,opacity))
-			if measure: a.cover.panel(masonry(m),a.GROVE,bar_rect,bar_source,Color(0,1,1))
-		a.draw_set_transform(Vector2.ZERO)
 	if m.key in a.facets:
 		var bob = m.name=="skiff" and not a.gear.reduced_motion
 		var swell = sin(t*1.83+p.x*.03) if bob else 0.
@@ -520,8 +513,10 @@ func paint(a,m,foreground=false):
 	elif m.key in a.scenery:
 		var frame = masonry(m) if facade(m) else Transform2D(0.,p).scaled_local(m.crown if "crown" in m else Vector2.ONE*m.scale)
 		a.draw_set_transform_matrix(frame)
-		if measure: a.cover.mesh(frame,a.scenery[m.key],a.RELIEF)
-		a.draw_mesh(a.scenery[m.key],a.RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
+		var sealed = m.name=="gate" and not a.world.unlocked
+		var mesh = a.scenery["sealed"+m.key.right(1) if sealed else m.key]
+		if measure: a.cover.mesh(frame,mesh,a.RELIEF)
+		a.draw_mesh(mesh,a.RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 		# The veil touches the front edge of the opening. The soffit
 		# behind it can no longer hide one half of the luminous curtain.
 		if m.name=="gate" and a.world.unlocked:

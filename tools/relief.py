@@ -456,6 +456,86 @@ def fracture(k, top, tilt, side, front_tex, cap):
              uv=[(19+x,19+z) for x,y,z in pts])
 
 
+def sealed_gate(k, mason, trim):
+    """Set the doors in the rebate between the stone throat and front arch."""
+    g = METAL
+    metal = ('0c101c', '1d2030', '303349', '535465', '928e88', 'e8d8ae')
+    wood = ('0e111e', '191c29', '282838', '363040') if k else ('16121b', '251c26', '392932', '48313a')
+    def doors():
+        # Dark oak backing, a pair of tall lancets and forged uprights.
+        rng = Random(523+k)
+        s.box(0,0,120,246,wood[0])
+        for x in range(0,120,10):
+            for u in range(1,10):
+                for y in range(0,246,13):
+                    col = wood[1 if u==9 else (3 if u==1 else 2)]
+                    s.box(x+u,y,1,13,s.tone(col,rng.uniform(.8,1.08)))
+        for x in [30,90]:
+            for radius, color in [(26,INK),(24,g[2]),(23,g[4]),(22,INK),(19,metal[3]),(18,metal[1])]:
+                for sign in (-1,1):
+                    edge = [(x+sign*radius*(1-(i/16)**2),88-radius*2*i/16) for i in range(17)]
+                    s.path(color,(x+sign*radius,220),*edge)
+            mason.jewel_cut(x,70,6)
+            s.gem(x,192,9,23,INK)
+            s.gem(x,192,7,20,g[3])
+            s.gem(x,192,6,18,metal[1])
+            s.gem(x,192,3,9,g[4])
+        for x in range(0,121,15):
+            if x in (30,90): continue
+            for u,col in enumerate((INK,metal[4],metal[3],metal[2],metal[1],metal[0],INK)):
+                s.box(x-3+u,0,1,246,col)
+            s.path(g[2],x,0,x,246)
+        for y in [86,146,224]:
+            for j,col in enumerate((INK,g[4],g[1],metal[3],metal[2],metal[2],metal[1],g[3],INK)):
+                s.box(0,y+j,120,1,col)
+            for x in range(0,121,15):
+                s.gem(x,y+4,4,4,INK)
+                s.gem(x,y+4,2,2,g[3])
+                s.box(x-1,y+3,2,1,g[6])
+        # Each half of a chain terminates under the raised lock plate.
+        for sign in (-1,1):
+            for rise in (-1,1):
+                for i in range(10):
+                    x = 60+sign*(15+5*i)
+                    y = 145+rise*(10+4*i)+round(5*sin(i*pi/9))
+                    s.oval(x,y,5,4,metal[0])
+                    s.oval(x,y,4,3,g[3])
+                    s.oval(x,y,3,2,g[0])
+                    s.path(g[5],x-3,y-2,x,y-3,x+2,y-2)
+                    s.path(g[2],x,y,x+sign*4,y+rise*3,w=2)
+        for j,col in enumerate((INK,g[4],g[1],*metal[1:4],metal[1],INK,INK,INK)):
+            s.box(0,236+j,120,1,col)
+        # Occlusion under the projecting stone rim and along both jambs.
+        for y in range(246):
+            radius = 60*(1-(max(0,81-y)/81)**2)
+            for x in range(120):
+                depth = max(0,min(1,(radius-abs(x-59.5))/13))
+                s.im.putpixel((x,y),s.tone(s.im.getpixel((x,y))[:3],.48+.52*depth))
+    leaf = capture('doors%d'%k,doors,(0,0,120,246))
+    front(leaf,-60,-246,-6,1.18)
+    quad(trim,[(-60,0,-6),(60,0,-6),(60,0,0),(-60,0,0)],.82)
+    def lock():
+        for r,col in [(24,INK),(23,g[5]),(22,g[2]),(21,g[1]),(19,g[4]),(18,metal[0]),(16,metal[2])]:
+            s.oval(25,25,r,r,col)
+        for i in range(16):
+            a = i*pi/8
+            s.oval(round(25+20*cos(a)),round(25+20*sin(a)),1,1,g[5])
+        for i in range(8):
+            a = i*pi/4
+            def point(t,r):
+                return (25+r*cos(t),25+r*sin(t))
+            v = point(a,18 if i%2==0 else 13)
+            s.poly(g[3],(25,25),point(a-.48,8),v,point(a+.48,8))
+            s.poly(g[6],(25,25),point(a-.48,8),v)
+        mason.jewel_cut(25,25,7)
+    plate = capture('lock%d'%k,lock,(0,0,51,51))
+    def rim(i,z):
+        return 24*cos(i*pi/12),-101+24*sin(i*pi/12),z
+    for i in range(24):
+        quad(trim,[rim(i,-6),rim(i+1,-6),rim(i+1,1),rim(i,1)],.65)
+    front(plate,-25,-126,1,1.15)
+
+
 def architecture(k):
     s.palette(bool(k))
     m = Cathedral(k)
@@ -520,6 +600,17 @@ def architecture(k):
             class Arch(Cathedral):
                 def effigy(self,x,y):
                     self.course(x,y+3,26,6,True)
+                def wings(self,x,y,size):
+                    # Short overlapping feathers leave the central spire clear
+                    # when the east axis foreshortens one side of the crown.
+                    for sign in (-1,1):
+                        for i in range(5):
+                            u,v=x+sign*(64-5*i),y-44+12*i
+                            base=x+sign*16
+                            s.poly(INK,base,y+16,u,v,u-sign*5,v+15,base,y+25)
+                            s.poly(METAL[2],base,y+16,u-sign*2,v+3,u-sign*6,v+11,base,y+23)
+                            s.path(METAL[5],base,y+16,u-sign*2,v+3)
+                            s.path(METAL[4],base,y+19,u-sign*7,v+11)
             arch=Arch(k)
             wilds.begin()
             arch.gate(210,400)
@@ -528,6 +619,23 @@ def architecture(k):
             im,x,y=s.im.crop((x0,y0,x1,y1)),x0-210,y0-400
         tex = material(key,im)
         if name=='gate':
+            # The crown is seen from above. Give the voussoirs their own
+            # stone caps, with continuous bronze drip rails on both sides.
+            def coping():
+                c = arch.stone
+                for j in range(56):
+                    level = [1,6,4,3,2,1,0,3][min(j,55-j,7)]
+                    s.box(0,j,24,1,s.tone(c[level],.91+.1*sin(.4*j)))
+                for j in (3,52):
+                    s.box(0,j,24,1,METAL[4])
+                s.box(0,7,1,42,c[1])
+                s.box(1,7,1,42,c[5])
+                s.box(0,13,24,1,c[4])
+                s.box(0,44,24,1,c[2])
+                s.gem(12,28,5,8,c[2])
+                s.gem(12,27,4,7,c[4])
+                s.gem(12,26,2,4,c[3])
+            cap = capture('coping%d'%k,coping,(0,0,24,56))
             # Buttresses and the stone throat behind the portcullis.
             for sign in (-1,1):
                 prism(sign*141,-166,-10,19,38,side,lid,0)
@@ -538,13 +646,15 @@ def architecture(k):
                      RIGHT if sign<0 else LEFT)
                 # Individual voussoirs follow the same pointed arch as
                 # Cathedral.gate. The open passage has a real soffit.
-                for radius,stone,light in [(126,lid,.93),(60,trim,.54)]:
+                for radius,stone,light in [(126,cap,1.06),(60,trim,.54)]:
                     def arc(j,z):
                         return sign*radius*(1-(j/24)**2),-165-radius*1.36*j/24,z
                     for j in range(0,24,2):
                         quad(stone,[arc(j,-56),arc(j+2,-56),arc(j+2,0),arc(j,0)],light)
-            # Recessed gate throat. Keep the centre open, with the
-            # portcullis and light left entirely to the live gate effect.
+            # The open and closed meshes share the complete surround.
+            # The closed grille must occlude the return faces behind it,
+            # while the front stones must occlude the top of the grille.
+            rebate = len(faces)
             assert im.crop((-43-x,-180-y,43-x,-y-10)).getbbox() is None
             front(tex,x,y,0)
             # Raised sun boss on the keystone, with an enamel face.
@@ -561,6 +671,11 @@ def architecture(k):
                 quad(trim,[(sign*96+u,v,19) for u,v in
                      [(-28,-184),(28,-184),(28,-173),(-28,-173)]])
                 lantern(k,sign*96)
+            surround = faces
+            model('sealed%d'%k)
+            faces.extend(surround[:rebate])
+            sealed_gate(k,m,trim)
+            faces.extend(surround[rebate:])
         elif name=='altar':
             # Carved plinth and stepped foot, capped by the solar wheel.
             for j,r in enumerate([45,39,33]):

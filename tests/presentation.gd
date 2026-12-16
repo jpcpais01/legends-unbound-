@@ -42,6 +42,33 @@ func sample(a,wet):
 		out.append(part.get_data())
 	return out
 
+# Compare a moving pose at a fixed instant while the waterline recedes.
+# Only the moisture bits in red may change. The silhouette, fabric folds
+# and encoded depth must follow the same motion through every drying stage.
+func cloth(a,depth):
+	a.stage3d.paint.set_shader_parameter("soak",depth)
+	a.queue_redraw()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var tile = a.stage3d.get_texture().get_image().get_region(Rect2i(a.worn))
+	var rgb = tile.get_data()
+	var moisture = 0
+	for i in range(0,rgb.size(),4):
+		moisture += rgb[i]
+		rgb[i] = 0
+	return [rgb,moisture]
+
+func hems(a):
+	a.feet.drape = Vector3(.35,.99,.1)
+	a.swing = 0.
+	for cape in a.gear.SUPERS.size():
+		a.gear.equipped[2] = cape
+		var dry = await cloth(a,0.)
+		var soaked = await cloth(a,34.)
+		var drying = await cloth(a,18.)
+		check(soaked[0]==dry[0] and drying[0]==dry[0],"cape %d keeps the running hem and depth as it dries"%cape)
+		check(soaked[1]>drying[1] and drying[1]>dry[1],"cape %d retains a receding wet mark"%cape)
+
 func run():
 	if not OS.has_environment("XDG_DATA_HOME") or FileAccess.file_exists("user://relics.cfg"):
 		quit(2)
@@ -60,6 +87,7 @@ func run():
 	a.swapped = true
 	var again = await sample(a,true)
 	check(again==wet,"object pooling restores the correct fabric material")
+	await hems(a)
 	a.cover.used = 0
 	var at = a.hero-Vector2(0,42)
 	a.combat_view = 0.
