@@ -90,8 +90,9 @@ func run():
 		var hero = await frame(a)
 		m.exposure = 1.
 		var both = await frame(a)
-		var center = a.hero-a.camera-Vector2(0,42)
-		var foe = m.p-a.camera-Vector2(0,54 if tree else 42)
+		var center = a.hero-a.camera+Vector2(0,a.wading.depth-46)
+		# Use the projected pose. The attack and hover move it away from m.p.
+		var foe = m.draw_point-a.camera-Vector2(0,46 if tree else 42)
 		var changed = 0
 		var outside = 0
 		var added = 0
@@ -103,7 +104,7 @@ func run():
 					if point.distance_to(center)>119.: outside += 1
 				if hero.get_pixel(x,y)!=both.get_pixel(x,y):
 					added += 1
-					if point.distance_to(foe)>102.: outside += 1
+					if point.distance_to(foe)>(100. if tree else 89.): outside += 1
 		print(type," changed ",changed," additional ",added," outside ",outside)
 		check(changed>600 and added>240 and outside==0,"only the two local areas fade through the "+type)
 		a.combat_view = 0.

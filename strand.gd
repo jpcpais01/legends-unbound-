@@ -431,7 +431,7 @@ func highlight(a,id):
 		pos = a.BUTTONS[id]+a.bottom_right
 		radius = a.control_radius(id)+5.
 	elif id==3:
-		pos = a.STICK+a.bottom_left
+		pos = a.stick_center()
 		radius = a.STICK_RADIUS+7.
 	elif id==6:
 		pos = a.potions.hud.center(a)

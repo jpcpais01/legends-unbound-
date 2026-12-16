@@ -10,6 +10,14 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Clear sightlines · v0.25.5
+
+The cliffs below Beacon Hill now have continuous chalk faces. Wet ledges pick up turquoise light from the shallows, with broken foam along the waterline.
+
+Touch open play space to place the joystick under your thumb. Drag to move. Beyond full travel the base follows you, so a small turn changes direction. Lift to return the stick to its saved resting place. Use **Pause → Controls** to move that resting place and the action buttons.
+
+Foreground branches and stone fade around the traveler as you walk. The opening widens during combat and follows enemies through attacks, jumps and recoil. The rest of the scenery stays solid. This replaces the gold outline and its visibility threshold.
+
 ## Dawn at the citadel · v0.25.4
 
 The opening follows the first light across a mountain lake. Mist drifts under the viaducts, the gate casts a broken gold reflection and the sun catches the knight’s engraved armor and embroidered cloak. The winged sun above the loading bar returns on the title screen.
@@ -104,7 +112,7 @@ The journey picker separates continuing a save from visiting a region. The map s
 
 The knight stands 12% shorter and narrower in the world. The camera and equipment preview keep their original scale. Boot placement, armor, cape, ranged gear, projectile sockets and contact shadows follow the smaller rig. Melee weapons retain their reach, with a slightly longer step for distant pike strikes.
 
-During a swing, a guard or an incoming attack, the branches and masonry in front of the knight soften in a small area around the action. Each attacking enemy gets a separate opening from its warning through recovery. Overlapping openings use the stronger fade. Standing near a tree, looting or being chased leaves the scenery solid. The gold contour still requires more than 40% of the knight to be hidden.
+During a swing, a guard or an incoming attack, the branches and masonry in front of the knight soften in a small area around the action. Each attacking enemy gets a separate opening from its warning through recovery. Overlapping openings use the stronger fade. Since v0.25.5, the opening narrows around the traveler again after combat.
 
 Run `tests/combat_view.gd` with a graphical 960×540 display and an empty save directory to check the timing and compare the tree and roof pixels before, during and after combat.
 
@@ -118,7 +126,7 @@ The bell profiles and animation are built by `tools/bells.py`. Run `tests/bells.
 
 ## The high nave · v0.22.2
 
-Trees keep their full shape as you walk past. Once trees and buildings hide more than 40% of the knight, a gold contour traces only the covered parts of the current pose. Dropped gear, its name ribbon and potions sit at their normal depth. Loot pickup works as before.
+The original gold outline was superseded by the local fade in v0.25.5. Dropped gear, its name ribbon and potions sit at their normal depth. Loot pickup works as before.
 
 Follow the swallow across Starfall Strand. It banks into turns, folds its wings on the upstroke and spreads its tail as it slows. In Aurelis the Sun Minster now extends over twice as far along its quay. Look up for the crossing tower and side aisles. The chapels and priories have longer naves, and the mills and cider houses have larger doors and clear paths to their thresholds. These buildings remain exterior landmarks. The broken columns show fractured stone, while intact pillars carry lanterns or pointed finials.
 
@@ -319,7 +327,7 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 
 - In the Dawnwild and Nightfall Vault, walk up to both shrines in either order to restore health and awaken the region’s king. Kill him and enter the gate. You can bypass enemy camps or search the side trails for treasure.
 - Tap the folded map beside the bag (M) to pause and see your route. Tap a gold shrine or an amber chest to follow a route to it. Tap the ring again to clear the route. Tapping elsewhere closes the map. Guidance returns to the main objective when you reach the landmark. Light blue water at low banks is shallow enough to wade through. Use the bridges to cross the deeper channels.
-- Steer with the joystick or WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
+- Touch open play space and drag to steer, or use WASD. Travel at any angle and ease the stick back to slow down. Push farther to go from walking to running. During an attack the hero turns toward a nearby target and can keep facing it while backing away.
 - Hold the large button (J) to chain attacks, or tap up to 170 ms before recovery ends to queue the next strike. Slide around the target while striking, or release attack and run past a pack. Melee hits follow the blade from the grip to the tip. Sword combos vary by weapon. Crossing cuts can strike several enemies in one swing. The pike starts with a thrust, sweeps back and extends again. Heavy blades and axes close their combos with an overhead blow. Rod shots leave the crystal and arrows leave the bow grip. Watch the bowstring draw and snap back on release.
 - By default the button left of Attack (K) triggers the equipped weapon skill. The button above the skill (L) triggers the cape special. The potion button sits above Attack. Step outside the red warning marks before the enemy strikes.
 - Flame Rush, Cyclone, Aftershock and Solar Flare can ignite dry grass. Flames spread to neighboring clumps and hurt grounded enemies. Tidal Heal extinguishes fires. Ice Cleave and Glacial Seed chill the grass and prevent immediate reignition.
@@ -444,7 +452,7 @@ Common, Rare, Epic and Legendary items have distinct drop colors and stat bonuse
 - exploration.gd reads the navigation field. Enemy paths, route guidance, the map and terrain collision use the same 16-pixel grid. The stick controls continuous movement. The campaign stores landmarks in the original map coordinates. The `PLANE` transform projects them at load time, and its inverse maps movement and light samples back to the grid.
 - `depth.gd` projects the footprint of each building. It orders overlapping structures once per region and indexes them by screen column. Each moving foot, item and effect sorts against the local cross-section of the walls in that column. The camera can cull objects without changing the order of the remaining scenery.
 - `strand.gd` advances the nine opening milestones, handles the four encounters and the two optional treasures, and points the swallow along the navigation route. `herald.gd` draws its wings, tail, wake and shadow.
-- grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. Foreground branches and trunks use the same pose contour as masonry. `occlusion.gd` measures the union of foreground surfaces against the current pose on the GPU. Run `tests/coverage.gd` with a graphical Godot session to check the threshold. Run `tests/tree_contour.gd` at 1280×588 to verify the final image at Shrine of Rain and Shell Cove, including the return from combat. A separate grid tracks grass roots. Fire stops at water and blocked terrain. Up to 64 clumps can burn at once and scorched grass recovers after 26 seconds.
+- grove.gd groups scenery in spatial buckets. Only the visible area and overlapping crowns enter the draw list. Wind and contact tip grass from its roots. The foreground shader uses depth tags from `occlusion.gd` to fade surfaces locally in the same draw pass. Run `tests/coverage.gd` to check depth tags and falloff. Run `tests/tree_fade.gd` at 1280×588 to measure the visible character in the final frame at Shrine of Rain and Shell Cove, including the return from combat. A separate grid tracks grass roots. Fire stops at water and blocked terrain. Up to 64 clumps can burn at once and scorched grass recovers after 26 seconds.
 - patrol.gd gives each creature a local random stream, a home radius, a route and a rest schedule. Only walkable routes qualify. The same stride phase drives the 3D walk and its footstep cues.
 - formation.gd scores enemy positions against nearby scenery, other enemies and the hero's silhouette. Run `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/formation.gd` to check spawn spacing and sustained engagements.
 - battle.gd owns the simulation, follow camera, encounters, targeting and input. Melee collision and blade trails sample the same wrist position, angle and projected length as the rendered weapon. Each strike can hit a given enemy once. Camera look-ahead eases toward the direction of travel and is capped at 18 world pixels. arena.gd draws the depth-sorted actors, effects and controls over the animated ground shader.

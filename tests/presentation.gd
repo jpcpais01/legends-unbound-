@@ -91,10 +91,12 @@ func run():
 	a.cover.used = 0
 	var at = a.hero-Vector2(0,42)
 	a.combat_view = 0.
-	check(a.cover.detail_alpha(a,at,true)==1.,"depth tags do not dim scenery details")
+	a.cover.begin(a)
+	check(a.cover.detail_alpha(at,true)<.25 and a.cover.detail_alpha(at+Vector2.RIGHT*72.,true)==1.,"walking fade is confined to the character")
 	a.combat_view = 1.
-	check(a.cover.detail_alpha(a,at,false)==1. and a.cover.detail_alpha(a,at,true)<.25,"only overlapping foreground details fade")
-	check(a.cover.detail_alpha(a,at+Vector2.RIGHT*125,true)==1.,"distant point on the same building stays opaque")
+	a.cover.begin(a)
+	check(a.cover.detail_alpha(at,false)==1. and a.cover.detail_alpha(at,true)<.25,"only overlapping foreground details fade")
+	check(a.cover.detail_alpha(at+Vector2.RIGHT*125,true)==1.,"distant point on the same building stays opaque")
 	a.queue_free()
 	await create_timer(.4).timeout
 	quit(1 if failures else 0)

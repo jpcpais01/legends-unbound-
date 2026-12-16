@@ -15,9 +15,7 @@ varying vec3 relief;
 varying float canopy_depth;
 varying float receiver_height;
 uniform vec2 origin;
-uniform vec2 hero_at;
-uniform bool measuring = false;
-uniform float combat_view;
+uniform vec4 hero_window;
 uniform vec4 fighters[8];
 uniform float waterline;
 uniform float water_time;
@@ -280,36 +278,27 @@ void vertex() {
 	}
 }
 
-// Only combat softens the scenery. Exploration uses a separate
-// pose-sized contour pass after the last foreground surface.
+// A compact elliptical opening while travelling expands with the fight.
+// Fade only fragments already in front of an actor. A feathered edge in
+// world pixels keeps the rest of the crown or facade opaque as we walk.
 vec4 foreground(vec4 surface) {
-	if (measuring) {
-		// Red records the last hero depth slice drawn below this pixel.
-		if (surface.a<.5) discard;
-		return vec4(tint.a*2.,0.,0.,1.);
-	}
 	if (tint.a>=.99) return surface;
-	// Alpha stores the number of attacking creatures already drawn.
-	// An upper-half tag means this surface is still behind the knight.
-	bool front = tint.a<.5;
 	int count = clamp(int(round(fract(tint.a*2.)*16.))-1,0,8);
-	vec2 relative = world-hero_at-vec2(0.,waterline);
 	float reveal = 0.;
-	if (front && combat_view>0.) {
-		vec2 d = (relative+vec2(0.,42.))*vec2(1.1,1.04);
-		reveal = combat_view*(1.-smoothstep(55.,111.,length(d)));
+	if (tint.a<.5) {
+		vec2 d = (world-hero_window.xy)*hero_window.zw;
+		reveal = 1.-smoothstep(.16,1.,dot(d,d));
 	}
 	for (int i=0;i<count;i++) {
 		vec4 actor = fighters[i];
-		float r = length((world-actor.xy)*vec2(1.05,1.))*actor.z;
-		reveal = max(reveal,actor.w*(1.-smoothstep(51.,109.,r)));
+		vec2 d = (world-actor.xy)*actor.z;
+		reveal = max(reveal,actor.w*(1.-smoothstep(.16,1.,dot(d,d))));
 	}
-	if (reveal>0.) {
-		// Leaves have several overlapping return faces. Give the
-		// stonework a little more body than an individual branch.
-		float fade = round(relief.x)==3. ? .94 : (round(relief.x)==5. ? .85 : .80);
-		surface.a *= 1.-reveal*fade;
-	}
+	// Layered canopies and the return faces of a building need lower
+	// per-face opacity to keep a readable view through several surfaces.
+	float kind = round(relief.x);
+	float fade = kind==3. ? .975 : (kind==5. ? .94 : .89);
+	surface.a *= 1.-reveal*fade;
 	return surface;
 }
 
@@ -527,7 +516,7 @@ void fragment() {
 		// the tile roofs. Only bright gilding and amber panes catch a glint.
 		vec2 sample_at = facade_uv(UV,TEXTURE_PIXEL_SIZE);
 		vec4 stone;
-		if (measuring || relief.x!=8.) stone = texture(TEXTURE,UV);
+		if (relief.x!=8.) stone = texture(TEXTURE,UV);
 		else if (textureSize(TEXTURE,0).x==1920) stone = texture(grove_sheet,sample_at);
 		else if (textureSize(TEXTURE,0).x==1024) stone = texture(houses,sample_at);
 		else if (textureSize(TEXTURE,0).y==753) stone = texture(headland,sample_at);

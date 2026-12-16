@@ -101,7 +101,7 @@ func advance(a,s,dt):
 			s.emit_at("wild/bell",b.source,-10. if b.small else -9.,1.,.25,0,"",&"Ambience",0 if b.small else 1)
 	if now>active.back().at+SETTLE: active = null
 
-func paint(a,m,frame,measure,opacity):
+func paint(a,m,opacity):
 	for b in towers[m.p]:
 		var elapsed = now-b.at
 		var pose = REST if a.gear.reduced_motion else swing(elapsed)
@@ -109,7 +109,6 @@ func paint(a,m,frame,measure,opacity):
 		var dest = Rect2(b.pivot-OFFSET,SIZE)
 		var glint = exp(-7.*elapsed) if elapsed>=0. and elapsed<.8 else 0.
 		# The vertex shader projects this patch around the same foot
-		# as the surrounding stone. Reuse it for the hero visibility mask.
+		# as the surrounding stone, including its local fade.
 		var tag = Color(194./255.,glint,0.,opacity)
 		a.draw_texture_rect_region(SHEET,dest,src,tag)
-		if measure: a.cover.panel(frame,SHEET,dest,src,tag)

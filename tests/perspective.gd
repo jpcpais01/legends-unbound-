@@ -90,14 +90,14 @@ func forest(world):
 		print(key, " root silhouette movement ",slip)
 		check(slip<12 and left.get_data()==repeat.get_data(),"planted roots and stable return on "+key)
 	# Proximity alone must not thin the trunk or the overhanging canopy.
-	# The live hero contour itself is checked in lighting.gd.
+	# The foreground fade itself is checked in lighting.gd.
 	for key in ["oak0","fir0","cypress"]:
 		gallery.subject = key
 		gallery.tree_size = world.tree_size(key,1.)
-		gallery.material.set_shader_parameter("hero_at",Vector2(-900,-900))
+		gallery.material.set_shader_parameter("hero_window",Vector4(-900,-900,1./66.,1./89.))
 		var plain = await capture(0.,2.)
 		for offset in [83,305]:
-			gallery.material.set_shader_parameter("hero_at",gallery.FOOT-Vector2(0,offset))
+			gallery.material.set_shader_parameter("hero_window",Vector4(gallery.FOOT.x,gallery.FOOT.y-offset,1./66.,1./89.))
 			var near_tree = await capture(0.,2.)
 			check(plain.get_data()==near_tree.get_data(),"%s stays solid at distance %d"%[key,offset])
 	gallery.tree = false

@@ -119,6 +119,7 @@ var spare_sparks: Array[Dictionary] = []
 var touches = {}
 var keyboard_hints = OS.has_feature("pc")
 var stick_id = -10
+var stick_origin := Vector2.ZERO
 var stick = Vector2.ZERO
 var area = 0
 var doors = preload("res://doorways.gd").new()
@@ -615,6 +616,18 @@ func menu_click(p):
 			change_screen("bag")
 		queue_redraw()
 
+func stick_center() -> Vector2:
+	# The saved layout is the resting position, never a capture zone.
+	return STICK+bottom_left if stick_id==-10 else stick_origin
+
+func drag_stick(p: Vector2):
+	var delta := p-stick_origin
+	stick = (delta/STICK_TRAVEL).limit_length()
+	# Beyond full travel let the base follow the thumb. Reversing never
+	# requires dragging all the way back across the screen.
+	if delta.length_squared()>STICK_TRAVEL*STICK_TRAVEL:
+		stick_origin = p-stick*STICK_TRAVEL
+
 func _input(e):
 	if screen in ["door","inside"]:
 		doors.input(self,e)
@@ -648,8 +661,8 @@ func _input(e):
 	if not mouse and not (e is InputEventScreenTouch or e is InputEventScreenDrag): return
 	var id = -1 if mouse else e.index
 	var p = e.position-extra
+	if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT: return
 	if screen=="pause":
-		if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT: return
 		if e is InputEventScreenDrag or e is InputEventMouseMotion:
 			pause_menu.slide(self,id,p.x)
 		elif e.pressed:
@@ -661,9 +674,9 @@ func _input(e):
 		if screen=="bag" and id==inspect_touch:
 			inspect_yaw = wrapf(inspect_yaw-e.relative.x*.024,-PI,PI)
 			queue_redraw()
-		if id == stick_id: stick = ((p-bottom_left-STICK)/STICK_TRAVEL).limit_length()
+		if id==stick_id: drag_stick(p)
 		return
-	if not e.pressed:
+	if not e.pressed or e.is_canceled():
 		touches.erase(id)
 		if id==inspect_touch: inspect_touch = -10
 		if id == stick_id:
@@ -682,17 +695,19 @@ func _input(e):
 	if corner.y < 86 and corner.x > 765:
 		change_screen("pause" if corner.x > 894 else "bag" if corner.x > 827 else "map")
 		return
-	if p.distance_to(STICK+bottom_left)<STICK_HIT and stick_id == -10:
-		stick_id = id
-		stick = ((p-bottom_left-STICK)/STICK_TRAVEL).limit_length()
-		started = true
-		return
 	for i in 3:
 		if p.distance_to(BUTTONS[i]+bottom_right) < RADII[i]+11:
 			touches[id] = i
 			started = true
 			cast(i,true)
-			break
+			return
+	# The first unclaimed touch owns movement until lift or cancellation.
+	# Attack, potion, door and menu touches keep their own pointer IDs.
+	if stick_id==-10:
+		stick_id = id
+		stick_origin = p
+		stick = Vector2.ZERO
+		started = true
 
 func fx(kind,p,c,life,extra=0.,vel=Vector2.ZERO):
 	match kind:
@@ -1946,7 +1961,7 @@ func combat_visibility(dt):
 		engaged = engaged or attacking
 		# A ranged hit can precede aggro. Reveal that recoil locally
 		# without opening a second window on the distant knight.
-		var reacting = m.flash>0.
+		var reacting = m.flash>0. or (swing>0. and m.awake and m.p.distance_squared_to(hero)<148.*148.)
 		if attacking or reacting or m.exposure>0.:
 			var fade = .055 if reacting else (.11 if attacking else .29)
 			m.exposure = move_toward(m.exposure,float(attacking or reacting),dt/fade)

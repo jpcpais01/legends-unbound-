@@ -237,7 +237,6 @@ func _draw():
 		shader.set_shader_parameter("threshold_hue",threshold)
 	material.set_shader_parameter("origin",position)
 	material.set_shader_parameter("eye",view.get_center())
-	material.set_shader_parameter("hero_at",hero)
 	material.set_shader_parameter("time_of_day",clock)
 	material.set_shader_parameter("dungeon",float(area==1))
 	material.set_shader_parameter("flare_at",flash_at)
@@ -330,7 +329,7 @@ func _draw():
 	if timing: meter.mark(meter.FX)
 	actors = grove.ordered(world,actors,view,gear.detail)
 	var occupied = []
-	cover.begin(self,view.get_center())
+	cover.begin(self)
 	if timing: meter.mark(meter.ORDER)
 	# Adjacent tufts keep painter order and the original local transform.
 	# Share the sheet, meter sample and transform reset until a layer cuts in.
@@ -1043,7 +1042,7 @@ func control_radius(i):
 
 func draw_controls():
 	var active = stick_id!=-10
-	var center = STICK+bottom_left
+	var center = stick_center()
 	var editing = screen=="controls"
 	var alpha = 1. if active or editing else .81
 	# Scale the large atlas cell without sampling into adjacent plates.

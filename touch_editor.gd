@@ -141,7 +141,7 @@ func draw(a):
 	a.draw_line(Vector2(-a.extra.x,93),Vector2(960+a.extra.x,93),a.BRASS)
 	var heading = "Touch controls" if dragging<0 else NAMES[dragging]+" position"
 	menu.left(a,45,33,heading,23,menu.PAPER,true)
-	var hint = "Drag a control to either side."
+	var hint = "Drag buttons or the resting stick."
 	if dragging>=0:
 		hint = "Keep the touch circles apart." if not blocked else "Touch circles overlap. Release to undo."
 	menu.left(a,45,61,hint,16,Color("ffaf86") if blocked else menu.SOFT)

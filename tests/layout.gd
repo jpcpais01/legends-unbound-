@@ -122,10 +122,14 @@ func run():
 		tap(center+arena.pause_menu.RESUME.get_center())
 		var stick = InputEventScreenTouch.new()
 		stick.index = 1
-		# Press the right rim of the enlarged default stick.
+		# Capture the neutral point, then drag to the right.
 		stick.position = Vector2(188+margin.x,418-margin.y)
 		stick.pressed = true
 		root.push_input(stick,true)
+		var drag = InputEventScreenDrag.new()
+		drag.index = stick.index
+		drag.position = stick.position+Vector2.RIGHT*arena.STICK_TRAVEL
+		root.push_input(drag,true)
 		tap(Vector2(width-97,446)-margin)
 		check(arena.stick.x>.9 and arena.swing>0,"joystick and attack at opposite edges")
 		arena.reset()

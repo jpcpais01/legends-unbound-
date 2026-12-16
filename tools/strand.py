@@ -169,7 +169,7 @@ def terrain(edge,cliff):
     foam+=blend((5-abs(lace-44))/4)*blend(roll+.32)*.45
     sea=mix(sea,'eefce0',foam)
     alpha=np.where(water,236-174*depth,255).astype('u1')
-    # Chamfered chalk courses, deep sea caves and shelves of wet amber
+    # Chamfered chalk courses, broken seams and shelves of wet amber
     # rock. The top and toe both follow projected terrain elevation.
     j,i=np.nonzero(wall)
     d=drop[j,i]
@@ -181,13 +181,21 @@ def terrain(edge,cliff):
     sun=.86-.53*t+.38*r+.36*p+.15*g
     sun+=.16*(d<4)-.33*((d>=4)&(d<9))-.15*(split<3)+.09*(split>25)
     sun+=(fault<3)*.14-(fault>15)*.24
-    hollow=blend((.48+.38*np.cos(slab*.043)+r*.53+p*.20-.46)*4.7)
-    cavity=blend((t-.97+.61*hollow+p*.06)*13)*hollow
-    sun-=cavity*.71
+    # Keep a continuous chalk face. Skylight reaches the shadowed
+    # joints and the sea bounces cool light up the wet lower ledges.
+    wet=blend((t-.58+.09*p+.025*g)/.41)
     palette=np.array([list(bytes.fromhex(c)) for c in
-        '0a1929 112436 233a48 355454 5c655c 886943 a58962 c9a26c e5c788 f2dcac fff4ca'.split()])
-    sea[j,i]=palette[np.clip((sun*10).astype(int),0,10)]
-    sea[water&(height>14)&(drop<height+21)]*=.58
+        '415c61 516865 67736a 827d68 9a865f ad8c60 c19e71 d4b37e e5c788 f2dcac fff4ca'.split()])
+    chalk=palette[np.clip((sun*10).astype(int),0,10)]
+    bounce=blend(.48+.58*r+.39*p+.25*g+.18*(fault<3)-.23*(split<3))
+    ledge=mix('33565c','7eb9a3',bounce)
+    rock=chalk+(ledge-chalk)*(.69*wet[:,None])
+    # Thin broken lines of foam at the foot of the wall, with a soft
+    # contact shadow on the water instead of a uniform dark band.
+    lip=blend((3.5+g*3-(height[j,i]-d))/3)*blend(.48+p*1.6+r)
+    sea[j,i]=rock+(np.array([198,239,210])-rock)*(.62*lip[:,None])
+    shadow=water&(height>14)
+    sea[shadow]*=(1.-.32*blend((height[shadow]+22-drop[shadow])/21))[:,None]
     del shore,foam,depth,reef,lace,drop,height,j,i
     # A serpentine route leads from the tide pools to the priory, then
     # climbs out of the open fields, between the beacon and the sea.

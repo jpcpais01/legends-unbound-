@@ -11,9 +11,7 @@ class Probe extends "res://arena.gd":
 	func wall():
 		var at = hero+wall_offset
 		draw_set_transform_matrix(Transform2D(world.EAST,Vector2.DOWN,at))
-		var opacity = .035 if mode=="covered" else 1.
-		if mode=="covered":
-			cover.mesh(Transform2D(world.EAST,Vector2.DOWN,at),scenery["gate1"],RELIEF)
+		var opacity = cover.tag(cover.region,mode=="covered")
 		draw_mesh(scenery["gate1"],RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 		draw_set_transform(Vector2.ZERO)
 
@@ -32,7 +30,7 @@ class Probe extends "res://arena.gd":
 		draw_rect(Rect2(camera-extra,get_viewport_rect().size),backdrop)
 		material.set_shader_parameter("light_field",blank if mode=="clear" else LIGHT_FIELDS[area])
 		if mode in ["covered","wall","tree","behind_tree"]:
-			cover.begin(self,camera+CENTER)
+			cover.begin(self)
 			cover.layers = 5
 		if mode in ["covered","wall"]:
 			wall()
@@ -89,23 +87,28 @@ func occlusion_frame(mode):
 	var at = Vector2i(a.hero-a.camera)
 	return root.get_texture().get_image().get_region(Rect2i(at-Vector2i(154,200),Vector2i(308,308)))
 
-func contour(plain,covered,subject):
+func check_fade(plain,covered,subject):
 	var wall = await occlusion_frame(plain)
 	var front = await occlusion_frame(covered)
-	a.face += PI*.5
-	var side = await occlusion_frame(covered)
-	var outlined = 0
 	var outside = 0
 	var changed = 0
+	var rim = 0
+	var before = 0.
+	var after = 0.
 	for y in 308:
 		for x in 308:
 			var c = front.get_pixel(x,y)
-			if c!=side.get_pixel(x,y): changed += 1
-			if c==wall.get_pixel(x,y): continue
-			if c.r>.94 and c.g>.76 and c.b<.57: outlined+=1
-			if abs(x-154)>119 or y<40 or y>233: outside+=1
-	print("Contour, outside, pose difference: ",[outlined,outside,changed])
-	check(outlined>35 and changed>160,"the contour behind %s follows the live pose"%subject)
+			var original = wall.get_pixel(x,y)
+			if c==original: continue
+			changed += 1
+			# Fading a near stone can expose a brighter return behind it.
+			# Check the total light over the black backdrop and the old rim color.
+			before += original.get_luminance()
+			after += c.get_luminance()
+			if c.r>.98 and absf(c.g-.91)<.025 and absf(c.b-.56)<.025: rim += 1
+			if abs(x-154)>67 or abs(y-154)>90: outside+=1
+	print(subject," faded pixels, rim, light before and after ",[changed,rim,before,after])
+	check(changed>160 and rim==0 and after<before*.80,"foreground %s fades without a luminous rim"%subject)
 	check(outside==0,"%s beyond the knight stays intact"%subject)
 
 # Stage a real drop behind the red oak at the Shrine of Rain, then
@@ -197,12 +200,10 @@ func run():
 	check(moon.z>moon.x and moon.z>vault_shade.z*1.2,"silver moonlight reaches the knight in Nightfall")
 	var arch = await occlusion_frame("wall")
 	var edge = await occlusion_frame("covered")
-	var ratio = a.cover.result.get_texture().get_image().get_pixel(0,0).g
-	print("Partial gate coverage ",ratio)
-	check(ratio>0. and ratio<=.4 and arch.get_data()==edge.get_data(),"small overlap at the gate leaves the contour off")
+	check(arch.get_data()!=edge.get_data(),"small overlap at the gate fades without a threshold")
 	a.wall_offset = Vector2(94,35)
-	await contour("wall","covered","stone")
-	await contour("tree","behind_tree","bark")
+	await check_fade("wall","covered","stone")
+	await check_fade("tree","behind_tree","bark")
 	a.area = a.world.CITY
 	a.reset()
 	a.face = PI*.5

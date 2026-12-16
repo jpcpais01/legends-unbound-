@@ -653,7 +653,11 @@ func run():
 		if Vector2(rendered.x,-rendered.y).distance_to(a.Arms.xy(a.Arms.project(v,theta)))>.001: valid=false
 	check(valid,"orthographic projection matches the simulation at every degree")
 	var pos = a.hero
-	touch(0,a.STICK+a.bottom_left+Vector2(45,12))
+	touch(0,a.STICK+a.bottom_left)
+	var move_touch = InputEventScreenDrag.new()
+	move_touch.index = 0
+	move_touch.position = a.STICK+a.bottom_left+a.extra+Vector2(45,12)
+	a._input(move_touch)
 	touch(1,a.BUTTONS[0]+a.bottom_right)
 	a._process(.03)
 	check(a.hero.x>pos.x and a.hero.y>pos.y and a.swing>0,"analog movement while attacking")

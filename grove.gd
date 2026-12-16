@@ -477,55 +477,51 @@ func paint(a,m,foreground=false):
 	if m.name=="grass":
 		active_grass(a,m,p,p-a.hero,a.clock)
 		return
+	if m.name=="chest":
+		chests.paint(a,m)
+		return
+	# Pass the same depth code through every stone, tree, railing,
+	# rotating sail and moving gate panel, including their attachments.
+	var opacity = a.cover.tag(m.bounds,foreground)
 	if m.name=="rail":
 		a.draw_set_transform(m.anchor)
-		a.draw_mesh(a.scenery[m.key],a.RELIEF)
+		a.draw_mesh(a.scenery[m.key],a.RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 		a.draw_set_transform(Vector2.ZERO)
 		return
 	var t = a.clock
-	var opacity = 1.
 	var gust = sin(t*2.7-p.x*.014+p.y*.021)+.4*sin(t*5.2-p.x*.032)
-	if (m.name in CIVIC or m.name in HEADLAND or "crown" in m
-			or m.name in ["gate","pillar","watchman","altar","mill","cider"]):
-		# Alpha carries the depth tag, never whole-object opacity.
-		opacity = a.cover.tag(m.bounds,foreground)
-	elif m.name=="chest":
-		chests.paint(a,m)
-		return
-	var measure = foreground and opacity<.99 and m.bounds.intersects(a.cover.region)
 	if m.name=="watchman":
-		a.halo(m.eyes-Vector2(0,38)*m.scale,a.ICE if a.area==1 else a.GOLD,130.,.21+.023*gust)
+		var glow = m.eyes-Vector2(0,38)*m.scale
+		a.halo(glow,a.ICE if a.area==1 else a.GOLD,130.,(.21+.023*gust)*a.cover.detail_alpha(glow,foreground))
 	if m.name=="gate":
-		a.halo(socket(a,m,283.,0.),a.RED if a.area==1 else a.ICE,100.,.27+.05*gust)
+		var glow = socket(a,m,283.,0.)
+		a.halo(glow,a.RED if a.area==1 else a.ICE,100.,(.27+.05*gust)*a.cover.detail_alpha(glow,foreground))
 	if m.key in a.facets:
 		var bob = m.name=="skiff" and not a.gear.reduced_motion
 		var swell = sin(t*1.83+p.x*.03) if bob else 0.
 		var sheet = a.HOUSES if m.name=="cider" else a.HARVEST if m.name=="mill" else (a.HEADLAND if m.name in HEADLAND else a.CIVIC)
 		var frame = Transform2D(swell*.013,p+Vector2(0,swell*2.7)).scaled_local(Vector2.ONE*m.scale)
 		a.draw_set_transform_matrix(frame)
-		if measure: a.cover.mesh(frame,a.facets[m.key],sheet)
 		a.draw_mesh(a.facets[m.key],sheet,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 		if m.key in ["priory","lantern1"]:
-			a.sound.bells.paint(a,m,frame,measure,opacity)
+			a.sound.bells.paint(a,m,opacity)
 	elif m.key in a.scenery:
 		var frame = masonry(m) if facade(m) else Transform2D(0.,p).scaled_local(m.crown if "crown" in m else Vector2.ONE*m.scale)
 		a.draw_set_transform_matrix(frame)
 		var sealed = m.name=="gate" and not a.world.unlocked
 		var mesh = a.scenery["sealed"+m.key.right(1) if sealed else m.key]
-		if measure: a.cover.mesh(frame,mesh,a.RELIEF)
 		a.draw_mesh(mesh,a.RELIEF,Transform2D.IDENTITY,Color(1.,1.,1.,opacity))
 		# The veil touches the front edge of the opening. The soffit
 		# behind it can no longer hide one half of the luminous curtain.
 		if m.name=="gate" and a.world.unlocked:
 			a.draw_texture_rect_region(a.GROVE,Rect2(-61,-247,122,247),bar_source,Color(1.,1.,0.,opacity))
-			if measure: a.cover.panel(frame,a.GROVE,Rect2(-61,-247,122,247),bar_source,Color(1,1,0))
 			if not a.gear.reduced_motion:
 				for i in 26:
 					var u = fposmod(t*(.21+.047*sin(i))+i*.38197,1.)
 					var lift = u*237.
 					var arch = maxf(0.,(lift-165.)/81.6)
 					var dx = (54.-54.*arch*arch)*sin(i*12.+.68*t+u)
-					var glint = Color(a.CREAM,sin(u*PI)*a.cover.detail_alpha(a,frame*Vector2(dx,-lift),foreground))
+					var glint = Color(a.CREAM,sin(u*PI)*a.cover.detail_alpha(frame*Vector2(dx,-lift),foreground))
 					a.draw_rect(Rect2(roundf(dx),-lift,1.4,2.+i%4),glint)
 	else:
 		a.draw_set_transform(p)
@@ -538,7 +534,7 @@ func paint(a,m,foreground=false):
 			var lamp = p+Vector2(-81,-497)*m.scale
 			var turn_view = clampf((p.x-a.camera.x-a.CENTER.x)/1050.,-.76,.76)
 			lamp.x += m.scale*turn_view*(497.*.021-22.*.058)
-			var strength = a.cover.detail_alpha(a,lamp,foreground)
+			var strength = a.cover.detail_alpha(lamp,foreground)
 			a.halo(lamp-Vector2(0,57)*m.scale,a.GOLD,40.,.29*strength)
 			if a.world.lit.size()>=2:
 				var beat = 0. if a.gear.reduced_motion else gust
@@ -555,27 +551,28 @@ func paint(a,m,foreground=false):
 			var lit = a.world.lit.size()>0
 			var glass = p-Vector2(0,178)*m.scale
 			var color = Color("ffe292") if lit else Color("7cd8ff")
-			a.halo(glass,color,102.*m.scale,.37 if lit else .2)
+			a.halo(glass,color,102.*m.scale,(.37 if lit else .2)*a.cover.detail_alpha(glass,foreground))
 			for socket_at in [Vector2(-50,-54),Vector2(50,-116)]:
-				a.halo(p+socket_at*m.scale,a.GOLD,47.*m.scale,.35+.06*gust)
+				var light = p+socket_at*m.scale
+				a.halo(light,a.GOLD,47.*m.scale,(.35+.06*gust)*a.cover.detail_alpha(light,foreground))
 		"mirror","basin","lamp":
 			# Only dim a luminous face when it actually crosses the figure.
 			var focus = p-Vector2(0.,99. if m.name!="basin" else 42.)*m.scale
-			var overlap = 1.-smoothstep(24.,67.,focus.distance_to(a.hero-Vector2(0,55)))
-			Helio.light(a,m,lerpf(1.,.31,overlap) if foreground else 1.)
+			Helio.light(a,m,a.cover.detail_alpha(focus,foreground))
 		"minster","chapel","lantern":
 			if m.key=="lantern1": return
 			var big = m.name=="minster"
 			var h = 294. if big else (170. if m.name=="chapel" else 185.)
 			var glass = p-Vector2(0,h)*m.scale
-			var intensity = .18+.04*gust+.05*a.world.lit.size()
+			var strength = a.cover.detail_alpha(glass,foreground)
+			var intensity = (.18+.04*gust+.05*a.world.lit.size())*strength
 			a.halo(glass,Color("67dcff"),(168. if big else 83.)*m.scale,intensity)
-			a.halo(glass,a.CREAM,(61. if big else 29.)*m.scale,intensity+.07)
+			a.halo(glass,a.CREAM,(61. if big else 29.)*m.scale,intensity+.07*strength)
 			if m.name!="lantern":
 				for side in [-1,1]:
 					var dx = side*(82. if big else 47.)
 					var lamp = p+(World.EAST*dx-Vector2(0,103. if big else 79.))*m.scale
-					a.halo(lamp,a.GOLD,62.,.27+.045*gust)
+					a.halo(lamp,a.GOLD,62.,(.27+.045*gust)*a.cover.detail_alpha(lamp,foreground))
 		"cider":
 			hearth(a,m,foreground)
 		"mill":
@@ -590,12 +587,11 @@ func paint(a,m,foreground=false):
 				var turn = spin+i*PI*.5
 				var frame = plane*Transform2D(turn,Vector2.ZERO).scaled_local(Vector2.ONE*m.scale)
 				a.draw_set_transform_matrix(frame)
-				if measure: a.cover.panel(frame,a.HARVEST,sail[0],sail[1],Color.WHITE)
 				a.draw_texture_rect_region(a.HARVEST,sail[0],sail[1],Color(1,1,1,opacity))
 			# The axle projects out from the wall. The brass cap and
 			# rivets turn with the cloth while the upper rim catches sun.
 			a.draw_set_transform_matrix(plane.scaled_local(Vector2.ONE*m.scale))
-			opacity = a.cover.detail_alpha(a,hub,foreground)
+			opacity = a.cover.detail_alpha(hub,foreground)
 			a.draw_circle(Vector2.ZERO,17.,Color(a.INK,opacity))
 			a.draw_circle(Vector2.ZERO,14.,Color("824635",opacity))
 			a.draw_arc(Vector2.ZERO,14.,2.55,5.51,20,Color(a.GOLD,opacity),2.6)
@@ -612,7 +608,7 @@ func paint(a,m,foreground=false):
 			var q = socket(a,m,108.,13.)-Vector2(5,4)-Vector2(0,sin(3*t)*4)
 			# Keep the marker and lettering out of the head and shoulders
 			# when the shrine is between the player and the camera.
-			var clearance = smoothstep(32.,88.,(q-a.hero+Vector2(0,51)).length())
+			var clearance = a.cover.detail_alpha(q,foreground)
 			if clearance<.02: return
 			c = Color(c,clearance)
 			a.halo(q,c,83.,.51*clearance)
@@ -635,8 +631,9 @@ func paint(a,m,foreground=false):
 		"fire":
 			var q = socket(a,m,36.,0.)
 			if area==1 and a.gear.detail and not a.gear.reduced_motion: insects.moth(a,q)
-			a.halo(q,Color("ff801f"),96.,.41+.065*gust)
-			a.magic.stamp(a,"flame",q,t*20+p.x,Vector2(.55,.79))
+			var strength = a.cover.detail_alpha(q-Vector2(0,22),foreground)
+			a.halo(q,Color("ff801f"),96.,(.41+.065*gust)*strength)
+			a.magic.stamp(a,"flame",q,t*20+p.x,Vector2(.55,.79),0.,strength)
 			# Short-lived sparks lift from the coals into the crosswind.
 			for i in 7:
 				var life = fposmod(t*(.67+i*.057)+p.x*.06+i*.617,1.)
@@ -644,9 +641,9 @@ func paint(a,m,foreground=false):
 				var spark = q+Vector2(drift+12.*sin(i*4.),-life*(73.+6.*i))
 				var heat = (1.-life)*(1.-life)
 				var col = Color("ff6726").lerp(a.CREAM,heat)
-				a.draw_line(spark,spark+Vector2(-gust,2.+heat),Color(col,1.-life),1.+heat)
+				a.draw_line(spark,spark+Vector2(-gust,2.+heat),Color(col,(1.-life)*strength),1.+heat)
 		"watchman":
-			a.halo(m.eyes,a.RED if a.area==1 else a.ICE,28.,.34+.055*gust)
+			a.halo(m.eyes,a.RED if a.area==1 else a.ICE,28.,(.34+.055*gust)*a.cover.detail_alpha(m.eyes,foreground))
 
 # Flues on the near slope, projected with the same footing and parallax
 # as facets.gd. A thin plume drifts along the roof before dispersing.
@@ -660,7 +657,7 @@ func hearth(a,m,front):
 	var screen = start-a.camera
 	if screen.y< -4. or screen.y>640.+a.extra.y: return
 	var time = a.clock+m.p.x*.027
-	var fade = a.cover.detail_alpha(a,start,front)
+	var fade = a.cover.detail_alpha(start,front)
 	for i in 13:
 		var u = fposmod(time*.29+i/13.,1.)
 		var wind = sin(time*1.6-u*5.7)
