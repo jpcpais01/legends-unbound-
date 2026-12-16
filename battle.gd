@@ -58,6 +58,7 @@ var impact_time = -1.
 var impact_load = 0.
 var hero_length = 0
 var hero_start = {}
+var carriage = preload("res://carriage.gd").new()
 var feet = preload("res://footwork.gd").new()
 var litter = preload("res://litter.gd").new()
 var roosts = preload("res://roosts.gd").new()
@@ -242,6 +243,7 @@ func resume_journey():
 		world.checkpoint = world.forecourt()
 	hero = world.checkpoint
 	feet.reset(hero,face)
+	carriage = preload("res://carriage.gd").new()
 	world.last_cell = Vector2i(-1,-1)
 	world.guide(hero)
 	follow(0.)
@@ -276,6 +278,7 @@ func reset(prepared=false):
 	face = 1.08
 	travel_face = face
 	feet.reset(hero,face)
+	carriage = preload("res://carriage.gd").new()
 	velocity = Vector2.ZERO
 	pending = false
 	buffered = -1
@@ -1536,6 +1539,36 @@ func skirt_caches(start):
 		var lift = minf(inward,35.-offset.length())
 		hero = world.move(start,(hero-start)+normal*lift+tangent*slide)
 
+func advance_carry(dt):
+	var item = gear.equipped[0]
+	var danger = swing>0. or dash_time>0. or combat_view>.05 or chain_left>0. or clock<carriage.alert_until
+	carriage.advance(item,feet,dt,danger,wading.depth>.2,gear.reduced_motion)
+	if item%Gear.FAMILIES!=0 or carriage.wrist.x<=.5 or swing>0.:
+		carriage.grit = 0.
+		return
+	var body = upper_pose(stride_name(),feet.phase)
+	carriage.floor_frame(body,hero,feet.stature,face)
+	if danger or gear.reduced_motion or carriage.wrist.x<.985 or feet.speed<18. or absf(feet.turn_lag)>3.:
+		carriage.grit = 0.
+		return
+	# Meter by distance, not frames. Resolve the actual curved point only
+	# when a fleck is due. A paused or turning sword leaves no scatter.
+	carriage.grit += feet.speed*dt
+	if carriage.grit<15.: return
+	carriage.grit -= 15.
+	var held = current_pose(item)
+	var point = held.tip
+	if item==Arms.SABER: point += Arms.project(held.model.x*Arms.CURVE,face)
+	var p = body*Arms.xy(point)
+	if not world.clear_line(hero,p): return
+	if world.wet(p):
+		fx("ripple",p,ICE,.38)
+	else:
+		var stone = sound.paving(self,p)
+		var rear = -Vector2.from_angle(face)
+		var flick = rear*(43. if stone else 19.)+Vector2.UP*(19.+7.*sin(clock*18.))
+		fx("spark",p,Color("ffd685") if stone else Color("be9c72"),.14,1.3,flick)
+
 func advance_hero(input,dt):
 	var speed = gear.movement_speed(wading.depth/wading.MAX_DEPTH)
 	if potions.remaining[potions.HASTE]>0.: speed *= 1.25
@@ -1628,6 +1661,7 @@ func advance_hero(input,dt):
 	feet.advance(hero,hero-start,face,dt,dashing,weight,closing,twist,bend)
 	tracks.advance(world,feet,dt)
 	wading.advance(world.water_depth(hero),hero-start,gear.equipped[2],dt)
+	advance_carry(dt)
 	if pending and progress()>=CONTACT:
 		release_attack()
 		if melee and not world.wet(hero):
@@ -1774,6 +1808,7 @@ func enemy_turn(m,dt):
 	if not m.awake:
 		patrol.tick(self,m,dt)
 		return
+	if distance<225.: carriage.alert_until = clock+.4
 	patrol.alert(dt)
 	m.repath -= dt
 	m.slow -= dt
@@ -2050,6 +2085,7 @@ func _process(elapsed):
 	if stick.length()>.09: v = stick.normalized()*clampf((stick.length()-.09)*1.18,0.,1.)
 	if v.length()>.1: started = true
 	if not started:
+		advance_carry(dt)
 		advance_mobs(dt)
 		return
 	shake = maxf(0,shake-21*dt)

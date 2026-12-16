@@ -17,17 +17,26 @@ const GUARD = [
 const SWING = [11.6,4.6,3.8,5.2,7.6,5.8]
 const SIZE = [.94,.98,1.06,.96,.93,.91]
 const REACH = 31.
+# Lateral position of the point in the Orchard Saber mesh.
+const SABER = preload("res://gear.gd").Weapon.POMMEL
+const CURVE = 9.
 const SPAN = [71.,74.,84.,76.,80.,0.,73.,77.,84.,72.,82.,0.,71.,74.]
 
 class Local:
 	var lead: Vector3
 	var free: Vector3
 	var angles: Vector3
+	var trail = 0.
+	var spread = 0.
+	var balance = Vector2.ZERO
 
 	func blend(from,amount):
 		lead = lead.lerp(from.lead,amount)
 		free = free.lerp(from.free,amount)
 		angles = angles.lerp(from.angles,amount)
+		trail = lerpf(trail,from.trail,amount)
+		spread = lerpf(spread,from.spread,amount)
+		balance = balance.lerp(from.balance,amount)
 
 class Pose:
 	var local: Local
@@ -71,7 +80,7 @@ static func reachable(root,other,goal):
 	var radius = sqrt(maxf(0.,REACH*REACH-root.distance_squared_to(mid)))
 	return mid+(goal-mid).slide(root.direction_to(other)).limit_length(radius)
 
-static func carry(a,k,preview):
+static func carry(a,k,preview,item=-1):
 	var stride = 0. if preview else smoothstep(4.,126.,a.feet.speed)
 	var run = 0. if preview else a.feet.run_mix
 	var beat = 0. if preview else a.feet.phase*TAU
@@ -89,7 +98,8 @@ static func carry(a,k,preview):
 	var off = sin(beat-.12)*a.feet.direction
 	var ahead = maxf(swing,0.)
 	var effort = stride*run
-	var hand = REST[k].lerp(TRAVEL[k],run)
+	var neutral = REST[k].lerp(TRAVEL[k],run)
+	var hand = neutral
 	hand.y += arc*swing+breath*1.1
 	# Trace an arc, passing low beside the hip. The load lags the
 	# reversal through the wrist instead of mirroring the foot exactly.
@@ -120,6 +130,8 @@ static func carry(a,k,preview):
 	local.angles.y -= [.29,.18,.09,.16,.22,.11][k]*run
 	local.angles.y += arc*(.015-.004*run)*sin(beat-lag)*a.feet.direction+.04*breath+.04*stride*sin(beat*2.-lag)
 	local.angles.z += .14*stride*sin(beat-.61)+.055*breath-.17*turn
+	if not preview and item>=0 and "carriage" in a and a.carriage.item==item:
+		a.carriage.apply(local,k,neutral,GUARD[k])
 	return local
 
 static func channel(frame,offset):
@@ -141,7 +153,7 @@ static func sword_motion(a,form,t,twist,rest):
 
 static func motion(a,item,state,t,active,preview,first,next,mix):
 	var k = item%6
-	var rest = carry(a,k,preview)
+	var rest = carry(a,k,preview,item)
 	if not active:
 		if not preview and a.recovery and a.attack_item==item and a.swing<=0.:
 			rest.blend(a.recovery,1.-smoothstep(0.,.14,-a.swing))
@@ -198,7 +210,7 @@ static func pose(a,item,state,t,facing,preview=false):
 		var chest = sword.sample(sword.chest,t)
 		twist = chest.x
 		lean = chest.y
-		result.local = sword_motion(a,sword,t,twist,carry(a,k,preview))
+		result.local = sword_motion(a,sword,t,twist,carry(a,k,preview,item))
 	else:
 		result.local = motion(a,item,state,t,active,preview,first,next,weight)
 	if active and state not in ["cast","draw"]:
@@ -229,6 +241,8 @@ static func pose(a,item,state,t,facing,preview=false):
 		var blend = smoothstep(0.,.15 if sword else .155,t)*(1.-smoothstep(.72,1.,t)) if active else 0.
 		lean = lerpf(gait_lean,lean,blend)
 		twist = lerpf(gait_twist,twist,blend)
+	twist += result.local.balance.x
+	lean += result.local.balance.y
 	var shoulder = Vector3(13.*cos(twist),13.*sin(twist)+lean,70.)
 	var other = Vector3(-shoulder.x,2.*lean-shoulder.y,70.)
 	var local = result.local
@@ -239,12 +253,18 @@ static func pose(a,item,state,t,facing,preview=false):
 	var bank = local.angles.z-PI if k==5 else local.angles.z
 	var forward = Vector3(sin(yaw),cos(yaw),0.)
 	var side = Vector3(forward.y,-forward.x,0.)
-	var axis = forward*cos(elevation)+Vector3.BACK*sin(elevation)
-	var edge = side*cos(bank)+side.cross(axis)*sin(bank)
 	# Keep melee reach in world units. The cross-section and palm
 	# separation follow the smaller rig, including on two-handed grips.
 	var reach_scale = a.feet.stature if k<4 and not preview else 1.
 	var length_scale = SIZE[k]/reach_scale
+	var hand = shoulder+(local.lead-shoulder).limit_length(REACH)
+	if not active and local.trail>.5:
+		var curve = CURVE*SIZE[k] if item==SABER else 0.
+		var pitch_floor = a.carriage.pitch(hand,forward,side,bank,SPAN[item]*length_scale,curve)
+		elevation = lerpf(elevation,pitch_floor,smoothstep(.5,.985,local.trail))
+		local.angles.y = elevation
+	var axis = forward*cos(elevation)+Vector3.BACK*sin(elevation)
+	var edge = side*cos(bank)+side.cross(axis)*sin(bank)
 	result.model = Basis(edge*SIZE[k],axis*length_scale,edge.cross(axis)*SIZE[k])
 	var along = project(axis,facing)
 	var across = project(edge,facing)
@@ -257,13 +277,12 @@ static func pose(a,item,state,t,facing,preview=false):
 	result.rotation = angle
 	result.shaft = along*length_scale
 	result.view = Vector3(roll,pitch,length*length_scale)
-	var hand = shoulder+(local.lead-shoulder).limit_length(REACH)
 	var free = other+(local.free-other).limit_length(REACH)
 	var brace = k in [1,2,3]
 	if brace:
 		var push = smoothstep(.12,.34,t)*(1.-smoothstep(.52,.9,t)) if active else 0.
 		result.spacing = (19.+6.*push) if k==2 else (10. if k==3 else 9.)
-		result.spacing = maxf(8.,result.spacing*reach_scale)
+		result.spacing = maxf(8.,(result.spacing+local.spread)*reach_scale)
 		var offset = axis*(result.spacing*length_scale)
 		hand = reachable(shoulder,other+offset,local.lead)
 		free = hand-offset
