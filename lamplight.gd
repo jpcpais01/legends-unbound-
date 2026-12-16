@@ -161,3 +161,37 @@ func influence(feet:Vector2)->Vector3:
 		cast += offset/maxf(maxf(40.,lamp.w*.75),dist)*strength
 		weight += strength
 	return Vector3(cast.x,cast.y,weight)
+
+# A light has finite support. Intersect one column and one row mask in
+# the shaders to skip lights outside that support. Bits 0..3 are spells,
+# 4..15 fixtures. The two projections include both feet and raised faces.
+const COLS = 16
+const ROWS = 12
+var bins := PackedInt32Array()
+var grid := Vector4.ZERO
+
+func bin_source(lamp: Vector4, bit: int, squash: float):
+	var r := 1. / lamp.z
+	var ground := sqrt(r*r + lamp.w*lamp.w)
+	var raised := lamp.y - lamp.w
+	var top := minf(raised-r/.91, lamp.y-ground/squash)
+	var bottom := maxf(raised+r/.91, lamp.y+ground/squash)
+	# Guard rounding at tile seams. Collapse overhangs into the edge
+	# bins so samples just outside the viewport stay conservative too.
+	var left := clampi(floori((lamp.x-ground-2.-grid.x)*grid.z),0,COLS-1)
+	var right := clampi(floori((lamp.x+ground+2.-grid.x)*grid.z),0,COLS-1)
+	var first := clampi(floori((top-2.-grid.y)*grid.w),0,ROWS-1)
+	var last := clampi(floori((bottom+2.-grid.y)*grid.w),0,ROWS-1)
+	for x in range(left,right+1): bins[x] |= bit
+	for y in range(first,last+1): bins[COLS+y] |= bit
+
+func index_lights(view: Rect2, magic, actors: ShaderMaterial, ground: ShaderMaterial):
+	if count+magic.count==0: return
+	if bins.is_empty(): bins.resize(COLS+ROWS)
+	bins.fill(0)
+	grid = Vector4(view.position.x,view.position.y,COLS/maxf(1.,view.size.x),ROWS/maxf(1.,view.size.y))
+	for i in magic.count: bin_source(magic.lamps[i],1<<i,1.55)
+	for i in count: bin_source(lamps[i],1<<(i+4),1.43)
+	for shader in [actors,ground]:
+		shader.set_shader_parameter(&"light_grid",grid)
+		shader.set_shader_parameter(&"light_bins",bins)

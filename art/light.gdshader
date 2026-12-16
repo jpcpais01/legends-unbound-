@@ -36,13 +36,18 @@ void fragment() {
 	float crest = 0.;
 	if (wave.w > 0.) {
 		vec2 delta = floor(point - wave.xy)*vec2(1.,1.754);
-		float r = length(delta);
-		float gap = r - wave.z;
-		float fringe = max(0.,1. - abs(gap)*.023);
-		float caustic = sin(.21*r - phase*16. + sin(delta.x*.094 + phase*7.) + cos(delta.y*.18));
-		crest = fringe*fringe*wave.w;
-		offset = floor(delta/max(1.,r) * (crest*(3.+caustic*3.)) + .5);
-		crest *= .73+.27*caustic;
+		float inner = max(0.,wave.z-44.);
+		float outer = wave.z+44.;
+		float dist_sq = dot(delta,delta);
+		if (dist_sq>=inner*inner && dist_sq<=outer*outer) {
+			float r = length(delta);
+			float gap = r - wave.z;
+			float fringe = max(0.,1. - abs(gap)*.023);
+			float caustic = sin(.21*r - phase*16. + sin(delta.x*.094 + phase*7.) + cos(delta.y*.18));
+			crest = fringe*fringe*wave.w;
+			offset = floor(delta/max(1.,r) * (crest*(3.+caustic*3.)) + .5);
+			crest *= .73+.27*caustic;
+		}
 	}
 	// Reconstruct painted texel boundaries on the oblique plane.
 	vec2 tc = uv/TEXTURE_PIXEL_SIZE;
@@ -79,6 +84,8 @@ void fragment() {
 		for (int i=0; i<print_count; i++) {
 			vec3 toe = footprints[i];
 			vec2 delta = (point-toe.xy-vec2(11.,10.)*toe.z)*vec2(1.,1.95);
+			float extent = 27.+67.*toe.z;
+			if (toe.z>=.56 || dot(delta,delta)>extent*extent) continue;
 			float r = length(delta);
 			float gap = r-6.-67.*toe.z;
 			float fade = (1.-smoothstep(.15,.56,toe.z))*(1.-smoothstep(2.,21.,abs(gap)));

@@ -14,6 +14,13 @@ var frames = {}
 var strips = {}
 var sprite_pool:Array[Dictionary] = []
 var sprite_index:int = 0
+var sparks: Array[Dictionary] = []
+var labels: Array[Dictionary] = []
+var secondary: Array[Dictionary] = []
+var empty_uv := PackedVector2Array()
+var ink_triangle := PackedColorArray([Color.WHITE,Color.WHITE,Color.WHITE])
+var ink_quad := PackedColorArray([Color.WHITE,Color.WHITE,Color.WHITE,Color.WHITE])
+var quad := PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
 var strip_pool:Array[Dictionary] = []
 var strip_index:int = 0
 var lamps = PackedVector4Array()
@@ -23,6 +30,8 @@ var focus = Vector2.ZERO
 var priority = PackedFloat32Array([0.,0.,0.,0.])
 var wave = Vector4.ZERO
 var wave_color = Vector3.ZERO
+var vine_rays := PackedVector2Array()
+var solar_rays := PackedVector2Array()
 
 func _init():
 	lamps.resize(4)
@@ -34,17 +43,31 @@ func _init():
 			var size = Vector2(b[2],b[3])
 			frames[key].append([Rect2(Vector2(b[0],b[1]),size),Rect2(Vector2(b[4],b[5]),size)])
 
-func light(p,c,r,height,strength):
+	# Store the fan geometry once. A cast still grows, tests current
+	# terrain and follows the hero at full update frequency.
+	for j in 9:
+		for i in 14:
+			var u := i/13.
+			var angle := j*TAU/9.+.31*sin(u*5.)+.047*sin(u*15.+j)
+			vine_rays.append(Vector2.from_angle(angle)*FLOOR_SCALE)
+	for i in 24: solar_rays.append(Vector2.from_angle(i*2.4))
+
+	# Slice immutable art during setup, outside the first swing or tide.
+	for key in ["swell","surf","spin","slash","cleave","rend"]:
+		for index in frames[key].size(): slices(key,index)
+
+func light(p: Vector2,c: Color,r: float,height: float,strength: float):
 	if strength<.03: return
 	# Do not let distant burning grass starve the four lights closest
 	# to the camera. Co-located sparks feed one pool and cast one shadow.
-	var dist = (p-focus).length_squared()
+	var dist := p.distance_squared_to(focus)
+	var merge := minf(32.,r*.31)
 	var score = strength*(.6+minf(r,192.)/240.)/(1.+dist/110000.)
 	var id = count
 	for i in count:
 		var old = lamps[i]
 		var at = Vector2(old.x,old.y)
-		if absf(old.w-height)>36. or at.distance_squared_to(p)>minf(32.,r*.31)**2: continue
+		if absf(old.w-height)>36. or at.distance_squared_to(p)>merge*merge: continue
 		var share = strength/(hues[i].w+strength)
 		var prev = Color(hues[i].x,hues[i].y,hues[i].z)
 		p = at.lerp(p,share)
@@ -66,16 +89,27 @@ func light(p,c,r,height,strength):
 	lamps[id]=Vector4(p.x,p.y,1./r,height)
 	hues[id]=Vector4(c.r,c.g,c.b,strength)
 
-func stamp(a,key,p,index=0,size=Vector2.ONE,rotation=0.,alpha=1.,tint=Color.WHITE):
+func stamp(a,key,p: Vector2,index=0,size: Vector2=Vector2.ONE,rotation: float=0.,alpha: float=1.,tint: Color=Color.WHITE):
 	if alpha<.01 or absf(size.x*size.y)<.001: return
 	var sequence = frames[key]
 	var rects = sequence[posmod(int(index),sequence.size())]
+	if rotation==0. and size.x>0. and size.y>0.:
+		var local: Rect2 = rects[1]
+		var dst := Rect2(p.round()+local.position*size,local.size*size)
+		a.draw_texture_rect_region(SHEET,dst,rects[0],Color(tint,alpha))
+		return
 	a.draw_set_transform(p.round(),rotation,size)
 	a.draw_texture_rect_region(SHEET,rects[1],rects[0],Color(tint,alpha))
 	a.draw_set_transform(Vector2.ZERO)
 
 func queue(actors,key,feet,raise,index,size,rot=0.,alpha=1.):
 	if alpha<=.015: return
+	var sprite := command(actors,key,feet,raise,alpha)
+	sprite.frame = index
+	sprite.size = size
+	sprite.rot = rot
+
+func command(actors: Array,key: String,feet: Vector2,raise: float,alpha: float) -> Dictionary:
 	# These commands live only until the current canvas draw finishes.
 	# Reuse their fields, including the two sort keys set by Depth.
 	if sprite_index==sprite_pool.size(): sprite_pool.append({"k":-2})
@@ -84,11 +118,9 @@ func queue(actors,key,feet,raise,index,size,rot=0.,alpha=1.):
 	sprite.p = feet
 	sprite.key = key
 	sprite.raise = raise
-	sprite.frame = index
-	sprite.size = size
-	sprite.rot = rot
 	sprite.opacity = alpha
 	actors.append(sprite)
+	return sprite
 
 func paint(a,m):
 	var pos = m.p-Vector2(0,m.raise)
@@ -110,7 +142,7 @@ func paint(a,m):
 			var p = m.edge
 			var edge = Color("ff86ac",.86*m.opacity)
 			var base = Color("ac3064",.04*m.opacity)
-			a.draw_polygon(p,PackedColorArray([base,base,edge,edge]))
+			a.draw_primitive(p,PackedColorArray([base,base,edge,edge]),empty_uv,null)
 			a.draw_line(p[2],p[3],Color("fff0d8",m.opacity),2.)
 			a.draw_line(p[0],p[1],Color("ff86ac",m.opacity*.6),1.)
 		"lance": lance(a,m,pos)
@@ -131,7 +163,14 @@ func affliction(actors,target):
 			var size = Vector2(.27,.16+.06*side)*width
 			queue(actors,"ice",foot,0.,side+2,size*growth,side*.4,.92*growth)
 
-func ground_pass(a,actors):
+func ground_pass(a,actors,view: Rect2):
+	sparks.clear()
+	labels.clear()
+	secondary.clear()
+	var spark_view := view.grow(112.)
+	var label_view := view.grow(260.)
+	var body_view := view.grow(340.)
+	var ring_count := 0
 	sprite_index = 0
 	strip_index = 0
 	count = 0
@@ -154,7 +193,21 @@ func ground_pass(a,actors):
 			light(a.hero+Vector2.from_angle(a.attack_dir)*26.,tint,109.,54.,.61*power*power)
 	for f in a.effects:
 		# Sparks and floating numbers are composited after the depth pass.
-		if f.kind=="spark" or f.kind=="text": continue
+		match f.kind:
+			"ripple":
+				if ring_count<a.grove.ripples.size():
+					a.grove.ripples[ring_count] = Vector3(f.p.x,f.p.y,f.life-f.t)
+					ring_count+=1
+				continue
+			"spark":
+				if spark_view.has_point(f.p): sparks.append(f)
+				continue
+			"text":
+				if label_view.has_point(f.p): labels.append(f)
+				continue
+			"ashes","rootburst","upwelling":
+				if body_view.has_point(f.p): secondary.append(f)
+				continue
 		var t = 1.-f.t/f.life
 		match f.kind:
 			"rush","spear": rush(a,actors,f,t)
@@ -203,6 +256,8 @@ func ground_pass(a,actors):
 				var key = "rend" if f.c==a.RED else ("cleave" if f.c==a.ICE else "slash")
 				var height = 51. if f.c==a.RED else 49.
 				sweep(actors,key,f.p+Vector2(0,height),height,rot,scale,side,t*6,1.-smoothstep(.46,1.,t))
+	a.ground.material.set_shader_parameter(&"print_count",ring_count)
+	if ring_count: a.ground.material.set_shader_parameter(&"footprints",a.grove.ripples)
 	# Short, tapered strips connect only consecutive samples of this blade.
 	for i in range(1,a.cut_path.size()):
 		var end = a.cut_path[i]
@@ -216,7 +271,10 @@ func ground_pass(a,actors):
 		var age = a.clock-grass.lit_at
 		if age>0. and grass.p.distance_squared_to(a.hero)<520.*520.:
 			light(grass.p,FIRE,87.,21.,.54*a.grove.intensity(age))
-	for s in a.shots: projectile(a,actors,s)
+	for s in a.shots:
+		# Preserve light selection even when the entire trail and its
+		# projection are outside the frame.
+		projectile(a,actors,s,body_view.has_point(s.p))
 	for mat in [a.material,a.ground.material]:
 		mat.set_shader_parameter("wave",wave)
 		mat.set_shader_parameter("wave_color",wave_color)
@@ -247,9 +305,9 @@ func blade_trail(a,m):
 	var core = Color(color,.015*u)
 	# Separate triangles stay valid during foreshortening and reversal.
 	if absf((right-left).cross(end-left))>.1:
-		a.draw_polygon(PackedVector2Array([left,right,end]),PackedColorArray([core,core,rim]))
+		a.draw_primitive(PackedVector2Array([left,right,end]),PackedColorArray([core,core,rim]),empty_uv,null)
 	if absf((end-left).cross(start-left))>.1:
-		a.draw_polygon(PackedVector2Array([left,end,start]),PackedColorArray([core,rim,rim]))
+		a.draw_primitive(PackedVector2Array([left,end,start]),PackedColorArray([core,rim,rim]),empty_uv,null)
 	a.draw_line(start,end,Color(color,.68*u),2.6,true)
 	a.draw_line(start,end,Color("fffbea",.93*u),1.1,true)
 	a.draw_line(start.lerp(left,.36),end.lerp(right,.36),Color(color,.56*u*u),1.,true)
@@ -264,6 +322,16 @@ func debris(a,actors,foot,h,c,scale,angle,alpha):
 	a.draw_line(shade-Vector2.RIGHT*4.*scale,shade+Vector2.RIGHT*4.*scale,Color("100f22",alpha*.57),3.*scale)
 	queue(actors,"chip",foot,h,c,Vector2.ONE*scale,angle,alpha)
 
+# These small convex faces already have a winding order. Canvas
+# primitives avoid tessellating a general polygon for every fragment.
+func face(a,points: PackedVector2Array,color: Color):
+	if points.size()==3:
+		ink_triangle.fill(color)
+		a.draw_primitive(points,ink_triangle,empty_uv,null)
+	else:
+		ink_quad.fill(color)
+		a.draw_primitive(points,ink_quad,empty_uv,null)
+
 func chip(a,m,pos):
 	var d = Vector2.from_angle(m.rot)*m.size.x
 	var w = d.orthogonal()
@@ -272,30 +340,48 @@ func chip(a,m,pos):
 	var edge = pos+w*3.
 	var core = pos-w*3.-d
 	var c = m.frame
-	a.draw_colored_polygon(PackedVector2Array([base,edge,tip,core]),Color(c.darkened(.68),m.opacity))
-	a.draw_colored_polygon(PackedVector2Array([base,edge,tip]),Color(c,m.opacity))
+	face(a,PackedVector2Array([base,edge,tip,core]),Color(c.darkened(.68),m.opacity))
+	face(a,PackedVector2Array([base,edge,tip]),Color(c,m.opacity))
 	a.draw_line(edge,tip,Color(c.lightened(.72),m.opacity),1.2)
 
 # A luminous thread is split in depth wherever its height or bearing
 # changes. Its width tapers toward the part left behind by the source.
-func thread(actors,p,q,z,h,c,width,alpha):
-	if width<.25 or alpha<.025: return
-	var line = q-p+Vector2.UP*(h-z)
+func thread(actors,p: Vector2,q: Vector2,z: float,h: float,c: Color,width: float,alpha: float,core_width: float=0.,core_alpha: float=0.):
+	var core := core_width>=.25 and core_alpha>=.025
+	if width<.25 or alpha<.025:
+		if not core: return
+		c = Color("da75ff")
+		width = core_width
+		alpha = core_alpha
+		core = false
+	var line := q-p+Vector2.UP*(h-z)
 	if line.length_squared()<.2: return
-	queue(actors,"wisp",(p+q)*.5,(z+h)*.5,c,Vector2(line.length(),width),line.angle(),alpha)
+	var axis := line.normalized()
+	var m := command(actors,"wisp",(p+q)*.5,(z+h)*.5,alpha)
+	m.dir = line*.5+axis*.6
+	m.normal = axis.orthogonal()
+	m.frame = c
+	m.width = width
+	m.core = core_width if core else 0.
+	m.core_alpha = core_alpha
 
 func wisp(a,m,pos):
-	var axis = Vector2.from_angle(m.rot)
-	var d = axis*(m.size.x*.5+.6)
-	var w = axis.orthogonal()*m.size.y
-	var c = m.frame
-	a.draw_line(pos-d,pos+d,Color(c,.18*m.opacity),m.size.y*3.)
-	a.draw_colored_polygon(PackedVector2Array([pos-d,pos+w,pos+d,pos-w]),Color(c,m.opacity))
-	a.draw_line(pos-d,pos+d,Color(c.lightened(.76),m.opacity),1.25)
+	var d: Vector2 = m.dir
+	quad[0] = pos-d
+	quad[2] = pos+d
+	strand(a,pos,m.normal,m.frame,m.width,m.opacity)
+	if m.core>0.: strand(a,pos,m.normal,Color("da75ff"),m.core,m.core_alpha)
+
+func strand(a,pos: Vector2,normal: Vector2,c: Color,width: float,alpha: float):
+	quad[1] = pos+normal*width
+	quad[3] = pos-normal*width
+	a.draw_line(quad[0],quad[2],Color(c,.18*alpha),width*3.)
+	face(a,quad,Color(c,alpha))
+	a.draw_line(quad[0],quad[2],Color(c.lightened(.76),alpha),1.25)
 
 # Branching fault lines converge on the hot seam before it opens.
 # Keep the plan fixed through the transition from fuse to detonation.
-func fissure(a,p,axis,span,charge,fade):
+func fault_path(a,p,axis,span):
 	var path = PackedVector2Array([p])
 	for i in range(1,10):
 		var u = i/9.
@@ -303,6 +389,9 @@ func fissure(a,p,axis,span,charge,fade):
 		var q = p+dir*span*u*FLOOR_SCALE
 		if not a.world.walkable(q) or a.world.wet(q): break
 		path.append(q)
+	return path
+
+func fissure(a,path: PackedVector2Array,charge,fade):
 	if path.size()<2: return
 	a.draw_polyline(path,Color("230e23",fade),5.)
 	a.draw_polyline(path,Color("fa4315",fade),2.6)
@@ -318,13 +407,20 @@ func field(a,actors,f,t):
 		vortex(a,actors,f,t,bursting,fade)
 		return
 	var charge = 1. if bursting else sqrt(t)
+	if not f.has(&"vents"):
+		f.vents = []
+		for i in 9:
+			var dir = Vector2.from_angle(i*TAU/9.+.17*sin(i*8.4))
+			var span = f.extra*(.92+.19*cos(i*2.7))
+			var point = f.p+dir*FLOOR_SCALE*span*(.56+.26*sin(i*4.3))
+			f.vents.append([dir,point,fault_path(a,f.p,dir,span),a.world.walkable(point),a.world.wet(point)])
 	for i in 9:
-		var axis = Vector2.from_angle(i*TAU/9.+.17*sin(i*8.4))
-		var span = f.extra*(.92+.19*cos(i*2.7))
-		fissure(a,f.p,axis,span,charge,fade)
-		var vent = f.p+axis*FLOOR_SCALE*span*(.56+.26*sin(i*4.3))
-		if not a.world.walkable(vent): continue
-		if a.world.wet(vent):
+		var plan: Array = f.vents[i]
+		fissure(a,plan[2],charge,fade)
+		if not plan[3]: continue
+		var axis: Vector2 = plan[0]
+		var vent: Vector2 = plan[1]
+		if plan[4]:
 			if bursting: splash(a,vent,t,1.15,true)
 			continue
 		if not bursting:
@@ -407,7 +503,7 @@ func lancet(a,m,base):
 	for i in 8:
 		var c = light_color if i%2 else (Color("9c4527") if m.key=="guard" else Color("42229c"))
 		var pane = PackedVector2Array([center,rim[i],rim[i+1]])
-		a.draw_colored_polygon(pane,Color(c,(.41+.36*shine)*m.opacity))
+		face(a,pane,Color(c,(.41+.36*shine)*m.opacity))
 		a.draw_line(center,rim[i],Color("f6ddff",m.opacity*.57),1.)
 	a.draw_polyline(rim,Color("2a1e4c",m.opacity*.72),4.3)
 	a.draw_polyline(rim,edge,1.55)
@@ -443,7 +539,7 @@ func shoot(a,p,seed,growth,fade):
 			var q = stem[i]
 			var tip = q+Vector2(side*(8.+.8*i),-7.+3.*sin(seed+i))*growth
 			var mid = q.lerp(tip,.47)
-			a.draw_colored_polygon(PackedVector2Array([q,mid+Vector2.UP*4.*growth,tip,mid+Vector2.DOWN*3.*growth]),Color("51d988",fade))
+			face(a,PackedVector2Array([q,mid+Vector2.UP*4.*growth,tip,mid+Vector2.DOWN*3.*growth]),Color("51d988",fade))
 			a.draw_line(q,tip,Color("ebef9a",fade),1.)
 		if side==1 and growth>.42:
 			# Small amber flowers unfurl on the tips of the briar.
@@ -463,12 +559,10 @@ func bind(a,actors,f,t):
 	var extent = f.extra*(.08+.83*(1.-pow(1.-t,4)))
 	for j in 9:
 		var path = PackedVector2Array()
-		var angle = j*TAU/9.
 		var length = extent*(.86+.13*cos(j*13.))
 		for i in 14:
 			var u = i/13.
-			var v = Vector2.from_angle(angle+.31*sin(u*5.)+.047*sin(u*15.+j))
-			var point = f.p+v*Vector2(1.,.57)*(length*u)
+			var point = f.p+vine_rays[j*14+i]*(length*u)
 			if not a.world.walkable(point): break
 			path.append(point)
 		if path.size()<4: continue
@@ -494,7 +588,7 @@ func bind(a,actors,f,t):
 				var tip = rootlet+bud*(9.+3.*sin(i*4.))*growth
 				var ridge = rootlet.lerp(tip,.42)
 				var w = bud.orthogonal()*3.*growth
-				a.draw_colored_polygon(PackedVector2Array([rootlet,ridge-w,tip,ridge+w]),Color("79dc71",fade))
+				face(a,PackedVector2Array([rootlet,ridge-w,tip,ridge+w]),Color("79dc71",fade))
 				a.draw_line(ridge,tip,Color("f9f09c",fade),1.2)
 			queue(actors,"briar",root,0.,j,Vector2.ONE*growth,0.,fade)
 			if j%3==0: light(root,f.c,120.,18.,fade*.45)
@@ -546,9 +640,10 @@ func rush(a,actors,f,t):
 			var start = f.p+v*head-Vector2.DOWN*crest
 			var reach = point-start
 			var discharge = PackedVector2Array([start])
+			var normal = reach.normalized().orthogonal()
 			for j in range(1,8):
 				var kink = sin(j*8.79+i+floorf(t*17.)*1.61)*8.
-				discharge.append(start+reach*j/8.+reach.normalized().orthogonal()*kink)
+				discharge.append(start+reach*j/8.+normal*kink)
 			discharge.append(point)
 			actors.append({"k":-6,"p":point,"path":discharge,"fade":1.-smoothstep(.13,.47,age)})
 		# Fragments are flung sideways by the passing bow wave.
@@ -571,7 +666,10 @@ func rush(a,actors,f,t):
 		if length>1.:
 			queue(actors,"blaze" if fire else "pierce",tip,crest,t*18,Vector2(length/101.,1.03),f.extra[0],fade)
 
-func frost(a,actors,f,t):
+# Ice roots and walls don't move during the cast. Keep the terrain
+# queries on the effect, but update the silhouette near moving enemies.
+func frost_plan(a,f):
+	f.crystals = []
 	for i in 11:
 		var angle = f.extra+i*TAU/11.
 		var v = Vector2.from_angle(angle)
@@ -580,14 +678,25 @@ func frost(a,actors,f,t):
 		var spread = (.43 if i%2 else .82) if bloom else 1.
 		var p = f.p+v*Vector2(158.,112.)*spread*(1.+.12*sin(i*7.1))
 		if not a.world.clear_line(f.p,p): continue
-		var age = t-(.14*spread if bloom else .076*(1.-cos(angle-f.extra)))
+		var delay = .14*spread if bloom else .076*(1.-cos(angle-f.extra))
+		var scale = (.67+.21*sin(i*14.)+.16*cos(angle-f.extra))*(1.-.38*maxf(0.,v.y))
+		f.crystals.append([i,p,v,delay,scale,a.world.wet(p)])
+
+func frost(a,actors,f,t):
+	if not f.has(&"crystals"): frost_plan(a,f)
+	var bloom = f.kind=="bloom"
+	for crystal: Array in f.crystals:
+		var age: float = t-crystal[3]
 		if age<=0.: continue
+		var i: int = crystal[0]
+		var p: Vector2 = crystal[1]
+		var v: Vector2 = crystal[2]
 		var height = smoothstep(0.,.14,age)*(1.-smoothstep(.5,.82,age))
 		var opacity = 1.-smoothstep(.48,.78,age)
-		if a.world.wet(p): splash(a,p,age*1.9,.86,false)
+		if crystal[5]: splash(a,p,age*1.9,.86,false)
 		# Leave a low pocket at a fighter's boots so the hit reads through
 		# the advancing teeth, even when a crystal erupts in the same lane.
-		var z = (.67+.21*sin(i*14.)+.16*cos(angle-f.extra))*(1.-.38*maxf(0.,v.y))
+		var z: float = crystal[4]
 		for target in a.mobs:
 			if target.hp<=0.: continue
 			var offset = p-target.p
@@ -595,7 +704,7 @@ func frost(a,actors,f,t):
 			z *= lerpf(.44,1.,smoothstep(12.,47.,clearance))
 		if bloom: z*=.56 if i%2 else 1.22
 		var lean = v.x*(.47 if bloom else .17)*height
-		if not a.world.wet(p):
+		if not crystal[5] and opacity>0.:
 			# The frozen seam reaches each point before the shaft rises.
 			var seam = PackedVector2Array()
 			for j in 7:
@@ -605,11 +714,12 @@ func frost(a,actors,f,t):
 			a.draw_polyline(seam,Color("193a63",opacity*.84),3.)
 			a.draw_polyline(seam,Color("95edff",opacity*.59),1.)
 		stamp(a,"crack",p,0,Vector2.ONE*z,0.,1.-t)
-		a.shadow(p,24.*z*height)
-		var ice = frames.ice[i%frames.ice.size()]
-		a.draw_set_transform_matrix(a.shadow_plane(p).rotated_local(lean).scaled_local(Vector2(z,z*height)))
-		a.draw_texture_rect_region(SHEET,ice[1],ice[0],Color("101328",opacity*.42))
-		a.draw_set_transform(Vector2.ZERO)
+		if height>0.: a.shadow(p,24.*z*height)
+		if opacity>0.:
+			var ice = frames.ice[i%frames.ice.size()]
+			a.draw_set_transform_matrix(a.shadow_plane(p).rotated_local(lean).scaled_local(Vector2(z,z*height)))
+			a.draw_texture_rect_region(SHEET,ice[1],ice[0],Color("101328",opacity*.42))
+			a.draw_set_transform(Vector2.ZERO)
 		if i%3==0: light(p,FROST,149.,38.,height*.64)
 		queue(actors,"ice",p,0.,i,Vector2(z,z*height),lean,opacity)
 		# Shatter on the way down. Smaller fragments outrun the
@@ -701,11 +811,6 @@ func sweep(actors,key,center,height,angle,scale,side,frame,opacity):
 	var raised = plane.translated(Vector2.UP*height)
 	project_strips(actors,slices(key,frame),plane,raised,opacity)
 
-func ribbon(a,m):
-	a.draw_set_transform_matrix(m.pose)
-	a.draw_texture_rect_region(SHEET,m.dst,m.src,Color(Color.WHITE,m.opacity))
-	a.draw_set_transform(Vector2.ZERO)
-
 func ritual(a,actors,f,t):
 	var solar = f.kind=="solar"
 	var tidal = f.kind=="tide"
@@ -740,14 +845,14 @@ func ritual(a,actors,f,t):
 				var foot = f.p+axis*FLOOR_SCALE*r*(.22+.77*u)
 				var lift = maxf(0.,u*u*132.*sin(t*PI)+8.*sin(j*3.8+t*4.))
 				if j:
-					thread(actors,last,foot,height,lift,Color("6115ba"),7.*sin(u*PI),fade*.67)
-					thread(actors,last,foot,height,lift,Color("da75ff"),2.8*sin(u*PI),fade)
+					var taper := sin(u*PI)
+					thread(actors,last,foot,height,lift,Color("6115ba"),7.*taper,fade*.67,2.8*taper,fade)
 				if j%4==2:
 					debris(a,actors,foot,lift+8.,Color("c893fa"),1.1,u*7.+t*12.,fade)
 				last = foot
 				height = lift
 	for i in 24:
-		var axis = Vector2.from_angle(i*2.4)
+		var axis := solar_rays[i]
 		var unit = axis*FLOOR_SCALE
 		var point = f.p+unit*r*(.92+.08*cos(i*3.7))
 		if i<3: light(point,c,149.,45.,fade*.73)
@@ -805,7 +910,7 @@ func fan(actors,item,foot,release,t):
 		var base = foot+dir*reach*t*t*.63
 		thread(actors,base,tip,release[1],release[1],c,3.8-2.*t,1.-t*t)
 
-func projectile(a,actors,s):
+func projectile(a,actors,s,visible=true):
 	var age = 2.1-s.t
 	var v = s.v.normalized()
 	var p = s.p
@@ -824,11 +929,14 @@ func projectile(a,actors,s):
 	var lift = lerpf(s.lift,40.,smoothstep(0.,.16,age))
 	var scale = .68 if s.enemy else (.8 if arrow else .73)
 	# Grow the tail behind the moving head. No streak through the caster.
-	var travel = age*s.v.length()
+	if not visible:
+		light(p,color,76.,lift,.51 if s.enemy else .56)
+		return
+	var speed = s.v.length()
+	var travel = age*speed
 	var size = Vector2(minf(scale,.074+travel/98.),scale)
 	if not s.enemy and travel>12.:
 		# Leave each spark at the height the shot had when it passed.
-		var speed = s.v.length()
 		for j in 4:
 			var u = fposmod(age*speed/105.+j*.25+s.lane*.43,1.)
 			var lag = 12.+105.*u
@@ -909,7 +1017,7 @@ func splinters(a,f,t):
 		var d = twist*scale*(5. if material==1 else 3.)
 		var w = twist.orthogonal()*1.8*scale
 		var chip = PackedVector2Array([p-d,p+w,p+d,p-w])
-		a.draw_colored_polygon(chip,Color(base,fade))
+		face(a,chip,Color(base,fade))
 		a.draw_line(p-d,p+w,Color("fff7db",fade),1.)
 		if material==2: a.draw_line(p,p-v*16.*fade,Color(base,fade*.84),1.5)
 
@@ -948,11 +1056,13 @@ func chain(a,actors,f,t):
 	var phase = floorf(t*6.)
 	var n = delta.normalized().orthogonal()
 	var path = PackedVector2Array()
-	var steps = clampi(int(delta.length()/10.),7,25)
+	var length = delta.length()
+	var amplitude = minf(13.,length*.11)
+	var steps = clampi(int(length/10.),7,25)
 	for i in steps+1:
 		var u = float(i)/steps
 		var jitter = sin(i*8.46+phase*2.7)+.63*sin(i*2.29-phase)
-		var point = source+delta*u+n*jitter*sin(PI*u)*minf(13.,delta.length()*.11)
+		var point = source+delta*u+n*jitter*sin(PI*u)*amplitude
 		path.append(point)
 		if i%6==3 and i+2<steps and t<.67:
 			var dir = n.rotated(.23+.35*jitter)*(-1. if jitter<0. else 1.)
@@ -982,8 +1092,9 @@ func blossom(a,actors,f,t):
 		var width = (7.+14.*bloom)*(1.-.86*t)
 		var left = point_a-dir*width*maxf(.04,sin(PI*u))
 		var right = point_b-dir.rotated(2.64/28.)*width*maxf(.04,sin(PI*(u+1./28.)))
-		actors.append({"k":-2,"key":"petal_edge","p":point,"raise":h,
-				"edge":PackedVector2Array([left,right,point_b,point_a]),"opacity":fade*sin(PI*(u+.5/28.))})
+		if fade>0.:
+			var edge := command(actors,"petal_edge",point,h,fade*sin(PI*(u+.5/28.)))
+			edge.edge = PackedVector2Array([left,right,point_b,point_a])
 		var spin = sin(i*17.2)
 		var foot = f.p+dir.rotated(.57*t)*(reach*(.68+.37*spin)+26.*t)
 		var lift = h*(1.-t)+sin(t*PI)*(54.+32.*cos(i*13.8))
@@ -1021,8 +1132,9 @@ func contact(a,f):
 	match f.kind:
 		"spark":
 			var size = maxf(1.,roundf(f.extra*.58*fade))
-			var point = f.p+Vector2.DOWN*270.*pow(t*f.life,2)
-			var motion = (f.v+Vector2.DOWN*540.*t*f.life)*.033*fade
+			var age: float = t*f.life
+			var point = f.p+Vector2.DOWN*(270.*age*age)
+			var motion = (f.v+Vector2.DOWN*(540.*age))*.033*fade
 			a.draw_line(point-motion,point,Color(f.c,minf(1.,fade*2.)),size)
 		"impact":
 			splinters(a,f,t)
@@ -1096,8 +1208,8 @@ func petal(a,m,pos):
 	var tip = pos+d*6.
 	var high = pos+d*2.+w*3.
 	var low = pos+d*2.-w*3.
-	a.draw_colored_polygon(PackedVector2Array([heel,high,tip,low]),Color("b23b70",m.opacity))
-	a.draw_colored_polygon(PackedVector2Array([heel,high,tip]),Color(m.frame,m.opacity))
+	face(a,PackedVector2Array([heel,high,tip,low]),Color("b23b70",m.opacity))
+	face(a,PackedVector2Array([heel,high,tip]),Color(m.frame,m.opacity))
 	a.draw_line(high,tip,Color("fff6df",m.opacity),1.2)
 
 # A split, gilt arrowhead above the travelling flame.
@@ -1108,6 +1220,6 @@ func lance(a,m,pos):
 		var barb = pos-axis*24.+crossbar*8.*side
 		var notch = pos-axis*16.
 		var wing = PackedVector2Array([barb,pos,notch])
-		a.draw_colored_polygon(wing,Color("ffb334" if side<0 else "aa481b",m.opacity))
+		face(a,wing,Color("ffb334" if side<0 else "aa481b",m.opacity))
 		a.draw_line(barb,pos,Color("fff8ae",m.opacity),1.6)
 	a.draw_line(pos-axis*37.,pos,Color("fffce0",m.opacity),2.)

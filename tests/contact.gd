@@ -37,7 +37,6 @@ func measure_reach(fps):
 				a.face = dir.angle()+PI
 				a.feet.reset(a.hero,a.face)
 				a.cooldown.fill(0.)
-				a.frozen = 0.
 				a.swing = -1.
 				a.combo = beat
 				a.chain_left = 1.

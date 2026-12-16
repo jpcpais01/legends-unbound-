@@ -353,7 +353,6 @@ func check_battlefield():
 				for phase in 3:
 					a.cooldown.fill(0.)
 					a.swing = 0.
-					a.frozen = 0.
 					a.velocity = Vector2.ZERO
 					a.hero = Vector2(480,293)
 					a.face = row*TAU/16.
@@ -454,7 +453,6 @@ func check_attack_motion():
 	a.gear.equipped[0] = 2
 	for row in 16:
 		a.swing = 0.
-		a.frozen = 0.
 		a.cooldown.fill(0.)
 		a.hero = Vector2(480,293)
 		a.face = TAU*row/16.

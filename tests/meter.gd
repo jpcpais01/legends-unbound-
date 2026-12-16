@@ -40,6 +40,7 @@ func run():
 	await capture("meter-detail",14)
 	print("Average ms ",meter.frame_ms,"  Rows ",meter.rows,"  Main ",meter.gpu_world,"  Cast ",meter.gpu_cast)
 	check(meter.mode==2 and meter.history.size()>5 and meter.frame_ms>0. and meter.p95>0.,"live frame intervals and percentiles")
+	check(meter.peak_ms>=meter.p95 and meter.late_frames<=meter.history.size(),"isolated frame spikes remain visible above P95")
 	check(meter.rows[meter.SIM]>0. and meter.rows[meter.FIGURES]>0. and meter.rows[meter.HUD]>0. and meter.rows[meter.GRASS]>0.,"CPU time in simulation, character, HUD and grass passes")
 	check(meter.gpu_label(0.)=="—" and meter.gpu_label(-1.)=="—","no fabricated GPU times when queries unavailable")
 	a.change_screen("pause")

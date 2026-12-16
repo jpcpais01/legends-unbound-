@@ -6,7 +6,7 @@ const PLACES = ["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starf
 const TABS = ["Audio","Graphics"]
 const MIX = ["Music","Sound effects","Ambience","Steps & armor"]
 const VIDEO = ["World detail","Frame limit","Camera shake","Motion","Performance"]
-const CHOICES = [["Light","Full"],["30 FPS","60 FPS"],["Off","Low","Full"],["Full","Reduced","Still"],["Off","FPS","Detail"]]
+const CHOICES = [["Light","Full"],["30 FPS","60 FPS","Native"],["Off","Low","Full"],["Full","Reduced","Still"],["Off","FPS","Detail"]]
 const HOME = Rect2(78,425,142,54)
 const MAP = Rect2(232,425,142,54)
 const GEAR = Rect2(386,425,142,54)
@@ -48,13 +48,13 @@ func finish(a,preview=false):
 	a.queue_redraw()
 
 func graph_value(g,i):
-	return [int(g.detail),int(g.frame_cap==60),g.camera_shake,g.motion_mode(),g.meter_mode][i]
+	return [int(g.detail),g.FRAME_LIMITS.find(g.frame_cap),g.camera_shake,g.motion_mode(),g.meter_mode][i]
 
 func graphics(a,i,value):
 	match i:
 		0: a.gear.detail = value==1
 		1:
-			a.gear.frame_cap = [30,60][value]
+			a.gear.frame_cap = a.gear.FRAME_LIMITS[value]
 			Engine.max_fps = a.gear.frame_cap
 		2: a.gear.camera_shake = value
 		3: a.gear.set_motion(value)

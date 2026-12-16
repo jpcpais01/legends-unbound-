@@ -10,6 +10,7 @@ uniform sampler2D livery : source_color, filter_nearest, repeat_disable;
 uniform sampler2D relief_sheet : source_color, filter_linear, repeat_disable;
 uniform vec2 eye;
 uniform vec2 south;
+uniform vec2 magic_texel;
 varying vec3 relief;
 varying float canopy_depth;
 varying float receiver_height;
@@ -26,6 +27,14 @@ uniform float dungeon = 0.0;
 uniform float pulse = 0.0;
 uniform vec2 flare_at;
 uniform vec3 flare_color;
+
+float impact_light(vec2 point) {
+	if (pulse<=0.) return 0.;
+	vec2 offset = point-flare_at;
+	float d = dot(offset,offset);
+	return d<27778. ? pulse*max(0.,1.-sqrt(d)*.006) : 0.;
+}
+
 varying vec4 tint;
 varying vec2 world;
 
@@ -101,7 +110,7 @@ vec3 shade_actor(vec3 base, vec2 finish, vec2 normal, float height) {
 		col += vec3(1.,.41,.10)*fire*(.29+.68*face+.93*fire_edge);
 	}
 	// Local light stays visible under tree cover, including on the dark rim.
-	float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
+	float flare = impact_light(world);
 	// A polished facet responds with a narrow specular lobe to passing
 	// projectiles. Cloth absorbs more of the spill and holds its dye.
 	vec3 local_light = radiance(world,1.,normal);
@@ -225,7 +234,9 @@ void vertex() {
 	}
 	// Project each textured return around its own wall seam. Lock the
 	// footings to baked steps and contact shadows as the camera travels.
-	if (abs(COLOR.r-210./255.)<.003 && (abs(TEXTURE_PIXEL_SIZE.x-1./1024.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./2048.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./1920.)<.000001)) {
+	if (all(lessThan(abs(TEXTURE_PIXEL_SIZE-magic_texel),vec2(.0000001)))) {
+		relief.x = 11.;
+	} else if (abs(COLOR.r-210./255.)<.003 && (abs(TEXTURE_PIXEL_SIZE.x-1./1024.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./2048.)<.000001 || abs(TEXTURE_PIXEL_SIZE.x-1./1920.)<.000001)) {
 		float turn = clamp((MODEL_MATRIX[3].x-origin.x-eye.x)/1050.,-.76,.76);
 		float lift = COLOR.b*1150.;
 		receiver_height = lift*MODEL_MATRIX[1].y;
@@ -342,34 +353,38 @@ vec2 facade_uv(vec2 uv, vec2 pixel) {
 void fragment() {
 	if (textureSize(TEXTURE,0).x == 1200) {
 		vec4 code = texture(TEXTURE,UV);
-		vec2 px = TEXTURE_PIXEL_SIZE;
-		vec4 left = texture(TEXTURE,UV-vec2(px.x,0.));
-		vec4 right = texture(TEXTURE,UV+vec2(px.x,0.));
-		vec4 above = texture(TEXTURE,UV-vec2(0.,px.y));
-		vec4 below = texture(TEXTURE,UV+vec2(0.,px.y));
-		vec4 neighbors = vec4(left.a,right.a,above.a,below.a);
 		if (tint.r<.001) {
 			if (code.a<.5) discard;
 			vec3 env = texture(light_field,(plan(world)-map_origin)/map_span).rgb;
-			float sun = sky_field(world,time_of_day).x;
-			vec3 incident = radiance(world,0.,vec2(0.));
-			incident += fixture_light(world,0.,vec2(0.));
-			float spill = max(incident.r,max(incident.g,incident.b))+env.b+pulse*max(0.,1.-length(world-flare_at)*.006);
-			// A nearby lamp can add its own short shadow without rotating
-			// the entire solar silhouette away from the surrounding trees.
-			float solar = cast_weight(sun)*(1.-env.r);
-			float lamp_weight = .36*min(1.,spill);
-			float weight = tint.b>.5 ? lamp_weight : solar;
+			// Each silhouette receives one projection. Only a secondary
+			// shadow needs the local lamps, only a primary one needs sky.
+			float weight;
+			if (tint.b>.5) {
+				vec3 incident = radiance(world,0.,vec2(0.));
+				incident += fixture_light(world,0.,vec2(0.));
+				float spill = max(incident.r,max(incident.g,incident.b))+env.b+impact_light(world);
+				weight = .36*min(1.,spill);
+			} else {
+				weight = cast_weight(sky_field(world,time_of_day).x)*(1.-env.r);
+			}
 			COLOR = vec4(.035,.043,.095,weight*tint.a/.34);
 		} else {
 			bool ink = code.a<.5;
-			if (ink && dot(neighbors,vec4(1.))<.5) discard;
 			bool split = tint.a>.79 && tint.a<.91;
 			float h = max(0.,pivot_y-world.y);
+			// Reject the other four depth layers before fetching neighbors.
+			// The central layer alone owns the one-pixel exterior outline.
 			if (split) {
 				float slice = ink ? 2. : pose_slice(code.b,h);
 				if (abs(tint.a-(.81+.02*slice))>.009) discard;
 			}
+			vec2 px = TEXTURE_PIXEL_SIZE;
+			vec4 left = texture(TEXTURE,UV-vec2(px.x,0.));
+			vec4 right = texture(TEXTURE,UV+vec2(px.x,0.));
+			vec4 above = texture(TEXTURE,UV-vec2(0.,px.y));
+			vec4 below = texture(TEXTURE,UV+vec2(0.,px.y));
+			vec4 neighbors = vec4(left.a,right.a,above.a,below.a);
+			if (ink && dot(neighbors,vec4(1.))<.5) discard;
 			int ramp = clamp(int(code.r*10.+.5),0,8);
 			int tone = clamp(int(code.g*7.+.5),0,6);
 			vec3 base = ink ? vec3(.035,.035,.071) : texelFetch(livery,ivec2(tone,ramp),0).rgb;
@@ -453,7 +468,7 @@ void fragment() {
 		vec3 c;
 		if (kind<3. || kind==4.) c = masonry_light(base,world,receiver_height,13.);
 		else c = skylight(base,world,time_of_day,dungeon);
-		vec3 lamps_here = fixture_light(world,1.,n)+radiance(world,1.,n)+flare_color*pulse*max(0.,1.-length(world-flare_at)*.006);
+		vec3 lamps_here = fixture_light(world,1.,n)+radiance(world,1.,n)+flare_color*impact_light(world);
 		c += lamps_here*(.17+.59*base);
 		if (kind==3.) {
 			float drift = sin(time_of_day*1.7+world.x*.046+world.y*.022);
@@ -473,6 +488,11 @@ void fragment() {
 			c += vec3(1.,.48,.13)*torch*(.38+.08*glimmer)*(.12+base);
 		}
 		COLOR = foreground(vec4(c,stone.a));
+	}
+	else if (relief.x==11.) {
+		// Self-lit spell art shares the width of the civic atlas. Use
+		// the authored color and opacity, never the masonry cover tags.
+		COLOR = texture(TEXTURE,UV)*tint;
 	}
 	else if (relief.x==10.) {
 		// The summoned Vespers bell retains its relief under the spell light.
@@ -501,7 +521,7 @@ void fragment() {
 		float gleam = sin(world.x*.027-world.y*.019+time_of_day*.68);
 		c += amber*vec3(1.,.71,.31)*(.08+.21*smoothstep(.86,1.,gleam));
 		c += enamel*vec3(.21,.76,1.)*(.09+.18*smoothstep(.88,1.,-gleam));
-		float flash = pulse*max(0.,1.-length(world-flare_at)*.006);
+		float flash = impact_light(world);
 		c += (.18+.22*base)*fixture_light(world,1.,vec2(0.,.26));
 		c += (.17+.59*base)*(radiance(world,1.,vec2(0.,.26))+flare_color*flash);
 		vec3 excess = max(c-.75,vec3(0.));
@@ -532,7 +552,7 @@ void fragment() {
 			// The shortest shoots pick up the soil colour at their heel.
 			if (!meadow) leaf.a *= 1.-.78*smoothstep(-5.,3.,root);
 		}
-		float flare = max(0.,1.-length(world-flare_at)*.006)*pulse;
+		float flare = impact_light(world);
 		if (grass) {
 			vec3 lit = leaf.rgb*blade_gain+blade_fill;
 			vec3 excess = max(lit-.81,vec3(0.));

@@ -23,7 +23,6 @@ func stage(item,angle,beat):
 	a.effects.clear()
 	a.cut_path.clear()
 	a.cooldown.fill(0.)
-	a.frozen = 0.
 	a.swing = -1.
 	a.chain_left = 1.
 	a.combo = beat
@@ -42,7 +41,9 @@ func swing(fps):
 	var hits = 0
 	var early = false
 	while a.progress()<.56:
+		var before = a.clock
 		a._process(1./fps)
+		if not is_equal_approx(a.clock-before,1./fps): return false
 		if a.pending and a.touched: early = true
 	for f in a.effects:
 		if f.kind=="text": hits += 1

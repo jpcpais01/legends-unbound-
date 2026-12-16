@@ -16,7 +16,7 @@ const SUN_CAST = Vector2(.38,.38)
 const EAST = Vector2(1.,-.625)
 const SOUTH = Vector2(.8125,.75)
 const PLANE = Transform2D(EAST,SOUTH,START-EAST*START.x-SOUTH*START.y)
-var inverse = PLANE.affine_inverse()
+var inverse := PLANE.affine_inverse()
 var pass_at = PLANE*Vector2(3000,650)
 var trailhead = PLANE*Vector2(3000,438)
 const ORIGIN = Vector2(-416,-336)
@@ -26,7 +26,7 @@ var atlas
 var regions
 var data = {}
 var area = -1
-var nav = AStarGrid2D.new()
+var nav := AStarGrid2D.new()
 var pinned = Vector2.INF
 var lit = []
 var opened = []
@@ -204,16 +204,16 @@ func choose_route(p,here):
 	guide(here)
 	return true
 
-func cell(p):
+func cell(p: Vector2) -> Vector2i:
 	return Vector2i(((inverse*p-ORIGIN)/TILE).floor())
 
-func walkable(p):
+func walkable(p: Vector2) -> bool:
 	var id = cell(p)
 	return nav.is_in_boundsv(id) and not nav.is_point_solid(id)
 
-func wet(p):
+func wet(p: Vector2) -> bool:
 	var id = cell(p)
-	return nav.is_in_boundsv(id) and data.grid[id.y][id.x]=="2"
+	return nav.is_in_boundsv(id) and data.grid[id.y].unicode_at(id.x)==50
 
 func depth_sample(id):
 	if not nav.is_in_boundsv(id): return 0.
@@ -253,10 +253,14 @@ func move(p,delta):
 			elif walkable(p+across): p += across
 	return p
 
-func clear_line(p,q):
-	var count = ceili(p.distance_to(q)/8.)
+func clear_line(p: Vector2,q: Vector2) -> bool:
+	var count := ceili(p.distance_to(q)/8.)
+	var previous := Vector2i(-1,-1)
 	for i in range(1,count+1):
-		if not walkable(p.lerp(q,float(i)/count)): return false
+		var id := cell(p.lerp(q,float(i)/count))
+		if i>1 and id==previous: continue
+		if not nav.is_in_boundsv(id) or nav.is_point_solid(id): return false
+		previous = id
 	return true
 
 func path(p,q):

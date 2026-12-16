@@ -261,19 +261,25 @@ func arrange(carvings,world):
 func intensity(age):
 	return smoothstep(0.,.24,age)*(1.-smoothstep(1.38,2.52,age))
 
-func affect(a,center,radius,element):
+func affect(a,center: Vector2,radius: float,element: String):
+	var fire := element=="fire"
+	if fire and (burning.size()>=FIRE_LIMIT or a.world.wet(center)): return
+	var reach_sq := radius*radius
 	var start = Vector2i(((center-Vector2.ONE*radius)/PATCH).floor())
 	var end = Vector2i(((center+Vector2.ONE*radius)/PATCH).floor())
 	for x in range(start.x,end.x+1):
 		for y in range(start.y,end.y+1):
-			for m in fuel.get(Vector2i(x,y),[]):
-				var r = m.p.distance_to(center)
-				if r>radius: continue
-				if element=="fire":
+			var patch = fuel.get(Vector2i(x,y))
+			if patch==null: continue
+			for m: Dictionary in patch:
+				var distance_sq := center.distance_squared_to(m.p)
+				if distance_sq>reach_sq: continue
+				if fire:
 					if burning.size()>=FIRE_LIMIT: return
 					if m.damp>a.clock or m.blackened>a.clock or m.lit_at>-INF: continue
-					if a.world.wet(m.p) or a.world.wet(center): continue
+					if a.world.wet(m.p): continue
 					if not a.world.clear_line(center,m.p): continue
+					var r := sqrt(distance_sq)
 					var dry = true
 					for j in range(1,ceili(r/8.)):
 						if a.world.wet(center.lerp(m.p,8.*j/r)):
@@ -368,15 +374,6 @@ func root_shadows(a,view):
 	a.draw_set_transform(Vector2.ZERO)
 
 func crossings(a,view):
-	# A boot's wave remains at its contact point after the hero moves on.
-	var count = 0
-	for effect in a.effects:
-		if effect.kind!="ripple": continue
-		ripples[count] = Vector3(effect.p.x,effect.p.y,effect.life-effect.t)
-		count+=1
-		if count==ripples.size(): break
-	a.ground.material.set_shader_parameter("print_count",count)
-	if count>0: a.ground.material.set_shader_parameter("footprints",ripples)
 	if area!=a.area: load_region(a.world)
 	root_shadows(a,view)
 	for m in foundations:

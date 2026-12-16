@@ -10,6 +10,12 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Combat and frame pacing · v0.24.5
+
+Hits still move the combatants, flash on contact and shake the camera. The rest of the scene keeps moving through the hit. Spells now use their painted colors and fades, with local light on the ground, characters and scenery. Frost and eruption reuse terrain samples throughout a cast.
+
+**Pause → Graphics → Frame limit → Native** removes the game's software cap and lets VSync pace frames. Actual rates depend on the display, Android and available processing time. Existing 30 and 60 FPS settings carry over.
+
 ## Highwatch and the river crossings · v0.24.4
 
 The sealed gates now have recessed oak doors, iron ribs, crossed chains and a raised enamel lock. The inner walls sit behind the doors, leaving the full seal visible. Unlocking the gate clears the doors and reveals the portal.
@@ -44,7 +50,7 @@ The Android test build uses Godot's optimized release runtime and the existing s
 
 Choose **Pause → Graphics → Performance**. **Off** is the default. **FPS** shows average frame time over the last 30 frames, a graph and the 95th percentile (P95) over the last 120 frames. The gold line marks the frame budget, 16.7 ms at 60 FPS or 33.3 ms at 30 FPS. A high P95 alongside a low average can indicate intermittent stalls.
 
-**Detail** adds draw calls, visible grass clumps and CPU time per frame for nine sections of game code. These measurements include preparing draw commands. Total frame time also includes engine work, rendering and waiting for the frame cap. GPU times are separate for the main viewport and the character atlas (Cast). A dash means the renderer supplied no usable timing. Compare the same spot with Full and Light world detail after a few seconds of play. Detailed sampling itself adds some overhead. Pausing stops sampling.
+**Detail** shows the longest frame (Peak) and how many frames took more than 1.5 times the frame budget (Late) in the same 120-frame window. It also shows draw calls, visible grass clumps and CPU time per frame for nine sections of game code. These measurements include preparing draw commands. Total frame time also includes engine work, rendering and waiting for the frame cap. GPU times are separate for the main viewport and the character atlas (Cast). A dash means the renderer supplied no usable timing. Compare the same spot with Full and Light world detail after a few seconds of play. Detailed sampling itself adds some overhead. Pausing stops sampling.
 
 ## From the castle to the title · v0.23.1
 
@@ -104,7 +110,7 @@ Open **Pause → Controls** to drag the larger joystick and all four buttons to 
 
 Hold the basic attack button to chain three strikes. Sunsteel finishes two crossing cuts with a thrust. Nightglass opens with the point and finishes on a rising arc. Frostbrand starts high and ends with a wide sweep. Emberfang hangs overhead before its final blow. The Orchard Saber pairs two quick flicks with a long curling cut.
 
-Each sword has its own timing within the combo. The full sequence still takes 0.96 seconds for Sunsteel, Nightglass and the Orchard Saber, or 1.35 seconds for Frostbrand and Emberfang, before frame rounding and hit pauses. Damage values are unchanged.
+Each sword has its own timing within the combo. The full sequence still takes 0.96 seconds for Sunsteel, Nightglass and the Orchard Saber, or 1.35 seconds for Frostbrand and Emberfang, before frame rounding. Damage values are unchanged.
 
 ## Rillhaven · The Cider Road · v0.21.0
 
@@ -146,7 +152,7 @@ Dense fields now reuse the drawing order of stationary scenery as you move. Dist
 Tap **Pause** to see your objective, health, treasure count and remaining skill cooldowns. Open **Map** to set a route or **Gear** to change equipment. Closing either returns to pause. **Resume** continues the fight. **Home** keeps the encounter available while the app stays open.
 
 - **Audio** has four independent sliders. Music covers both the title and the journey. Sound effects covers combat and interface sounds. Ambience controls the landscape and wildlife. Steps & armor controls your boots, mail and grass rustle. Tap or drag a bar to hear the change, then release to save. **Mute all** keeps the levels you chose. **Reset levels** restores the original mix.
-- **Graphics** lets you cap the frame rate at 30 or 60 FPS and set camera shake to Off, Low or Full. Full world detail is the default. Light simplifies river lighting and skips small wildlife, drifting leaves and dust. Both modes retain combat warnings and water wakes. Reduced motion limits camera moves and ambient animation. Still also freezes the title landscape.
+- **Graphics** lets you choose 30 FPS, 60 FPS or Native and set camera shake to Off, Low or Full. Full world detail is the default. Light simplifies river lighting and skips small wildlife, drifting leaves and dust. Both modes retain combat warnings and water wakes. Reduced motion limits camera moves and ambient animation. Still also freezes the title landscape.
 - Preferences are shared between the campaign and temporary map tests. Test loot and progress remain separate.
 - On a keyboard use **P** or **Escape** to pause, **Tab** to change tabs, up and down to select a row, and left and right to adjust it. **Space** toggles mute in Audio. **M**, **I** and **H** open Map, Gear and Home. Press **Enter** to resume.
 

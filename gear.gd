@@ -72,6 +72,8 @@ var still_title = false
 # The original mix is unity. Keep it intact for returning players.
 const CHANNELS = [&"Score",&"Effects",&"Ambience",&"Footsteps"]
 var volumes = [100,100,100,100]
+# Zero leaves presentation pacing to VSync on the current display.
+const FRAME_LIMITS = [30,60,0]
 var frame_cap = 60
 var meter_mode = 0
 var detail = true
@@ -162,7 +164,8 @@ func restore():
 
 		for index in CHANNELS.size():
 			volumes[index] = clampi(file.get_value("audio",CHANNELS[index],100),0,100)
-		frame_cap = 30 if file.get_value("graphics","fps",60)==30 else 60
+		var limit = file.get_value("graphics","fps",60)
+		frame_cap = limit if limit is int and limit in FRAME_LIMITS else 60
 		meter_mode = clampi(file.get_value("graphics","meter",0),0,2)
 		detail = file.get_value("graphics","detail",true)
 		camera_shake = clampi(file.get_value("graphics","shake",2),0,2)

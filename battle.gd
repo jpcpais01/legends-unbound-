@@ -106,7 +106,6 @@ var flash_color = GOLD
 var combo = 0
 var cooldown = [0.,0.,0.]
 var delay = [.32,3.,10.]
-var frozen = 0.
 var invul = 0.
 var shake = 0.
 var formation = preload("res://formation.gd").new()
@@ -115,6 +114,7 @@ var drops = []
 var chest_openings = {}
 var shots = []
 var effects = []
+var spare_sparks: Array[Dictionary] = []
 var touches = {}
 var keyboard_hints = OS.has_feature("pc")
 var stick_id = -10
@@ -265,7 +265,6 @@ func reset(prepared=false):
 	chain_left = 0.
 	sound.score(area)
 	combo = 0
-	frozen = 0.
 	shake = 0.
 	follow(0.)
 	level = 1+int(gear.kills/12.)
@@ -339,7 +338,7 @@ func follow(dt):
 	# Snap the world translation to display pixels, including at fractional
 	# screen scales. Nearest sampling then stays locked to the same texels.
 	var pixels = get_viewport().get_screen_transform().get_scale()
-	var pan = focus_point+Vector2(sin(clock*135),cos(clock*169))*shake*[0.,.35,1.][gear.camera_shake]
+	var pan = focus_point+Vector2(sin(clock*53),cos(clock*66))*shake*[0.,.35,1.][gear.camera_shake]
 	camera = (pan*pixels).round()/pixels
 	position = extra-camera
 
@@ -654,7 +653,17 @@ func fx(kind,p,c,life,extra=0.,vel=Vector2.ZERO):
 			sound.emit_at("zap",p,-7.,1.,.09)
 		"solar_spark":
 			sound.emit_at("shine",p,-6.)
-	var effect = {"kind":kind,"p":p,"c":c,"t":life,"life":life,"extra":extra,"v":vel}
+	var effect: Dictionary
+	if kind=="spark" and not spare_sparks.is_empty():
+		effect = spare_sparks.pop_back()
+		effect.p = p
+		effect.c = c
+		effect.t = life
+		effect.life = life
+		effect.extra = extra
+		effect.v = vel
+	else:
+		effect = {"kind":kind,"p":p,"c":c,"t":life,"life":life,"extra":extra,"v":vel}
 	effects.append(effect)
 	return effect
 
@@ -684,7 +693,6 @@ func incoming(amount,direction,attacker=null):
 	fx("text",hero-Vector2(0,128),GOLD,.75,"Perfect Guard",Vector2.UP*29.)
 	for i in range(-4,5):
 		fx("spark",at,GOLD,.29,4.,-direction.rotated(i*.29)*(145.-abs(i)*13.))
-	frozen = maxf(frozen,.034)
 	if attacker!=null and attacker.k!=3:
 		attacker.push = -direction*183.
 		attacker.flash = .125
@@ -782,6 +790,13 @@ func drop_height(d):
 	var hover = 25.+1.2*force+(1.6+.57*force)*sin(age*(6.3+force))
 	if gear.reduced_motion: bounce *= .45
 	return lerpf(15.+bounce,hover,smoothstep(.15+.014*force,.35+.025*force,age))+20.*smoothstep(0.,.21,d.t-d.pickup)
+
+func advance_drops(dt):
+	var index := 0
+	while index<drops.size():
+		var count := drops.size()
+		advance_drop(drops[index],dt)
+		if drops.size()==count: index+=1
 
 func advance_drop(d,dt):
 	var previous = d.t
@@ -1129,7 +1144,6 @@ func release_attack():
 			connected = true
 	if connected:
 		shake = 2.8
-		frozen = .031
 		illuminate(origin+dir*minf(reach,dist),hue,.9)
 
 # The leading edge does the work. Collide the segment actually crossed by
@@ -1153,7 +1167,6 @@ func advance_rush(f,t):
 		if not world.clear_line(f.p,m.p): continue
 		if f.struck.is_empty():
 			shake = 2.8
-			frozen = .031
 		f.struck.append(m)
 		hit(m,f.damage,185.,f.c)
 		m.push = dir*(44. if m.k==3 else 185.)
@@ -1238,7 +1251,6 @@ func strike_edge(hand,tip,tint,heavy,travel):
 			impact_time = clock
 			impact_load = 1.24 if heavy else .84
 			shake = 1.95 if heavy else 1.05
-			frozen = .031 if heavy else .014
 			illuminate(nearest,tint,.35)
 		touched.append(m)
 		hit(m,power*POWER[attack_weapon]*(1.55 if combo==0 else 1.),132. if heavy else 88.,tint,nearest,attack_item,heavy,travel)
@@ -1321,18 +1333,25 @@ func relic_skill(dir):
 					shots.erase(shot)
 
 func update_fields(dt):
-	for field in fields.duplicate():
+	var index := 0
+	while index<fields.size():
+		var field: Dictionary = fields[index]
 		field.t -= dt
-		for m in mobs:
-			if m.hp<=0 or m.p.distance_to(field.p)>field.radius or not world.clear_line(field.p,m.p): continue
-			if field.gravity:
-				m.p = world.move(m.p,m.p.direction_to(field.p)*minf(m.p.distance_to(field.p),dt*(65. if m.k==3 else 228.)))
-			if field.t<=0.: hit(m,field.damage,190.,field.c)
+		# A fuse has no continuous pull or damage. Only query enemies
+		# on detonation. Gravity still resolves on every simulation step.
+		if field.gravity or field.t<=0.:
+			var radius_sq: float = field.radius*field.radius
+			for m in mobs:
+				if m.hp<=0 or m.p.distance_squared_to(field.p)>radius_sq or not world.clear_line(field.p,m.p): continue
+				if field.gravity:
+					m.p = world.move(m.p,(field.p-m.p).limit_length(dt*(65. if m.k==3 else 228.)))
+				if field.t<=0.: hit(m,field.damage,190.,field.c)
 		if field.t<=0.:
-			fields.erase(field)
+			fields.remove_at(index)
 			fx("collapse" if field.gravity else "eruption",field.p,field.c,.49,field.radius)
 			illuminate(field.p,field.c,.96)
 			shake = 4.
+		else: index+=1
 
 func illuminate(at,hue,intensity):
 	if pulse>intensity: return
@@ -1414,7 +1433,7 @@ func advance_hero(input,dt):
 			hero = world.move(hero,step*move)
 		close_quarters(start,dt)
 		skirt_caches(start)
-	var repeating = (touches.values().has(0) or Input.is_key_pressed(KEY_J) or buffered==0) and cooldown[0]<.16
+	var repeating = (touches.find_key(0)!=null or Input.is_key_pressed(KEY_J) or buffered==0) and cooldown[0]<.16
 	var distance = start.distance_to(hero)
 	moving = distance>.02
 	if moving:
@@ -1868,7 +1887,9 @@ func advance_effects(dt: float):
 		if kind=="rush" or kind=="spear": advance_rush(f,1.-remaining/f.life)
 		var drift: Vector2 = f.v
 		if drift!=Vector2.ZERO: f.p += drift*dt
-		if remaining<=0.: continue
+		if remaining<=0.:
+			if kind=="spark" and spare_sparks.size()<192: spare_sparks.append(f)
+			continue
 		if kept<i: effects[kept] = f
 		kept += 1
 	if kept==count: return
@@ -1882,11 +1903,8 @@ func _process(elapsed):
 	queue_redraw()
 	if potions.hud.advance(self,elapsed): return
 	var dt = minf(elapsed,.05)
-	if frozen>0:
-		var stop = minf(dt,frozen)
-		frozen -= stop
-		dt -= stop
-		if dt<=0: return
+	# Recoil, hit flashes and guard reactions run on the participants.
+	# Contacts must never consume the next camera/input frame.
 	clock += dt
 	if gear.detail:
 		roosts.advance(self,dt)
@@ -1932,7 +1950,7 @@ func _process(elapsed):
 			buffered = -1
 		elif buffer_left<=0.: buffered = -1
 	for i in [2,1,0]:
-		if touches.values().has(i) or Input.is_key_pressed(KEYS[i]): cast(i)
+		if touches.find_key(i)!=null or Input.is_key_pressed(KEYS[i]): cast(i)
 	if storm>0:
 		storm -= dt
 		storm_tick -= dt
@@ -1947,15 +1965,22 @@ func _process(elapsed):
 	grove.tick(self)
 	move_enemies(dt)
 	if screen!="": return
-	for s in shots.duplicate():
+	# Preserve launch order and process each shot once. Death can change
+	# screens mid-flight, so leave unvisited projectiles intact in that case.
+	var shot_index := 0
+	var pending_shots := shots.size()
+	for i in pending_shots:
+		var s: Dictionary = shots[shot_index]
 		advance_shot(s,dt)
-		if s.t<=0: shots.erase(s)
+		if s.t<=0.: shots.remove_at(shot_index)
+		else: shot_index+=1
 		if screen!="": return
 	echo_timer -= dt
 	advance_effects(dt)
 	# Include projectile and rush contacts in the frame that draws them.
 	combat_visibility(dt)
-	for d in drops.duplicate(): advance_drop(d,dt)
+	if drops: advance_drops(dt)
 	potions.advance(self,dt)
-	mobs = mobs.filter(func(m): return m.hp>0)
+	for i in range(mobs.size()-1,-1,-1):
+		if mobs[i].hp<=0: mobs.remove_at(i)
 	if exploring: travel()

@@ -111,10 +111,12 @@ func build(items):
 	for item in items:
 		if not item.has("foot"): item.paint_y = point(item.p)
 
-func point(p):
-	var low = -INF
-	var high = INF
-	for m in columns.get(floori(p.x/STRIP),[]):
+func point(p: Vector2) -> float:
+	var column = columns.get(floori(p.x/STRIP))
+	if column==null: return p.y
+	var low := -INF
+	var high := INF
+	for m: Dictionary in column:
 		var behind
 		if p.x<m.west or p.x>m.east:
 			# At the ends of the bridge a hand or foot can still cross
@@ -139,7 +141,7 @@ func sort_visible(actors):
 		m.paint_y = point(m.p)
 	actors.sort_custom(nearer_last)
 
-static func nearer_last(a,b):
+static func nearer_last(a: Dictionary,b: Dictionary) -> bool:
 	if a.paint_y!=b.paint_y: return a.paint_y<b.paint_y
 	# A wall can clamp several feet to the same side of its threshold.
 	# Preserve their depth relative to one another before using spawn order.

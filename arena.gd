@@ -61,6 +61,7 @@ func _ready():
 	material = ShaderMaterial.new()
 	material.shader = preload("res://art/actors.gdshader")
 	cover.install(self)
+	material.set_shader_parameter(&"magic_texel",Vector2.ONE/magic.SHEET.get_size())
 	material.set_shader_parameter("grove_sheet",GROVE)
 	material.set_shader_parameter("relief_sheet",RELIEF)
 	material.set_shader_parameter("houses",HOUSES)
@@ -241,8 +242,11 @@ func _draw():
 		if strand.bird.is_finite(): strand.herald.shadow(self,strand.bird,strand.heading)
 	if timing: meter.mark(meter.GROUND)
 	var actor_view: Rect2 = view.grow(160.)
-	var actors = mobs.filter(func(m): return actor_view.has_point(m.p))
-	magic.ground_pass(self,actors)
+	var actors := []
+	for mob: Dictionary in mobs:
+		if actor_view.has_point(mob.p): actors.append(mob)
+	magic.ground_pass(self,actors,view)
+	lamplight.index_lights(view,magic,material,ground.material)
 	if timing: meter.mark(meter.FX)
 	for m in actors:
 		if m.k>=0: monster(m,true)
@@ -281,7 +285,7 @@ func _draw():
 					var wing = tip+v*(11.-warning*4.)
 					var w = v.orthogonal()*5.
 					draw_polyline(PackedVector2Array([wing-w,tip,wing+w]),Color("ffb68a"),2.)
-	for f in effects:
+	for f in magic.secondary:
 		if f.kind=="rootburst":
 			var age = 1.-f.t/f.life
 			var growth = smoothstep(0.,.24,age)*(1.-smoothstep(.54,1.,age))
@@ -319,9 +323,16 @@ func _draw():
 	# Share the sheet, meter sample and transform reset until a layer cuts in.
 	var sheet: Texture2D = HARVEST if area==world.MEADOW else GROVE
 	var grass_run := 0
+	var ribbon_run := false
+	var ribbon_pose := Transform2D.IDENTITY
 	var wave: Vector4 = magic.wave
 	var insects_on: bool = gear.detail and not gear.reduced_motion
 	for m: Dictionary in actors:
+		# A crest can wrap behind an actor. Keep the sort intact, sharing
+		# a transform only until another layer interrupts the sweep.
+		if ribbon_run and m.k!=-3:
+			draw_set_transform(Vector2.ZERO)
+			ribbon_run = false
 		var tuft: Tuft = m.get(&"tuft")
 		if tuft:
 			if not tuft.draw_wind(self,sheet,hero,clock,area,wave,insects_on,m):
@@ -351,7 +362,12 @@ func _draw():
 			cast_piece(knight_tile,hero+Vector2.DOWN*wading.depth,m.tint)
 			cover.layers += 1
 		elif m.k==-2: magic.paint(self,m)
-		elif m.k==-3: magic.ribbon(self,m)
+		elif m.k==-3:
+			if not ribbon_run or ribbon_pose!=m.pose:
+				ribbon_pose = m.pose
+				draw_set_transform_matrix(ribbon_pose)
+				ribbon_run = true
+			draw_texture_rect_region(magic.SHEET,m.dst,m.src,Color(Color.WHITE,m.opacity))
 		elif m.k==-5: magic.contact(self,m.effect)
 		elif m.k==-7: magic.blade_trail(self,m)
 		elif m.k==-6:
@@ -359,7 +375,7 @@ func _draw():
 			draw_polyline(m.path,Color(Color.WHITE,m.fade),2.)
 		elif m.k==-4: grove.paint(self,m,cover.layers>0)
 		else:
-			monster(m,false)
+			paint_monster(m)
 			cover.fighter(m)
 		if timing:
 			match m.k:
@@ -372,6 +388,7 @@ func _draw():
 		if timing:
 			meter.grass+=grass_run
 			meter.mark(meter.GRASS)
+	if ribbon_run: draw_set_transform(Vector2.ZERO)
 	cover.finish(self)
 	if gear.detail: grove.insects.airborne(self)
 	# The active pose is shared with the river reflection. The shader
@@ -383,12 +400,13 @@ func _draw():
 	var flow = Vector2.ZERO if gear.reduced_motion else wading.flow
 	ground.material.set_shader_parameter("wade",Vector3(flow.x,flow.y,wading.depth))
 	if timing: meter.mark(meter.GROUND)
-	for f in effects:
-		if f.kind=="spark": magic.contact(self,f)
+	for f in magic.sparks:
+		magic.contact(self,f)
 	if area==world.PROLOGUE and strand.bird.is_finite():
 		strand.herald.paint(self,strand.bird,strand.heading,strand.flourish)
-	for f in effects:
-		if f.kind=="text": label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)))
+	for f in magic.labels:
+		if not f.has(&"width"): f.width = font.get_string_size(f.extra,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+		label(f.p,f.extra,18,Color(f.c,minf(1.,2.*f.t/f.life)),false,f.width)
 	if timing: meter.mark(meter.FX)
 	if gear.detail and not gear.reduced_motion: ambience()
 	if gear.detail: preload("res://birds.gd").flight(self,view)
@@ -446,30 +464,34 @@ func shadow(p,r):
 func sun_plane(feet):
 	return Transform2D(Vector2.RIGHT,-world.SUN_CAST,feet)
 
-func shadow_plane(feet):
+func shadow_plane(feet: Vector2) -> Transform2D:
 	# A local light casts an additional silhouette. Keep the primary
 	# shadow aligned with the scenery in tools/shadows.py.
 	var light = world.SUN_CAST
 	# Project away from each light on the floor plane. A light directly
 	# overhead shortens the silhouette without flipping its direction.
-	var from_fire = feet-flash_at
-	var weight = pulse*maxf(0.,1.-from_fire.length()/215.)
-	var cast = from_fire/maxf(49.,from_fire.length())*weight*.76
-	var local = lamplight.influence(feet)
-	cast += Vector2(local.x,local.y)
-	weight += local.z
+	var local: Vector3 = lamplight.influence(feet)
+	var cast := Vector2(local.x,local.y)
+	var weight := local.z
+	if pulse>0.:
+		var from_fire: Vector2 = feet-flash_at
+		var length := from_fire.length()
+		var flash: float = pulse*maxf(0.,1.-length/215.)
+		cast += from_fire/maxf(49.,length)*flash*.76
+		weight += flash
 	if world.unlocked and area!=world.MEADOW:
 		var offset = feet-world.data.exit
 		var strength = .87*(1.-smoothstep(19.,172.,offset.length()))
 		cast += offset/maxf(offset.length(),64.)*strength
 		weight += strength
 	for i in magic.count:
-		var lamp = magic.lamps[i]
-		var offset = feet-Vector2(lamp.x,lamp.y)
-		var dist = (offset*Vector2(1.,1.55)).length()
-		var falloff_sq = maxf(0.,1.-pow(dist*lamp.z,2))
-		var strength = magic.hues[i].w*falloff_sq*falloff_sq*1.6
-		cast += offset/maxf(dist,24.+lamp.w)*strength
+		var lamp: Vector4 = magic.lamps[i]
+		var offset := feet-Vector2(lamp.x,lamp.y)
+		var dist_sq := offset.x*offset.x+offset.y*offset.y*2.4025
+		var falloff := 1.-dist_sq*lamp.z*lamp.z
+		if falloff<=0.: continue
+		var strength: float = magic.hues[i].w*falloff*falloff*1.6
+		cast += offset/maxf(sqrt(dist_sq),24.+lamp.w)*strength
 		weight += strength
 	light = (light+cast)/(1.+weight)
 	return Transform2D(Vector2.RIGHT,-light,feet)
@@ -513,13 +535,20 @@ func monster(m,shadow_pass):
 			state = "recoil"
 			u = 1.-flinch
 		point += m.reaction*sin(flinch*PI)*(4. if k==3 else 8.)
-	if shadow_pass or not m.has("portrait"):
-		m.portrait = stage3d.creature(self,k,facing,t,state,u,z,m.patrol,species)
+	# Shadow and body share the exact same animated pose and hit flash.
+	m.portrait = stage3d.creature(self,k,facing,t,state,u,z,m.patrol,species)
+	m.draw_point = point
+	m.draw_color = col
 	if shadow_pass:
 		shadow(m.p,[19,22,22,37][k])
 		cast_silhouette(m.portrait,m.p,point,.35 if k!=1 else .24)
-		return
+	else: paint_monster(m)
+
+func paint_monster(m: Dictionary):
+	var point: Vector2 = m.draw_point
+	var k: int = m.k
 	if k==3 and area==world.CITY:
+		var t: float = clock+m.seed
 		# A broken solar crown turns behind the Regent's head. Its outer
 		# lancets open in the second phase, echoing the wider fan below.
 		var center = point-Vector2(0,104.+2.*sin(t*3.))
@@ -552,8 +581,10 @@ func monster(m,shadow_pass):
 			var tip = base+dir*((16. if i%3==0 else 8.)+8.*heat)
 			draw_colored_polygon(PackedVector2Array([base-side,tip,base+side,base-dir*6.]),Color("ae6329"))
 			draw_colored_polygon(PackedVector2Array([base-side,tip,base-dir*6.]),CREAM)
-	cast_piece(m.portrait,point,col)
+	cast_piece(m.portrait,point,m.draw_color)
 	if m.hp<m.max and k!=3:
+		var z = Patrol.SCALE[k]
+		var species = m.get("species",-1)
 		var height = [99.,90.,111.][species] if species>=0 else [87.,64.,98.][k]
 		var p = point+Vector2(-20,-height*z-7)
 		draw_rect(Rect2(p-Vector2.ONE,Vector2(42,5)),INK)
@@ -748,10 +779,13 @@ func cast_silhouette(rect,anchor,point,opacity):
 func draw_hero(shadow_pass,held=null,actors=null):
 	if not started: feet.reset(hero,face)
 	if not held: held = current_pose(gear.equipped[0])
-	var state = clip if swing>0 else stride_name()
-	var t = progress() if swing>0 else feet.phase
-	var body = upper_pose(state,t)
 	var sink = Vector2.DOWN*wading.depth
+	var charging = pending and (action or attack_weapon>=4)
+	var body: Transform2D
+	if shadow_pass or actors==null or charging:
+		var state = clip if swing>0 else stride_name()
+		var t = progress() if swing>0 else feet.phase
+		body = upper_pose(state,t)
 	if shadow_pass or actors==null:
 		# The upper pose already includes immersion for blade and socket
 		# alignment. Shift the whole figure once, including the leg rig.
@@ -775,7 +809,7 @@ func draw_hero(shadow_pass,held=null,actors=null):
 				actors.append({"k":-8,"p":hero+Vector2(0,[-38,-15,0,15,38][i]),"tint":Color(tint,.81+.02*i)})
 		return
 	cast_piece(knight_tile,hero+sink,Color(tint,.85 if actors!=null else 1.))
-	if pending and (action or attack_weapon>=4):
+	if charging:
 		var focus = weapon_socket() if attack_weapon>=4 and action!=2 else body*Arms.xy(held.grip)
 		magic.charge(self,focus,progress()/CONTACT)
 	if invul>.55: halo(hero-Vector2(0,51)*feet.stature,ICE,52.*feet.stature,.37)
