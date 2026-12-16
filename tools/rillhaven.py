@@ -13,6 +13,8 @@ from beacon import PRIORY_DEPTH
 from strand import blend, blur, distance, mix, offset
 import sanctuary
 import weathering
+import countryside
+import flagstones
 
 START = (480, 293)
 BRIDGES = [(735, 1035, 1730), (1592, 1892, 300), (2530, 2854, 1680)]
@@ -91,7 +93,7 @@ def lanes():
                                             (1442, 235), (2250, 1160), (3288, 1770)]):
         pen.line(spline([NODES[a][1], bend, NODES[b][1]]), 255, 5)
     spur = distance(np.asarray(route)[::4, ::4] == 0)
-    return np.minimum(main, spur+20)
+    return main, np.minimum(main, spur+20)
 
 
 def river(edge, roll, patch, grit):
@@ -123,7 +125,7 @@ def river(edge, roll, patch, grit):
     return np.uint8(np.clip(stream, 0, 255)), alpha
 
 
-def terrain(edge, road):
+def terrain(edge, main, road):
     rng = np.random.default_rng(480)
     cloud, roll, patch, grit = (blur(rng, k) for k in (208, 55, 14, 3))
     rgb, alpha = river(edge, roll, patch, grit)
@@ -153,25 +155,22 @@ def terrain(edge, road):
         dy, dx = np.ogrid[-90:90, -90:90]
         yard = blend((78+patch[patch_area]*17-np.hypot(dx, dy))/39)
         path[patch_area] = np.maximum(path[patch_area], yard)
-    soil = mix('c08443', 'f6d794', blend(.49+.61*roll+.68*patch+.27*grit))
-    soil *= (1-.115*blend((6-abs(road+patch*6-26))/4))[..., None]
+    soil = mix('c28650', 'f1cc86', blend(.49+.44*roll+.42*patch+.18*grit))
+    countryside.cartway(soil, main, 26, roll, patch, grit)
     field = mix(grass, soil, path)
+    del soil, grass, wheat
     # Broken limestone paving around the abbey and pilgrim courts.
-    row = y//23
-    u = x + 23*(row % 2)
-    dx, dy = u % 46, y % 23
-    tones = rng.uniform(-.13, .13, (125, 99)).astype('f')
-    stone = mix('a3775e', 'f0d7a7', blend(.59+.82*roll+.32*patch+.24*grit))
-    stone *= (1+tones[row.astype(int), (u//46).astype(int)]-.38*((dx < 1)|(dy < 1))
-              +.17*((dx == 1)|(dy == 1))-.14*((dx > 43)|(dy > 20)))[..., None]
     district = blend((x-2770)/145)
     paved = blend((np.maximum(court, path*(.38+.53*district))+.55*roll+.45*patch+.2*grit-.58)*3)
-    field = mix(field, stone, paved)
-    field *= (1+.14*roll+.15*patch+.13*grit)[..., None]
+    field = flagstones.surface(x, y, field, paved, "rillhaven")
+    field *= (1+.14*roll+.11*patch+.075*grit)[..., None]
     land = edge > 0
     rgb[land] = np.uint8(np.clip(field[land], 0, 255))
     surface = np.where(paved[SAMPLE] > .48, 'p', np.where(path[SAMPLE] > .45, 'e', '.'))
-    return Image.fromarray(rgb), alpha, cloud, court, surface
+    im = Image.fromarray(rgb)
+    countryside.margins(im, edge, alpha, np.maximum(path, court), patch)
+    countryside.orchard(im, edge, road, court)
+    return im, alpha, cloud, court, surface
 
 
 def cottages():
@@ -375,6 +374,18 @@ def mosaics(im):
         i, j = offset(p)
         def radial(k, a):
             return round(i+r*k*cos(a*tau/48)), round(j+r*k*sin(a*tau/48))
+        # A bed of radial limestone keeps wheel ruts and meadow grass
+        # outside the emblem. Small tesserae throw a bevel toward the rim.
+        rng = Random(107*i+j)
+        pen.ellipse((i-r-3,j-r-3,i+r+3,j+r+3),'#55422e98')
+        for q in range(24):
+            for band in range(3):
+                start, end = band*.29, (band+1)*.29
+                angle = 2*q+band%2
+                arc = [radial(start, angle),radial(end, angle),
+                       radial(end, angle+2),radial(start, angle+2)]
+                pen.polygon(arc,rng.choice(['#ccb496','#d5ba95','#d4c3a6','#ceb395']),'#a68b70')
+                pen.line(arc[1:3],'#eddbad')
         for a in range(48):
             pen.polygon([radial(.87, a), radial(1, a), radial(1, a+1), radial(.87, a+1)],
                         ['#255556ca', '#c07a3bc5'][a % 2], '#463636cc')
@@ -388,6 +399,12 @@ def mosaics(im):
                 pen.line([radial(.1, a), radial(.84, a)], '#ffd575c6', 2)
         d = round(r*.14)
         pen.ellipse((i-d, j-d, i+d, j+d), '#835135df', '#ffde8a', 2)
+        pen.ellipse((i-d+3,j-d+3,i+d-3,j+d-3),'#316764','#462f2b')
+        for a in range(0,48,3):
+            pen.line((radial(.93,a),radial(.99,a+.4)),'#f1d49188')
+        for _ in range(r):
+            u,v = radial(rng.uniform(.19,1.),rng.uniform(0,48))
+            pen.line((u,v,u+2,v+1),rng.choice(['#66392862','#fbecc876']))
 
 
 def finish(im, alpha, cloud, data, sprites):
@@ -424,19 +441,17 @@ def finish(im, alpha, cloud, data, sprites):
 
 
 if __name__ == '__main__':
-    from strand import flecks
     from beacon import buildings
     from basilica import chapel, lantern
     atlas, sprites = cottages()
     sprites.update(buildings())
     sprites.update(chapel=chapel(), lantern1=lantern(True))
     edge = geography()
-    road = lanes()
-    im, alpha, cloud, court, surface = terrain(edge, road)
+    main, road = lanes()
+    im, alpha, cloud, court, surface = terrain(edge, main, road)
     surface[alpha[SAMPLE] < 255] = 'w'
     data = layout(edge, road, court, surface)
     Path('art/rillhaven.json').write_text(json.dumps(dict(atlas=atlas, region=data), separators=(',', ':')))
-    flecks(im, edge, alpha, road, blend(edge/39), court)
     mosaics(im)
     finish(im, alpha, cloud, data, sprites)
     print('Rillhaven:', len(data['props']), 'landmarks and grass clumps')

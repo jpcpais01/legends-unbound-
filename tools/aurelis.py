@@ -212,29 +212,57 @@ def wheel(pen,p,r,petals=12,solar=True):
             pen.line([point(a,.765),point(a+step*sign*.5,.515),point(a+step*sign,.765)],'#'+c,3)
         pen.polygon([point(a,.777),point(a-step*.47,.42),point(a,.27),point(a+step*.47,.42)],'#76503b','#412e30')
         pen.polygon([point(a,.737),point(a-step*.36,.42),point(a,.30),point(a+step*.36,.42)],'#284558' if solar else '#8b3c36','#fac76b')
-        pen.line([point(a,.42),point(a,.656)],'#729592' if solar else '#dc7b43',max(1,r//44))
+        # Faceted glass leaves and small gold quatrefoils set between the rays.
+        pen.polygon([point(a,.702),point(a-step*.28,.43),point(a,.38)],'#417982' if solar else '#c75932')
+        pen.line([point(a,.39),point(a,.656)],'#a5c3a9' if solar else '#f2994e',max(1,r//55))
+        mid=a+step*.5
+        bud=max(1,round(r*.017))
+        for da,t in [(0,.69),(0,.75),(-.072,.72),(.072,.72)]:
+            i,j=point(mid+step*da,t)
+            pen.ellipse((i-bud,j-bud,i+bud,j+bud),'#f8da88','#866043')
+        if r>90:
+            for f,c in [(.041,'#573d39'),(.033,'#f9d487'),(.021,'#37646b' if solar else '#ad5332')]:
+                b=round(r*f)
+                i,j=point(a,.902)
+                pen.polygon([(i-b,j),(i,j-b),(i+b,j),(i,j+b)],c)
+            pen.point((i-1,j-1),'#fff9cf')
         pen.line([point(a+.5*step,.53),point(a+.5*step,.76)],'#edd997',2)
     for f,c in [(.41,'604640'),(.39,'ffe6aa'),(.37,'c79b5a'),(.34,'3e3341'),(.32,'1d3943')]:
         size=round(f*r)
         pen.ellipse((*np.subtract(p,size),*np.add(p,size)),'#'+c)
     for i in range(8):
         a=i*tau/8
+        for k in range(1,4):
+            b=a+k*tau/32
+            pen.line([point(b,.13),point(b,.29 if k==2 else .25)],'#427078',max(1,r//62))
+        pen.line([point(a+pi/8,.166),point(a+pi/8,.26)],'#dfaf58',max(1,r//80))
+    for i in range(8):
+        a=i*tau/8
         tip=point(a,.45 if i%2==0 else .30)
         for s,col in [(-1,'#ffecaa'),(1,'#be7a33')]:
             pen.polygon([p,point(a+s*.68,.105),tip],col)
+    for f,c in [(.087,'#573d39'),(.073,'#ffd583'),(.055,'#a94b26'),(.033,'#ffb646')]:
+        b=round(r*f)
+        pen.ellipse((*np.subtract(p,b),*np.add(p,b)),c)
+    pen.line([point(pi*1.25,.04),p],'#fff4bf',max(1,r//70))
+
+# Solid fills below mark the stones to be cut after joining all road segments.
+COURT='#9d887c'
+WALK='#645559'
+AVENUE='#cfb997'
 
 def avenues(im):
     pen=ImageDraw.Draw(im)
     # Draw the entire procession as one stroke per inlay. Separate
     # segments cut the outer fillets short at each right-angle turn.
     bands=[(0,'594743'),(2,'e6cb9e'),(6,'534340'),(8,'796461'),
-           (13,'f2cb8c'),(15,'4e4442'),(17,'bbaa8c')]
+           (13,'f2cb8c'),(15,'4e4442'),(17,AVENUE[1:])]
     for a,b,w in reversed(LINKS):
         if w==92: continue
         path=[offset(NODES[i][1]) for i in (a,b)]
         if b==18: path.insert(1,offset((1989,500)))
-        for inset,ink in bands[:3]:
-            pen.line(path,'#'+ink,2*(w-inset))
+        for inset,ink in bands[:2]+[(5,'534340'),(7,'a98767'),(9,WALK[1:])]:
+            pen.line(path,'#'+ink,2*(w-inset),joint='curve')
     path=[offset(START)]+[offset(NODES[b][1]) for a,b,w in LINKS if w==92]
     for inset,ink in bands:
         pen.line(path,'#'+ink,2*(92-inset),joint='curve')
@@ -249,6 +277,10 @@ def avenues(im):
                 # The inside corner has already turned into the next road.
                 if im.getpixel((i,j))!=marble: continue
                 pen.polygon([(i-6,j),(i,j-6),(i+6,j),(i,j+6)],'#266267','#f6cc73')
+                pen.line((i-2,j-1,i,j-3),'#89cdaa')
+                for d in (-16,-10,10,16):
+                    a,b=i+ux*d,j+uy*d
+                    pen.rectangle((a-1,b-1,a+1,b+1),'#d9aa67')
     # Bond the stone around crossing approaches and recess the centre into
     # a well-worn strip of dark blue marble with a brass guilloche.
     for u,v,h in CROSSINGS:
@@ -279,6 +311,103 @@ def avenues(im):
     for p,r in [(START,114),(REGENT,273),((1720,630),121),((480,1580),113),
                 ((480,630),68)]+[(p,128) for p in MIRRORS]+[(p,106) for p in BASINS]:
         wheel(pen,offset(p),r,16 if r>200 else 12,p not in BASINS)
+
+def paving(im,blocks,grainy,veins,grit,beds):
+    """Cut the flagstones around the brass work. Keep the planting map intact
+    for grass placement, but let low ground cover spread along the joints."""
+    color=np.array(im,dtype='f')
+    # Work in strips to bound the number of temporary fields in memory.
+    for j in range(0,H,192):
+        area=np.s_[j:j+192,:]
+        y,x=np.ogrid[j:j+192,:W]
+        rgb=color[area]
+        def fill(hex_color):
+            return np.all(rgb==tuple(bytes.fromhex(hex_color[1:])),axis=2)
+        court,walk,avenue=map(fill,(COURT,WALK,AVENUE))
+        stone=court|walk|avenue
+        g,v,f=grainy[area],veins[area],grit[area]
+        block=blocks[area].astype('f')-128
+        # The ivory and porphyry paths have clipped corners with small
+        # contrasting tesserae. Stagger the larger slabs around them.
+        dx=(x+(y//38%2)*32)%64
+        dy=y%38
+        side=np.where(court,np.minimum(dx,64-dx),np.abs(x%40-20))
+        end=np.where(court,np.minimum(dy,38-dy),np.abs(y%40-20))
+        corner=side+end
+        joint=np.minimum(side,end)
+        rim=np.where(court,2,np.where(avenue,7,5))
+        cut=np.minimum(joint,corner-rim)
+        flaw=np.maximum(0,(v+f*.68-.26)*5).astype('i2')
+        bevel=cut-np.where(court,flaw,flaw//2)
+        lit=np.where(court,np.where(side<end,dx<32,dy<19),
+                     np.where(side<end,x%40>20,y%40>20))
+        # Calcite bands split and fade across individual stones.
+        strata=g*.54+v*.39+f*.12+np.where(court,block*.042,0)
+        vein=abs(strata+.16)
+        patina=(g*14+v*11+f*7).round()
+        shade=patina+np.where(court,block,np.where((x+20)//40%2==(y+20)//40%2,3,-4))
+        shade+=np.where(vein<.019,15,np.where(vein<.055,6,0))
+        shade-=np.where((strata<-.25)&(v<0),7,0)
+        shade-=np.maximum(0,5-cut)*2.1
+        shade+=np.where(bevel==1,np.where(lit,37,-12),0)
+        shade+=np.where(bevel==2,np.where(lit,9,-3),0)
+        shade-=np.where(bevel<=0,np.where(court,39,np.where(walk,25,48)),0)
+        rgb+=np.where(stone,shade,patina*.66)[:,:,None]
+        inlay=(walk|avenue)&(corner<rim)
+        rgb[inlay]=[115,79,59]
+        rgb[inlay&(corner==rim-1)]=[225,183,111]
+        rgb[inlay&(corner<rim-2)]=[65,94,93]
+        rgb[inlay&(corner<rim-3)&(y%40<=20)]=[90,128,118]
+        rgb[inlay&(corner==0)]=[250,219,147]
+        # Moss darkens the seams first, with patches creeping over the faces.
+        moss=beds[area]+v*.22+f*.15+np.clip((7-joint)/22,0,.32)
+        cover=np.clip((moss-.39)*4,0,1)*np.clip(beds[area]*6,0,1)
+        turf=(g*31+v*37+f*26).round()
+        plant=np.array([75,98,58],dtype='f')+turf[:,:,None]
+        plant[moss<.58]*=.72
+        rgb+=(plant-rgb)*cover[:,:,None]
+    return color
+
+
+def parterres(pen,beds,edge,grainy):
+    """Trailing leaves along the garden margins and small drifts of roses."""
+    rng=Random(471)
+    ri=rng.randint
+    # More shoots on the edges, especially where the stones have split.
+    for y in range(7,H-7,7):
+        for x in range(7,W-7,7):
+            i,j=x+ri(-3,3),y+ri(-3,3)
+            if beds[j,i]<.04 or edge[j,i]<34: continue
+            fringe=beds[j,i]<.89
+            if not fringe and ri(0,4)!=0: continue
+            if fringe:
+                i+=ri(-8,8)
+                j+=ri(-8,8)
+            warm=grainy[j,i]>0
+            tones=('#434f29','#748433','#9da73f','#d3c15d') if warm else ('#203f32','#38633e','#6d9045','#aeb85b')
+            # Fan out from a pocket of shade. One side of each folded blade
+            # catches the light along the ridge.
+            pen.ellipse((i-6,j-4,i+7,j+5),'#161d2190')
+            for n in range(ri(4,8)):
+                a=tau*rng.random()
+                d=ri(4,11)
+                u,v=round(d*cos(a)),round(d*sin(a))
+                tip=(i+u,j+v)
+                m,k=i+u//2,j+v//2
+                h,w=round(2*sin(a)),round(2*cos(a))
+                pen.polygon([(i,j),(m+h,k-w),tip,(m-h,k+w)],tones[0])
+                pen.polygon([(i,j),(m-h,k+w),tip],tones[ri(1,2)])
+                pen.line([(m,k),tip],tones[ri(2,3)])
+            if abs(grainy[j,i])<.24 or ri(0,3): continue
+            rose=('#75273b','#d84443','#ff9a76') if warm else ('#8d653d','#f3c565','#fff3c0')
+            for n in range(ri(1,3)):
+                u,v=i+ri(-4,4),j+ri(-5,3)
+                pen.ellipse((u-3,v-3,u+3,v+3),rose[0])
+                pen.line((u-2,v,u+2,v),rose[1],3)
+                pen.line((u,v-2,u,v+2),rose[1],3)
+                pen.line((u-1,v-2,u+1,v-2),rose[2])
+                pen.point((u,v),'#fff594')
+
 
 def terrain(data,edge,art,sites):
     rng=Random(17091)
@@ -313,22 +442,14 @@ def terrain(data,edge,art,sites):
     beds=np.asarray(garden.filter(ImageFilter.GaussianBlur(14)))+grainy*68+veins*19
     beds=np.clip((beds-75)/97,0.,1.)
     land=edge>0
-    im=Image.new('RGB',(W,H),'#847372')
-    pen=ImageDraw.Draw(im)
+    im=Image.new('RGB',(W,H),COURT)
+    blocks=Image.new('L',(W,H))
+    pen=ImageDraw.Draw(blocks)
     for j in range(0,H,38):
         for i in range(-32 if j%76 else 0,W,64):
-            c=ri(-12,10)
-            pen.rectangle((i,j,i+63,j+37),(159+c,141+c,126+c),'#584f52')
+            pen.rectangle((i,j,i+63,j+37),128+ri(-12,10))
     avenues(im)
-    color=np.array(im,dtype='f')
-    # Worn paving joints continue through the procession and inlaid squares.
-    dx=(x+OX+((y+OY)//38%2)*32)%64
-    dy=(y+OY)%38
-    shade=1.-.27*((dx==0)|(dy==0))+.16*((dx==2)|(dy==2))-.09*((dx>61)|(dy>35))
-    shade*=1+.105*grainy+.086*veins+.07*grit
-    color*=shade[:,:,None]
-    grass=(1+.3*clouds+.38*grainy+.24*veins+.22*grit)[:,:,None]*np.array([87,104,57],dtype='f')
-    color+=(grass-color)*beds[:,:,None]
+    color=paving(im,np.asarray(blocks),grainy,veins,grit,beds)
     # Two bands of ashlar coping with alternating joint faces.
     for a,b,c in [(0,3,'49373a'),(3,6,'f9d999'),(6,23,'b89b7b'),(23,25,'4b3b40'),
                   (25,29,'debc91'),(29,31,'6f5852')]:
@@ -336,10 +457,24 @@ def terrain(data,edge,art,sites):
     color[(edge>0)&(edge<30)&((x%59<2)|(y%61<2))]*=.65
     depth=np.clip((-edge+8*grainy+5*veins)/184.,0,1)
     alpha=np.where(land,255,217-142*depth).astype('uint8')
-    water=(1+grainy*.12+clouds*.19+veins*.18+grit*.08)[:,:,None]*(
-        np.array([43,159,153],dtype='f')+depth[:,:,None]*np.array([-26,-103,-82],dtype='f'))
-    color[~land]=water[~land]
-    del water,grass,shade,depth
+    # Ease the lagoon colour around right-angle turns in the quay without
+    # changing the depth read by the water shader.
+    wash=Image.fromarray(np.uint8(depth*255)).filter(ImageFilter.GaussianBlur(24))
+    j,i=np.nonzero(~land)
+    tint=np.asarray(wash)[j,i].astype('f')/255
+    water=np.array([43,159,153],dtype='f')+tint[:,None]*np.array([-26,-103,-82],dtype='f')
+    water*=(1+grainy[j,i]*.12+clouds[j,i]*.19+veins[j,i]*.18+grit[j,i]*.08)[:,None]
+    # Broken reflections parallel to the screen horizon.
+    wave=np.sin(i*.32-j*.38+grainy[j,i]*11+veins[j,i]*4)
+    ripple=np.where(wave>.82,6,np.where(wave<-.8,-4,0))
+    ripple+=np.where((wave>.955)&(veins[j,i]>.18),17,0)
+    color[j,i]=water+ripple[:,None]*[.63,1,1]
+    del water,depth,tint,wash,wave,ripple
+    # Glazed limestone picks up a cool tint near the water.
+    j,i=np.nonzero((edge>5)&(edge<24))
+    gleam=veins[j,i]*23+grit[j,i]*11+grainy[j,i]*19
+    color[j,i]+=gleam[:,None]
+    color[j,i]-=np.clip(12-edge[j,i],0,6)[:,None]*[5,3,1]
     drop=wilds.bank_depth(land)
     height=np.full((H,W),62,dtype='i2')
     wilds.anchor_banks(height,CROSSINGS)
@@ -353,6 +488,9 @@ def terrain(data,edge,art,sites):
     light=.98-.55*d/height[j,i]+.19*veins[j,i]+.12*grit[j,i]
     light+=(d<4)*.37-(d<10)*.22-(course<2)*.28-(joint<2)*.19+(course==2)*.12+(joint==2)*.066
     color[j,i]=[2,11,22]+light[:,None]*[129,103,87]
+    # Water stains wick up the masonry in irregular patches.
+    damp=np.clip((d-height[j,i]+12+veins[j,i]*15+grit[j,i]*7)/14,0,1)
+    color[j,i]+=damp[:,None]*[-24,4,10]
     alpha[wall]=255
     toe=(~land)&(~wall)&(drop<height+37)
     color[toe]*=np.clip(.44+(drop-height)[toe]*.016,.36,1)[:,None]
@@ -368,6 +506,7 @@ def terrain(data,edge,art,sites):
             pen.line([(i,j),(i+3,j-4),(i+3,j-7),(i+9,j-13)],(36,26,38,53))
         else:
             pen.line((i,j,i+ri(1,6),j-1),rng.choice([(253,224,175,60),(54,31,34,68)]),ri(1,2))
+    parterres(pen,beds,edge,grainy)
     # Stone curbs sunk into the paving around the roots. Use a separate
     # seed so the joints and fallen leaves cannot shift the window light.
     for key,u,v,z in data['props']:
@@ -414,6 +553,9 @@ def terrain(data,edge,art,sites):
                 a=tau*k/16
                 pools.polygon([pane(a,.08),pane(a-.155,.72),pane(a,1),pane(a+.155,.72)],
                               ['#0f7ec2','#e55625','#16509a','#ed9d31'][k%4])
+                pools.line([pane(a-.14,.68),pane(a,.51),pane(a+.14,.68)],'#110e25',4)
+                pools.line([pane(a,.65),pane(a,.85)],'#ffed95' if k%2 else '#4adbe2',5)
+                pools.line([pane(a,.94),pane(a+pi/16,.86),pane(a+pi/8,.94)],'#eea34b',4)
             pools.ellipse((i-11,j+rr*1.12-11,i+11,j+rr*1.12+11),'#fffcae')
         shadow.ellipse((i-radius,j-radius*.54,i+radius,j+radius*.54),172)
     # Draw only around living trees, but sample every site in order so
@@ -439,9 +581,10 @@ def terrain(data,edge,art,sites):
     warmth=lamps.filter(ImageFilter.GaussianBlur(37))
     light=1+.245*clouds+.065*grainy-.0031*np.asarray(sm,dtype='f')
     out=np.asarray(s.im)*light[:,:,None]
-    out+=np.asarray(glass.filter(ImageFilter.GaussianBlur(5)))*.57
+    out+=np.asarray(glass.filter(ImageFilter.GaussianBlur(3)))*.57
     out+=np.asarray(warmth,dtype='f')[:,:,None]*[.24,.104,.03]
-    final=Image.fromarray(np.uint8(np.clip(out,0,255)))
+    # Group nearly identical lit tones, keeping the depth channel lossless.
+    final=Image.fromarray(np.uint8(np.clip(out,0,255)) & 254)
     final.putalpha(Image.fromarray(alpha))
     final.save('art/aurelis.png')
     wilds.lamp_field("aurelis",warmth)

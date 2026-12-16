@@ -12,6 +12,7 @@ from scipy.ndimage import distance_transform_edt, label
 from beacon import PRIORY_DEPTH
 import sanctuary as s
 import weathering
+import flagstones
 import wilds
 from wilds import W, H, OX, OY
 
@@ -211,33 +212,37 @@ def terrain(edge,cliff):
     # Sand and wet shell bands stretch above high tide. Isolated tufts
     # and a broken edge of limestone anchor dunes to the crowns above.
     dune=blend((edge-177+201*cliff+roll*67+patch*34+grit*19)/52)
-    shell=mix('c79661','edd59c',blend((edge+patch*13+grit*9)/41))
-    shell*= (1.+.082*np.sin(edge*.224+roll*3+patch)*blend((67-edge)/31))[...,None]
+    # A thin band of saturated sand darkens below the wash. Farther up
+    # the beach the wind sorts shell dust into broken, shallow ripples.
+    wash=edge+patch*11+grit*6+roll*12
+    shell=mix('a57753','efd9a5',blend((wash-4)/51))
+    crest=wash*.235+roll*4+patch*.8
+    drift=blend(.16+roll+.62*cloud+.35*patch)
+    shell*= (1.+.085*np.sin(crest)*blend((72-edge)/38)
+             +.076*drift*np.cos(y*.44+x*.133+roll*5+patch*1.52))[...,None]
+    shell=mix(shell,'fff3cc',.43*blend((4-abs(wash-30))/3)*blend(.48+roll+patch))
     field=mix(shell,field,dune)
     paving=np.maximum(court,track)*blend((cliff*1.2+edge*.0017-.3)*2.6)
-    field=mix(field,'d7b27c',paving)
-    # Fractured limestone with sand in the joints of the lower lanes.
-    row=np.floor(y/29)
-    course=x+26*(row%2)
-    dx=course%55
-    dy=y%29
-    joint=np.minimum(np.minimum(dx,55-dx),np.minimum(dy,29-dy))
-    cobble=blend((paving+roll*.71+patch*.47+grit*.28-.52)*3)
-    # One cut of warm or cool limestone per slab. The cloud of fine
-    # sediment runs across the lane, with no regular marks in the stone.
-    tint=rng.uniform(-.135,.135,(96,78)).astype('f')
-    slab=tint[row.astype(int),(course//55).astype(int)]
-    blocks=mix('aa8061','e9d8b8',blend(.5+roll*.86+patch*.23+slab))
-    blocks*= (1.-.39*(joint<1.3)+.18*((dy==2)|(dx==2))-.112*((dx>=52)|(dy>=26)))[...,None]
-    field=mix(field,blocks,cobble)
-    field*=(1.+.16*roll+.18*patch+.11*grit)[...,None]
+    # A packed gravel shoulder stays visible where the road crumbles.
+    gravel=mix('97754e','e0b87f',blend(.5+roll+patch*.6))
+    dry=blend((edge+cliff*48+roll*33+patch*21+grit*6-18)/64)
+    field=mix(field,gravel,paving*dry)
+    cobble=blend((paving+.34*roll+.29*patch+.15*grit-.38)*2.2)
+    del gravel, shell, wash, crest, drift, meadow
+    # Wind drives sand across exposed paving. The beachward courses
+    # disappear first, then isolated pockets of soil cover the next row.
+    cobble*=dry
+    field=flagstones.surface(x,y,field,cobble,'strand')
+    field*=(1.+.137*roll+.14*patch+.075*grit)[...,None]
     sea[land]=field[land]
     # Use the same cell centres as navigation. Omit the limestone paving
     # and keep the exposed lip of the beach clear of the water.
     sample=np.s_[8::16,8::16]
     sand=(dune[sample]<.52)&(paving[sample]<.32)&(edge[sample]>11)
-    del field,shell,blocks,cobble,dx,dy,joint,meadow,patch,grit,roll,course,slab
-    return Image.fromarray(np.uint8(np.clip(sea,0,255))),alpha,road,dune,cloud,court,sand
+    im=Image.fromarray(np.uint8(np.clip(sea,0,255)))
+    flagstones.verge(im,cobble,land,'strand',dune)
+    tide_pool_deposits(im,edge,dune,alpha)
+    return im,alpha,road,dune,cloud,court,sand
 
 
 def scenery(data,edge,road,dune,court):
@@ -302,7 +307,72 @@ def scenery(data,edge,road,dune,court):
     cells[zones!=main]=0
     data['grid']=[''.join(map(str,row)) for row in cells]
 
+def tide_pool_deposits(im, edge, dune, alpha):
+    """Traces of the last high tide, from the waterline to the dune foot."""
+    pen=ImageDraw.Draw(im,'RGBA')
+    rng=Random(513)
+    ri,pick=rng.randint,rng.choice
+    rock=['#765544','#b26c4f','#b09b74','#726962','#a48b6b']
+    for _ in range(24500):
+        x,y=ri(8,W-9),ri(8,H-9)
+        d=edge[y,x]
+        if d<5 or d>220 or dune[y,x]>.65 or alpha[y,x]!=255: continue
+        band=abs(d-34+12*sin(.023*x+.016*y))
+        if band>14 and ri(0,3): continue
+        for n in range(ri(1,5)):
+            i,j=x+ri(-16,16),y+ri(-10,10)
+            if edge[j,i]<2 or dune[j,i]>.7: continue
+            w=ri(1,5)
+            pen.ellipse((i-w,j-1,i+w,j+3),'#77432c61')
+            if n==0 and not ri(0,4):
+                # Scallop ribs flare from a dark hinge, picked out in pearl.
+                turn=rng.uniform(0,tau)
+                def rib(u,v):
+                    return (i+round(u*cos(turn)-v*sin(turn)),j+round(v*cos(turn)+u*sin(turn)))
+                pen.polygon([rib(0,3),rib(-5,-3),rib(-3,-5),rib(2,-6),rib(5,-3)],
+                            pick(['#e4a576','#f0c593','#efac94']),'#9c644a')
+                for t in [-3,0,3]: pen.line((rib(0,1),rib(t,-4+abs(t)//2)),'#ffedc8')
+                pen.point(rib(0,2),'#99553f')
+            else:
+                pen.polygon([(i-w,j),(i-w+2,j-2),(i+w,j),(i+w-2,j+2)],pick(rock)+'8c')
+                pen.line([(i-w,j),(i-w+2,j-2),(i+1,j-1)],'#fff0bdc9')
+        if band<9 and not ri(0,7):
+            # Salt-bleached twigs stranded roughly along the waterline.
+            dx=float(edge[y+4,x]-edge[y-4,x])
+            dy=float(edge[y,x-4]-edge[y,x+4])
+            pts=[(x+round(t*dx)+ri(-2,2),y+round(t*dy)+ri(-2,2)) for t in (-1.6,-.4,.7,1.3)]
+            pen.line(pts,'#6e4134a1',4)
+            pen.line([(u,v-1) for u,v in pts],'#d09a67',2)
+            pen.line(pts[1:3],'#ffe4a3')
+
+
+def waymark(im, point):
+    # A small section of older marine mosaic survives at a road junction.
+    # Triple leaves of sea glass are set into a warm limestone roundel.
+    pen=ImageDraw.Draw(im,'RGBA')
+    i,j=offset(point)
+    def radial(r,n):
+        return round(i+r*cos(tau*n/24)),round(j+r*sin(tau*n/24))
+    for k in range(24):
+        a,b=k+.035,k+.965
+        outer=[radial(49,a),radial(49,b),radial(36,b),radial(36,a)]
+        pen.polygon(outer,['#baa487','#c2ad92','#d1bda0','#cdbb9c'][k%4],'#675749')
+        pen.line(outer[:2],'#eed3a5')
+        pen.line(outer[2:],'#f2dfb6')
+        if k not in (2,7,8,17,18):
+            pen.polygon([radial(39,a),radial(46,k+.5),radial(39,b)],'#5a7770')
+    for radius,color,width in [(36,'#59463b',3),(34,'#c49864',2),(31,'#286266b6',4),(27,'#f3d09e',2)]:
+        pen.ellipse((i-radius,j-radius,i+radius,j+radius),outline=color,width=width)
+    for k in range(0,24,3):
+        q=radial(26 if k%6==0 else 17,k)
+        pen.polygon([q,radial(8,k-1.6),(i,j)],'#f4d293','#866342')
+        pen.polygon([q,radial(8,k+1.6),(i,j)],'#689692','#4c5a54')
+    pen.ellipse((i-6,j-6,i+6,j+6),'#e3b678','#664c37',2)
+    pen.ellipse((i-2,j-2,i+2,j+2),'#34666a')
+
+
 def inlay(im):
+    waymark(im,PACKS[2])
     # The compass repeated in the priory glass and the old chapter seal.
     pen=ImageDraw.Draw(im,'RGBA')
     iron,verdigris,brass,gold='#302d31','#185058','#b5864c','#ffe1a0'
@@ -362,7 +432,7 @@ def flecks(im,edge,alpha,road,dune,court):
             brush.line([(i-w,j),(i-w//2,j-w//2),(i+w//2,j-w//2)],'#c0ffe460')
         elif edge[j,i]>0:
             if dune[j,i]<.43 or road[j,i]<69 or court[j,i]>.25:
-                brush.line([(i,j),(i+ri(1,6),j+1)],pick(['#74503469','#fff9bdad','#57432769']),ri(1,2))
+                # Sand and stone have their own surface marks.
                 continue
             # Keep the low mat under the upright, moving dune grass.
             lean=ri(-4,5)
@@ -378,10 +448,16 @@ def flecks(im,edge,alpha,road,dune,court):
         petal=pick(['#ec3422','#c72521','#dc3720','#f4e1b5','#a893ed'])
         for _ in range(ri(5,16)):
             a,b=i+ri(-28,28),j+ri(-13,13)
-            brush.line([(a-3,b+6),(a,b)],'#424b24',2)
-            brush.ellipse((a-3,b-2,a+3,b+2),'#612728')
-            brush.ellipse((a-3,b-3,a+2,b+1),petal)
-            brush.point((a-1,b-2),'#fff4a8')
+            if edge[b,a]<12 or dune[b,a]<.35 or road[b,a]<64: continue
+            brush.ellipse((a-5,b+1,a+4,b+5),'#28332375')
+            brush.line([(a-1,b+6),(a,b)],'#465330',2)
+            brush.polygon([(a-1,b+5),(a-6,b+1),(a-2,b+2)],'#708140')
+            radius=ri(1,3)
+            brush.ellipse((a-radius,b-1,a+radius,b+radius),'#682e2a')
+            brush.ellipse((a-radius,b-radius,a,b),petal)
+            brush.ellipse((a-1,b-1,a+radius,b+radius-1),petal)
+            brush.line((a-1,b-radius,a,b-radius),'#ffe3bdad')
+            brush.point((a,b),'#ffd972')
 
 
 def finish(im,alpha,cloud,data,sprites):

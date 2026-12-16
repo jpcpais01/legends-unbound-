@@ -10,6 +10,12 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Roads and shores · v0.25.3
+
+Follow a weathered compass at The Cape to the bridge. At Windward Bay, shell beds and driftwood mark the high tide below the beacon’s curved stone steps. The pilgrim roads have chipped flagstones, patches of moss and gravel shoulders. Cart tracks wind past the orchards and through the Sunmeads. In Aurelis, brass and turquoise frame the stained glass reflected on the marble.
+
+The terrain builders paint these details into the six existing maps. The navigation grids, water depth, landmarks and save locations are unchanged.
+
 ## Weapons on the road · v0.25.2
 
 In a quiet stretch, walk slowly with the Worn Sword to see the tip trail along the ground. It kicks up dust, strikes tiny sparks on paving and ripples the shallows. Break into a run and the traveler lifts the blade over his shoulder. On long runs he briefly lowers it again.

@@ -9,6 +9,7 @@ import numpy as np
 import sanctuary as s
 from cathedral import Cathedral
 import weathering
+import flagstones
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import distance_transform_edt
 
@@ -572,38 +573,27 @@ def landscape(dark, data):
     alpha[toe & (drop<height+4+grain*5)] = 231
     # Tile the spine of each path, then erode it back into grass at the edges.
     road = path + grain * 15 + patches * 68 + rough * 6
-    track = (road < 90) & land
-    color[track] = s.rgb("373344" if dark else "6a563e")
-    s.im = Image.fromarray(np.uint8(color))
-    s.d = ImageDraw.Draw(s.im)
-    del color
-    # Lay flagstones on the two plan axes. Each course has a narrow
-    # bevel and a darker return that catches the light on the rising road.
+    # Preserve the survey points and random sequence that also place all
+    # scenery. Their heights control where soil has covered the old road.
+    survey = Image.new("F", (W//55+1,H//29+1))
     for j,y in enumerate(range(20,H-20,29)):
-        for x in range(34+27*(j%2),W-31,55):
+        for i,x in enumerate(range(34+27*(j%2),W-31,55)):
             if (road[y,x]>(104 if dark else 64) and (not dark or rand(0,4))) or dist[y,x]<20:
                 continue
-            u,v=x-27,y-14
-            c=s.tone(s.stone,U(.79,1.08))
-            s.box(u,v,55,29,s.shade)
-            s.poly(c,u+3,v+1,u+53,v+1,u+53,v+25,u+50,v+27,u+1,v+27,u+1,v+3)
-            s.path(s.tone(c,1.37),u+1,v+25,u+1,v+3,u+4,v+1,u+49,v+1)
-            s.path(s.tone(c,.73),u+5,v+27,u+50,v+27,u+53,v+25,u+53,v+5)
-            if rand(0,3)==0:
-                s.path(s.tone(c,.66),u+18,v,u+24,v+7,u+22,v+10,u+30,v+17)
-    # Small chipped facets and fractured corners rather than solid floor diamonds.
-    wear = R.Random(727 + dark)
-    for i in range(67000):
-        x, y = wear.randrange(W), wear.randrange(H)
-        if road[y, x] > 95 or dist[y, x] < 16:
-            continue
-        color = s.im.getpixel((x, y))
-        r = wear.randint(2, 8)
-        shade = s.tone(color, wear.uniform(0.53, 0.87))
-        s.path(s.tone(color, 1.25), x, y + 1, x + r, y - r * 0.46 + 1)
-        s.path(shade, x, y, x + r, y - r * 0.46)
-        if i % 5 == 0:
-            s.poly(shade, x, y, x + r, y - r * 0.46, x + 2, y - 2)
+            survey.putpixel((i,j), U(.79,1.08)-.15*(rand(0,3)==0))
+    raised = np.asarray(survey.resize((W,H),Image.Resampling.BICUBIC))
+    # A thin band of crushed stone joins the shoulder to the forest floor.
+    shoulder = np.clip((106+patches*20-road)/48,0,1)*land
+    soil = np.array(s.rgb("333341" if dark else "836742"),dtype="f")
+    color += (soil-color)*shoulder[...,None]
+    pave = np.clip(((113 if dark else 71)-road+raised*25)/32,0,1)
+    pave *= np.clip((dist+grain*7-4)/21,0,1)
+    pave = pave*pave*(3.-2.*pave)
+    x,y = np.arange(W)[None,:]-OX, np.arange(H)[:,None]-OY
+    flagstones.surface(x,y,color,pave,"vault" if dark else "reach")
+    s.im = Image.fromarray(np.uint8(color))
+    s.d = ImageDraw.Draw(s.im)
+    del color, raised, shoulder
     for i in range(145000):
         x, y = rand(0, W - 1), rand(0, H - 1)
         if not land[y, x]:
@@ -615,7 +605,9 @@ def landscape(dark, data):
             continue
         c = s.im.getpixel((x, y))
         if road[y, x] < 69 or (dark and rand(0, 3)):
-            s.box(x, y, rand(1, 7), rand(1, 2), s.tone(c, U(0.62, 1.42)))
+            w, h, light = rand(1, 7), rand(1, 2), U(.62, 1.42)
+            if pave[y,x]<.88 or w<3:
+                s.box(x, y, w, h, s.tone(c, .4+.6*light))
         else:
             petals = (
                 pick(
@@ -635,6 +627,8 @@ def landscape(dark, data):
                 if petals:
                     s.box(a, b, 3, 2, petals)
                     s.box(a, b, 1, 1, "fffddb")
+    flagstones.verge(s.im, pave, land, "vault" if dark else "reach")
+    del pave
     carvings = []
     for x, y in data["shrines"] + [data["boss"], (480, 293)]:
         r = 115 if x == 480 else 246 if (x, y) == data["boss"] else 164

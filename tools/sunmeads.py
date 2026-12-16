@@ -7,6 +7,7 @@ import random
 
 import numpy as np
 import weathering
+import countryside
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import distance_transform_edt, label
 from scipy.interpolate import CubicSpline
@@ -254,12 +255,7 @@ def meadow_edges(im,dist,road,side,path,autumn):
             b=j+r(-16,16)+(a-i)//5
             if path[b,a]>.37 or dist[b,a]<12: continue
             h=r(3,9)
-            paint.line((a-2,b+h,a,b),'#3b4226cc',2)
-            paint.line((a,b+h,a+3,b+h//2),'#8f9438')
-            paint.ellipse((a-2,b-2,a+3,b+2),'#56241ec0')
-            paint.ellipse((a-2,b-3,a+2,b+1),petal)
-            paint.point((a-1,b-2),'#fffbc1')
-            paint.point((a,b),'#e7a729')
+            countryside.blossom(paint,a,b,h,petal)
 
 
 def landscape():
@@ -315,7 +311,6 @@ def landscape():
     side=np.minimum(trail([(594,449),(338,741),(320,1250),(724,1366),(1170,1380),(1515,1237),
         (1830,850),(2080,640),(2470,632),(2855,926)]),
         trail([(477,303),(657,205),(1050,139),(1760,286),(1887,686),(2310,1192),(3040,1630)]))
-    rut=abs(road+patch*5+grain*2-19)
     path=np.maximum(blend((48+patch*20+roll*30+grain*20-road)/30),
                     blend((25+patch*18+grain*10-side)/24)*.76)
     # Foot traffic has kept the understorey short on the rises and at
@@ -340,9 +335,14 @@ def landscape():
     burnish=mix(color('8c5526'),color('a73b1c'),blend(soil+patch*.85))
     burnish=mix(burnish,color('d99424'),blend(roll+field+.29))
     tones=mix(tones,burnish,autumn)
-    tones=mix(tones,mix(color('cda563'),color('ad8556'),autumn),path)
-    tones*= (1.-.24*blend((6-rut)/4.)*path+.18*roll+.24*patch+.15*grain)[:,:,None]
+    earth=mix(color('dcb373'),color('bb8958'),autumn)
+    countryside.cartway(earth,road,19,roll,patch,grain)
+    worn=path*path*(3-2*path)
+    tones=mix(tones,earth,worn)
+    tones*= (1.+.17*roll+.185*patch+.09*grain)[:,:,None]
     bank=mix(color('dab979'),color('897250'),blend((-dist+14+grain*22)*.039))
+    bank=mix(bank,earth,worn*.74)
+    del earth,worn
     tones=mix(bank,tones,grassland)
     coast=mix(color('9cd9aa'),color('239c95'),blend(depth*2.7))
     coast=mix(coast,color('154567'),blend((depth-.29)*1.5))
@@ -351,8 +351,7 @@ def landscape():
     # Sandy approaches slope into the water on both banks. Let the
     # wheel ruts show faintly through the gravel as they enter a ford.
     silt=blend((35+roll*20+grain*14+dist)/40)*path*water
-    tones=mix(tones,bank,.38*silt)
-    tones*= (1.-.16*blend((7-rut)/5.)*silt)[:,:,None]
+    tones=mix(tones,bank,.48*silt)
     # Contours at the edges of the traversable meadow.
     border=np.minimum(np.minimum(x-66,3325-x),np.minimum(y-42,1960-y)*1.36)+roll*34+field*95
     tones*= (.7+.3*blend((border+160)/160))[:,:,None]
@@ -364,6 +363,8 @@ def landscape():
     s.palette(False)
     s.im=Image.fromarray(base)
     s.d=brush=ImageDraw.Draw(s.im)
+    # This stream also places scenery. Vary only the paint, keeping
+    # every draw from ri, ru and pick in the original order.
     for _ in range(188000):
         i,j=ri(0,W-1),ri(0,H-1)
         c=base[j,i]
@@ -371,21 +372,23 @@ def landscape():
             if depth[j,i]>.48: continue
             r=ri(1,7)
             k=ru(.54,1.3)
-            brush.ellipse((i-r,j-r//2,i+r,j+r//2),tuple(np.minimum(255,c*k).astype(int)))
-            brush.line((i-r,j,i,j-r//2),tuple(np.minimum(255,c*(k+.23)).astype(int)))
+            if patch[j,i]<-.08:
+                brush.line((i-r,j-r//2,i+r,j+r//2),tuple(np.minimum(255,c*(.64+.4*k)).astype(int)),2)
         elif cropped[j,i]>.45 or dist[j,i]<10 or autumn[j,i]>.6:
             v=ri(1,5)
-            brush.line((i,j,i+v,j+1),tuple(np.minimum(255,c*ru(.57,1.3)).astype(int)),ri(1,2))
+            brush.line((i,j,i+v,j+1),tuple(np.minimum(255,c*ru(.78,1.19)).astype(int)),ri(1,2))
         else:
             dx=ri(-2,7)
             h=ri(3,10)
-            shade=tuple(np.minimum(255,c*ru(.57,.98)).astype(int))
-            light=tuple(np.minimum(255,c*ru(1.09,1.4)+[6,6,9]).astype(int))
+            shade=tuple(np.minimum(255,c*ru(.71,.96)).astype(int))
+            light=tuple(np.minimum(255,c*ru(1.04,1.27)+[5,5,6]).astype(int))
             for z in range(4):
                 a0=i+ri(-6,6)
                 b0=j+ri(-4,4)
-                brush.line((a0,b0,a0+dx,b0-h),shade,2)
-                brush.line((a0+1,b0-2,a0+dx+2,b0-h-ri(0,4)),light)
+                tip=(a0+dx+2,b0-h-ri(0,4))
+                if patch[j,i]+.55*roll[j,i]>-.22 and path[j,i]<.57:
+                    brush.polygon([(a0-2,b0),(a0+dx,b0-h),(a0+1,b0)],shade)
+                    brush.line((a0,b0-2,*tip),light)
             if patch[j,i]>.15 and ri(0,8)==0:
                 brush.ellipse((i,j-4,i+3,j-2),rgb(pick(['ff4926','ffefba','fff19d'])))
 
@@ -493,6 +496,7 @@ def landscape():
             z=ru(.63,1.16)
             if b<770 and abs(a-3000)<57: continue
             place('grass2_'+str(variant),a,b,z)
+    countryside.margins(s.im,dist,alpha,path,patch,harvest=True)
     meadow_edges(s.im,dist,road,side,path,autumn)
     weathering.footings(s.im,~water,data["props"],data["bridges"],(OX,OY),False)
     sm=shade.filter(ImageFilter.GaussianBlur(6))
