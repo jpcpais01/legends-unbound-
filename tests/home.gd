@@ -81,7 +81,7 @@ func shot(file):
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(OS.get_environment("XDG_DATA_HOME")+"/"+file+".png")
 
-func check_picker_geometry():
+func check_menu_geometry():
 	var bounds = home.get_viewport_rect()
 	var safe = Rect2(bounds.size*.03,bounds.size*.94)
 	var rects = home.buttons()
@@ -93,7 +93,7 @@ func check_picker_geometry():
 		valid = valid and safe.has_point(origin) and safe.has_point(end)
 		valid = valid and home.hit(origin.lerp(end,.5))==i
 		for j in i: valid = valid and not rect.intersects(rects[j])
-	check(valid,"all map touch targets fit the safe area at "+str(bounds.size))
+	check(valid,"all menu touch targets fit the safe area at "+str(bounds.size))
 
 func check_postcards():
 	# Sample the paintings themselves, excluding the moving landscape
@@ -199,13 +199,17 @@ func run():
 		press_key(KEY_ESCAPE)
 		check(home.view==home.View.HOME,"Escape returns to the title")
 		await check_panorama()
+		for index in [3,1,2,4,0]:
+			press_key(KEY_DOWN)
+			check(home.focus==index,"home focus follows the visible rows")
 		for dimensions in SCREENS:
 			root.size = dimensions
 			await process_frame
 			await process_frame
+			check_menu_geometry()
 			choose(4)
 			check(home.view==home.View.MAPS and home.map_choices()==[5,4,0,1,2,3,home.BACK],"all maps available at "+str(dimensions))
-			check_picker_geometry()
+			check_menu_geometry()
 			if dimensions==Vector2i(960,540): await check_postcards()
 			home._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 			check(home.view==home.View.HOME,"Android back closes picker")
@@ -327,7 +331,7 @@ func run():
 					root.size = dimensions
 					await process_frame
 					await process_frame
-					check_picker_geometry()
+					check_menu_geometry()
 				press_key(KEY_UP)
 				check(home.focus==8,"keyboard includes both resume options and Back")
 				press_key(KEY_DOWN)

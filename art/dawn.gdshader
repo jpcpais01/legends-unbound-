@@ -40,17 +40,27 @@ void fragment() {
 		shade = mix(shade,vec3(1.,.85,.49),clamp(rim*6.*near_sun,0.,1.));
 		c = mix(c,shade,opacity*.88);
 	}
-	if (d > 70. && d < 335.) {
+	if (land.a < .99 && d > 70. && d < 335.) {
 		float a = atan(ray.y,ray.x);
 		float beam = max(0.,cos(a*22.+sin(a*9.+time*.22)*1.8));
-		c += vec3(.18,.127,.046)*pow(beam,6.)*smoothstep(70.,120.,d)*(1.-smoothstep(125.,335.,d));
+		c += vec3(.12,.086,.038)*pow(beam,6.)*smoothstep(70.,120.,d)*(1.-smoothstep(125.,335.,d));
 	}
-	c += vec3(.085,.062,.025)*(.5+.5*sin(time*1.4))*(1.-smoothstep(70.,195.,d));
-	// Low mist spills through the arches and across the waterline.
+	c += vec3(.042,.031,.013)*(.5+.5*sin(time*1.4))*(1.-smoothstep(70.,195.,d));
+	// A shallow band of rippled reflections softens the painted bank.
+	// Limit the two extra samples to the lip of the lake.
+	if (abs(at.y-354.) < 9.) {
+		float wave = sin(at.x*.13 + time*1.35) + .55*sin(at.x*.31-time*1.85);
+		vec2 shore = vec2(point.x,444./720.);
+		vec3 rock = texture(TEXTURE,shore-vec2(0.,.004)).rgb;
+		vec3 lake = texture(TEXTURE,shore+vec2(wave*.003,.005)).rgb;
+		float delta = at.y-354.+wave;
+		c = mix(mix(rock,lake,smoothstep(-3.,4.,delta)),c,smoothstep(0.,8.,abs(delta)));
+	}
 	if (abs(at.y-345.) < 40.) {
 		float haze = texture(clouds, vec2(at.x*.0018-time*.018,at.y*.009)).r;
-		c += vec3(.22,.15,.105)*smoothstep(.26,.83,haze)*(1.-smoothstep(0.,36.,abs(at.y-345.)))
-			*(1.-smoothstep(155.,295.,abs(at.x-630.)));
+		float mist = 1.-smoothstep(0.,31.,abs(at.y-347.+10.*(haze-.5)));
+		c += vec3(.23,.165,.136)*(.23+.77*smoothstep(.22,.79,haze))*mist
+			*(1.-smoothstep(155.,335.,abs(at.x-630.)));
 	}
 	c += vec3(.34,.26,.13)*depth*max(0.,ripple)*smoothstep(.42,.82,c.r);
 	// Gold diffuses along the reflection of the gate. Short, travelling
@@ -65,12 +75,12 @@ void fragment() {
 		float path = abs(at.x-638.+drift*(4.+12.*depth));
 		float glitter = smoothstep(.62,1.56,drift+ripple*.5);
 		float falloff = 1.-smoothstep(0.,12.+65.*depth,path);
-		c += vec3(.52,.28,.052)*falloff*(.16+glitter)*(1.-depth*.48);
+		c += vec3(.52,.28,.052)*falloff*(.16+glitter)*(1.-depth*.48)*smoothstep(354.,361.,at.y);
 	}
 	// The cold haze of the opening dissolves as the camera draws back.
 	float dawn = (1.-smoothstep(.0,.68,reveal))*smoothstep(66.,325.,d);
-	c = mix(c,c*vec3(.69,.78,1.07)+vec3(.025,.033,.08),dawn);
-	float shade = 1.-smoothstep(250.,540.,at.x);
-	c = mix(c,vec3(.014,.04,.10),reveal*shade*(.5+.25*smoothstep(0.,125.,at.y)));
+	c = mix(c,c*vec3(.72,.84,1.05)+vec3(.007,.019,.052),dawn);
+	float shade = 1.-smoothstep(287.,538.,at.x);
+	c = mix(c,vec3(.014,.04,.10),reveal*shade*(.53+.29*smoothstep(0.,125.,at.y)));
 	COLOR = vec4(c,1.);
 }

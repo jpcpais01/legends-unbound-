@@ -1,10 +1,13 @@
 """Paint the opening panorama in depth planes. Coordinates match the 960x540 stage."""
-from pathlib import Path
+from title_gold import wordmark, buttons
+from title_bluff import finish_bluff, finish_boughs
+from title_keep import embellish
+from title_knight import finish_armor
 from math import sin, cos, pi
 from random import Random
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw
 
 W,H = 1560,720
 Y,X = np.indices((H,W),dtype='float32')
@@ -47,9 +50,9 @@ def sky():
     bank = cloud + dust + .5*np.cos((Y+38*np.sin(X/118))/27)
     proximity = np.exp(-(distance/285)**2)
     bands = [-90,0,85,155,220,285,354]
-    colors = list(map(rgb,['050e24','0a2846','296890','e58079','ffae69','fff09f','f38250']))
+    colors = list(map(rgb,['040c25','07244a','276691','c36b82','ffb375','fff3bb','f38250']))
     light = np.stack([np.interp(Y+dust*6,bands,c) for c in zip(*colors)],axis=2)
-    tint(light,'ff8c43',proximity*.94)
+    tint(light,'ff8c43',proximity*.86)
     tint(light,'ffec84',np.exp(-(distance/136)**2))
     # Tile the cloud density in X. At runtime the clouds travel behind the
     # citadel and their lit edges are evaluated relative to the fixed sun.
@@ -76,6 +79,16 @@ def sky():
             l(c,(x-1,y),(x+1,y))
             l(c,(x,y-2),(x,y+2))
             l('ffffff',(x,y),(x,y))
+    # Broken brass arcs carry the same eight-point compass as the crown.
+    for i in range(72):
+        a=pi*i/36
+        dx,dy=cos(a),sin(a)
+        def radial(d,n=0):
+            return 605+dx*d-dy*n,157+dy*d+dx*n
+        l('ffe8a6',radial(102),radial(108 if i%3==0 else 104))
+        if i%6==0:
+            p('ffebb0',radial(104),radial(112,3),radial(127 if i%9==0 else 118),radial(112,-3))
+            l('faad55',radial(108),radial(114))
     # Nonzero alpha keeps the sky RGB intact in the texture importer.
     # Opaque paint from this point forward occludes the cloud layer.
     image.putalpha(96)
@@ -88,17 +101,39 @@ def sky():
             ridge+=np.interp(x0,np.linspace(0,W,n),rng.normal(0,155/n**.71,n))
         ridge=np.clip(ridge,82+k*29,351)
         side=np.roll(ridge,6)-np.roll(ridge,-5)
+        # Carve the rock in strata, lit from the pass. Shear the slope
+        # field down each face so the outcrops form long broken buttresses.
+        if k<2:
+            yy,xx=np.indices((366,W))
+            height=yy-ridge
+            direction=np.sign(xx-920)
+            fault=dust[90:456]*3+cloud[90:456]*2
+            sample=np.clip(np.int32(xx+direction*(height*.43+fault)),0,W-1)
+            face=(side[sample]*direction+fault*.5)
+            tone=np.clip((1-abs(xx-920)/600),0,1)
+            base=np.zeros((366,W,3),float)+rgb(['484568','1d3858'][k])
+            tint(base,['ee987a','c56564'][k],tone)
+            tint(base,'142549',.35*(face<-1)+.14*(face<-5))
+            tint(base,['ffbb85','ec8e70'][k],(face>1)*(.28+.35*tone))
+            tint(base,'ffe2a0',(face>5)*np.clip(.89-height/69,0,.78))
+            # Narrow gullies and broken ledges catch the morning sun.
+            strata = fault+3*np.sin(.18*yy+.063*xx*direction+cloud[90:456])
+            tint(base,'472f53',.26*(strata>3.1)*(face>0))
+            tint(base,'ffdb97',.34*(strata<-4.2)*(face>0))
+            tint(base,'ffb197',np.clip((height+fault*3)/180,0,.55)*tone)
+            rock=Image.fromarray(np.uint8(base))
+            image.paste(rock,(0,90),Image.fromarray(np.uint8(height>=0)*255))
         for j,y in enumerate(ridge):
             x=j-300
             shine=max(0,1-abs(x-620)/460)
             c=mix(['845476','56476b','2b3d5a','112841'][k],
                   ['ffaf76','e47a63','955065','453651'][k],shine)
-            l(c,(x,y),(x,365))
             if k<2:
-                bright=max(0,side[j]*(1 if x>620 else -1)+ri(-6,6))
-                if bright>0:
-                    l(mix('b77171','ffe3a2',shine*.7+bright*.025),(x,y),(x+(-1 if x>620 else 1)*bright*.87,y+bright*1.6))
-            elif ri(0,3)==0 and y<345:
+                if side[j]*(1 if x>620 else -1)+ri(-6,6)>1:
+                    l(mix('cb7f76','fff2b0',shine),(x,y),(x,y+1))
+                continue
+            l(c,(x,y),(x,365))
+            if ri(0,3)==0 and y<345:
                 h=ri(1,6)
                 p(c,(x-1,y+2),(x,y-h),(x+2,y+2))
     return image
@@ -203,21 +238,26 @@ def citadel(image):
         p(pick(['181934','28213a','573044']),(x-18,y+3),(x+2,y-ri(1,8)),(x+10,y+5))
         if ri(0,5)==0:l('ff7131',(x,y),(x+2,y))
     for side in [-1,1]:
-        for j in range(280):
+        # Extend the wooded slopes all the way to the atlas edges. The
+        # opening camera sees past the nearer branches on ultrawide phones.
+        for j in range(778 if side<0 else 466):
             x=636+side*(158+j)
             y=337-80*min(1,j/55)+13*sin(j*.056)+ri(-6,6)
             c=mix('23203d','121e37',j/186)
             l(c,(x,y),(x,360),w=3)
             if ri(0,5)==0:pine(draw,x,y+11,ri(14,47),c)
+    embellish(image)
     # Haze catches the reflected sunset between the city and the lake.
     light=np.array(image.convert('RGB'),dtype=float)
     tint(light,'ec8065',np.exp(-abs(Y-353)/29)*np.exp(-((X-630)/337)**2)*.91)
     waves=noise(75,478)+noise(220,685)*.36
     row=np.clip((798-Y*1.04+waves*3).astype(int),0,H-1)
     col=np.clip((X+300+waves*5).astype(int),0,W-1)
-    water=light[row,col]*.73
-    tint(water,'112340',np.clip((Y-345)/124,0,1)*.92)
-    tint(water,'ffd083',np.exp(-((X-587)/89)**2)*np.clip(waves-.36,0,1))
+    water=light[row,col]*.76
+    tint(water,'093250',np.clip((Y-345)/162,0,1)*.85)
+    tint(water,'52a0b7',np.clip(waves-.34,0,1)*np.clip((Y-350)/140,0,.47))
+    tint(water,'071d37',np.clip(-waves-.25,0,.54))
+    tint(water,'ffd083',np.exp(-((X-632)/84)**2)*np.clip(waves-.36,0,1))
     light[Y>=354]=water[Y>=354]
     result=Image.fromarray(np.uint8(light))
     result.putalpha(image.getchannel('A'))
@@ -234,61 +274,12 @@ def pine(draw,x,y,h,c):
         p(c,(x,t-h*.13),(x+d,t),(x+d*.4,t-h*.011),(x+d*.55,t+h*.022),(x,t))
 
 def bluff():
-    image=Image.new('RGBA',(W,H))
-    draw=paint(image)
-    p,l,e,r=draw
-    for side in [-1,1]:
-        for k in range(3):
-            c=['192441','131932','0d1122'][k]
-            for j in range(115):
-                x=(470 if side<0 else 785)+side*(j*5+k*45)
-                y=450+k*34-j*2.9+22*sin(j*.16+k)+ri(-12,10)
-                p(c,(x-10,y),(x+10,y),(x+22,635),(x-25,635))
-                pine(draw,x,y+18,ri(43,98)+j,c)
-    # Dark strata break into the foreground. Leave a ledge under both boots.
-    p('070c19',(600,650),(656,511),(705,484),(684,452),(725,431),(857,424),(993,414),(1300,469),(1300,650))
-    for j in range(150):
-        x=ri(672,1100)
-        y=ri(446+max(0,734-x)//2,620)
-        b=x-ri(0,54)
-        w=ri(7,44)
-        p(pick(['171327','0c1425','20182c']),(x-w,y+8),(x,y),(x+w,y+8),(b,y+90))
-        p(pick(['2c1e30','261c31','121124']),(x-w,y+8),(x,y),(b,y+90))
-        l(pick(['402536','5e3131','1a162d']),(x-w,y+8),(x,y))
-    for x,y,w in [(694,455,58),(745,435,81),(819,438,53),(851,424,32),(949,439,51)]:
-        p('141023',(x-16,y+2),(x+w*.4,y-8),(x+w,y),(x+w-21,y+48),(x+12,y+26))
-        p('412239',(x-16,y+2),(x+22,y+3),(x+12,y+26))
-        p('814039',(x-16,y+2),(x+w*.4,y-8),(x+w,y),(x+24,y+3))
-        l('df7742',(x-16,y+2),(x+w*.4,y-8),(x+w*.7,y-4))
-    image.save('art/bluff.png')
-    # Flowers and overhanging branches can move without dragging the cliff.
-    image=Image.new('RGBA',(W,H))
-    p,l,e,r=paint(image)
-    for i in range(530):
-        x=ri(733,1049)
-        if 760<x<839: continue
-        y=ri(422,453)-int((x-858)*.14)
-        if x>855:r('141022',x,y,x+2,y+56)
-        u,v=x+ri(-3,12),y-ri(1,22)
-        p(pick(['160f22','2d1925','7c2827','421825']),(x-2,y),(u,v),(x+1,y+1))
-        if i%7==0:
-            e(pick(['cf2828','ff4730','a4132a']),u,v,ri(1,3),ri(1,2))
-            l('ff9653',(u-1,v-1),(u+1,v-1))
-    # Spindly branches frame the upper corners.
-    def branch(x,y,a,h,w):
-        u,v=x+h*cos(a),y+h*sin(a)
-        p('080e1d',(x,y-w),(u,v-w*.6),(u,v+w*.5),(x,y+w))
-        if w>2:
-            branch(u,v,a+ru(-.4,.4),h*.86,w*.68)
-            branch(u,v,a+pick([-1,1])*ru(.52,1.05),h*.61,w*.49)
-        else:
-            for i in range(28):
-                b,d=u+ri(-21,21),v+ri(-10,10)
-                e(pick(['100f1f','291427','451529','78192b']),b,d,ri(1,6),ri(1,3))
-    for j in range(6):
-        branch(1160,ri(-74,130),pi+ru(-.45,.6),ri(48,85),ri(12,21))
-        branch(-210,ri(-56,160),ru(-.6,.4),ri(45,76),ri(14,24))
-    image.save('art/boughs.png')
+    ledge=Image.new('RGBA',(W,H))
+    finish_bluff(ledge)
+    ledge.save('art/bluff.png')
+    branches=Image.new('RGBA',(W,H))
+    finish_boughs(branches)
+    branches.save('art/boughs.png')
 
 def knight():
     # The trailing plume and cloak share wind. Plate boots remain on the ledge.
@@ -416,7 +407,7 @@ def knight():
     p('be1e22',(760,295),(763,291),(764,295),(760,298))
     for x,y in [(744,299),(751,302),(766,302),(773,299)]:
         e(rim,x,y,1,1)
-    figure.save("art/sentinel.png")
+
     wind=Image.new("RGBA",figure.size)
     p,l,e,r=paint(wind,(-658,-200))
     # Raise the plume at its socket and separate its two streaming tails.
@@ -457,69 +448,9 @@ def knight():
         l('d58535',(844+u*9+v*5,326+v*8),(844+u*(19 if i%3==0 else 14)+v*8,326+v*(18 if i%3==0 else 13)))
     p('ffb742',(837,317),(850,326),(850,336),(838,326))
     p('972126',(841,322),(847,326),(848,332),(841,327))
+    finish_armor(figure,wind)
+    figure.save("art/sentinel.png")
     wind.save("art/mantle.png")
-
-def wordmark():
-    """Emboss a two-line Cinzel mark with a winged sun and a long central blade."""
-    size=(920,440)
-    mark=Image.new("RGBA",size)
-    p,l,e,r=paint(mark,(460,0))
-    gold='ecad54'
-    ivory='fff2bb'
-    for s in (-1,1):
-        for j in range(4):
-            x=s*(157-26*j)
-            y=26+21*j
-            p('87461d',(s*29,75+j*8),(s*58,y+11),(x,y),(s*61,y+28))
-            p(gold,(s*34,74+j*8),(s*61,y+12),(x,y),(s*65,y+21))
-            l(ivory,(s*33,73+j*8),(s*57,y+11),(x,y),w=2)
-        p(gold,(s*91,67),(s*344,87),(s*101,74))
-        p(gold,(s*102,86),(s*235,93),(s*116,91))
-        p(gold,(s*40,398),(s*346,401),(s*40,403))
-        for x in (29,356):
-            p(ivory,(s*x,396),(s*(x+6),401),(s*x,406),(s*(x-6),401))
-    for j in range(32):
-        a=j*pi/16
-        b=62 if j%2==0 else 54
-        l(gold,(cos(a)*42,73+sin(a)*42),(cos(a)*b,73+sin(a)*b),w=2)
-    for rad,c in [(46,gold),(43,'29182b'),(38,'ffdf8a'),(34,'aa591c'),(31,'0f182b')]:
-        e(c,0,73,rad,rad)
-    for s,c in [(-1,ivory),(1,gold)]:
-        p(c,(0,4),(s*11,66),(0,128))
-        p(c,(0,74),(s*53,71),(s*13,82),(0,95))
-        p(c,(0,380),(s*18,401),(0,424))
-        p('291023',(0,386),(s*13,401),(0,417))
-        p(c,(0,390),(s*9,401),(0,412))
-    for w,h,c in [(14,23,'612719'),(10,18,'ffbd48'),(6,13,'da411c'),(3,8,'fff7ad')]:
-        p(c,(0,73-h),(w,73),(0,73+h),(-w,73))
-    for word,base,height,tracking in [('INFINITE',262,156,4),('KINGDOM',357,83,26)]:
-        mask=Image.new("L",size)
-        letters=[]
-        for i,char in enumerate(word):
-            scale=1.19 if i in (0,len(word)-1) and word=='INFINITE' else 1
-            font=ImageFont.truetype(str(Path(__file__).resolve().parents[1]/'Cinzel.ttf'),round(height*scale))
-            font.set_variation_by_axes([700])
-            letters.append((char,font,font.getlength(char)))
-        x=-.5*(sum(q[2] for q in letters)+tracking*(len(word)-1))
-        for char,font,advance in letters:
-            ImageDraw.Draw(mask).text((460+x,base),char,font=font,fill=255,anchor='ls')
-            x+=advance+tracking
-        for pad,drop,c in [(9,7,'110c1e'),(5,5,'733413'),(3,2,'ffd980'),(1,1,'864113')]:
-            mark.paste(rgb(c),(0,drop,*[size[0],size[1]+drop]),mask.filter(ImageFilter.MaxFilter(pad)))
-        value=np.asarray(mask,dtype=float)/255
-        row=np.arange(440)
-        levels=[0,.23,.49,.5,.75,1,1.04]
-        palette=list(map(rgb,['fdd990','fffcd7','ffe595','ffc362','ee8c2f','ffd779','fff3bc']))
-        gradient=np.stack([np.interp((row-base+height*.8)/(height*.8),levels,c) for c in zip(*palette)],axis=1)
-        edge=30*(np.roll(value,-3,axis=0)-np.roll(value,3,axis=0))*2
-        edge+=39*(np.roll(value,-3,axis=1)-np.roll(value,3,axis=1))
-        edge+=rng.normal(0,5,value.shape)
-        fill=np.clip(gradient[:,None,:]+edge[:,:,None],0,255)
-        mark.paste(Image.fromarray(np.uint8(fill)),(0,0),mask)
-    shadow=Image.new("RGBA",size,'#030514')
-    shadow.putalpha(mark.getchannel("A").filter(ImageFilter.MaxFilter(11)).filter(ImageFilter.GaussianBlur(8)))
-    shadow.alpha_composite(mark)
-    shadow.save('art/logotype.png')
 
 def aurelis(scene, rng):
     """Afternoon from the canal looking up at the Regent's rose window."""
@@ -1043,4 +974,5 @@ if __name__ == '__main__':
     bluff()
     knight()
     wordmark()
+    buttons()
     landscapes()

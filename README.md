@@ -10,6 +10,12 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## Dawn at the citadel · v0.25.4
+
+The opening follows the first light across a mountain lake. Mist drifts under the viaducts, the gate casts a broken gold reflection and the sun catches the knight’s engraved armor and embroidered cloak. The winged sun above the loading bar returns on the title screen.
+
+The chapter and level now sit below the title. **Begin Journey** or **Continue** appears above **World Map**, followed by the vault, options and practice maps. On ultrawide displays the menu scales with its touch targets. Keyboard focus follows the rows from top to bottom.
+
 ## Roads and shores · v0.25.3
 
 Follow a weathered compass at The Cape to the bridge. At Windward Bay, shell beds and driftwood mark the high tide below the beacon’s curved stone steps. The pilgrim roads have chipped flagstones, patches of moss and gravel shoulders. Cart tracks wind past the orchards and through the Sunmeads. In Aurelis, brass and turquoise frame the stained glass reflected on the marble.

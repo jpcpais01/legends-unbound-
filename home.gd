@@ -16,6 +16,7 @@ const RETURN_TO_SAVE = -2
 const BACK = -3
 var start_choice = RESUME
 const SCENE = "res://Arena.tscn"
+const INLAYS = preload("res://art/title_inlays.png")
 const LOGO = preload("res://art/logotype.png")
 const FACE = preload("res://Cinzel.ttf")
 const GOLD = Color("e9b568")
@@ -117,12 +118,12 @@ func _ready():
 	# the maximum wind excursion so phones shade fewer transparent pixels.
 	for node in [woods,ridge,boughs,flowers]:
 		node.region_enabled = true
-	woods.region_rect = Rect2(48,0,760,720)
-	woods.offset = Vector2(48,0)
+	woods.region_rect = Rect2(0,0,812,720)
+	woods.offset = Vector2.ZERO
 	ridge.region_rect = Rect2(892,87,668,633)
 	ridge.offset = Vector2(52,87)
-	boughs.region_rect = Rect2(64,0,412,352)
-	boughs.offset = Vector2(64,0)
+	boughs.region_rect = Rect2(42,0,434,352)
+	boughs.offset = Vector2(42,0)
 	flowers.region_rect = Rect2(1006,0,482,625)
 	flowers.offset = Vector2(166,0)
 	knight = layer(preload("res://art/sentinel.png"),-2,preload("res://art/sentinel.gdshader"))
@@ -133,7 +134,6 @@ func _ready():
 	leaves.draw.connect(windblown_leaves)
 	add_child(leaves)
 	lettering = layer(LOGO,-1,preload("res://art/gilding.gdshader"))
-	lettering.scale = Vector2(.5,.5)
 	lettering.visible = false
 	halo.width = 64
 	halo.height = 64
@@ -378,12 +378,12 @@ func animate_scene():
 	# Settle the camera on the castle while the worker runs, then pull
 	# through the foreground trees with zero velocity at both endpoints.
 	var u = reveal*reveal*reveal*(10.+reveal*(-15.+6.*reveal))
-	# Reduced and Still dissolve the light, letterbox and menu in place.
+	# Reduced and Still dissolve the light and menu in place.
 	# Camera and foreground are already at their final positions.
 	var camera_u = 1. if gear.reduced_motion else u
 	var zoom = lerpf(1.30+.1*exp(-age*1.12),1.,camera_u)
 	var drift = Vector2.ZERO if gear.reduced_motion else Vector2(5.*sin(clock*.36),2.8*sin(clock*.45))
-	var pan = Vector2(625,218).lerp(CENTER,camera_u)+drift
+	var pan = Vector2(625,239).lerp(CENTER,camera_u)+drift
 	sky.scale = Vector2.ONE*zoom
 	sky.position = CENTER-(pan+Vector2(300,90))*zoom
 	sky.material.set_shader_parameter("reveal",u)
@@ -413,8 +413,10 @@ func animate_scene():
 	knight.material.set_shader_parameter("time",clock)
 	for node in [woods,boughs,silk]:
 		node.material.set_shader_parameter("time",wind_time)
-	for node in [woods,boughs,silk]:
-		node.material.set_shader_parameter("gust",gust if node==silk else gust*strength)
+	silk.material.set_shader_parameter("gust",gust)
+	for node in [woods,boughs]:
+		node.material.set_shader_parameter("gust",gust*strength)
+		node.material.set_shader_parameter("dawn",u)
 	for node in [knight,silk]:
 		node.material.set_shader_parameter("breath",breath)
 	pennants.scale = sky.scale
@@ -428,7 +430,9 @@ func animate_scene():
 	var alpha = smoothstep(.23 if gear.reduced_motion else .40,.89,reveal)
 	lettering.visible = view not in [View.OPTIONS,View.MAPS,View.UPDATES] and alpha>0.
 	lettering.modulate.a = alpha
-	lettering.position = menu_origin(alpha)-Vector2(230,195)
+	var z = title_scale()
+	lettering.scale = Vector2.ONE*(.46*z)
+	lettering.position = menu_origin(alpha)-Vector2(211.6,228)*z
 	lettering.material.set_shader_parameter("time",clock if not gear.reduced_motion else 3.)
 
 func _process(elapsed):
@@ -489,6 +493,18 @@ func map_rows():
 			y += height+5
 	return rows
 
+func title_scale():
+	# Match the crest, typography and touch areas on ultrawide displays.
+	return minf(1.,size.y*.935/478.)
+
+func title_rows():
+	var rows = [Rect2(-158,21,316,58),Rect2(-162,144,162,46),Rect2(0,144,162,46),
+		Rect2(-152,87,304,48),Rect2(-151,194,302,43)]
+	if has_other_hero():
+		rows[4] = Rect2(-174,194,174,43)
+		rows.append(Rect2(0,194,174,43))
+	return rows
+
 func buttons():
 	if view==View.MAPS:
 		var rows = map_rows()
@@ -501,11 +517,9 @@ func buttons():
 		var back = Rect2(-141,103,282,48)
 		if updates.busy(): return [back]
 		return [Rect2(-151,37,302,54),back]
-	var rows = [Rect2(-152,29,304,58),Rect2(-162,146,162,46),Rect2(0,146,162,46),
-		Rect2(-152,93,304,48),Rect2(-151,194,302,43)]
-	if has_other_hero():
-		rows[4] = Rect2(-174,194,174,43)
-		rows.append(Rect2(0,194,174,43))
+	var rows = title_rows()
+	var z = title_scale()
+	for i in rows.size(): rows[i] = Rect2(rows[i].position*z,rows[i].size*z)
 	return rows
 
 func has_other_hero():
@@ -600,6 +614,12 @@ func _notification(what):
 		elif view==View.LOADING: skip = true
 		elif view in [View.HOME,View.FAILED]: get_tree().quit()
 
+func cycle_focus(step):
+	if view!=View.HOME: return posmod(focus+step,buttons().size())
+	var order = [0,3,1,2,4]
+	if has_other_hero(): order.append(5)
+	return order[posmod(order.find(focus)+step,order.size())]
+
 func _input(e):
 	if fading_out or fade>0. or view in [View.PLAY,View.VAULT]: return
 	if view==View.ATLAS:
@@ -617,9 +637,9 @@ func _input(e):
 	var was = focus
 	if key:
 		match e.keycode:
-			KEY_LEFT,KEY_UP: focus = posmod(focus-1,buttons().size())
-			KEY_RIGHT,KEY_DOWN: focus = (focus+1)%buttons().size()
-			KEY_TAB: focus = posmod(focus+(-1 if e.shift_pressed else 1),buttons().size())
+			KEY_LEFT,KEY_UP: focus = cycle_focus(-1)
+			KEY_RIGHT,KEY_DOWN: focus = cycle_focus(1)
+			KEY_TAB: focus = cycle_focus(-1 if e.shift_pressed else 1)
 			KEY_ENTER,KEY_SPACE: activate(focus)
 			KEY_ESCAPE:
 				if view in [View.OPTIONS,View.MAPS,View.UPDATES]: activate(buttons().size()-1)
@@ -694,12 +714,16 @@ func draw_pennants():
 			var width = pole.z*.30*(1.-.78*u*u)
 			top.append(at)
 			hem.append(at+Vector2(0,width))
-			colors.append(Color("730e2b").lerp(Color("f53226"),.52+.44*cos(wave)))
+			colors.append(Color("550e29").lerp(Color("e93329"),.52+.44*cos(wave)))
 		hem.reverse()
 		var underside = colors.duplicate()
 		underside.reverse()
 		pennants.draw_polygon(top+hem,colors+underside)
 		pennants.draw_polyline(top,Color(GOLD,.024*pole.z),.65,true)
+		if pole.z>=19:
+			pennants.draw_polyline(hem,Color(GOLD,.68),.7,true)
+			var center = top[3].lerp(hem[7],.5)
+			pennants.draw_colored_polygon([center-Vector2(0,2.5),center+Vector2(2,0),center+Vector2(0,2.5),center-Vector2(2,0)],PALE)
 		pennants.draw_circle(Vector2(pole.x,pole.y-1),1.,PALE)
 
 func windblown_leaves():
@@ -791,8 +815,10 @@ func draw_skiff():
 func atmosphere():
 	var origin = sky.position+Vector2(300,90)*sky.scale
 	for point in [Vector2(641,215),Vector2(638,311)]:
-		var shine = .35+.15*sin(clock*1.6+point.y)
+		var shine = .37+.11*sin(clock*1.6+point.y)
 		glow(origin+point*sky.scale,28.*sky.scale.x,Color(1.,.51,.08,shine))
+	var portal = origin+Vector2(638,314)*sky.scale
+	draw_texture_rect(halo,Rect2(portal-Vector2(54,13)*sky.scale,Vector2(108,26)*sky.scale),false,Color(1.,.51,.13,.26+.085*sin(clock*1.29)))
 	if gear.reduced_motion: return
 	for m in motes:
 		var t = clock*m.z
@@ -1173,80 +1199,131 @@ func menu(alpha):
 	if view==View.OPTIONS:
 		options(at)
 		return
-	var logo = at-Vector2(0,85.)
-	flare(logo-Vector2(0,73),14.,alpha*(.78+.22*sin(clock*2.)))
+	draw_set_transform(at,0.,Vector2.ONE*title_scale())
+	home_menu(alpha)
+	draw_set_transform(Vector2.ZERO)
+
+func home_menu(alpha):
 	var profile = gear.campaign if gear.campaign else gear
-	var rects = buttons()
+	var rects = title_rows()
 	var action = "Continue" if profile.journey else "Begin Journey"
-	primary(at+rects[0].get_center(),action,alpha)
 	var route = MAP_NAMES[profile.journey.area] if profile.journey else "Starfall Strand"
 	var subtitle = route+"   ·   Lv. "+str(1+int(profile.kills/12.)) if profile.journey else "I    ·    "+route
-	label(at+Vector2(0,10),subtitle,15,Color("f9d99d"),alpha)
-	var map_at = at+rects[3].get_center()+Vector2.DOWN*float(pressed==3)
-	var lit = focus==3
-	plate(map_at,Vector2(149,22),11,Color(GOLD if lit else Color("8c7050"),alpha))
-	plate(map_at,Vector2(147.5,20.5),10,Color("183e47" if lit else "10202e",alpha))
-	label(map_at,"World Map",20,PALE,alpha)
-	for side in [-1,1]:
-		var jewel = map_at+Vector2(side*107,0)
-		var thread = Vector2.RIGHT*side
-		draw_line(jewel-thread*26.,jewel+thread*26.,Color(GOLD,alpha*.62))
-		cabochon(jewel,6.,Color("81cfc5"),alpha)
+	flare(Vector2(0,-191.66),12.,alpha*(.68+.21*sin(clock*2.)))
+	var chapter = Vector2(0,-6)
+	inscription(chapter,subtitle,16,Color("ffe5b6"),alpha)
+	var pad = display_face.get_string_size(subtitle,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x*.5+14.
+	for sign_x in [-1,1]:
+		var axis = Vector2.RIGHT*sign_x
+		draw_line(chapter+axis*pad,chapter+axis*151.,Color(GOLD,.62*alpha))
+		diamond(chapter+axis*pad,2.4,Color(GOLD,alpha))
+	front_button(rects[0].get_center(),0,action,alpha)
+	front_button(rects[3].get_center(),3,"World Map",alpha)
 	for j in ([1,2,4,5] if rects.size()>5 else [1,2,4]):
-		var pos = at+rects[j].get_center()
+		var pos = rects[j].get_center()
 		if j==pressed: pos.y+=2.
 		var hot = focus==j
 		var text = "Practice Maps" if j==4 else ("Relic Vault" if j==1 else "Options")
 		if j==5: text = "Original Hero" if profile.traveler else ("New Journey" if not profile.alternate else "Journey Hero")
 		var px = 15 if j>=4 else 17
-		var c = GOLD if hot else (Color("dfc5a1") if j==4 else PALE)
-		label(pos+Vector2.DOWN,text,px,INK,alpha)
-		label(pos,text,px,c,alpha)
-		if hot: draw_line(pos+Vector2(-56,15),pos+Vector2(56,15),Color(GOLD,alpha))
-	diamond(at+Vector2(0,169),2.5,Color(GOLD,alpha))
+		var c = GOLD if hot else (Color("eacda1") if j>=4 else PALE)
+		if hot:
+			draw_texture_rect(halo,Rect2(pos-Vector2(87,23),Vector2(174,46)),false,Color("b67636",alpha*.35))
+			draw_line(pos+Vector2(-54,15),pos+Vector2(54,15),Color(GOLD,alpha))
+		if j==1 or j==2:
+			var width = display_face.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+			pos.x+=12.
+			menu_symbol(pos-Vector2(width*.5+16,0),j,alpha)
+		inscription(pos,text,px,c,alpha)
+	cabochon(Vector2(0,167),4.,GOLD,alpha)
 	if rects.size()>5:
-		diamond(at+Vector2(0,215),2.5,Color(GOLD,alpha))
+		diamond(Vector2(0,215),2.5,Color(GOLD,alpha))
 		return
 	for side in [-1,1]:
 		var v = Vector2(side,0)
-		var p = at+Vector2(0,215)+v*82.
-		draw_line(p,p+v*45.,Color(GOLD,.51*alpha))
+		var p = Vector2(0,215)+v*80.
+		draw_line(p,p+v*54.,Color(GOLD,.51*alpha))
 		diamond(p,2,Color(GOLD,alpha))
+
+func inscription(at,text,px,tint,alpha):
+	label(at+Vector2(0,1.5),text,px,Color("040813"),alpha)
+	label(at,text,px,tint,alpha)
+
+func menu_symbol(p,index,alpha):
+	var brass = Color("f1c783",alpha)
+	if index==1:
+		var tip=p+Vector2(0,10)
+		var base=p-Vector2(0,9)
+		for side in [-1,1]:
+			var edge=p+Vector2(8*side,-3)
+			draw_polyline([base,edge,tip,p+Vector2(3*side,-3),base],brass,1.2,true)
+		draw_line(p+Vector2(-8,-3),p+Vector2(8,-3),brass,1.1,true)
+	else:
+		draw_arc(p,6.6,0,TAU,24,brass,1.4,true)
+		draw_arc(p,2.7,0,TAU,16,brass,1.2,true)
+		for i in 8:
+			var d = Vector2.from_angle(i*TAU/8.)
+			draw_line(p+6.*d,p+9.2*d,brass,2.5,true)
+
+# The upper enamel plate catches a moving glint along its bevel. Keep
+# hit boxes stable when either plate is pressed or gets keyboard focus.
+func front_button(p,index,text,alpha):
+	var first = index==0
+	var dims = Vector2(336,66) if first else Vector2(304,54)
+	var down = pressed==index
+	var hot = focus==index
+	if down: p.y+=2.
+	if hot:
+		draw_texture_rect(halo,Rect2(p-dims*.65,dims*1.3),false,Color(1.,.55,.16,alpha*.45))
+	var value = .79 if down else (1.13 if hot else 1.)
+	draw_texture_rect_region(INLAYS,Rect2(p-dims*.5,dims),Rect2(0,0 if first else 132,672,132),Color(value,value,value,alpha))
+	if first:
+		label(p+Vector2.DOWN,text,20,Color("fff3bc"),alpha*.85)
+		label(p,text,20,Color("381a12"),alpha)
+	else:
+		inscription(p,text,19,PALE,alpha)
+	if hot:
+		for side in [-1,1]:
+			flare(p+Vector2(side*dims.x*.395,0),7.,alpha*(.61+.28*sin(clock*2.5)))
+	if first and not gear.reduced_motion:
+		var u = fposmod(clock*.24,1.)
+		if u<.42:
+			flare(p+Vector2(246.*(u/.42-.5),-26.),7.,alpha*sin(u*PI/.42))
 
 func loading(rect):
 	var u = smoothstep(0.,.55,reveal)
 	var alpha = 1.-u
 	if alpha<=0.: return
-	var height = size.y*.06*(1. if gear.reduced_motion else alpha)
-	var bars = Color(INK,alpha) if gear.reduced_motion else INK
-	draw_rect(Rect2(rect.position,Vector2(size.x,height)),bars)
-	draw_rect(Rect2(rect.end-Vector2(size.x,height),Vector2(size.x,height)),bars)
-	var at = Vector2(480,rect.end.y-size.y*.166+(0. if gear.reduced_motion else u*24.))
-	draw_texture_rect(halo,Rect2(at-Vector2(340,103),Vector2(680,176)),false,Color(INK,alpha))
+	var at = Vector2(480,rect.end.y-clampf(size.y*.124,64.,91.)+(0. if gear.reduced_motion else u*24.))
+	draw_texture_rect(halo,Rect2(at-Vector2(370,113),Vector2(740,211)),false,Color(INK,alpha))
 	if view==View.FAILED:
-		label(at,"Unable to load the world. Tap to retry.",19,PALE)
+		inscription(at,"Unable to load the world. Tap to retry.",19,PALE,alpha)
 		return
-	var span = Vector2(161,0)
+	var span = Vector2(172,0)
 	var front = at+span*(progress*2.-1.)
-	var bronze = Color(GOLD,.72*alpha)
-	draw_line(at-span,at+span,Color(INK,alpha),5.)
+	var bronze = Color(GOLD,.82*alpha)
+	draw_line(at-span,at+span,Color(INK,alpha),6.)
 	for side in [-1,1]:
 		var edge = Vector2(0,side*3.)
 		draw_line(at-span+edge,at+span+edge,bronze)
 		var end = at+side*span
-		draw_line(end,end+Vector2(side*31,0),bronze)
-		diamond(end+Vector2(side*31,0),2.,Color(PALE,alpha))
-		cabochon(end,10,GOLD,alpha)
+		draw_line(end,end+Vector2(side*35,0),bronze)
+		diamond(end+Vector2(side*35,0),2.,Color(PALE,alpha))
+		cabochon(end,9,GOLD,alpha)
 	if progress>0.:
-		draw_line(at-span,front,Color(GOLD,alpha),2.)
+		draw_line(at-span,front,Color(GOLD,alpha),3.)
 		draw_line(at-span,front,Color(PALE,alpha))
 	for i in [-1,0,1]:
 		var lit = progress*4.>=i+2.
-		cabochon(at+span*i*.5,5.,PALE if lit else INK,alpha)
+		cabochon(at+span*i*.5,4.,PALE if lit else INK,alpha)
 	flare(front,12.,alpha)
-	label(at-Vector2(0,27),"Infinite Kingdom",21,PALE,alpha)
-	var hint = "Loading" if skip or gear.reduced_motion else "Loading  ·  Tap to shorten the opening"
-	label(at+Vector2(0,22),hint,14,GOLD,alpha,ThemeDB.fallback_font)
+	# Reuse the engraved winged sun from the title above the progress rail.
+	var crest = at-Vector2(0,35)
+	draw_texture_rect_region(LOGO,Rect2(crest-Vector2(138,23.7),Vector2(276,46.8)),Rect2(0,0,920,156),Color(1,1,1,alpha))
+	flare(crest,8.,alpha)
+	var hint = "Loading   %d%%" % floori(progress*100.)
+	if not skip and not gear.reduced_motion and progress<1.: hint+="     ·     Tap to shorten"
+	inscription(at+Vector2(0,25),hint,15,PALE,alpha)
 
 func _draw():
 	var rect = Rect2(CENTER-size*.5,size)
@@ -1261,8 +1338,8 @@ func _draw():
 			glow(sun,420.,Color(1.,.72,.28,.35*bloom))
 			draw_texture_rect(halo,Rect2(sun-Vector2(546,14),Vector2(1092,28)),false,Color(1.,.92,.59,.56*bloom))
 		# Feather the lower edge over the lake and the embers.
-		var top = rect.end.y-size.y*(.46-.14*reveal)
-		var shade = Color(INK,.94-.49*reveal)
+		var top = rect.end.y-size.y*(.37-.05*reveal)
+		var shade = Color(INK,.90-.45*reveal)
 		draw_polygon([Vector2(rect.position.x,top),Vector2(rect.end.x,top),rect.end,Vector2(rect.position.x,rect.end.y)],
 			[Color(INK,0),Color(INK,0),shade,shade])
 		if view in [View.LOADING,View.FAILED]: loading(rect)

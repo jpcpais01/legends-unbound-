@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform highp float time;
 uniform float gust;
+uniform float dawn;
 uniform bool near_layer;
 
 void fragment() {
@@ -31,5 +32,13 @@ void fragment() {
 		shift.x = flex*(wind*4.6+.65*sin(phase*2.+p.y*.09));
 	}
 	vec4 plant = texture(TEXTURE, UV-shift*TEXTURE_PIXEL_SIZE);
-	COLOR = vec4(plant.rgb*(1.+shine),plant.a);
+	// Let the lifted needles along the edge of the pass pick up
+	// amber light. Leave blue in the shadow of each layer.
+	float exposure = smoothstep(.057,.22,plant.r) * (1.-smoothstep(408.,518.,p.y));
+	float facing = 1.-smoothstep(85.,320.,abs(p.x-625.));
+	if (near_layer) {
+		facing = .38*(1.-smoothstep(160.,238.,p.y));
+	}
+	vec3 light = vec3(.26,.124,.045)*exposure*facing*(.55+.45*dawn);
+	COLOR = vec4((plant.rgb+light)*(1.+shine),plant.a);
 }
