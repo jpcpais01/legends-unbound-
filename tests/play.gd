@@ -53,7 +53,8 @@ func check_feet(fps):
 					if gait.pitch[1-foot]!=0.: flat=false
 				elif speed==65.:
 					planted=false
-				if minf(gait.lift[0],gait.lift[1])>.01: airborne+=1
+				# A pivoting ankle is above ground while the toe is planted.
+				if minf(gait.clearance(0),gait.clearance(1))>.01: airborne+=1
 				if absf(gait.weight.y-weight.y)>80.*dt: smooth=false
 				if gait.landed>=0:
 					if gait.pitch[gait.landed]!=0.: flat=false

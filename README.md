@@ -10,6 +10,12 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## The traveler in motion · v0.25.1
+
+The starter outfit now has a leather shoulder strap, stitched cuffs, a woven cloak and individually drawn locks of hair. The armor sets have layered plates, heraldic tabards and new cloak patterns. The art builder bakes shadows into the folds and joins of each moving part. The renderer groups highlights into pixel clusters while keeping the embroidered details and the full range of viewing angles.
+
+Running now rolls over a planted toe into a short flight. The knee leads the next step, the hips and shoulders turn in opposite directions and the head settles as the front foot takes the weight. The sword hand and free arm follow separate arcs. Movement speed and attack reach stay the same.
+
 ## The first three chapters · v0.25.0
 
 **Begin Journey** lands on Starfall Strand with a worn sword, linen tunic, wool cloak, leather boots and a cloth band. Follow the golden swallow through nine lessons. Leave the trail for the poppy fields or Windward Bay to find a little gold. The gate leads to Rillhaven, where orchards and villages break up the road to Water Abbey. The third chapter crosses the Dawnwild to Highwatch. After the Briar King you can keep exploring or open the world map.
@@ -375,6 +381,7 @@ With a graphical display, run the following checks from the project root.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/camps.avi --fixed-fps 30 --resolution 1280x720 -s tests/camps.gd` records the opening and the first camp before and after the player moves.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --audio-driver Dummy -s tests/opening.gd` checks all three motion settings, suspension, volume input, taps and timing at 20, 30, 60 and 120 simulated FPS. Append `-- --frames` to save a still at each phase under the temporary data directory.
+- `godot --headless --script tests/stride.gd` checks toe contact, heel recovery, knee drive, weight transfer and grip travel directly on the rig.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/residents.gd` checks all approaches, interactions, trade balance and hero switching.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause, resuming a live encounter, recovering a pre-update countryside checkpoint and switching maps without overwriting campaign progress. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for the original 12 equipped weapons and four enemy types. Append `-- --rill` to check the other two weapons, the Copper Brigandine, the Millrace Boots and all five new enemies. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.

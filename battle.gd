@@ -971,9 +971,12 @@ func upper_pose(state,t):
 	var rest = 1.-smoothstep(0.,36.,feet.speed) if state=="idle" else 0.
 	var tilt = .018*sin(clock*1.35)*rest+.084*feet.bank.x
 	var offset = Vector2(0,-1.42*sin(clock*2.7)*rest+1.6*feet.bank.y)
-	if swing<=0.:
-		tilt += .105*feet.run_mix*cos(face)
-	else:
+	# Forward pitch lives in the 3D chest joint. A screen-space lean on
+	# top doubled it in side views and made the runner rock end to end.
+	# Here the shoulders roll across the stride, projected by the facing.
+	var roll = stride*lerpf(.023,.043,feet.run_mix)*sin(beat-.56)*feet.direction
+	tilt += roll*sin(face)
+	if swing>0.:
 		var front = Vector2.from_angle(attack_dir)
 		var recoil = release_kick(t)
 		var load = smoothstep(0.,.145,t)*(1.-smoothstep(.145,.28,t))
@@ -990,7 +993,7 @@ func upper_pose(state,t):
 		# Blend the running lean out through the load and back into the
 		# final guard. Keep a little torso sway even during the pass.
 		var gather = smoothstep(0.,.21,t)*(1.-smoothstep(.66,1.,t))
-		tilt += (.105+.055*gather)*feet.run_mix*front.x
+		tilt += .15*gather*feet.run_mix*front.x
 		offset.y += 2.*feet.run_mix*front.y*gather
 		if impact_load>0.:
 			var age = clock-impact_time
@@ -1001,7 +1004,6 @@ func upper_pose(state,t):
 		offset -= front*recoil*(3.3 if attack_weapon>=4 else 1.8)
 		var drive_weight = smoothstep(0.,.19,t)*(1.-smoothstep(.72,1.,t))
 		offset += front*stride*sin(beat-.4)*2.1*drive_weight
-	tilt += stride*(.036+.026*feet.run_mix)*sin(beat-.53)
 	var pivot = hero+feet.weight-Vector2(0,45.*feet.stature-wading.depth)
 	var origin = pivot+(Vector2(0,45)+offset).rotated(tilt)*feet.stature
 	return Transform2D(tilt,Vector2.ONE*feet.stature,0.,origin)

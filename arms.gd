@@ -14,7 +14,7 @@ const GUARD = [
 	Vector3(.57,.96,-.54), Vector3(.43,1.14,-.85), Vector3(.45,.28,-.45),
 	Vector3(.53,1.05,-.90), Vector3(1.03,1.26,.16), Vector3(.55,1.27,1.22)
 ]
-const SWING = [10.,4.,3.,5.,6.,5.]
+const SWING = [11.6,4.6,3.8,5.2,7.6,5.8]
 const SIZE = [.94,.98,1.06,.96,.93,.91]
 const REACH = 31.
 const SPAN = [71.,74.,84.,76.,80.,0.,73.,77.,84.,72.,82.,0.,71.,74.]
@@ -51,9 +51,11 @@ static func project(p,angle):
 	var depth = p.y*side-p.x*forward
 	return Vector3(p.x*side+p.y*forward,.5*depth-p.z,depth)
 
-static func solve(root,hand,side,facing):
+static func solve(root,hand,side,facing,pump=0.):
 	var axis = (hand-root).normalized()
-	var pole = Vector3(side*.85,-1.,-.64-clampf(axis.y,0.,1.))
+	# Bring elbows closer to the ribs at speed, driving back underneath
+	# the shoulder. The forearm folds as the palm comes up to the chest.
+	var pole = Vector3(side*lerpf(.85,.42,pump),-1.-.24*pump,-.64-clampf(axis.y,0.,1.))
 	var bend = pole.slide(axis).normalized()
 	var elbow = (hand+root)*.5+bend*sqrt(maxf(0.,15.6*15.6-root.distance_squared_to(hand)*.25))
 	return [project(root,facing),project(elbow,facing),project(hand,facing)]
@@ -78,13 +80,22 @@ static func carry(a,k,preview):
 	var local = Local.new()
 	# Counter-swing on the opposite leg. The point lags the gauntlet and
 	# rebounds a little on the second harmonic of the supporting foot.
-	var arc = SWING[k]*stride
+	var arc = SWING[k]*stride*lerpf(.64,1.,run)
 	var lag = [.76,1.08,.94,1.24,.88,.67][k]
-	var swing = -sin(beat-.18)*a.feet.direction
+	# At .25 the right boot lands. Its shoulder has turned away, but the
+	# loaded palm finishes its backswing a fraction later. The free arm
+	# crosses toward the sternum as the other knee comes through.
+	var swing = -sin(beat-.09-.20*run*lag)*a.feet.direction
+	var off = sin(beat-.12)*a.feet.direction
+	var ahead = maxf(swing,0.)
+	var effort = stride*run
 	var hand = REST[k].lerp(TRAVEL[k],run)
 	hand.y += arc*swing+breath*1.1
-	hand.z += -arc*.46*sin(beat-.55)+stride*1.55*sin(2.*beat-.7)+breath*1.65
-	hand.x += stride*1.65*cos(beat+.35)+breath*.6
+	# Trace an arc, passing low beside the hip. The load lags the
+	# reversal through the wrist instead of mirroring the foot exactly.
+	hand.z += arc*(.42*swing+.28*swing*swing-.16*cos(beat-.34)*a.feet.direction)
+	hand.z += stride*.85*sin(2.*beat-.64)+breath*1.65
+	hand.x += stride*1.25*cos(beat+.35)+breath*.6-arc*.28*ahead
 	# Inertia on stops and direction changes, in the moving shoulder frame.
 	var front = Vector2.from_angle(a.feet.facing)
 	if not preview:
@@ -96,15 +107,18 @@ static func carry(a,k,preview):
 		hand.y -= 2.2*turn
 		hand.z += absf(turn)*2.1
 	local.lead = hand
-	local.free = Vector3(-17,6,45).lerp(Vector3(-17,12,55),run)
-	local.free.y += stride*(5.+13.*run)*sin(beat-.38)*a.feet.direction
-	local.free.z += stride*(3.+7.*run)*sin(beat-.76)-breath*.8
-	local.free.x -= 2.4*absf(turn)
+	local.free = Vector3(-17,6,45).lerp(Vector3(-16,9,53),run)
+	local.free.y += stride*(6.+10.5*run)*off
+	local.free.z += stride*(2.5+6.6*run)*off-breath*.8
+	local.free.z += effort*(5.2*off*off-1.6*cos(beat)*a.feet.direction)
+	local.free.x += effort*(6.3*maxf(0.,off)-1.4*cos(beat))-2.4*absf(turn)
 	local.free.y += 3.3*turn
 	local.angles = GUARD[k]
 	local.angles.x += .018*arc*cos(beat-lag)+.036*breath+.22*turn*lag
-	local.angles.y -= [.17,.18,.09,.16,.22,.11][k]*run
-	local.angles.y += arc*.018*sin(beat-lag)+.04*breath+.031*stride*sin(beat*2.-lag)
+	# Keep the point in front of the runner on the backswing. A high
+	# guard here would sweep across the face in profile every other step.
+	local.angles.y -= [.29,.18,.09,.16,.22,.11][k]*run
+	local.angles.y += arc*(.015-.004*run)*sin(beat-lag)*a.feet.direction+.04*breath+.04*stride*sin(beat*2.-lag)
 	local.angles.z += .14*stride*sin(beat-.61)+.055*breath-.17*turn
 	return local
 
@@ -204,9 +218,13 @@ static func pose(a,item,state,t,facing,preview=false):
 		var effort = a.feet.run_mix
 		var stride = smoothstep(0.,75.,a.feet.speed)
 		var beat = TAU*a.feet.phase
-		var turn = -.31*sin(beat+.18*effort)*(.48+.52*effort)*a.feet.direction
+		# Counter the pelvis. Both hands hold a heavy weapon, so its
+		# shoulder line travels through a smaller arc than the free gait.
+		var turn = -lerpf(.125,.295,effort)*sin(beat+.11*effort)*a.feet.direction
+		if k in [1,2,3]: turn *= .68
 		var gait_twist = lerpf(.028*sin(a.clock*2.7),turn,stride)-.009*a.feet.turn_lag
-		var gait_lean = stride*(2.4+4.2*effort+1.05*sin(beat*2.-.4))*.8
+		var gait_lean = stride*(1.15+3.45*effort-.60*sin(beat*2.-.35))
+		gait_lean += 2.6*a.feet.bank.dot(Vector2.from_angle(facing))
 		gait_lean *= lerpf(.25,1.,maxf(a.feet.direction,0.))
 		var blend = smoothstep(0.,.15 if sword else .155,t)*(1.-smoothstep(.72,1.,t)) if active else 0.
 		lean = lerpf(gait_lean,lean,blend)
@@ -249,7 +267,10 @@ static func pose(a,item,state,t,facing,preview=false):
 		var offset = axis*(result.spacing*length_scale)
 		hand = reachable(shoulder,other+offset,local.lead)
 		free = hand-offset
-	result.rig = [solve(shoulder,hand,1.,facing),solve(other,free,-1.,facing),float(brace)]
+	var pump = 0. if preview else a.feet.run_mix
+	if active: pump *= 1.-smoothstep(0.,.16,t)*(1.-smoothstep(.72,1.,t))
+	if brace: pump *= .3
+	result.rig = [solve(shoulder,hand,1.,facing,pump),solve(other,free,-1.,facing,pump),float(brace)]
 	result.grip = result.rig[0][2]
 	result.tip = result.grip+result.shaft*SPAN[item]
 	return result

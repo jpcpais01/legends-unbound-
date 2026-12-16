@@ -183,16 +183,23 @@ func knight(a,held,body,face,preview=false):
 	var floor_basis = Basis(Vector3.RIGHT,Vector3(0,-.75,1.),Vector3(0,1,.5))
 	var belt = at(base(rect)+Vector3(feet.shift.x,-feet.shift.y*.75,feet.shift.y),floor_basis*feet.stature)
 	skeleton(belt,feet,e[3],traveler and e[3]==0)
+	display_piece = preview
 	put("hem" if linen else "skirt%d"%e[1],belt*at(Vector3(0,0,45.-feet.dip),heading(feet.hip_angle())))
+	display_piece = false
 	put("tunic" if linen else "chest%d"%e[1],chest*at(Vector3(0,lean*1.03,70),plate*Basis(Vector3.RIGHT,-lean/28.))*at(Vector3(0,0,-70)))
 	# Keep the clasp with the armor. Stabilize the head over the neck
 	# while the shoulders roll, with a slight gaze into a change of heading.
 	var look = 0. if preview else .006*feet.turn_lag
-	var nod = 0. if preview else .018*sin(a.clock*2.7-.64)+.013*feet.dip
-	var neck = spin(twist*.16+look)*Basis(Vector3.RIGHT,lean*.014-nod)
+	# Cushion the skull through mid-stance, then let it catch up as
+	# the foot leaves the ground. Keep gaze level across shoulder roll.
+	var run = 0. if preview else feet.run_mix
+	var spring = run*(feet.dip-1.35)
+	var nod = 0. if preview else .018*sin(a.clock*2.7-.64)+.009*feet.dip
+	var neck = spin(twist*lerpf(.16,.085,run)+look)*Basis(Vector3.RIGHT,lean*.011-nod)
+	neck *= Basis(Vector3.UP,-body.get_rotation()*sin(face)*.54*run)
 	display_piece = preview
 	put("wool" if traveler and e[2]==0 else "cape%d"%e[2],chest*at(Vector3(0,lean,73),spin(twist*.63)))
-	put("traveler" if traveler and e[4]==0 else "helm%d"%e[4],chest*at(Vector3(0,lean*1.24,84),neck))
+	put("traveler" if traveler and e[4]==0 else "helm%d"%e[4],chest*at(Vector3(0,lean*1.24,84.+.29*spring),neck))
 	display_piece = false
 	var weapon = root*at(unproject(held.grip),turn*held.model)
 	put("worn" if traveler and e[0]==0 else "weapon%d"%e[0],weapon)
@@ -203,7 +210,11 @@ func knight(a,held,body,face,preview=false):
 		var q = unproject(arm[1])
 		var hand = unproject(arm[2])
 		var frame_arm = turn*plate*Basis.from_scale(Vector3(s,1,1))
-		put("sleeve" if linen else "shoulder%d"%e[1],root*at(p,frame_arm))
+		# Follow the humerus a little. A cloth sleeve flexes farther
+		# than the rim of a metal pauldron. Keep the glove frame rigid.
+		var reach = clampf((q-p).dot(frame_arm.y)/15.6,-1.,1.)
+		var cap = frame_arm*Basis(Vector3.RIGHT,reach*(.54 if linen else .26))
+		put("sleeve" if linen else "shoulder%d"%e[1],root*at(p,cap))
 		put("rolled" if linen else "arm",root*aim(p,q,15.6,turn.x))
 		put("forearm" if linen else "bracer",root*aim(q,hand,15.6,turn.x))
 		var fist = aim(hand,hand+turn*held.model.y.normalized(),1.,turn*held.model.x)
@@ -381,7 +392,7 @@ func exhibit(a,kind,index,roll=0.,pitch=0.):
 		# Present the embroidered outer face of each cloak.
 		var yaw = (-PI*.5 if kind==2 else PI*.5)+roll
 		var root = at(pivot,PROJECTION*heading(yaw)*Basis(Vector3.RIGHT,pitch))
-		display_piece = kind in [2,4]
+		display_piece = kind in [1,2,4]
 		match kind:
 			1:
 				root *= at(Vector3(0,0,-53))

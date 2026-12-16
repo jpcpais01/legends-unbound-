@@ -1,5 +1,5 @@
 """Build the articulated cast in right, forward, up coordinates (one unit per pixel).
-Each part has a joint-local pivot. UV.x stores material + 16 * motion type.
+Each part has a joint-local pivot. UV.x stores material + 16 * motion type + 128 for the hero treatment.
 UV.y is a lighting bias or 10 + a fixed palette step (0..6) for painted details.
 """
 import json
@@ -11,6 +11,7 @@ from PIL import Image
 import armory
 import bestiary as orchard
 import traveler
+import underdrawing
 import draw
 
 IRON, SILVER, GOLD, BLUE, RED, VIOLET, HIDE, BONE, GREEN = range(9)
@@ -145,9 +146,22 @@ def breast(k,m):
     if k==3:
         for j in range(2):
             pointed_leaf(GOLD,(1,2-j*4,7),(w+2,1-j*6,4-j*3),2.24,1.34)
-    for z in (-5,-1):
-        ring(IRON,z,w+.38,w+.23,1.04,10)
-        ring(trim,z+.87,w+.55,w+.35,.65,14)
+    # Two flared lames. The broad coloured band turns under a metal
+    # lip and comes to a low point on the outside of each shoulder.
+    for j in range(2):
+        rim=[]
+        for i in range(17):
+            a=tau*i/16
+            u,v=sin(a),cos(a)
+            r=w+.85-.36*j
+            z=-3.9+3.65*j-(1.4+.22*k)*max(0,u)**3
+            rim.append([(u*(r+d),v*(r+d-.18),z+h)
+                        for d,h in [(-.4,-1.2),(0,0),(.09,1.08),(-.74,2.7)]])
+        for i,(a,b) in enumerate(zip(rim,rim[1:])):
+            shade=(3,4,5,4,3,3,4,4,3,3,4,4,3,3,4,4)[i]
+            quad(IRON,a[0],b[0],b[1],a[1],10)
+            quad(trim,a[1],b[1],b[2],a[2],10+shade)
+            quad(lining if j==0 else m,a[2],b[2],b[3],a[3],9+shade)
     # Enamel pins and swept fins distinguish the suits in silhouette.
     gem(IRON,w*.78,w*.59,1.8,3.8,4.35,3.74,10,4)
     gem(trim,w*.87,w*.66,1.8,3.1,3.34,2.94,1.36,4)
@@ -186,13 +200,18 @@ def breast(k,m):
                 quad(m,a,b,(b[0]*.89,b[1]*.83,b[2]+5),(a[0]*.89,a[1]*.83,a[2]+5),.2)
             thread(IRON,pts,.97,10)
             thread(trim,[(x*1.035,y*1.035,h+.88) for x,y,h in pts],.58,14)
-        quad(lining,(0,10,-1),(s*4.4,9,-1),(s*5,13,-21),(0,14,-23),13-s)
+        # A woven stripe flanks the pressed central fold of the tabard.
+        panel=[(0,10,-1),(s*1.6,9.7,-1),(s*3.1,9.4,-1),(s*4.4,9,-1)]
+        hem=[(0,14,-23),(s*1.9,13.7,-22.3),(s*3.4,13.5,-21.6),(s*5,13,-21)]
+        for j,tone in enumerate((14-(s>0),12,13)):
+            quad(lining,panel[j],panel[j+1],hem[j+1],hem[j],tone)
         thread(trim,[(s*4.4,9,-1),(s*5,13,-21),(0,14,-23)],.79,14)
         thread(trim,[(s*4,13.3,-16),(0,14,-19)],.65,14)
     gem(trim,0,13,-12,1.87,3.2,1,15,4)
     gem(IRON,0,10,0,5,4.2,2,10,6)
     gem(GOLD,0,11,0,3.74,3.35,2.4,1.45,6)
-    gem(GOLD,0,13,.44,1.48,1.64,.86,16,4)
+    gem(enamel,0,13,0,2.17,2.3,1.26,13,4)
+    gem(SILVER,-.55,14.1,.68,.85,.82,.39,16,4)
 
 def helmet(k,m):
     part('helm%d'%k)
@@ -204,20 +223,38 @@ def helmet(k,m):
     for s in sides:
         thread(m,[(s*3,7.68,3),(s*3,5.32,7),(s*3,0,8.37),(s*3,-6,5),(s*3,-7.3,-1)],.87,14)
         thread(GOLD,[(s*7,1,1),(s*6,-4.3,2),(0,-8,2)],.81,14)
-        for i in range(2):
-            thread(m,[(s*7,-1,-1-i*2),(s*5,-6,-2-i*2),(0,-7.7,-2-i*2)],.82,13+i)
+        # Overlapping nape guards dip down towards the spine.
+        for j in range(2):
+            z=.8-j*3.1
+            arc=[(s*7.7,-1,z),(s*5.7,-5.65,z-.4),(0,-8,z-1.1)]
+            def lip(p,h):
+                x,y,z=p
+                return (x*(1+.024*h),y*(1+.035*h),z-h)
+            for a,b in zip(arc,arc[1:]):
+                quad(m,a,b,lip(b,2),lip(a,2),14-j)
+                quad(IRON,lip(a,2),lip(b,2),lip(b,3.2),lip(a,3.2),11)
     turn(IRON,[(-6.3,5.6,6),(-2,7.9,8.7),(1.6,7.9,9.3)],10,16)
     for s in sides:
         thread(BLUE if k!=3 else RED,[(s*1.1,9.24,-.26),(s*3,8.94,.04),(s*5.7,6.9,.65)],.64,16)
         thread(GOLD,[(0,10,1.7),(s*5,7.9,2.44),(s*8.15,2,2.4),(s*7,-4,2)],.92,15)
         quad(IRON,(0,10.8,-1.7),(s*7,6,-1),(s*5.5,4.3,-7),(0,8.8,-9),11)
-        thread(m,[(s*6,7.1,-1.7),(s*4.8,7.7,-4.5),(s*1,9.2,-8)],.79,14)
+        # Sloped cheek plates and two cut vents beneath the eye.
+        jaw=[(s*.7,10.95,-1.7),(s*3.9,9.2,-1.4),(s*7.4,5.6,-.65)]
+        chin=[(s*.5,9.2,-8.7),(s*3.5,8.2,-6.9),(s*6.2,4.7,-5.8)]
+        for j in range(2):
+            quad(m,jaw[j],jaw[j+1],chin[j+1],chin[j],13-j)
+        thread(m,jaw,.67,15,4)
+        thread(m,chin,.67,14,4)
+        for j in range(2):
+            x=s*(2.1+2*j)
+            y=10.62-j
+            thread(IRON,[(x,y,-2.5),(x-s*.43,y-.69,-6+j*.76)],.62,10,4)
         gem(GOLD,s*7.7,0,.24,1.5,2.7,2.5,.75)
         if k==0:
             thread(GOLD,[(s*7.1,0,0,1.55),(s*10,-3,5,1.32),(s*13,-5,13,0)],bias=1.6)
         elif k==1:
             for j in range(3):
-                thread(SILVER,[(s*8,0,0,1.85),(s*10,-5,5-j*2,1.83),(s*(14-j),-13,18-j*5,0)],bias=1.45)
+                pointed_leaf(SILVER,(s*8,0,0),(s*(14-j),-13,18-j*5),2.1,15-j,2.1)
         elif k==2:
             for j in range(2):
                 thread(GOLD,[(s*7,0,0,2.5),(s*(10+3*j),-2,6,1.9),(s*(9+6*j),-5,16-4*j,0)])
@@ -228,13 +265,21 @@ def helmet(k,m):
     gem([RED,BLUE,RED,VIOLET][k],0,10.45,4.6,1.55,2.3,1.65,2.1)
     gem(GOLD,0,11.72,5.3,.96,.98,.69,16,4)
     if k!=2:
-        # Continuous ribbon with a narrow ridge, split into long tapered
-        # vanes at the tip. Both edges share the animated root.
         plume=[RED,BLUE,GOLD,VIOLET][k]+32
-        for j in range(3):
-            thread(plume,[(0,-2,8,.95),(-.6,-6,15+j*.92,1.15),(-2,-14,16+j*1.17,1.45),
-                          (-3,-21,12+j*1.81,1.26),(-5,-27-j,1+j*2.7,0)],bias=12+j)
-        thread(plume,[(0,-6,16,.91),(0,-14,18.3,.94),(-1,-23,14,.9),(-3,-29,3,0)],bias=13)
+        # One arched crest with a dark underside and a curling split tip.
+        # The highlight tapers with the spine instead of tracing each fibre.
+        crest=[(0,-2,8,1.1),(.4,-4,13,2.7),(0,-9,16.9,3.8),
+               (-1,-15,17,3.9),(-2,-21,14.7,3.4),(-4,-25,10,2.7),
+               (-5,-28,3,.18)]
+        rows=[]
+        for x,y,z,r in crest:
+            rows.append([(x+r*u,y,z+r*v) for u,v in
+                         [(-1,0),(-.58,.78),(-.23,1),(.52,.9),(1,0),(.48,-.77),(-.6,-.9)]])
+        for a,b in zip(rows,rows[1:]):
+            for j,tone in enumerate((13,14,15,14,13,12,11)):
+                quad(plume,a[j-1],a[j],b[j],b[j-1],tone)
+        thread(plume,[(-1,-18,14,1.3),(0,-23,10,1.85),(0,-26,4,0)],bias=13)
+        thread(plume,[(-2,-18,18,1.2),(-4,-24,16,1.48),(-7,-30,9,0)],bias=14)
     else:
         for j in range(7):
             gem(GOLD,6*sin(j*tau/7),6*cos(j*tau/7),7,1.75,4+(j%2)*2,1.45,.54)
@@ -252,33 +297,41 @@ def mantle(k,m):
         return (u*(10+t*(14+2*(k==2)))-t*t*4,
                 -8-16*t-9*t*t+wave*(1.15+t*1.6)+u*u*(2+6*t),
                 -t*(63+k)+taper*(hem+1.55*wave))
-    levels = [0,.12,.25,.36,.48,.59,.7,.8,.91,.96,1]
+    # Half-patterns, read from the spine out. A stitch shares the cloth's
+    # actual vertices so the design cannot lift off a turning, wet cape.
+    # Dawn feathers, curling tide, void star, thorn leaves, eclipse.
+    pattern = (
+        ("       +", "   .  ++", "  +  +#.", " +  +#.", "   +##++",
+         "  +##..", " ###++", "+#...", "+. +", "+.", "#"),
+        ("    ++", "   +#.+", "  +.  #", "  #  .#", "    +#.",
+         "   +#. +", "  +#. +#", " +#. +#.", "+#. +.", "# ++", ".#"),
+        ("+", "#.   +", ".#  +.", "  #+#", "  +###+.", "   #+",
+         "  +. #", " +.  .+", "+#    .", "#.", "+"),
+        ("      +", "   + +#", "   #+.", "   .#  +", "    #++#",
+         "    #..", " + +. +", " #+# +#", " .#++.", "+#.", "#"),
+        ("++", "..++", "   .++", "    .#+", "     .#", " +   .#",
+         " #+  +#", " .#++#.", "  .##.", " ++.", "+.")
+    )[k]
+    levels = (0,.12,.19,.24,.29,.34,.39,.44,.49,.54,.59,.64,.69,.74,.81,.87,.91,.96,1)
     for i in range(-12,12):
-        fold=[3,3,2,1,1,2,3,4,3,2,1,2][int(abs(i+.5))]
+        c=int(abs(i+.5))
+        fold=(4,3,2,1,2,3,4,4,3,2,2,3)[c]
         for j,(a,b) in enumerate(zip(levels,levels[1:])):
-            edge = i in (-12,11) or j==8
-            col = 13 if edge else 10+max(1,fold-(j>=7))
-            quad(trim if edge else m+16,p(i,a),p(i+1,a),p(i+1,b),p(i,b),col)
-    def stitch(path,width,color=trim,tone=14):
-        line=[]
-        for (i,t),(n,u) in zip(path,path[1:]):
-            steps=max(1,abs(n-i),round(abs(u-t)*12))
-            for j in range(steps):
-                w=j/steps
-                x,y,z=p(i+(n-i)*w,t+(u-t)*w)
-                line.append((x,y-.85,z))
-        x,y,z=p(*path[-1])
-        thread(color,line+[(x,y-.85,z)],width,tone)
-    for s in sides:
-        # Five heraldic emblems with different silhouettes.
-        motif = [[(s*7,.29),(s*5,.4),(0,.48),(s*2,.55),(0,.73)],
-                 [(s*2,.28),(s*6,.39),(s*3,.53),(s*5,.58),(0,.73)],
-                 [(0,.25),(s*6,.42),(0,.62),(s*2,.71)],
-                 [(s*6,.28),(s*3,.41),(s*6,.5),(0,.7)],
-                 [(0,.22),(s*5,.32),(s*6,.5),(0,.69)]][k]
-        stitch(motif,.85)
-        if k in (1,3):
-            for j in range(2): stitch([(s*4,.48+j*.065),(0,.56+j*.065)],.57)
+            fabric=m+16
+            # Shaded piping along the selvage and a broken inner braid.
+            tone=max(1,fold-(j>=13)+(j in (2,3) and fold>=3))
+            if c==11 or j==16:
+                fabric,tone=trim,3+(fold>=3)+(i<0 and fold==4)
+            elif j==14 and c%4 in (1,2):
+                fabric,tone=trim,4
+            elif c==10 or j in (15,17):
+                tone=1
+            elif 2<=j<2+len(pattern):
+                stitch=pattern[j-2][c:c+1]
+                if stitch in ('+','#','.'):
+                    fabric=trim
+                    tone={'+':5,'#':4,'.':2}[stitch]-(fold==1)
+            quad(fabric,p(i,a),p(i+1,a),p(i+1,b),p(i,b),10+tone)
     x,y,z=p(0,.42)
     gem(IRON+16,x,y-1,z,6,7.3,2,10,4)
     gem(trim,x,y-2,z,4.9,6.2,2,1.3,4)
@@ -286,6 +339,13 @@ def mantle(k,m):
     gem(SILVER+16,x,y-4.9,z+.85,.95,1.24,.8,16,4)
 
 def limbs():
+    def band(m,z,w,d,b,tone):
+        # The band sinks into the limb at both edges. Leave the buried
+        # end caps out and preserve the gold silhouette around the back.
+        shell(m,[[(x*sin(i*tau/10),y*cos(i*tau/10),h) for i in range(10)]
+                 for h,x,y in [(z-b,w-1.15,d-1.15),(z,w,d),(z+b,w-1.15,d-1.15)]],
+              tone,cap=False)
+
     for name,length,m in [('arm',15.6,HIDE),('bracer',15.6,IRON),('thigh',20.25,IRON),('bone',16,BONE)]:
         part(name)
         w={'arm':4,'bracer':4.4,'thigh':5.4,'bone':2.8}[name]
@@ -299,26 +359,43 @@ def limbs():
     turn(IRON,[(-4,3.6,4),(-2,4.2,4.3),(2,4.35,4.5),(4,3.3,4)],0,9)
     for i in range(3):
         z=-2.64+i*2.42
-        ring(IRON,z,4.5,4.68,1.12,10)
-        ring(IRON,z+.92,4.68,4.78,.74,14)
+        band(IRON,z,4.5,4.68,1.12,10)
+        band(IRON,z+.92,4.68,4.78,.74,14)
     gem(GOLD,2.6,2.9,1,1.93,3,2.14)
     for k,m in enumerate([IRON,SILVER,GOLD,BLUE,GREEN]):
         part('shin%d'%k)
         turn(m,[(0,3.9,3.8),(5,4.4,4.3),(16,3,3),(20.25,3,3)],.85,9)
         for j,w in [(6,4.55),(16,3.6)]:
-            ring(IRON,j,w,w,.94,10)
-            ring(GOLD,j-.83,w+.24,w+.24,.54,14)
-        thread(m,[(0,4.2,6,.72),(0,3.34,12,.87),(0,3,15,.36)],bias=15)
+            band(IRON,j,w,w,.94,10)
+            band(GOLD,j-.83,w+.24,w+.24,.54,14)
+        # The shin points down its joint axis, so forward is local -Y.
+        # A raised blade and two bevels taper from the knee to the instep.
+        trim=[HIDE,BLUE,RED,SILVER,BLUE][k]
+        for side in sides:
+            def bevel(v):
+                x,y,z=v
+                return (side*(3.52-.16*(z-6)),y+1.6,z)
+            ridge=[(0,-5,6),(0,-4.43,11),(0,-3.56,16)]
+            for a,b in zip(ridge,ridge[1:]):
+                quad(m,a,bevel(a),bevel(b),b,14 if side<0 else 12)
+            thread(trim,[(side*3.62,-2.8,6,1.13),(side*2.7,-3.1,11,.88),
+                         (side*1.7,-2.59,16,.47)],bias=14,n=4)
+        thread(m,[(0,-5,6,.86),(0,-4.43,11,.72),(0,-3.56,16,.26)],bias=15,n=4)
         if k==4:
             for j in range(2):
                 for s in sides:
                     thread(BLUE,[(0,4,8+j*4,1.25),(s*4,1,11+j*4,1.3),(s*4,-5,13+j*4,0)],bias=15)
         part('knee%d'%k)
         oval(m,0,1,0,4.85,5.65,5.6,.24,10)
-        gem(GOLD,0,5,0,2.35,3.3,1.9,.85,4)
+        gem(GOLD,0,5.75,0,3.12,4.14,1.67,.85,4)
+        gem(trim,0,7,0,1.77,2.64,.95,13,4)
+        gem(SILVER,-.36,7.77,.57,.69,.79,.43,16,4)
         part('boot%d'%k)
         turn(HIDE,[(-6,3.55,7),(-4.6,4,7.44),(-3.3,4,7.3)],11,10,y=2.8)
         turn(m,[(-3.5,4,7.4),(-1,4,6.8),(2,3.6,4.32),(4,3,3.26)],-.25,10,y=2.4)
+        # A heel counter joins the sole to the greave in profile.
+        turn(m,[(-4.3,3.6,3.69),(-1,3.84,4.14),(3,3.2,3.74)],.22,10)
+        band(trim,.74,3.97,4.32,.93,14)
         for i in range(3):
             path=[(-3.9,2.5+i*2.7,-2.8),(0,4+i*2.7,2.3-i*1.32),(3.9,2.5+i*2.7,-2.8)]
             thread(IRON,path,1.1,10)
@@ -650,6 +727,7 @@ def build():
         points=triangles=0
         for name,vertices in parts.items():
             data,indices=indexed(vertices)
+            underdrawing.paint(name,data,indices)
             out.write(struct.pack('<I',len(name))+name.encode()+struct.pack('<II',len(data),len(indices)))
             out.write(data[:,:3].tobytes()+data[:,3:5].tobytes()+data[:,5:].tobytes()+indices.tobytes())
             points+=len(data)

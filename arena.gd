@@ -878,7 +878,7 @@ func draw_hero(shadow_pass,held=null,actors=null):
 		var opacity = 1.-smoothstep(0.,19.,wading.depth)
 		if opacity>0.:
 			shadow(hero,21.*opacity*feet.stature)
-			for i in 2: shadow(feet.sole[i],maxf(2.,10.-feet.lift[i]*.42)*opacity*feet.stature)
+			for i in 2: shadow(feet.sole[i],maxf(2.,10.-feet.clearance(i)*.42)*opacity*feet.stature)
 			cast_silhouette(knight_tile,hero,hero,.34*opacity)
 		# Sort exposed surfaces of the same depth-tested model around
 		# intervening actors and props. The shader partitions in floor depth.

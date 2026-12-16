@@ -387,6 +387,20 @@ void fragment() {
 			if (ink && dot(neighbors,vec4(1.))<.5) discard;
 			int ramp = clamp(int(code.r*10.+.5),0,8);
 			int tone = clamp(int(code.g*7.+.5),0,6);
+			// Reuse the silhouette taps to keep highlights in joined pixel
+			// clusters. Only suppress a lone two-step spike surrounded by
+			// the same continuous material. Preserve ink, tiny jewels,
+			// eyes, woven trim and specular lines along an edge.
+			bool modeled = code.g*7.-float(tone)>.16;
+			if (modeled && !ink) {
+				vec4 ramps = vec4(left.r,right.r,above.r,below.r)*10.;
+				vec4 steps = round(vec4(left.g,right.g,above.g,below.g)*7.);
+				vec4 support = neighbors*(1.-step(vec4(.5),abs(ramps-float(ramp))));
+				support *= 1.-step(vec4(.018),abs(vec4(left.b,right.b,above.b,below.b)-code.b));
+				vec4 spike = steps-float(tone);
+				if (dot(support,step(vec4(1.5),spike))>=3.) tone++;
+				else if (dot(support,step(vec4(1.5),-spike))>=3.) tone--;
+			}
 			vec3 base = ink ? vec3(.035,.035,.071) : texelFetch(livery,ivec2(tone,ramp),0).rgb;
 			vec2 normal = vec2(neighbors.x-neighbors.y,neighbors.z-neighbors.w);
 			// Depth runs toward the eye. Use centered differences only on
@@ -401,7 +415,15 @@ void fragment() {
 			// armor even where two adjacent plates use the same metal.
 			float overlap = max(max(left.b,right.b),max(above.b,below.b))-code.b;
 			float recess = step(.021,overlap);
-			base = mix(base,vec3(.046,.044,.086),.81*recess);
+			if (modeled && !ink) {
+				// Cool ink in the recessed side of a joint, warm reflected
+				// light just inside the leading edge. Keep these discrete.
+				float facing_edge = step(.5,max(normal.x*-1.,-normal.y));
+				base += facing_edge*vec3(.053,.038,.019)*step(2.,float(tone));
+				base = mix(base,base*vec3(.29,.34,.48)+vec3(.024,.017,.041),recess);
+			} else {
+				base = mix(base,vec3(.046,.044,.086),.81*recess);
+			}
 			float polish = ramp<3 ? .79 : (ramp==3 ? .40 : .06);
 			vec2 finish = ink ? vec2(0.) : vec2(polish,float(tone)/6.);
 			vec3 col = tint.g<.001 ? base : shade_actor(base,finish,normal,h)*tint.rgb;
