@@ -25,20 +25,20 @@ func starter_prompts():
 	check("Redapple Row" in w.CiderRoad.hint(a)[1],"detour guidance identifies the selected spur")
 	w.choose_route(tap,a.hero)
 	a.started = true
-	for step in [0,1,3]:
+	check("lit door" in w.CiderRoad.hint(a)[1],"a quiet opening points to the villagers")
+	for step in [1,3]:
 		w.seek_lesson(step,a.hero)
 		a.mobs = [a.dict_mob(w.milestones()[step],0,30)]
 		a.hero = w.checkpoint
 		check(w.CiderRoad.hint(a)[0]==-1,"no early cast on the way to "+w.CiderRoad.OBJECTIVES[step])
 		a.hero = w.move(a.mobs[0].p,Vector2(0,81))
-		var id = [0,1,3].find(step)
+		var id = 1 if step==1 else 2
 		a.keyboard_hints = true
-		check(["hold J","Press K","Press L"][id] in a.route_caption(),"keyboard prompt for action %d"%id)
+		check(("Press K" if id==1 else "Press L") in a.route_caption(),"keyboard prompt for action %d"%id)
 		a.keyboard_hints = false
 		check(w.CiderRoad.hint(a)[0]==id,"touch highlights action %d"%id)
-		if id:
-			a.cooldown[id] = 2.
-			check(w.CiderRoad.hint(a)[0]==0 and "Attack" in a.route_caption(),"switch to attack during recharge")
+		a.cooldown[id] = 2.
+		check(w.CiderRoad.hint(a)[0]==0 and "Attack" in a.route_caption(),"switch to attack during recharge")
 
 func detour():
 	var w = a.world
@@ -84,6 +84,23 @@ func detour():
 	a.resume_journey()
 	check(w.lesson==2 and w.opened==[chest] and a.hero==w.milestones()[1] and w.destination==w.data.shrines[0],
 		"cold resume uses the lesson checkpoint and preserves detour loot")
+	for index in w.SHORE_FINDS:
+		var place = w.data.nodes[index]
+		var before = a.gear.coins
+		a.change_screen("map")
+		a.menu_click(w.chart_point(place))
+		check(w.destination==place and not w.route.is_empty(),"mark "+w.place_name(place))
+		a.hero = place
+		a.travel()
+		check(a.gear.coins==before+3 and not w.pinned.is_finite() and w.destination==w.data.shrines[0],
+			"collect the find and resume the pilgrimage")
+		a.gear = a.Gear.new()
+		a.gear.restore()
+		a.resume_journey()
+		a.hero = place
+		a.travel()
+		check(a.gear.coins==before+3 and not w.choose_route(w.chart_point(place),a.hero,a.gear.discoveries),
+			"claimed coins cannot pay out or be marked again after a reload")
 
 func run():
 	if not OS.has_environment("XDG_DATA_HOME") or FileAccess.file_exists("user://relics.cfg"):

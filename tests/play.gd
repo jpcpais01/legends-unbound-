@@ -614,7 +614,7 @@ func run():
 	root.add_child(a)
 	a.set_process(false)
 	var cast3d = a.stage3d
-	check(a.frames.skeleton.size()==259 and cast3d.models.size()==94,"all rig poses and meshes are present")
+	check(a.frames.skeleton.size()==259 and cast3d.models.size()==108,"all rig poses and meshes are present")
 	check_camera()
 	check_grips()
 	check_views()
@@ -623,7 +623,10 @@ func run():
 		for i in a.Gear.NAMES[kind].size():
 			for key in [["weapon"],["chest","skirt","shoulder"],["cape"],["shin","knee","boot"],["helm"]][kind]:
 				if not cast3d.models.has(key+str(i)): valid=false
-	check(valid,"all 34 items have their own 3D parts")
+	for key in ["worn","tunic","hem","sleeve","rolled","forearm","hand","wool",
+			"trousers","breeches","leather","shoe","traveler","band"]:
+		if not cast3d.models.has(key): valid=false
+	check(valid,"all 34 items and the traveler's starter outfit have their own 3D parts")
 	valid = true
 	for state in ["cut","return","drive","sweep","hew","draw","cast"]:
 		for tick in 25:
@@ -661,6 +664,8 @@ func run():
 	a._process(.05)
 	check(a.screen=="pause" and a.hero==pos,"pause")
 	touch(0,a.pause_menu.RESUME.get_center())
+	# Preserve coverage of the original circuit beyond Highwatch.
+	a.gear.traveler = false
 	a.reset()
 	for region in 4:
 		var w = a.world

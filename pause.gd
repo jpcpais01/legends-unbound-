@@ -228,6 +228,7 @@ func journey(a):
 	for x in [84,90]: a.draw_rect(Rect2(x,70,3,13),ACTIVE)
 	left(a,103,76,"P A U S E D",13,ACTIVE)
 	left(a,82,111,w.location if w.location!="" else PLACES[a.area],28,PAPER,true,273)
+	left(a,348,76,str(a.gear.coins)+" gold",15,ACTIVE,true,94)
 	a.draw_line(Vector2(59,143),Vector2(460,143),a.BRASS)
 	var health = "%d / %d HP"%[a.hp,a.gear.max_hp()]
 	left(a,83,166,"Level "+str(a.level),16,ACTIVE,true)
@@ -256,7 +257,7 @@ func journey(a):
 		a.ring(at,22,a.BRASS,1.)
 		a.emblem(at,23,a.Gear.emblem_index(i*2,id))
 		left(a,142,y-9,skill,17,PAPER,true,212)
-		left(a,142,y+12,a.Gear.NAMES[i*2][id],14,SOFT)
+		left(a,142,y+12,a.gear.item_name(i*2,id),14,SOFT)
 		var time = a.cooldown[i+1]
 		a.label(Vector2(402,y),"%.1f s"%time if time>0. else "Ready",14,ACTIVE if time>0. else JADE)
 	a.draw_line(Vector2(82,345),Vector2(436,345),RULE)

@@ -7,7 +7,11 @@ const PROLOGUE = 4
 const RILL = 5
 const CiderRoad = preload("res://rill.gd")
 var hunt = Vector2.INF
-const STEPS = ["First steps","First strike","The shrine","Weapon art","The cache","Cape power","The beacon","The trial","Dawn Gate"]
+const STEPS = ["Follow the swallow","First strike","Light the shrine","Weapon skill","Find Frostbrand",
+	"Cape power","Light the beacon","Clear the court","Through the gate"]
+# The two quiet tracks off the main pilgrimage have their own map symbols.
+# Use stable save keys, independent of the order of lessons and chests.
+const SHORE_FINDS = {14:"poppy_fields",15:"windward_bay"}
 var lesson = 0
 # Author terrain and save points in plan coordinates. Simulation and the
 # camera live on the projected plane so stick direction stays screen-relative.
@@ -169,24 +173,30 @@ func chapter_chart(a,title,steps,treasures):
 	a.diamond(heading+Vector2(0,17),3.,a.GOLD)
 	a.label(heading+Vector2(0,36),"%d / %d   ·   "%[lesson+1,steps.size()]+steps[lesson],15,a.CREAM)
 	var tip = "Tap a chest to take a detour"
+	if area==PROLOGUE: tip = "Tap a chest or coin to explore"
 	if pinned.is_finite():
 		a.label(heading+Vector2(0,58),"Detour  ·  "+place_name(pinned),14,Color("ffac60"))
-		tip = "Tap the marked chest to return"
+		tip = "Tap the same mark to return"
 	elif area==PROLOGUE:
 		a.label(heading+Vector2(0,58),place_name(milestones()[lesson]),14,a.ICE)
-	if remaining==0: tip = "All hidden chests opened"
+	if remaining==0 and not pinned.is_finite():
+		if area!=PROLOGUE or SHORE_FINDS.values().all(func(key): return key in a.gear.discoveries):
+			tip = "All treasures found"
 	a.label(Vector2(231,496),"●  You",14,a.ICE)
 	a.label(Vector2(480,496),tip,14)
 	a.chart_treasure(Vector2(676,496),remaining==0)
 	a.label(Vector2(736,496),"Chests  %d/%d"%[treasures.size()-remaining,treasures.size()],14,Color("ffac60"))
 
-func choose_route(p,here):
+func choose_route(p,here,discoveries={}):
 	# A second tap on the same landmark restores automatic guidance.
 	var nearest = 23.
 	var target = Vector2.INF
 	var choices = data.caches+data.shrines
 	if area in [PROLOGUE,RILL]:
 		choices = data.caches.slice(1) if area==PROLOGUE else data.caches
+		if area==PROLOGUE:
+			for index in SHORE_FINDS:
+				if SHORE_FINDS[index] not in discoveries: choices.append(data.nodes[index])
 		if p.distance_to(chart_point(milestones()[lesson]))<16.:
 			pinned = Vector2.INF
 			last_cell = Vector2i(-1,-1)

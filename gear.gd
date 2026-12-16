@@ -58,6 +58,44 @@ var equipped = [0,0,0,0,0]
 var ranks = []
 var cycle = 0
 var journey = {}
+const ROAD = [4,5,0]
+const PLAIN = ["Worn Sword","Linen Tunic","Wool Cloak","Leather Boots","Cloth Band"]
+# New journeys carry a per-region journal. Legacy saves keep their old
+# equipment models and can still complete the original six-map circuit.
+var traveler := true
+var coins := 4
+var chapter := 0
+var visits := {}
+var discoveries := {}
+var journal := {}
+# An updated installation can keep its original circuit and a new character.
+# Only hero data travels between slots. Audio, controls and graphics are shared.
+const HERO_FIELDS = ["traveler","equipped","ranks","cycle","journey","coins","chapter","visits",
+		"discoveries","journal","kills","potions","selected_potion","taken_potions"]
+var alternate := {}
+const UNSTARTED = {"chapter":0,"journey":{},"journal":{}}
+
+func atlas_progress():
+	if traveler: return self
+	return alternate if alternate else UNSTARTED
+
+func other_hero():
+	var other = get_script().new()
+	copy_settings(other)
+	for field in HERO_FIELDS:
+		if alternate.has(field): other.set(field,alternate[field])
+		other.alternate[field] = get(field)
+	return other
+
+func item_name(s: int,i: int) -> String:
+	return PLAIN[s] if traveler and i==0 else NAMES[s][i]
+
+func record(entry: Dictionary):
+	journey = entry
+	if entry.area in ROAD:
+		chapter = maxi(chapter,ROAD.find(entry.area))
+		journal[entry.area] = entry
+
 # Map tests borrow the campaign loadout. Only preferences can cross back.
 var campaign = null
 var kills = 0
@@ -127,6 +165,11 @@ func practice_copy(fresh=false):
 	if not fresh:
 		copy.ranks = ranks.duplicate(true)
 		copy.equipped = equipped.duplicate()
+		copy.traveler = traveler
+		copy.coins = coins
+		copy.chapter = chapter
+		copy.visits = visits.duplicate(true)
+		copy.discoveries = discoveries.duplicate(true)
 		copy.kills = kills
 		copy.cycle = cycle
 		copy.potions = potions.duplicate()
@@ -150,6 +193,14 @@ func restore():
 			if s<slots.size() and slots[s]>=0 and slots[s]<ranks[s].size() and ranks[s][slots[s]]>0:
 				equipped[s] = slots[s]
 		journey = file.get_value("hero","journey",{})
+		traveler = file.get_value("road","traveler",journey.is_empty() and not file.get_value("hero","kills",0))
+		alternate = file.get_value("road","alternate",{})
+		coins = maxi(0,file.get_value("road","coins",4))
+		visits = file.get_value("road","visits",{})
+		discoveries = file.get_value("road","discoveries",{})
+		journal = file.get_value("road","journal",{})
+		chapter = clampi(file.get_value("road","chapter",0),0,3)
+		if journey.has("area"): record(journey)
 		cycle = file.get_value("hero","cycle",0)
 		kills = file.get_value("hero","kills",0)
 		var stock = file.get_value("potions","stock",potions)
@@ -186,6 +237,13 @@ func save():
 	file.set_value("hero","ranks",ranks)
 	file.set_value("hero","cycle",cycle)
 	file.set_value("hero","journey",journey)
+	file.set_value("road","traveler",traveler)
+	file.set_value("road","alternate",alternate)
+	file.set_value("road","coins",coins)
+	file.set_value("road","chapter",chapter)
+	file.set_value("road","visits",visits)
+	file.set_value("road","discoveries",discoveries)
+	file.set_value("road","journal",journal)
 	file.set_value("hero","kills",kills)
 	file.set_value("potions","stock",potions)
 	file.set_value("potions","selected",selected_potion)
@@ -262,4 +320,4 @@ func regent_drop(pending):
 func drop(slot,index,boss):
 	ranks[slot][index] += 2 if boss else 1
 	save()
-	return NAMES[slot][index] + "  +" + str(ranks[slot][index])
+	return item_name(slot,index) + "  +" + str(ranks[slot][index])

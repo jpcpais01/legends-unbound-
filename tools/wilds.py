@@ -997,6 +997,35 @@ def landscape(dark, data):
                 if j == 2:
                     s.oval(u, v - 3, 4, 3, "ffd3c6")
                     s.box(u, v - 4, 2, 2, "ffb420")
+    # Two houses at quiet edges of the Dawnwild. The western doorway
+    # faces down the bank, while the eastern door faces Sunspire.
+    if not dark:
+        for key, u, v, scale in [('cider1',158,142,1.14), ('cider0',1904,402,1.18)]:
+            x, y = u+OX, v+OY
+            half = round(76*scale)
+            w = half+9
+            assert np.all(land[y-half:y+half, x-half:x+half])
+            grid[y-w:y+w+1, x-w:x+w+1] = 0
+            west = key == 'cider0'
+            dx, dy = (-1,0) if west else (0,1)
+            porch = (u+dx*(half+42), v+dy*(half+42))
+            goals.append(porch)
+            props[:] = [(k,a,b,z) for k,a,b,z in props
+                        if not (k.startswith('grass') and ((abs(a-u)<w+12 and abs(b-v)<w+12)
+                        or (a-porch[0])**2+(b-porch[1])**2<58**2))]
+            props.append((key,u,v,scale))
+            sh.rounded_rectangle((x-half-6,y-half-6,x+half+6,y+half+6),radius=10,fill=124)
+            # Uneven stepstones lead to the lamplit sill.
+            for j in range(3):
+                for i in (-1,0,1):
+                    a = x+dx*(half+7+j*15)+dy*(i*21+2*(j%2))
+                    b = y+dy*(half+7+j*15)+dx*(i*21+2*(j%2))
+                    iw, ih = (7,10) if west else (10,7)
+                    s.d.rounded_rectangle((a-iw,b-ih,a+iw,b+ih),radius=2,fill='#554538')
+                    s.d.rounded_rectangle((a-iw+1,b-ih+1,a+iw-1,b+ih-2),radius=2,fill=('#968573','#867564','#9e8c77')[(i-j)%3])
+                    s.d.line((a-iw+2,b-ih+1,a+iw-2,b-ih+1),fill='#cdb995')
+            a,b = porch[0]+OX,porch[1]+OY
+            gl.ellipse((a-52,b-52,a+52,b+52),fill=70)
     weathering.footings(s.im,land,props,data["bridges"],(OX,OY),dark)
     c = np.array(s.im, dtype="f")
     illumination = 1 + cloud * 0.53 + grain * 0.12 + patches * 0.18 + rough * 0.085

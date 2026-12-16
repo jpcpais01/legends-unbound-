@@ -45,7 +45,7 @@ func run():
 	var retry = false
 	var low = a.hp
 	var resumed = false
-	# Pin just after a fight so a side road never replaces combat guidance.
+	# Mark a side road between encounters.
 	var detours = {1:0,2:1,6:2,9:3,11:4} if scenic else {1:0}
 	for tick in int(280*hz):
 		if a.area!=w.RILL or a.screen!="": break
@@ -67,6 +67,13 @@ func run():
 		if not steps.has(w.lesson):
 			print("Stop ",w.lesson," at ",tick/hz,"s HP ",a.hp," kills ",a.gear.kills," here ",w.location)
 			steps[w.lesson] = true
+			if w.lesson in w.CiderRoad.RESTS:
+				check(a.mobs.is_empty(),"a quiet stop at "+w.CiderRoad.OBJECTIVES[w.lesson])
+			if w.lesson==1:
+				var profile = a.Gear.new()
+				profile.restore()
+				check(profile.journey.lesson==1 and profile.coins==a.Gear.new().coins+3 and profile.ranks[1][0]==2,
+					"the Bramble Lane gift and gold save with the checkpoint")
 			if detours.has(w.lesson):
 				var cache = w.data.caches[detours[w.lesson]]
 				check(w.choose_route(w.chart_point(cache),a.hero),"select treasure at "+str(cache))
@@ -95,9 +102,10 @@ func run():
 	check(seen.size()==5 and steps.size()==14 and walked>9000.,"complete every chapter objective with starter equipment")
 	check(a.area==0 and a.gear.journey.area==0 and a.screen=="","Dawnwild handoff saved")
 	check(a.gear.ranks[0][12]==2 and a.gear.ranks[0][13]==2 and a.gear.ranks[1][5]==(2 if scenic else 1) and a.gear.ranks[3][4]==(2 if scenic else 1),"four guaranteed new items with no duplicate awards")
-	check(a.gear.ranks[0][5]==1 and a.gear.kills==28,"optional Windbow and all scheduled kills")
+	check(a.gear.ranks[0][5]==1 and a.gear.kills==20,"optional Windbow and all scheduled kills")
+	check(a.gear.ranks[2][1]==(2 if scenic else 1),"Tide Cloak from Orchard Cross and optional Belfry upgrade")
 	if scenic:
-		check(a.gear.ranks[1][1]==1 and a.gear.ranks[2][1]==1,"all five treasures reach the next chapter")
+		check(a.gear.ranks[1][1]==1,"Moon Plate reaches the next chapter")
 	a.sound.music.stop()
 	for voice in a.sound.voices: voice.stop()
 	await create_timer(.45).timeout

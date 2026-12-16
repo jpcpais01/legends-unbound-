@@ -57,6 +57,7 @@ func _ready():
 			push_error("Cannot prepare the arena")
 			return
 		install(data)
+	grove.chests.upload()
 	super()
 	material = ShaderMaterial.new()
 	material.shader = preload("res://art/actors.gdshader")
@@ -166,12 +167,14 @@ func _process(elapsed):
 	meter.configure(self,gear.meter_mode if screen=="" and not on_title else 0)
 	if meter.mode: meter.start()
 	super(elapsed)
+	if screen in ["door","inside"]: return
+	if screen=="": doors.update(self)
 	if meter.mode==2: meter.mark(meter.SIM)
 	if potions.hud.opened: return
 	if area==world.PROLOGUE and screen=="":
 		if started: arrival = 0.
 		strand.fly(self,minf(elapsed,.05))
-	if area in [world.CITY,world.RILL] and started: arrival = 0.
+	if area in [0,world.CITY,world.RILL] and started: arrival = 0.
 	var show = area==world.CITY and arrival>1.08 and screen=="" and not gear.reduced_motion
 	if show:
 		var facade = world.PLANE*Vector2(world.data.minster[0],world.data.minster[1])
@@ -206,6 +209,18 @@ func _draw():
 	var timing = meter.mode==2
 	if timing: meter.stamp = Time.get_ticks_usec()
 	stage3d.begin_list()
+	ground.visible = screen!="inside"
+	if screen=="inside":
+		drawing_ui = true
+		ui_offset = camera
+		draw_at(Vector2.ZERO)
+		doors.draw_room(self)
+		doors.curtain(self)
+		stage3d.finish_list()
+		drawing_ui = false
+		ui_offset = Vector2.ZERO
+		draw_at(Vector2.ZERO)
+		return
 	if loaded_area!=area: update_map()
 	var view = Rect2(camera-extra,get_viewport_rect().size)
 	var gate = world.pass_at if area==world.MEADOW else world.data.exit
@@ -240,6 +255,7 @@ func _draw():
 	if area==world.PROLOGUE:
 		strand.marker(self)
 		if strand.bird.is_finite(): strand.herald.shadow(self,strand.bird,strand.heading)
+	elif area==world.RILL: world.CiderRoad.marker(self)
 	if timing: meter.mark(meter.GROUND)
 	var actor_view: Rect2 = view.grow(160.)
 	var actors := []
@@ -305,14 +321,11 @@ func _draw():
 			for j in 17:
 				var q = at+Vector2(21*sin(j*4.+a),-fmod(j*23.+(1-a)*50,87))
 				draw_rect(Rect2(q,Vector2(2,3)),Color(GOLD,a))
-	for d in drops:
-		var height = drop_height(d)
-		shadow(d.p,clampf(15.-height*.11,5.,14.))
-		draw_at(d.p,0.,Vector2(1.,.38))
-		halo(Vector2.ZERO,Gear.COLORS[d.tier],28.+5.*d.tier,(.13+.095*d.tier)*(1.-smoothstep(26.,95.,height)))
-		draw_at(Vector2.ZERO)
 	actors.append({"p":hero,"k":-1})
-	for d in drops: actors.append({"k":-9,"p":d.p,"drop":d})
+	for d in drops: gather_drop(d,actors)
+	for key in chest_openings:
+		var reveal = chest_openings[key]
+		if reveal.t>=grove.chests.CLEAR_LIP: gather_drop(reveal,actors)
 	potions.gather(self,actors,view.grow(110.))
 	if timing: meter.mark(meter.FX)
 	actors = grove.ordered(world,actors,view,gear.detail)
@@ -373,7 +386,9 @@ func _draw():
 		elif m.k==-6:
 			draw_polyline(m.path,Color(magic.GALE,.39*m.fade),7.)
 			draw_polyline(m.path,Color(Color.WHITE,m.fade),2.)
-		elif m.k==-4: grove.paint(self,m,cover.layers>0)
+		elif m.k==-4:
+			grove.paint(self,m,cover.layers>0)
+			if m.name in doors.KINDS: doors.lamp(self,m.p)
 		else:
 			paint_monster(m)
 			cover.fighter(m)
@@ -415,7 +430,9 @@ func _draw():
 	ui_offset = camera
 	draw_at(Vector2.ZERO)
 	if screen!="pause" and (not overlooking or screen!=""): hud()
-	if screen: menu()
+	if screen=="door": pass
+	elif screen: menu()
+	elif doors.near and notice<=0. and arrival<=0. and not potions.hud.opened: doors.prompt(self)
 	elif area==world.PROLOGUE or (area==world.RILL and arrival>0.):
 		var first = area==world.RILL
 		if arrival>0.:
@@ -424,10 +441,16 @@ func _draw():
 			var shape = PackedVector2Array([Vector2(-218,0),Vector2(-176,-45),Vector2(176,-45),Vector2(218,0),Vector2(176,45),Vector2(-176,45),Vector2(-218,0)])
 			draw_colored_polygon(shape,Color(INK,alpha*.8))
 			draw_polyline(shape,Color(GOLD,alpha),1.5,true)
-			label(Vector2(0,-29),"C H A P T E R   I" if first else "P R O L O G U E",11,Color(GOLD,alpha))
+			label(Vector2(0,-29),"C H A P T E R   I I" if first else "C H A P T E R   I",11,Color(GOLD,alpha))
 			label(Vector2(0,-3),"Rillhaven" if first else "Starfall Strand",28,Color(CREAM,alpha),true)
 			label(Vector2(0,25),"Three bridges. A silent bell. A river rising." if first else "Follow the swallow. Rekindle the beacon.",15,Color(GOLD,alpha))
 		else: strand.ribbon(self)
+	elif arrival>0. and area==0:
+		var alpha = smoothstep(0.,.61,arrival)*(1.-smoothstep(3.35,3.8,arrival))
+		draw_rect(Rect2(264,78,432,86),Color(INK,alpha*.8))
+		label(Vector2(480,94),"C H A P T E R   I I I",11,Color(GOLD,alpha))
+		label(Vector2(480,119),"The Dawnwild",27,Color(CREAM,alpha),true)
+		label(Vector2(480,146),"Two shrines guard the road to the Briar King.",15,Color(GOLD,alpha))
 	elif arrival>0. and area==world.CITY and not gear.reduced_motion: arrival_view()
 	elif arrival>0.:
 		var fade = smoothstep(0.,.9,arrival)*(1.-smoothstep(3.,3.8,arrival))
@@ -439,6 +462,9 @@ func _draw():
 	stage3d.finish_list()
 	if timing: meter.mark(meter.HUD)
 	if meter.mode and not potions.hud.opened and not overlooking: meter.draw(self)
+	if doors.fade>0.:
+		draw_at(Vector2.ZERO)
+		doors.curtain(self)
 	drawing_ui = false
 	ui_offset = Vector2.ZERO
 	draw_at(Vector2.ZERO)
@@ -590,6 +616,15 @@ func paint_monster(m: Dictionary):
 		draw_rect(Rect2(p-Vector2.ONE,Vector2(42,5)),INK)
 		draw_rect(Rect2(p,Vector2(40*float(m.hp)/m.max,3)),RED)
 
+func gather_drop(d,actors):
+	var height = drop_height(d)
+	var near_floor = 1.-smoothstep(20.,95.,height)
+	shadow(d.p,clampf(15.-height*.11,5.,14.))
+	draw_at(d.p,0.,Vector2(1.,.38))
+	halo(Vector2.ZERO,Gear.COLORS[d.tier],28.+5.*d.tier,(.13+.095*d.tier)*near_floor)
+	draw_at(Vector2.ZERO)
+	actors.append({"k":-9,"p":d.p,"drop":d})
+
 # All parts of the shower share the item's depth entry. Even a tall
 # streak disappears behind the same branches and walls as its source.
 func drop_glint(p,r,col,alpha):
@@ -604,14 +639,14 @@ func drop_glint(p,r,col,alpha):
 		draw_rect(Rect2(p-Vector2.ONE,Vector2(2,2)),Color("fffbe4",alpha))
 
 func drop_ray(d,point,col,age):
-	var fall = smoothstep(.3,.72,d.t/d.fall)
+	if gear.reduced_motion: return
+	var fall = smoothstep(.54,.91,d.t/d.fall)
 	var fade = fall*(1.-smoothstep(.013,.18+.034*d.tier,age))
 	if fade<.01: return
 	var strength = fade*(.56+.14*d.tier)
-	if gear.reduced_motion: strength *= .6
 	var length = (76.+39.*d.tier)*(.44+.56*fall)
 	var width = 5.+2.6*d.tier
-	var base = point.lerp(d.p,smoothstep(-.05,0.,age))
+	var base = point.lerp(drop_floor(d,d.fall),smoothstep(-.05,0.,age))
 	var crown = base+Vector2.UP*length
 	var warm = col.lerp(Color.WHITE,.78)
 	# A narrow white cut in a translucent, faceted shaft of light.
@@ -637,11 +672,20 @@ func drop_impact(d,col,age):
 	var fade = 1.-smoothstep(.06,1.,t)
 	var reach = 25.+11.*d.tier
 	if gear.reduced_motion: reach *= .62
-	var wet = world.wet(d.p)
+	var contact = drop_floor(d,d.fall)
+	var wet = world.wet(contact)
 	var stone = Color("98e7ff") if wet else Color("af8a65")
 	var count = 6+3*d.tier
-	draw_at(d.p,0.,Vector2(1.,.4))
+	draw_at(contact,0.,Vector2(1.,.4))
 	halo(Vector2.ZERO,col,reach*(.62+sqrt(t)),.81*fade*fade)
+	if gear.reduced_motion:
+		draw_at(Vector2.ZERO)
+		return
+	# Broken arcs of reflected light expand across the contact plane.
+	var reflected = Color(stone if wet else col.lerp(CREAM,.63),.88*fade)
+	for j in 3:
+		var start = j*TAU/3.+t*.4
+		draw_arc(Vector2.ZERO,reach*(.15+sqrt(t)),start,start+1.86,15,reflected,2.)
 	draw_at(Vector2.ZERO)
 	# A low fan skims the paving. Flecks follow separate ballistic
 	# paths, with the brightest fragments leaving a short hot trail.
@@ -650,7 +694,7 @@ func drop_impact(d,col,age):
 		var drift = axis*Vector2(1.,.41)*reach*(.82+.24*sin(i*7.7))
 		var spark = i%3!=1
 		var tint = col if spark else stone
-		var land = d.p+drift*t
+		var land = contact+drift*t
 		var lift = reach*(1.+1.8*absf(sin(i*3.71)))
 		var height = t*(1.-t)*lift
 		var head = land+Vector2.UP*height
@@ -659,42 +703,76 @@ func drop_impact(d,col,age):
 		draw_rect(Rect2(head.round(),Vector2(2,2)),Color(CREAM if spark else stone,fade))
 		if t<.58:
 			var u = t/.58
-			var root = d.p+drift*u*u
-			var edge = d.p+drift*sqrt(u)
+			var root = contact+drift*u*u
+			var edge = contact+drift*sqrt(u)
 			draw_line(root,edge,Color(tint,.42*(1.-u)),4.)
 			draw_line(root,edge,Color(CREAM,1.-u),1.)
 	if t<.48:
 		var span = Vector2.RIGHT*reach*(.44+sqrt(t))
-		var p = d.p+Vector2.UP*3.
+		var p = contact+Vector2.UP*3.
 		draw_line(p-span,p+span,Color(col,.88*(1.-t/.48)),2.)
+
+# Sample the same flight curve backwards. No frame history or per-frame
+# random offsets, even when the item and recipient are moving together.
+func drop_trail(d,point,col):
+	if gear.reduced_motion: return
+	var returning = d.t>d.pickup
+	if not returning and d.t>=d.fall: return
+	var length = minf(.14,d.t-d.pickup) if returning else minf(.115,d.t)
+	var strength = smoothstep(0.,.09,length)
+	if not returning: strength *= 1.-smoothstep(.85,1.,d.t/d.fall)
+	if strength<.03: return
+	var head = point
+	var pale = col.lerp(CREAM,.68)
+	for j in 6:
+		var at = d.t-length*((j+1.)/6.)
+		var tail = drop_floor(d,at)
+		if returning:
+			var u = maxf(0.,(at-d.pickup)/d.pull)
+			tail = d.landing.lerp(hero,u*u)
+		tail.y -= drop_altitude(d,at)
+		var taper = (1.-j/6.)*strength
+		draw_line(head,tail,Color(col,.38*taper),maxf(1.,(6.+d.tier)*taper))
+		draw_line(head,tail,Color(pale,.84*taper),1.6)
+		if j%2==1:
+			var wing = 7.*sin(at*25.+j)
+			drop_glint(tail+Vector2(wing,0),2.+.6*d.tier,pale,.82*taper)
+		head = tail
 
 func draw_drop(d):
 	var col = Gear.COLORS[d.tier]
 	var age = d.t-d.fall
 	var u = minf(1.,d.t/d.fall)
-	var pickup = smoothstep(0.,.19,d.t-d.pickup)
+	var pickup = smoothstep(0.,d.pull,d.t-d.pickup)
 	var point = d.p-Vector2(0,drop_height(d))
 	var pulse = .5+.5*sin(age*(6.3+d.tier))
 	var shine = .24+.13*d.tier
 	var impact = exp(-age*10.) if age>=0. else 0.
 	var bright = shine*(.66+.3*pulse+impact)
-	halo(point,INK,34.,.6)
-	halo(point,col,27.+7.*d.tier,bright)
+	var show = smoothstep(0.,.21,d.t)
+	var scale_in = lerpf(.36 if d.from_case else .51,1.12,show)
+	drop_trail(d,point,col)
+	halo(point,INK,34.,.6*show)
+	halo(point,col,27.+7.*d.tier,bright*show)
 	drop_ray(d,point,col,age)
 	drop_impact(d,col,age)
 	var resting = .76 if d.slot==0 else .03
-	var spin = (1.-u)*(1.-u)*(1.55+.6*d.tier)
-	var motion = .42 if gear.reduced_motion else 1.
-	# Rock back off the striking edge, then settle broadside.
-	var rock = (.26+.07*d.tier)*impact*cos(age*33.)
-	var angle = resting+motion*(rock-spin+sin(age*4.)*.073)
-	var roll = motion*(TAU*(1.-u)*(1.-u)+.25*sin(age*4.)+.24*impact)
+	var motion = 0. if gear.reduced_motion else 1.
+	var side = signf(d.landing.x-d.origin.x)
+	# Roll the actual mesh broadside at the apex. A slight nose-down
+	# pitch leads contact, then the weight rocks back around that edge.
+	var spin = (1.-smoothstep(.04,.51,u))*side
+	var dip = smoothstep(.57,1.,u)
+	var rock = (.26+.07*d.tier)*dip*exp(-maxf(age,0.)*10.)*cos(maxf(age,0.)*31.)
+	var angle = resting+motion*(side*rock-spin*1.72+sin(age*4.)*.073+side*.37*pickup)
+	var roll = motion*(spin*PI*1.31+.25*sin(age*4.)+.24*rock)
 	var rect = stage3d.exhibit(self,d.slot,d.item,roll,.56*sin(roll))
-	var scale_factor = exhibit_size(d.slot,d.item)*(.71+.41*smoothstep(0.,.18,d.t))*(1.-.52*pickup)
-	var tint = Color.WHITE+Color(col.r,col.g,col.b,0.)*bright
+	var scale_factor = exhibit_size(d.slot,d.item)*scale_in*(1.-.7*pickup)
+	var tint = Color.WHITE+Color(col.r,col.g,col.b,0.)*(bright+.44*pickup)
 	cast_piece(rect,point,tint,scale_factor,angle)
+	if gear.reduced_motion: return
 	var sweep = fposmod(age*1.26+.04,1.)
-	if age>=0. and sweep<.74:
+	if age>=0. and sweep<.74 and pickup<.01:
 		var strip = Rect2(rect.position+stage3d.PIVOT+Vector2(-56,60.-155.*sweep),Vector2(112,5./scale_factor))
 		draw_at(point,angle,Vector2.ONE*scale_factor)
 		var dest = Rect2(strip.position-rect.position-stage3d.PIVOT,strip.size)
@@ -730,10 +808,10 @@ func banner_box(at,w,view,occupied):
 	return Rect2()
 
 func drop_banner(d,occupied):
-	if d.tier<2: return
+	if d.tier<2 and not d.from_case: return
 	var fade = smoothstep(.015,.16,d.t-d.fall)*(1.-smoothstep(-.13,0.,d.t-d.pickup))
 	if fade<=0.: return
-	var name_text = Gear.NAMES[d.slot][d.item]
+	var name_text = gear.item_name(d.slot,d.item)
 	var col = Gear.COLORS[d.tier]
 	var w = ceilf(TITLE.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x*.5)+12.
 	var view = Rect2(camera-extra,get_viewport_rect().size)
@@ -1014,6 +1092,9 @@ func draw_controls():
 	potions.hud.button(self)
 
 func route_caption():
+	if world.pinned.is_finite():
+		var destination = doors.destination(world.pinned)
+		if destination: return destination
 	if world.pinned in world.data.caches: return "Treasure"
 	if area==world.RILL: return world.CiderRoad.cue(self)
 	if world.unlocked: return "Enter the gate"
@@ -1110,13 +1191,15 @@ func hud():
 	draw_vitals()
 	draw_shortcuts()
 	draw_controls()
+	if doors.near and notice<=0. and arrival<=0.: return
 	if guardian!=null and guardian.hp>0 and hero.distance_to(guardian.p)<470.:
 		var title = "The Sun Regent" if area==world.CITY else ("Hollow King" if area else "Briar King")
 		draw_objective(guardian.get("title",title),"",Vector2.ZERO,float(guardian.hp)/guardian.max)
 	elif notice>0.:
 		draw_objective("",news)
 	elif area==world.MEADOW:
-		draw_objective(world.location)
+		if world.pinned.is_finite(): draw_objective(world.location,route_caption(),route_bearing())
+		else: draw_objective(world.location)
 	elif area!=world.PROLOGUE:
 		var direction = route_bearing()
 		if area==world.RILL:
@@ -1176,6 +1259,7 @@ func overview():
 		var spot = world.chart_point(world.route[i])
 		draw_circle(spot,3.,Color(INK,.79))
 		draw_circle(spot,1.65,CREAM)
+	doors.chart(self)
 	if area==world.RILL:
 		world.CiderRoad.chart(self)
 		return
@@ -1204,7 +1288,7 @@ func overview():
 	label(Vector2(240,108),world.task(),13,CREAM)
 	label(Vector2(231,496),"●  You",14,ICE)
 	if area==world.MEADOW:
-		label(Vector2(480,496),"The path over Saffron Pass leads to Aurelis",14)
+		label(Vector2(480,496),"Tap the same mill to clear your route" if marked else "Visit a mill or cross Saffron Pass to Aurelis",14)
 		return
 	var target = "mirror" if area==world.CITY else "shrine"
 	var route_tip = "Tap a chest or unlit "+target+" to set a route"
@@ -1250,7 +1334,7 @@ func vault_slot(s):
 	else:
 		draw_rect(Rect2(p,Vector2(187,48)),Color("192432"))
 	gear_icon(p+Vector2(26,24),s,i,1.)
-	pause_menu.left(self,p.x+50,p.y+14,Gear.NAMES[s][i],15,Gear.COLORS[Gear.TIERS[s][i]],false,134)
+	pause_menu.left(self,p.x+50,p.y+14,gear.item_name(s,i),15,Gear.COLORS[Gear.TIERS[s][i]],false,134)
 	pause_menu.left(self,p.x+50,p.y+33,gear.stats(s,i),14,pause_menu.SOFT)
 
 func vault_item(i,first):
@@ -1266,7 +1350,7 @@ func vault_item(i,first):
 	if inspected==i:
 		draw_rect(row,Color(tint,.72),false,1.)
 	gear_icon(p+Vector2(25,23),slot,i,1.)
-	var name_text = Gear.NAMES[slot][i]+("  +"+str(rank) if rank else "")
+	var name_text = gear.item_name(slot,i)+("  +"+str(rank) if rank else "")
 	var skill = ""
 	if slot==0: skill = Gear.SKILLS[i]
 	if slot==2: skill = Gear.SUPERS[i]
@@ -1297,6 +1381,7 @@ func vault_menu():
 	draw_line(Vector2(429,121),Vector2(429,443),pause_menu.RULE)
 	label(Vector2(437,87),"Relic Vault",26,CREAM,true)
 	for side in [-1,1]: divider(Vector2(437+142*side,87),46)
+	label(Vector2(695,89),str(gear.coins)+" gold",15,HONEY)
 	label(Vector2(801,91),"×",28)
 	label(Vector2(324,134),"Equipped",19,GOLD,true)
 	divider(Vector2(324,160),70)
@@ -1321,7 +1406,7 @@ func vault_menu():
 		for j in 2:
 			var y = 372+j*39
 			var item = first+j
-			pause_menu.left(self,448,y,Gear.NAMES[0][item],15,Gear.COLORS[Gear.TIERS[0][item]])
+			pause_menu.left(self,448,y,gear.item_name(0,item),15,Gear.COLORS[Gear.TIERS[0][item]])
 			diamond(Vector2(594,y),3,GOLD)
 			var stop = world.CiderRoad.KEEPER if j==0 else world.CiderRoad.ABBESS
 			pause_menu.left(self,614,y,world.CiderRoad.OBJECTIVES[stop],15,pause_menu.SOFT)
@@ -1353,16 +1438,21 @@ func menu():
 		return
 	panel(Rect2(216,79,528,369),Color("10131d"))
 	draw_rect(Rect2(224,87,512,89),Color("171e29"))
-	var won = screen=="won"
+	var horizon = screen=="horizon"
+	var won = screen=="won" or horizon
 	halo(Vector2(480,116),ICE if won else Color("f49e78"),118,.13)
 	seal(Vector2(480,78),33,0)
 	divider(Vector2(480,165),170)
-	label(Vector2(480,135),"First Light" if won else "Fallen",29,CREAM,true)
+	label(Vector2(480,135),"Beyond Highwatch" if horizon else ("First Light" if won else "Fallen"),29,CREAM,true)
 	var lines = ["Level %d    ·    %d foes slain" % [level,gear.kills],"Your relics are safe.","Return to the last checkpoint." if world.checkpoint!=world.START else "Return to the start of the area."]
-	if won:
+	if horizon:
+		lines = ["The Briar King has fallen. The road falls quiet.",
+			"%d homes visited    ·    %d gold in your purse"%[gear.visits.size(),gear.coins],
+			"Return to the world map to revisit an earlier road."]
+	elif won:
 		lines = ["One by one, the windows of Aurelis kindle.","Far across the water, a fourth mirror answers.","Begin a new cycle or linger in the city."]
 	for i in 3: label(Vector2(480,200+i*34),lines[i],16)
 	divider(Vector2(480,297),112)
-	var action_label = "Next Cycle" if won else ("Revive" if world.checkpoint!=world.START else "Try Again")
+	var action_label = "World Map" if horizon else "Next Cycle" if won else ("Revive" if world.checkpoint!=world.START else "Try Again")
 	pause_menu.button(self,Rect2(354,310,252,55),action_label,true,false)
 	pause_menu.button(self,Rect2(354,373,252,50),"Keep exploring" if won else "Equip Relics",false,false)

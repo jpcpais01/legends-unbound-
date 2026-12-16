@@ -115,7 +115,17 @@ func run():
 		if tick%600==599: print("Pilgrimage ",tick," at ",a.hero," stage ",stage," foes ",a.mobs.size())
 	check(visited.size()==9 and distance>3000.,"walk all nine stages using normal input")
 	check(spent==[true,true,true],"real attacks, weapon arts and cape powers")
-	check(a.area==0 and w.area==0 and a.gear.journey.area==0 and a.gear.equipped[0]==1,"enter the Dawnwild with the saved loadout")
+	check(a.area==w.RILL and w.area==w.RILL and a.gear.journey.area==w.RILL and a.gear.equipped[0]==1,
+		"enter Rillhaven with the saved loadout")
+	check(a.gear.journal[w.PROLOGUE].lesson==8 and w.lesson==0 and a.mobs.is_empty(),
+		"the open gate stays saved while Cider Green starts in peace")
+	a.area = w.PROLOGUE
+	a.reset()
+	a.gear.traveler = false
+	w.seek_lesson(8,a.hero)
+	a.hero = w.data.exit
+	a.travel()
+	check(a.area==0 and a.gear.journey.area==0,"legacy journeys retain the direct Dawnwild route")
 	check_guidance(w)
 	a.sound.suspend(true)
 	a.sound.music.stop()
@@ -141,6 +151,9 @@ func check_guidance(w):
 	touch.pressed = false
 	a._input(touch)
 	a.mobs = [a.dict_mob(a.hero+Vector2.RIGHT*120.,0,30)]
+	a.hp = 25
+	check(a.strand.cue(a)[0]==6 and "bottle" in a.strand.cue(a)[1],"low health points to the current potion button")
+	a.hp = a.gear.max_hp()
 	a.strand.fly(a,.016)
 	check(a.strand.herald.retreat==1.,"the guide leaves the first opponent clear")
 	a.mobs.clear()

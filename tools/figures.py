@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image
 import armory
 import bestiary as orchard
+import traveler
 import draw
 
 IRON, SILVER, GOLD, BLUE, RED, VIOLET, HIDE, BONE, GREEN = range(9)
@@ -638,6 +639,8 @@ def build():
             if m==SILVER and bias>=2: bias=16
             elif m==GOLD and bias>=1: bias=1.5
             triangle(m,*pts,bias)
+    traveler.build(part,turn,shell,thread,oval,quad,triangle,ring,
+                   (IRON,SILVER,GOLD,BLUE,RED,VIOLET,HIDE,BONE,GREEN))
     palette=Image.new('RGB',(7,9))
     for j,ramp in enumerate(ramps):
         for i,c in enumerate(ramp): palette.putpixel((i,j),tuple(bytes.fromhex(c[1:])))

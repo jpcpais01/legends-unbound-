@@ -1,12 +1,13 @@
 extends Node2D
 # The title owns one Arena instance. Keep it suspended behind the menu so a
 # trip home never respawns a camp or changes the player's position.
-enum View { LOADING, HOME, OPTIONS, VAULT, PLAY, FAILED, MAPS, UPDATES }
+enum View { LOADING, HOME, OPTIONS, VAULT, PLAY, FAILED, MAPS, UPDATES, ATLAS }
 const Updates = preload("res://updates.gd")
 const Birds = preload("res://birds.gd")
 var updates = Updates.new()
-# Turn this off to restore direct Begin Journey / Resume after playtesting.
-const MAP_PICKER = true
+var atlas = preload("res://world_atlas.gd").new()
+var travel_target := -1
+var swap_hero := false
 const REGIONS = preload("res://art/regions.png")
 const MAP_NAMES = ["The Dawnwild","Nightfall Vault","The Sunmeads","Aurelis","Starfall Strand","Rillhaven"]
 const MAP_ORDER = [5,4,0,1,2,3]
@@ -269,7 +270,24 @@ func update_score():
 	if cross==1.: prologue.stop()
 
 func back_home():
-	if view in [View.PLAY,View.VAULT]: transition(View.HOME)
+	if view in [View.PLAY,View.VAULT]:
+		transition(View.ATLAS if arena.screen=="horizon" else View.HOME)
+
+func can_visit(region: int) -> bool:
+	var profile = gear.campaign if gear.campaign else gear
+	var index = profile.ROAD.find(region)
+	var progress = profile.atlas_progress()
+	return index>=0 and (index<=progress.chapter or progress.journal.has(region))
+
+func visit_area(region: int):
+	if not can_visit(region) or fading_out or fade>0.: return
+	travel_target = region
+	transition(View.PLAY)
+
+func leave_atlas():
+	atlas.cancel()
+	transition(View.HOME)
+
 
 func transition(target):
 	if fading_out or fade>0.: return
@@ -281,25 +299,55 @@ func transition(target):
 		arena.set_process(false)
 		arena.sound.ui("journey" if target==View.PLAY else ("open" if target==View.VAULT else "close"))
 
-# Label the picker with the same rule used to create temporary runs.
-func practice_map(action,profile):
-	return action>=0 and (action not in [arena.world.RILL,arena.world.PROLOGUE,0] or not profile.journey.is_empty())
+# Practice borrows equipment and settings. The road and the purse
+# always belong to the selected profile, never to its practice copy.
+func practice_map(action,_profile):
+	return action>=0
 
 func enter_region():
-	if start_choice==RESUME:
-		if not returning and gear.journey: arena.resume_journey()
-	else:
-		var profile = gear.campaign if gear.campaign else gear
-		var test_run = practice_map(start_choice,profile)
-		gear = profile.practice_copy(start_choice==arena.world.RILL) if test_run else profile
+	var profile = gear.campaign if gear.campaign else gear
+	var changing = swap_hero or travel_target>=0 or start_choice!=RESUME
+	if changing and returning and gear==profile:
+		arena.collect_all()
+		arena.remember_journey()
+	if swap_hero or (travel_target>=0 and not profile.traveler):
+		profile = profile.other_hero()
+		gear = profile
 		arena.gear = gear
-		if start_choice==RETURN_TO_SAVE:
-			arena.resume_journey()
-		else:
-			arena.area = start_choice
-			arena.reset()
-			if arena.area in [arena.world.MEADOW,arena.world.CITY,arena.world.PROLOGUE,arena.world.RILL]: arena.arrival = 3.8
+		returning = false
+		swap_hero = false
+		if travel_target<0 and not gear.journey: travel_target = arena.world.PROLOGUE if gear.traveler else 0
+		arena.unread = false
+		gear.save()
+	if travel_target>=0:
+		var same = returning and gear==profile and arena.area==travel_target
+		gear = profile
+		arena.gear = gear
+		if not same:
+			if gear.journal.has(travel_target):
+				gear.journey = gear.journal[travel_target]
+				arena.resume_journey()
+			else:
+				arena.area = travel_target
+				arena.reset()
+			arena.arrival = 3.8
 			arena.remember_journey()
+			arena.unread = false
+		travel_target = -1
+	elif start_choice==RESUME:
+		if not returning and gear.journey: arena.resume_journey()
+	elif start_choice==RETURN_TO_SAVE:
+		gear = profile
+		arena.gear = profile
+		arena.resume_journey()
+		arena.unread = false
+	else:
+		gear = profile.practice_copy(start_choice in [arena.world.RILL,arena.world.PROLOGUE])
+		arena.gear = gear
+		arena.area = start_choice
+		arena.reset()
+		if arena.area!=1: arena.arrival = 3.8
+		arena.remember_journey()
 		arena.unread = false
 	start_choice = RESUME
 	returning = true
@@ -309,8 +357,10 @@ func swap_view():
 	view = next_view
 	focus = 0
 	age = 0.
+	if view==View.ATLAS: atlas.open(self)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if view==View.ATLAS else CanvasItem.TEXTURE_FILTER_LINEAR
 	var in_game = view in [View.PLAY,View.VAULT]
-	for node in [sky,skiff,flock,pennants,woods,ridge,boughs,flowers,knight,silk,leaves,lettering]: node.visible = not in_game
+	for node in [sky,skiff,flock,pennants,woods,ridge,boughs,flowers,knight,silk,leaves,lettering]: node.visible = not in_game and view!=View.ATLAS
 	arena.visible = in_game
 	arena.on_title = view!=View.PLAY
 	arena.process_mode = Node.PROCESS_MODE_INHERIT if in_game else Node.PROCESS_MODE_DISABLED
@@ -403,7 +453,7 @@ func _process(elapsed):
 		# Reduced motion omits camera moves and flying particles. The
 		# landscape keeps breathing unless Still was explicitly selected.
 		if not gear.still_title: clock += dt
-		animate_scene()
+		if view!=View.ATLAS: animate_scene()
 	queue_redraw()
 
 func map_choices():
@@ -451,7 +501,16 @@ func buttons():
 		var back = Rect2(-141,103,282,48)
 		if updates.busy(): return [back]
 		return [Rect2(-151,37,302,54),back]
-	return [Rect2(-152,45,304,58),Rect2(-162,111,172,54),Rect2(10,111,152,54)]
+	var rows = [Rect2(-152,29,304,58),Rect2(-162,146,162,46),Rect2(0,146,162,46),
+		Rect2(-152,93,304,48),Rect2(-151,194,302,43)]
+	if has_other_hero():
+		rows[4] = Rect2(-174,194,174,43)
+		rows.append(Rect2(0,194,174,43))
+	return rows
+
+func has_other_hero():
+	var profile = gear.campaign if gear.campaign else gear
+	return not profile.traveler or not profile.alternate.is_empty()
 
 func hit(at):
 	var p = to_local(at)-title
@@ -506,15 +565,24 @@ func activate(index):
 		arena.sound.ui("select")
 		gear.save()
 	elif index==0:
-		if MAP_PICKER:
-			view = View.MAPS
-			focus = 0
-			arena.sound.ui("open")
-		else:
-			if not returning and not gear.journey: start_choice = arena.world.RILL
+		var profile = gear.campaign if gear.campaign else gear
+		if profile.journey:
+			start_choice = RETURN_TO_SAVE if gear.campaign else RESUME
 			transition(View.PLAY)
+		else:
+			visit_area(arena.world.PROLOGUE)
 	elif index==1:
 		transition(View.VAULT)
+	elif index==3:
+		transition(View.ATLAS)
+	elif index==5 and has_other_hero():
+		swap_hero = true
+		start_choice = RESUME
+		transition(View.PLAY)
+	elif index==4:
+		view = View.MAPS
+		focus = 0
+		arena.sound.ui("open")
 	else:
 		view = View.OPTIONS
 		arena.sound.ui("open")
@@ -525,13 +593,18 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_RESUMED: suspended = false
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressed = -1
+		atlas.cancel()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and not fading_out:
-		if view in [View.OPTIONS,View.MAPS,View.UPDATES]: activate(buttons().size()-1)
+		if view==View.ATLAS: leave_atlas()
+		elif view in [View.OPTIONS,View.MAPS,View.UPDATES]: activate(buttons().size()-1)
 		elif view==View.LOADING: skip = true
 		elif view in [View.HOME,View.FAILED]: get_tree().quit()
 
 func _input(e):
 	if fading_out or fade>0. or view in [View.PLAY,View.VAULT]: return
+	if view==View.ATLAS:
+		if atlas.handle(self,e): leave_atlas()
+		return
 	var key = e is InputEventKey and e.pressed and not e.echo
 	var click = e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT)
 	if view==View.LOADING:
@@ -550,6 +623,8 @@ func _input(e):
 			KEY_ENTER,KEY_SPACE: activate(focus)
 			KEY_ESCAPE:
 				if view in [View.OPTIONS,View.MAPS,View.UPDATES]: activate(buttons().size()-1)
+			KEY_M:
+				if view==View.HOME: activate(3)
 			KEY_I:
 				if view==View.HOME: activate(1)
 	elif e is InputEventMouseMotion:
@@ -929,10 +1004,10 @@ func map_menu(anchor,zoom):
 	var half = Vector2(191,248 if has_resume else 245)
 	tracery(at,half)
 	var profile = gear.campaign if gear.campaign else gear
-	var hint = "Map tests keep your campaign save intact." if profile.journey else "Only campaign progress is saved."
+	var hint = "Practice leaves your journey unchanged."
 	label(at+Vector2(0,half.y-25),hint,14,Color("eadbc4"),1.,ThemeDB.fallback_font)
 	var header = at-Vector2(0,half.y-31)
-	label(header,"Choose a Map" if profile.journey else "Begin Journey",25,PALE)
+	label(header,"Practice",25,PALE)
 	for s in [-1,1]:
 		var ornament = header+Vector2(139*s,0)
 		draw_line(ornament-Vector2(27,0),ornament+Vector2(27,0),GOLD)
@@ -968,14 +1043,9 @@ func map_menu(anchor,zoom):
 			var line_at = rect.position+Vector2(15,rect.size.y*.5-5.)
 			draw_string(display_face,line_at+Vector2(0,1),MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
 			draw_string(display_face,line_at,MAP_NAMES[action],HORIZONTAL_ALIGNMENT_LEFT,-1,18,PALE)
-			var detail = ["Test  ·  Ancient shrines","Test  ·  The Hollow King","Test  ·  Open countryside","Test  ·  The Sun Regent","Test  ·  Tutorial","Test  ·  Starter gear"][action]
-			var test_run = practice_map(action,profile)
-			if not test_run:
-				if action==arena.world.RILL: detail = "Campaign  ·  Start here"
-				if action==arena.world.PROLOGUE: detail = "Campaign  ·  Tutorial"
-				if action==0: detail = "Campaign  ·  Skip ahead"
+			var detail = ["Practice  ·  Ancient shrines","Practice  ·  The Hollow King","Practice  ·  Open countryside","Practice  ·  The Sun Regent","Practice  ·  Tutorial","Practice  ·  Starter gear"][action]
 			var spacing = 19 if has_resume else 21
-			var tint = Color("9cdad8") if test_run else Color("ffcd82")
+			var tint = Color("9cdad8")
 			draw_string(ThemeDB.fallback_font,line_at+Vector2(0,spacing),detail,HORIZONTAL_ALIGNMENT_LEFT,-1,14,tint)
 		else:
 			plate(center,rect.size*.5,10,trim)
@@ -990,7 +1060,7 @@ func map_menu(anchor,zoom):
 			var text = "Back"
 			var place = ""
 			if action==RESUME:
-				text = "Resume Test" if gear.campaign else "Resume"
+				text = "Practice" if gear.campaign else "Resume"
 				place = MAP_NAMES[arena.area if returning else gear.journey.area]
 			elif action==RETURN_TO_SAVE:
 				text = "Load Save"
@@ -1105,35 +1175,43 @@ func menu(alpha):
 		return
 	var logo = at-Vector2(0,85.)
 	flare(logo-Vector2(0,73),14.,alpha*(.78+.22*sin(clock*2.)))
-	primary(at+buttons()[0].get_center(),"Resume" if not MAP_PICKER and (returning or gear.journey) else "Begin Journey",alpha)
-	for j in [1,2]:
-		var pos = at+buttons()[j].get_center()
-		var tint = Color(PALE if j==focus else GOLD,alpha)
-		if j==focus:
-			draw_texture_rect(halo,Rect2(pos-Vector2(87,32),Vector2(174,64)),false,Color("d98733",alpha*.38))
-		if j==pressed: pos.y += 2.
-		var sign_at = pos-Vector2(65 if j==1 else 45,0)
-		if j==1:
-			cabochon(sign_at,12,Color("68d2d7"),alpha)
-			draw_arc(sign_at,9,0.,TAU,24,tint,1.,true)
-		else:
-			draw_arc(sign_at,7,0.,TAU,24,tint,2.,true)
-			for k in 8:
-				var v = Vector2.from_angle(k*PI/4.)
-				draw_line(sign_at+v*6.,sign_at+v*10.,tint,2.,true)
-			draw_circle(sign_at,2.,tint)
-		var text = "Relic Vault" if j==1 else "Options"
-		label(pos+Vector2(12,1),text,17,INK,alpha)
-		label(pos+Vector2(12,0),text,17,PALE,alpha)
-		if j==focus:
-			draw_line(pos+Vector2(-54,18),pos+Vector2(54,18),tint)
-	diamond(at+Vector2(7,138),2.5,Color(GOLD,alpha))
-	# Make the next action clear when the temporary picker stands between
-	# the player and a live run. Never imply map tests are permanent saves.
-	if MAP_PICKER and (returning or gear.journey):
-		var place = MAP_NAMES[arena.area if returning else gear.journey.area]
-		var status = ("Map test" if gear.campaign else "Journey")+"  ·  "+place
-		label(at+Vector2(0,192),status,14,Color("f1d7ad"),alpha,ThemeDB.fallback_font)
+	var profile = gear.campaign if gear.campaign else gear
+	var rects = buttons()
+	var action = "Continue" if profile.journey else "Begin Journey"
+	primary(at+rects[0].get_center(),action,alpha)
+	var route = MAP_NAMES[profile.journey.area] if profile.journey else "Starfall Strand"
+	var subtitle = route+"   ·   Lv. "+str(1+int(profile.kills/12.)) if profile.journey else "I    ·    "+route
+	label(at+Vector2(0,10),subtitle,15,Color("f9d99d"),alpha)
+	var map_at = at+rects[3].get_center()+Vector2.DOWN*float(pressed==3)
+	var lit = focus==3
+	plate(map_at,Vector2(149,22),11,Color(GOLD if lit else Color("8c7050"),alpha))
+	plate(map_at,Vector2(147.5,20.5),10,Color("183e47" if lit else "10202e",alpha))
+	label(map_at,"World Map",20,PALE,alpha)
+	for side in [-1,1]:
+		var jewel = map_at+Vector2(side*107,0)
+		var thread = Vector2.RIGHT*side
+		draw_line(jewel-thread*26.,jewel+thread*26.,Color(GOLD,alpha*.62))
+		cabochon(jewel,6.,Color("81cfc5"),alpha)
+	for j in ([1,2,4,5] if rects.size()>5 else [1,2,4]):
+		var pos = at+rects[j].get_center()
+		if j==pressed: pos.y+=2.
+		var hot = focus==j
+		var text = "Practice Maps" if j==4 else ("Relic Vault" if j==1 else "Options")
+		if j==5: text = "Original Hero" if profile.traveler else ("New Journey" if not profile.alternate else "Journey Hero")
+		var px = 15 if j>=4 else 17
+		var c = GOLD if hot else (Color("dfc5a1") if j==4 else PALE)
+		label(pos+Vector2.DOWN,text,px,INK,alpha)
+		label(pos,text,px,c,alpha)
+		if hot: draw_line(pos+Vector2(-56,15),pos+Vector2(56,15),Color(GOLD,alpha))
+	diamond(at+Vector2(0,169),2.5,Color(GOLD,alpha))
+	if rects.size()>5:
+		diamond(at+Vector2(0,215),2.5,Color(GOLD,alpha))
+		return
+	for side in [-1,1]:
+		var v = Vector2(side,0)
+		var p = at+Vector2(0,215)+v*82.
+		draw_line(p,p+v*45.,Color(GOLD,.51*alpha))
+		diamond(p,2,Color(GOLD,alpha))
 
 func loading(rect):
 	var u = smoothstep(0.,.55,reveal)
@@ -1172,7 +1250,9 @@ func loading(rect):
 
 func _draw():
 	var rect = Rect2(CENTER-size*.5,size)
-	if view not in [View.PLAY,View.VAULT]:
+	if view==View.ATLAS:
+		atlas.paint(self)
+	elif view not in [View.PLAY,View.VAULT]:
 		atmosphere()
 		# A brief sun bloom bridges the skyline and the gilded title.
 		if reveal>0. and reveal<1. and not gear.reduced_motion:

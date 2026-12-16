@@ -10,6 +10,7 @@ const GOLD = Color("c69b58")
 const SUN = Color("f6dc99")
 const REST = 106.
 const DURATION = 1.52
+const CLEAR_LIP = .18
 var front
 var end
 var barrel
@@ -76,34 +77,57 @@ func interior(lid):
 
 func angle(age,reduced):
 	if reduced: return REST*smoothstep(0.,.31,age)
-	# The catch lifts before the barrel swings back against its stop.
-	return 5.*smoothstep(.03,.13,age)+108.*smoothstep(.13,.47,age) \
-		-9.*smoothstep(.47,.59,age)+2.*smoothstep(.59,.74,age)
+	# Take up the slack in the clasp. The lid cracks, hesitates, then
+	# accelerates into the stop. Two successively smaller rebounds follow.
+	return 8.*smoothstep(.067,.148,age)-4.*smoothstep(.148,.194,age) \
+		+112.*smoothstep(.19,.442,age)-14.*smoothstep(.442,.536,age) \
+		+5.5*smoothstep(.536,.63,age)-1.5*smoothstep(.63,.74,age)
 
 func brightness(age):
-	return smoothstep(.13,.39,age)*(1.-smoothstep(.46,1.14,age))
+	var seam = smoothstep(.015,.139,age)*(1.-smoothstep(.14,.28,age))
+	var flare = smoothstep(.19,.41,age)*(1.-smoothstep(.45,1.08,age))
+	return .29*seam+flare
 
-# Closed lock spill is local to the threshold. Only the opening flare
-# spends a combat light slot, and only while the prize is in motion.
+func landing_light(a,lights,d):
+	var age = d.t-d.fall
+	if age<-.14 or age>.28: return
+	var flash = smoothstep(-.14,0.,age)*(1.-smoothstep(0.,.28,age))
+	var strength = .15 if a.gear.reduced_motion else .34+.12*d.tier
+	lights.light(d.p,a.Gear.COLORS[d.tier],85.+15.*d.tier,a.drop_height(d),flash*strength)
+
 func illuminate(a,lights):
-	for p in a.world.data.caches:
-		var reveal = a.chest_openings.get(p)
-		if not reveal: continue
+	for d in a.drops: landing_light(a,lights,d)
+	for p in a.chest_openings:
+		var reveal = a.chest_openings[p]
+		landing_light(a,lights,reveal)
 		var age = a.clock-reveal.start
 		if age>=DURATION: continue
 		var rise = smoothstep(.16,.61,age)*(1.-smoothstep(1.23,DURATION,age))
-		var tier = a.Gear.TIERS[reveal.slot][reveal.item]
-		var hue = GOLD.lerp(a.Gear.COLORS[tier],.34*rise)
+		var hue = GOLD.lerp(a.Gear.COLORS[reveal.tier],.56*rise)
 		var intensity = .26 if a.gear.reduced_motion else .93
 		lights.light(p,hue,129.+27.*rise,29.+38.*rise,brightness(age)*intensity)
 
+func faceplate(a,base,lip,light):
+	a.draw_set_transform_matrix(base*Transform2D(E,Vector2.DOWN,lip))
+	a.draw_texture(front,Vector2(-28,0),light)
+	for i in 3:
+		a.draw_rect(Rect2(-7+i,i,14-2*i,14-2*i),[INK,BRONZE,GOLD][i])
+	for side in [-1,1]:
+		a.diamond(Vector2(side*8.,6.),3.,INK)
+		a.diamond(Vector2(side*8.,6.),1.8,SUN)
+	a.draw_rect(Rect2(-2,4,4,4),INK)
+	a.draw_rect(Rect2(-1,7,2,4),INK)
+
+# Prepare the carved surfaces while the region loads, before the first
+# chest enters the camera. All chests share these five textures.
+func upload():
+	front = oak(56,24)
+	end = oak(32,24)
+	barrel = oak(56,48,true)
+	well = interior(false)
+	lining = interior(true)
+
 func paint(a,m):
-	if front==null:
-		front = oak(56,24)
-		end = oak(32,24)
-		barrel = oak(56,48,true)
-		well = interior(false)
-		lining = interior(true)
 	var opened = m.p in a.world.opened
 	var reveal = a.chest_openings.get(m.p)
 	var age = a.clock-reveal.start if reveal else DURATION
@@ -129,15 +153,15 @@ func paint(a,m):
 		a.draw_rect(Rect2(x+1,7,2,3),GOLD)
 	a.draw_polyline(PackedVector2Array([Vector2(11,10),Vector2(11,15),Vector2(21,15),Vector2(21,10)]),INK,3.)
 	a.draw_line(Vector2(10,14),Vector2(22,14),GOLD)
-	a.draw_set_transform_matrix(base*Transform2D(E,Vector2.DOWN,lip))
-	a.draw_texture(front,Vector2(-28,0),light)
-	for i in 3:
-		a.draw_rect(Rect2(-7+i,i,14-2*i,14-2*i),[INK,BRONZE,GOLD][i])
-	a.draw_rect(Rect2(-2,4,4,4),INK)
-	a.draw_rect(Rect2(-1,7,2,4),INK)
+	var glow = brightness(age)*(.34 if reduced else 1.)
+	faceplate(a,base,lip,light)
 	a.draw_set_transform_matrix(base*Transform2D(E,S,hinge))
 	a.draw_texture(well,Vector2(-28,0),light)
-	lid(a,base,hinge,theta,light)
+	if glow>.01:
+		var tint = SUN.lerp(a.Gear.COLORS[reveal.tier],.32)
+		a.draw_rect(Rect2(-23,5,46,22),Color(tint,glow*.84))
+		a.draw_rect(Rect2(-18,8,36,16),Color(Color.WHITE,glow*.72))
+	lid(a,base,hinge,theta,light,age if opened else 0.,reduced,glow)
 	a.draw_set_transform(Vector2.ZERO)
 	if not opened:
 		var lock = base*(lip+Vector2.DOWN*5.)
@@ -146,10 +170,23 @@ func paint(a,m):
 		if shine>0.:
 			a.draw_line(lock-Vector2(15,0)*shine,lock+Vector2(15,0)*shine,Color(SUN,shine))
 			a.draw_line(lock-Vector2(0,12)*shine,lock+Vector2(0,12)*shine,Color(SUN,shine))
-	elif age<DURATION:
-		prize(a,base*Vector2(0,-24),reveal,age,reduced)
+	elif reveal:
+		if glow>.01:
+			var lock = base*(lip+Vector2.DOWN*5.)
+			var seam = base*lip
+			var edge = E*26.*smoothstep(.02,.13,age)
+			a.halo(lock,SUN,28.,glow*.7)
+			a.draw_line(seam-edge,seam+edge,Color(SUN,glow),2.)
+			a.draw_line(seam-edge*.63,seam+edge*.63,Color(Color.WHITE,glow))
+		if age<DURATION: spill(a,base*Vector2(0,-24),reveal,age,reduced)
+		# The prize is physically masked by the front plank until high
+		# enough to pass into the regular actor depth list.
+		if reveal.t>=0. and reveal.t<CLEAR_LIP:
+			a.draw_drop(reveal)
+			faceplate(a,base,lip,light)
+			a.draw_set_transform(Vector2.ZERO)
 
-func lid(a,base,hinge,theta,light):
+func lid(a,base,hinge,theta,light,age,reduced,glow):
 	# Rotate the two perpendicular radii about the east axis before
 	# projection. The rear hinge never moves, including during recoil.
 	var d = S*cos(theta)+Vector2.UP*sin(theta)
@@ -167,55 +204,74 @@ func lid(a,base,hinge,theta,light):
 	if E.cross(d)<-.01:
 		a.draw_set_transform_matrix(base*Transform2D(E,-d,arc[0]))
 		a.draw_texture(lining,Vector2(-28,0),light)
+		if glow>.01:
+			a.draw_rect(Rect2(-22,5,44,22),Color(GOLD,.3*glow))
+			a.diamond(Vector2(0,16),7.,Color(SUN,glow))
+			a.diamond(Vector2(0,16),3.,Color(Color.WHITE,glow))
 	a.draw_set_transform_matrix(base.translated_local(-E*28.))
 	a.draw_colored_polygon(arc,Color("713734")*light)
+	# Curved inlay and brass nails on the end grain.
+	for i in [3,6,9]:
+		var inner = hinge+d*(16.+16.*cos(PI*i/12.))
+		a.draw_line(inner,arc[i],Color("402035"),1.4)
+		a.draw_line(inner+d,arc[i]+d,Color("a75f38"))
 	a.draw_polyline(arc,INK,5.)
 	a.draw_polyline(arc,GOLD*light,2.4)
+	for index in [1,4,7,10]:
+		a.draw_circle(arc[index],1.25,BRONZE)
+		a.draw_circle(arc[index]+Vector2.UP*.5,.8,SUN)
 	a.draw_line(arc[0],hinge,BRONZE,2.)
 	a.draw_circle(hinge+d*16.+h*5.,3.3,INK)
 	a.draw_circle(hinge+d*16.+h*5.,2.,GOLD)
-	# Clasp and jewel ride the moving front edge.
-	a.draw_set_transform_matrix(base*Transform2D(E,-h,arc[0]))
+	a.draw_circle(hinge,4.,INK)
+	a.draw_circle(hinge,2.7,GOLD)
+	a.draw_line(hinge-d*2.,hinge+d*2.,BRONZE)
+	# The clasp has its own pin. It flips clear before the roof moves,
+	# trails the roof as it accelerates and taps back against the rim.
+	var lift = .36*smoothstep(0.,.1,age)
+	if not reduced:
+		lift += .91*smoothstep(0.,.115,age)-.79*smoothstep(.115,.306,age)
+		lift += .32*smoothstep(.41,.5,age)-.44*smoothstep(.5,.71,age)
+	var tab = -h*cos(lift)+d*sin(lift)
+	if absf(E.cross(tab))<.03: return
+	a.draw_set_transform_matrix(base*Transform2D(E,tab,arc[0]))
 	for i in 3:
 		a.diamond(Vector2(0,5),10.-i*2.,[INK,GOLD,Color("a32836")][i])
 	a.diamond(Vector2(-1,4),3.,SUN)
 
-func prize(a,p,reveal,age,reduced):
-	var tier = a.Gear.TIERS[reveal.slot][reveal.item]
-	var hue = a.Gear.COLORS[tier]
-	var glow = brightness(age)
-	a.halo(p,GOLD,62.,glow*(.24 if reduced else .78))
-	if glow>.01 and not reduced:
+func spill(a,p,reveal,age,reduced):
+	var hue = a.Gear.COLORS[reveal.tier]
+	var glow = smoothstep(.26,.41,age)*(1.-smoothstep(.48,1.,age))
+	a.halo(p,GOLD,62.,glow*(.24 if reduced else .68))
+	if reduced or age<.26: return
+	if glow>.01:
 		a.draw_set_transform_matrix(Transform2D(E,S*.52,p))
 		a.halo(Vector2.ZERO,SUN,28.,glow)
 		a.draw_set_transform(Vector2.ZERO)
 		for i in 7:
-			var v = Vector2.UP.rotated((i-3)*.18+.05*sin(i+age*6.))
-			var tip = p+v*(58.+30.*sin(i*4.)+25.*glow)
+			var v = Vector2.UP.rotated((i-3)*(.09+.11*glow)+.05*sin(i+age*6.))
+			var tip = p+v*(47.+26.*sin(i*4.)+(35.+9.*reveal.tier)*glow)
 			var wing = v.orthogonal()*(5.+i%3)
 			var source = p+E*(i-3)*4.
 			a.draw_polygon(PackedVector2Array([source,tip-wing,tip+wing]),PackedColorArray([Color(SUN,.72*glow),Color(hue,0.),Color(hue,0.)]))
-	if not reduced:
-		for i in 18:
-			var u = (age-.22-.07*(i%5))/.87
-			if u<.05 or u>.95: continue
-			var q = p+Vector2(sin(i*11.)*u*58.,-u*(132.+31.*cos(i))+76.*u*u)
-			a.diamond(q,(1.6+i%3)*sin(PI*u),SUN if i%3 else hue)
-	var show = smoothstep(.27,.53,age)*(1.-smoothstep(1.16,DURATION,age))
-	if show<.02: return
-	var rise = 1. if reduced else 1.-pow(1.-smoothstep(.27,.87,age),2.)
-	var bob = 0. if reduced else 4.*sin(7.*age)
-	# Choose a clear side on approach. The prize stays anchored to the
-	# box even when the knight runs through it during the reveal.
-	var offset = reveal.approach
-	var room = (1.-smoothstep(0.,46.,absf(offset.x)))*(1.-smoothstep(-18.,29.,offset.y))
-	var drift = (51. if offset.x<0. else -51.)*room
-	var q = p+Vector2(drift*rise,-12.-82.*rise-bob)
-	a.halo(q,INK,41.,.68*show)
-	a.halo(q,hue,34.,.45*show)
-	var tile = a.stage3d.exhibit(a,reveal.slot,reveal.item,(1.-rise)*PI)
-	var size = a.exhibit_size(reveal.slot,reveal.item)*(1. if reduced else .62+.66*show)
-	# The actor shader reserves alpha .79 through .91 for depth slices.
-	var opacity = minf(show,.78) if show<.85 else maxf(show,.92)
-	var key = 1.45 if a.area==1 else 1.08
-	a.cast_piece(tile,q,Color(key,key,key,opacity),size,.74 if reveal.slot==0 else 0.)
+	# A handful of spinning gold discs, launched in pairs from below
+	# the lining. Each face turns edge-on and catches the key light.
+	for i in (6 if reveal.boss else 4):
+		var u = (age-.32-.042*i)/(.59+.055*(i%3))
+		if u<=0. or u>=1.: continue
+		var sign_x = 1. if i%2 else -1.
+		var q = p+Vector2(sign_x*(5.+(38.+6.*i)*u),u*19.-u*(1.-u)*(200.+83.*cos(5.*i)))
+		var turn = cos(u*PI*4.+i)
+		var fade = smoothstep(0.,.09,u)*(1.-smoothstep(.66,1.,u))
+		a.draw_set_transform(q,sign_x*(u*.81-.28),Vector2(.23+.77*absf(turn),1.))
+		a.draw_circle(Vector2.ZERO,4.5,Color(INK,fade),true,-1.,false)
+		a.draw_circle(Vector2.ZERO,3.8,Color(BRONZE,fade),true,-1.,false)
+		a.draw_circle(Vector2.UP*.7,3.2,Color(SUN if turn>0. else GOLD,fade),true,-1.,false)
+		a.diamond(Vector2.ZERO,1.8,Color(BRONZE,fade))
+		a.draw_set_transform(Vector2.ZERO)
+		if turn>.87: a.drop_glint(q+Vector2(-2,-3),3.7,SUN,fade)
+	for i in 12:
+		var u = (age-.28-.07*(i%5))/.87
+		if u<.05 or u>.95: continue
+		var q = p+Vector2(sin(i*11.)*u*58.,-u*(132.+31.*cos(i))+76.*u*u)
+		a.diamond(q,(1.6+i%3)*sin(PI*u),SUN if i%3 else hue)

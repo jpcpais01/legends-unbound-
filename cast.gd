@@ -152,18 +152,22 @@ static func aim(p,q,length,side=Vector3.RIGHT):
 	x = x.normalized()
 	return at(p,Basis(x,axis.cross(x),line/length))
 
-func skeleton(root,feet,boots):
+func skeleton(root,feet,boots,leather):
 	for i in 2:
 		var joints = feet.spatial[i]
 		var leg = heading(feet.heading[i])
-		put("thigh",root*aim(joints[0],joints[1],20.25,leg.x))
-		put("shin%d"%boots,root*aim(joints[1],joints[2],20.25,leg.x))
-		put("knee%d"%boots,root*at(joints[1],leg))
-		put("boot%d"%boots,root*at(joints[2],leg*Basis(Vector3.RIGHT,-feet.pitch[i])))
+		put("trousers" if leather else "thigh",root*aim(joints[0],joints[1],20.25,leg.x))
+		put("leather" if leather else "shin%d"%boots,root*aim(joints[1],joints[2],20.25,leg.x))
+		put("breeches" if leather else "knee%d"%boots,root*at(joints[1],leg))
+		put("shoe" if leather else "boot%d"%boots,root*at(joints[2],leg*Basis(Vector3.RIGHT,-feet.pitch[i])))
 
 func knight(a,held,body,face,preview=false):
 	var rect = tile(a)
 	var e = a.gear.equipped
+	# Each starting piece has its own replacement. Changing boots leaves
+	# the linen sleeves in place, and the band can be worn with plate.
+	var traveler = a.gear.traveler
+	var linen = traveler and e[1]==0
 	var feet = a.feet
 	if preview:
 		preview_feet.reset(Vector2.ZERO,face)
@@ -178,20 +182,20 @@ func knight(a,held,body,face,preview=false):
 	var plate = spin(twist)
 	var floor_basis = Basis(Vector3.RIGHT,Vector3(0,-.75,1.),Vector3(0,1,.5))
 	var belt = at(base(rect)+Vector3(feet.shift.x,-feet.shift.y*.75,feet.shift.y),floor_basis*feet.stature)
-	skeleton(belt,feet,e[3])
-	put("skirt%d"%e[1],belt*at(Vector3(0,0,45.-feet.dip),heading(feet.hip_angle())))
-	put("chest%d"%e[1],chest*at(Vector3(0,lean*1.03,70),plate*Basis(Vector3.RIGHT,-lean/28.))*at(Vector3(0,0,-70)))
+	skeleton(belt,feet,e[3],traveler and e[3]==0)
+	put("hem" if linen else "skirt%d"%e[1],belt*at(Vector3(0,0,45.-feet.dip),heading(feet.hip_angle())))
+	put("tunic" if linen else "chest%d"%e[1],chest*at(Vector3(0,lean*1.03,70),plate*Basis(Vector3.RIGHT,-lean/28.))*at(Vector3(0,0,-70)))
 	# Keep the clasp with the armor. Stabilize the head over the neck
 	# while the shoulders roll, with a slight gaze into a change of heading.
 	var look = 0. if preview else .006*feet.turn_lag
 	var nod = 0. if preview else .018*sin(a.clock*2.7-.64)+.013*feet.dip
 	var neck = spin(twist*.16+look)*Basis(Vector3.RIGHT,lean*.014-nod)
 	display_piece = preview
-	put("cape%d"%e[2],chest*at(Vector3(0,lean,73),spin(twist*.63)))
-	put("helm%d"%e[4],chest*at(Vector3(0,lean*1.24,84),neck))
+	put("wool" if traveler and e[2]==0 else "cape%d"%e[2],chest*at(Vector3(0,lean,73),spin(twist*.63)))
+	put("traveler" if traveler and e[4]==0 else "helm%d"%e[4],chest*at(Vector3(0,lean*1.24,84),neck))
 	display_piece = false
 	var weapon = root*at(unproject(held.grip),turn*held.model)
-	put("weapon%d"%e[0],weapon)
+	put("worn" if traveler and e[0]==0 else "weapon%d"%e[0],weapon)
 	for i in 2:
 		var arm = held.rig[i]
 		var s = 1.-2.*i
@@ -199,12 +203,12 @@ func knight(a,held,body,face,preview=false):
 		var q = unproject(arm[1])
 		var hand = unproject(arm[2])
 		var frame_arm = turn*plate*Basis.from_scale(Vector3(s,1,1))
-		put("shoulder%d"%e[1],root*at(p,frame_arm))
-		put("arm",root*aim(p,q,15.6,turn.x))
-		put("bracer",root*aim(q,hand,15.6,turn.x))
+		put("sleeve" if linen else "shoulder%d"%e[1],root*at(p,frame_arm))
+		put("rolled" if linen else "arm",root*aim(p,q,15.6,turn.x))
+		put("forearm" if linen else "bracer",root*aim(q,hand,15.6,turn.x))
 		var fist = aim(hand,hand+turn*held.model.y.normalized(),1.,turn*held.model.x)
 		if i==1 and not held.rig[2]: fist = at(hand,frame_arm)
-		put("fist",root*fist)
+		put("hand" if linen else "fist",root*fist)
 	if e[0]%6==5:
 		var mid = weapon*Vector3(-18,0,0)
 		var pull = root*unproject(held.rig[1][2])
@@ -365,11 +369,12 @@ func creature(a,k,face,t,state,u,scale_factor,patrol=null,species=-1):
 func exhibit(a,kind,index,roll=0.,pitch=0.):
 	var rect = tile(a)
 	var pivot = base(rect)
+	var plain = a.gear.traveler and index==0
 	if kind==0:
 		var mid = [29,30,24,17,20,0][index%6]
 		var axis = Basis(Vector3.RIGHT,pitch)*Basis(Vector3.UP,roll)
 		var pose = at(pivot,axis)*at(Vector3(0,-mid,0))
-		put("weapon%d"%index,pose)
+		put("worn" if plain else "weapon%d"%index,pose)
 		if index%6==5:
 			put("string",aim(pose*Vector3(-18,45,0),pose*Vector3(-18,-45,0),1.))
 	else:
@@ -380,17 +385,19 @@ func exhibit(a,kind,index,roll=0.,pitch=0.):
 		match kind:
 			1:
 				root *= at(Vector3(0,0,-53))
-				put("chest%d"%index,root)
-				put("skirt%d"%index,root*at(Vector3(0,0,45)))
+				put("tunic" if plain else "chest%d"%index,root)
+				put("hem" if plain else "skirt%d"%index,root*at(Vector3(0,0,45)))
 				for s in [-1,1]:
-					put("shoulder%d"%index,root*at(Vector3(s*13,0,70),Basis.from_scale(Vector3(s,1,1))))
-			2: put("cape%d"%index,root*at(Vector3(0,13,31)))
+					put("sleeve" if plain else "shoulder%d"%index,root*at(Vector3(s*13,0,70),Basis.from_scale(Vector3(s,1,1))))
+			2: put("wool" if plain else "cape%d"%index,root*at(Vector3(0,13,31)))
 			3:
 				for s in [-1,1]:
 					var leg = root*at(Vector3(s*7,0,9),spin(-s*.22))
-					put("knee%d"%index,leg)
-					put("shin%d"%index,leg*at(Vector3.ZERO,Basis(Vector3.RIGHT,PI)))
-					put("boot%d"%index,leg*at(Vector3(0,0,-20)))
-			4: put("helm%d"%index,root*at(Vector3(0,0,-4)))
+					put("breeches" if plain else "knee%d"%index,leg)
+					put("leather" if plain else "shin%d"%index,leg*at(Vector3.ZERO,Basis(Vector3.RIGHT,PI)))
+					put("shoe" if plain else "boot%d"%index,leg*at(Vector3(0,0,-20)))
+			4:
+				if plain: put("band",root*at(Vector3.ZERO,Basis.IDENTITY*1.6))
+				else: put("helm%d"%index,root*at(Vector3(0,0,-4)))
 		display_piece = false
 	return rect

@@ -10,6 +10,18 @@ Open the APK on an ARM64 phone with Android 7.0 or later. This is a debug-signed
 
 An offline, landscape action RPG for ARM64 Android. Explore six regions with 98 named locations, 17 bridges, four meadow fords and 19 treasure chests.
 
+## The first three chapters · v0.25.0
+
+**Begin Journey** lands on Starfall Strand with a worn sword, linen tunic, wool cloak, leather boots and a cloth band. Follow the golden swallow through nine lessons. Leave the trail for the poppy fields or Windward Bay to find a little gold. The gate leads to Rillhaven, where orchards and villages break up the road to Water Abbey. The third chapter crosses the Dawnwild to Highwatch. After the Briar King you can keep exploring or open the world map.
+
+**World Map** shows the three chapters on a continuous illustrated chart. Drag to pan, pinch to zoom and select a region to see the next step or travel back to its checkpoint. On a keyboard use M from home, arrows to select, WASD to pan, plus and minus to zoom and Enter to travel. Fog marks the unexplored frontier.
+
+**Village life** spans 26 doors across five of the six maps, including 14 on the three-chapter journey. On the local map tap a gold house or turquoise shop to mark a route. Approach its lamp outside combat and tap the invitation or press E. Four illustrated room types host residents who tell stories, offer rest and accept help. Take Finn’s letter to Noll or carry Nell’s bread to Bryn. Ten merchants sell potions and equipment for gold. Back closes the shop before it leaves the room. Visits are illustrated encounters with a fixed viewpoint.
+
+**Treasure** is banked when the chest opens. The prize rises out of the lit chest, turns in the air, bounces on landing and flies to the hero. Rarity affects lift, light and the pause before collection. Reduced motion shortens the reveal.
+
+**Returning players** can continue their original save or choose **New Journey**. **Original Hero** and **Journey Hero** switch between their saved checkpoints. Gear, gold, potions and favors are separate. Settings are shared. **Practice Maps** offers all six maps without changing saved progression.
+
 ## Combat and frame pacing · v0.24.5
 
 Hits still move the combatants, flash on contact and shake the camera. The rest of the scene keeps moving through the hit. Spells now use their painted colors and fades, with local light on the ground, characters and scenery. Frost and eruption reuse terrain samples throughout a cast.
@@ -28,7 +40,7 @@ When trees or buildings hide more than 40% of the knight, a gold outline marks t
 
 ## The golden swallow · v0.24.2
 
-In **Begin Journey → Starfall Strand**, follow the swallow from Pilgrim’s Beach. Watch the wings sweep down and fold on the return stroke. The bird banks into bends and glides between bursts of wingbeats.
+In **Begin Journey**, follow the swallow from Pilgrim’s Beach. Watch the wings sweep down and fold on the return stroke. The bird banks into bends and glides between bursts of wingbeats.
 
 Pause for a moment and it looks for a low branch ahead or settles on a dry patch beside the path. Watch for a glance, a tail flick and an occasional stretch. Start moving or pick a different route on the map and it takes flight again. Reduced motion keeps a smaller wingbeat and leaves out the drifting sparks.
 
@@ -114,7 +126,7 @@ Each sword has its own timing within the combo. The full sequence still takes 0.
 
 ## Rillhaven · The Cider Road · v0.21.0
 
-Choose **Begin Journey → Rillhaven**. Fresh heroes start at Cider Green with Sunsteel, a Scout Tunic, a Dawn Mantle, Trail Boots and a Sun Circlet. Follow the bearing below the knight. The road crosses three arms of the river, from orchard lanes and the bellfoundry to the tiled courtyards of Water Abbey. The chart tracks 14 objectives. Tap one of the five amber chests to take a detour, then tap it again to return to the road.
+Choose **Practice Maps → Rillhaven**. In older builds, heroes started at Cider Green with Sunsteel, a Scout Tunic, a Dawn Mantle, Trail Boots and a Sun Circlet. Follow the bearing below the knight. The road crosses three arms of the river, from orchard lanes and the bellfoundry to the tiled courtyards of Water Abbey. The chart tracks 14 objectives. Tap one of the five amber chests to take a detour, then tap it again to return to the road.
 
 ![Rillhaven, from Cider Green to Chapter Court](docs/rillhaven.jpg)
 
@@ -178,7 +190,7 @@ The hero and surrounding stone pick up light from nearby spells. Ice breaks into
 
 ## Starfall Strand · optional tutorial
 
-Choose **Begin Journey → Starfall Strand**. Follow a golden swallow from Pilgrim’s Beach to Dawn Gate. Walk up to the light, hold Attack near the first enemy, then touch the shrine to heal. Cross Gull Bridge, try your weapon art and claim Frostbrand at Smuggler’s Rest. Equip it in the bag to change your skill. Your cape carries a separate power. Relight the beacon and clear the High Court to open the road into the Dawnwild.
+Choose **Begin Journey**. Follow a golden swallow from Pilgrim’s Beach to Dawn Gate. Walk up to the light, hold Attack near the first enemy, then touch the shrine to heal. Cross Gull Bridge, try your weapon art and claim Frostbrand at Smuggler’s Rest. Equip it in the bag to change your skill. Your cape carries a separate power. Relight the beacon and clear the High Court to open the road into the Dawnwild.
 
 The map numbers all nine milestones. Chest icons mark optional treasure. Tap one to redirect the swallow, then tap it again to return to the main route. Every completed step is saved during a campaign. If you fall during a fight, the group resets and you return to your last milestone.
 
@@ -236,13 +248,9 @@ All six regions share the same angled ground plane. The bridges now have separat
 
 ![A stone guardian beside the gate at Briar Court](docs/briar-court.png)
 
-## Choose a map in v0.15.1
+## Practice maps
 
-**Begin Journey** opens a temporary map picker. Start a new campaign on **Rillhaven**, learn the controls on **Starfall Strand**, skip the opening with **The Dawnwild** or jump directly to **Nightfall Vault**, **The Sunmeads** or **Aurelis** to test them.
-
-If you already have a saved journey, choose **Resume** to continue it. Selecting a map starts a temporary run. Rillhaven uses basic starting gear, while the other maps copy your equipment. Test loot, kills and checkpoints stay in that run. Use **Pause → Home → Begin Journey** to switch maps, **Resume Test** to continue the active test or **Load Save** to return to the last campaign checkpoint. Closing the game ends a test. Sound and motion preferences persist.
-
-![Illustrated starting map picker](docs/maps.png)
+Choose **Practice Maps** to test a region. Rillhaven and Starfall Strand start with the traveler's outfit. Other maps borrow your equipment. Test loot, kills and checkpoints stay in that run. **Pause → Home → Practice Maps** lets you switch maps or return to an active test. **Continue** returns to the saved journey. Closing the game ends practice.
 
 The launcher and title screen now say Infinite Kingdom. The Android package ID, signing certificate and GitHub download filename stay the same for existing installations.
 
@@ -280,8 +288,8 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 
 ## Play
 
-- Tap during the opening to shorten the transition once loading is complete. Select **Begin Journey** to choose a starting map or resume, **Relic Vault** to inspect and equip gear, or **Options** to change sound and title motion. On a keyboard use arrows and Enter, I for the vault and Escape to go back.
-- Select **Home** from pause to return to the title. **Resume** continues that encounter while the app stays open. Opening the vault from home returns to home when you close it.
+- Tap during the opening to shorten the transition once loading is complete. Select **Begin Journey** to start on the shore or **Continue** to resume, **Relic Vault** to inspect and equip gear, or **Options** to change sound and title motion. On a keyboard use arrows and Enter, I for the vault and Escape to go back.
+- Select **Home** from pause to return to the title. **Continue** resumes that encounter while the app stays open. Opening the vault from home returns to home when you close it.
 
 ![Dawnwild gameplay in Infinite Kingdom](docs/sunspire.png)
 
@@ -292,7 +300,7 @@ The new shading groups neighboring pixels into solid patches of color. A dark vi
 - By default the button left of Attack (K) triggers the equipped weapon skill. The button above the skill (L) triggers the cape special. The potion button sits above Attack. Step outside the red warning marks before the enemy strikes.
 - Flame Rush, Cyclone, Aftershock and Solar Flare can ignite dry grass. Flames spread to neighboring clumps and hurt grounded enemies. Tidal Heal extinguishes fires. Ice Cleave and Glacial Seed chill the grass and prevent immediate reignition.
 - Drops tumble through a shaft of light, bounce and hover briefly before flying to the hero. Rarer finds fall from higher up, shine more brightly and hover longer. Epic and Legendary items show a small name banner. The bag (I) opens the Relic Vault and pauses the fight. Choose a slot, then tap an unlocked item. Switch between Arsenal, Relics and Rillhaven to see all 14 weapons. Tap a locked item to read its ability. Duplicate drops improve its rank. Bosses drop two weapon ranks.
-- Use pause (P or Escape) for your current objective, skill cooldowns, guard timing, audio and graphics. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Resume** returns to the current region’s entrance, last shrine, mirror, Saffron Pass or the final gate. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
+- Use pause (P or Escape) for your current objective, skill cooldowns, guard timing, audio and graphics. Death repopulates camps and returns you to the last shrine you lit in the region. Opened chests and lit shrines stay cleared for that run. The game saves equipment, kills, completed cycles, sound preferences and title motion settings in user://relics.cfg. After a restart, **Continue** returns to the current region’s entrance, last shrine, mirror, Saffron Pass or the final gate. Opened chests and activated landmarks carry over. Ordinary camps repopulate.
 
 ![Routes across the Dawnwild](docs/routes.png)
 
@@ -367,6 +375,7 @@ With a graphical display, run the following checks from the project root.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/camps.avi --fixed-fps 30 --resolution 1280x720 -s tests/camps.gd` records the opening and the first camp before and after the player moves.
 
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1280x720 --audio-driver Dummy -s tests/opening.gd` checks all three motion settings, suspension, volume input, taps and timing at 20, 30, 60 and 120 simulated FPS. Append `-- --frames` to save a still at each phase under the temporary data directory.
+- `XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy -s tests/residents.gd` checks all approaches, interactions, trade balance and hero switching.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy -s tests/home.gd` tests animation during loading, the camera and music transition, independent movement in seven regions with the camera locked, menu touch targets, settings, the vault, pause, resuming a live encounter, recovering a pre-update countryside checkpoint and switching maps without overwriting campaign progress. Use `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/opening.avi --fixed-fps 30 -s tests/home.gd -- --film` to capture the opening and transition into play.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 1600x1080 --audio-driver Dummy -s tests/rotation.gd` holds the pose still and checks every degree of rotation for the original 12 equipped weapons and four enemy types. Append `-- --rill` to check the other two weapons, the Copper Brigandine, the Millrace Boots and all five new enemies. It detects empty, repeated and clipped views. Every 15 degrees it also counts interior pixels that differ from all four neighbors in material or tone. The test flags isolated pixels above 7% of the painted area across 288 equipped views. This leaves room for small gems and glints. Add `-- --frames` to save a PNG sequence.
 - `XDG_DATA_HOME="$(mktemp -d)" godot --resolution 960x540 --audio-driver Dummy -s tests/perspective.gd` checks the scenery meshes, the eight original river spans, square pillar proportions, the gate angle, statue and prop depth, mill scale, foliage on both sides of the trunk, stationary roots, wind and stability when returning to a view. Record a staged walk through the first two combat regions with `XDG_DATA_HOME="$(mktemp -d)" godot --write-movie /tmp/crossings.avi --fixed-fps 30 --resolution 1280x720 -s tests/crossings.gd`.

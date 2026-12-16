@@ -360,6 +360,9 @@ func _process(dt):
 					gain = .46+.67*flow
 					if river!=Vector2.INF:
 						point = a.hero.lerp(river,.62*flow)
+		if a.screen=="inside":
+			point = a.hero
+			gain = (.8 if i==5 else 0.) if a.doors.inside.room==3 else (.74 if i==3 else 0.)
 		var audible = gain>.01 and point!=Vector2.INF
 		if audible:
 			v.position = v.position.lerp(point,1.-exp(-dt*12.)) if v.volume_db>-55. else point

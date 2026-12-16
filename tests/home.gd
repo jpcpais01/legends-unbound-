@@ -187,14 +187,12 @@ func run():
 	if OS.get_cmdline_user_args().has("--film"):
 		await create_timer(9.8).timeout
 		choose(0)
-		check(home.view==home.View.MAPS,"Begin Journey opens map picker")
-		choose(0)
 		await wait_view(home.View.PLAY)
 		await create_timer(1.7).timeout
 	else:
 		check_landscape(a.landscape)
 		await shot("home")
-		choose(0)
+		choose(4)
 		await shot("maps")
 		press_key(KEY_UP)
 		check(home.focus==6,"keyboard wraps to Back")
@@ -205,7 +203,7 @@ func run():
 			root.size = dimensions
 			await process_frame
 			await process_frame
-			choose(0)
+			choose(4)
 			check(home.view==home.View.MAPS and home.map_choices()==[5,4,0,1,2,3,home.BACK],"all maps available at "+str(dimensions))
 			check_picker_geometry()
 			if dimensions==Vector2i(960,540): await check_postcards()
@@ -258,11 +256,16 @@ func run():
 		tap(Vector2(801,91)+a.extra+a.BAG_OFFSET)
 		await wait_view(home.View.HOME)
 		check(a.gear.equipped[0]==1 and not home.returning and a.clock==0.,"vault equips and returns to title")
+		choose(3)
+		await wait_view(home.View.ATLAS)
+		check(home.can_visit(4) and not home.can_visit(5) and not home.can_visit(0),"only Starfall Strand unlocked at first")
+		home.visit_area(5)
+		check(not home.fading_out,"a locked atlas region cannot skip the opening")
+		press_key(KEY_ESCAPE)
+		await wait_view(home.View.HOME)
 		choose(0)
-		check(home.view==home.View.MAPS,"Begin Journey opens map picker")
-		choose(home.map_choices().find(0))
 		await wait_view(home.View.PLAY)
-		check(a.area==0 and a.gear.campaign==null and a.gear.journey.area==0,"skipping the tutorial starts a saved campaign")
+		check(a.area==4 and a.gear.campaign==null and a.gear.journey.area==4,"Begin Journey goes straight to the shore")
 		check(a.screen=="" and a.visible and a.is_processing() and home.music.stream_paused,"journey begins")
 		a.started=true
 		a.hp=68
@@ -284,8 +287,6 @@ func run():
 		tap(Vector2(801,91)+a.extra+a.BAG_OFFSET)
 		await wait_view(home.View.HOME)
 		choose(0)
-		check(home.view==home.View.MAPS,"Begin Journey opens map picker")
-		choose(0)
 		await wait_view(home.View.PLAY)
 		check(before==[a.clock,a.hero,a.hp,a.mobs.size()] and a.screen=="","resume preserves encounter, health, time and position")
 		check(is_equal_approx(AudioServer.get_bus_volume_linear(score),.25),"resume retains the music slider")
@@ -305,8 +306,6 @@ func run():
 		home.skip = true
 		await wait_view(home.View.HOME)
 		choose(0)
-		check(home.view==home.View.MAPS,"Begin Journey opens map picker")
-		choose(0)
 		await wait_view(home.View.PLAY)
 		a = home.arena
 		check(is_equal_approx(AudioServer.get_bus_volume_linear(score),.25),"music volume restored on cold launch")
@@ -320,7 +319,7 @@ func run():
 		for region in [1,2,3,0,4,5]:
 			home.back_home()
 			await wait_view(home.View.HOME)
-			choose(0)
+			choose(4)
 			if region==1: await shot("resume")
 			if region==2:
 				await shot("testing")
@@ -337,12 +336,12 @@ func run():
 				check(a.area==1 and a.world.lit.size()==1,"resume active test keeps temporary progress")
 				home.back_home()
 				await wait_view(home.View.HOME)
-				choose(0)
+				choose(4)
 			choose(home.map_choices().find(region))
 			await wait_view(home.View.PLAY)
 			check(a.area==region and a.loaded_area==region and a.hero==a.world.checkpoint and a.world.lit.is_empty() and a.world.unlocked==(region==a.world.MEADOW),"fresh entrance to "+home.MAP_NAMES[region])
-			var weapon = 0 if region==a.world.RILL else 1
-			check(a.gear.campaign!=null and a.gear.equipped[0]==weapon and a.sound.track==[0,1,4,5,7,4][region] and (region in [a.world.PROLOGUE,a.world.RILL] or a.mobs.is_empty()==(region==a.world.MEADOW)),"loadout, music and encounters match selected region")
+			var weapon = 0 if region in [a.world.PROLOGUE,a.world.RILL] else 1
+			check(a.gear.campaign!=null and a.gear.equipped[0]==weapon and a.sound.track==[0,1,4,5,7,4][region] and (region in [a.world.PROLOGUE,a.world.RILL] or a.mobs.is_empty()==(region in [0,a.world.MEADOW])),"loadout, music and encounters match selected region")
 			if region==a.world.CITY:
 				check(a.arrival>0. and a.world.data.shrines.size()==3,"Aurelis starts with its arrival banner and three mirrors")
 			if region==a.world.RILL:
@@ -366,12 +365,12 @@ func run():
 			check(FileAccess.get_file_as_bytes("user://relics.cfg")==saved,"test loot and landmarks leave campaign intact")
 		home.back_home()
 		await wait_view(home.View.HOME)
-		choose(0)
+		choose(4)
 		choose(home.map_choices().find(home.RETURN_TO_SAVE))
 		await wait_view(home.View.PLAY)
 		check(a.gear.campaign==null and a.area==a.world.MEADOW and a.hero==saved_at and a.world.unlocked,"load the original checkpoint after map testing")
 		check(a.gear.equipped[0]==1 and a.gear.kills==120 and a.gear.cycle==2,"returning restores gear, kills and cycle")
-		# Exercise both the default campaign and the optional tutorial on disk.
+		# Exercise both the first landing and the second chapter on disk.
 		for region in [a.world.RILL,a.world.PROLOGUE]:
 			home.back_home()
 			await wait_view(home.View.HOME)
@@ -379,10 +378,9 @@ func run():
 			home.gear = a.Gear.new()
 			home.gear.save()
 			choose(0)
-			check(home.map_choices().front()==a.world.RILL and home.focus==0,"Rillhaven is the first campaign choice")
-			if region==a.world.PROLOGUE: press_key(KEY_DOWN)
-			press_key(KEY_ENTER)
 			await wait_view(home.View.PLAY)
+			if region==a.world.RILL: a.cross_into(region)
+			check(home.can_visit(region) and not home.can_visit(0),"journal follows the road")
 			var place = home.MAP_NAMES[region]
 			check(a.area==region and a.gear.campaign==null and a.gear.journey.area==region and a.arrival>0.,place+" starts a saved campaign with an arrival banner")
 			if region==a.world.RILL:
@@ -399,8 +397,6 @@ func run():
 			root.add_child(home)
 			home.skip = true
 			await wait_view(home.View.HOME)
-			choose(0)
-			check(home.map_choices().front()==home.RESUME,"the title offers to resume "+place+" after a restart")
 			choose(0)
 			await wait_view(home.View.PLAY)
 			a = home.arena

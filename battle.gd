@@ -120,6 +120,7 @@ var keyboard_hints = OS.has_feature("pc")
 var stick_id = -10
 var stick = Vector2.ZERO
 var area = 0
+var doors = preload("res://doorways.gd").new()
 var strand = preload("res://strand.gd").new()
 var arrival = 0.
 var ring_times = {}
@@ -189,12 +190,29 @@ func _ready():
 	reset(true)
 	set_process_input(true)
 
+func award_coins(amount: int):
+	gear.coins += amount
+	fx("text",hero-Vector2(0,142),GOLD,.94,"+%d gold"%amount,Vector2.UP*29.)
+
 func remember_journey(persist=true):
-	gear.journey = {"area":area,"lesson":world.lesson,"lit":world.lit.map(func(p): return (world.inverse*p).round()),
+	gear.record({"area":area,"lesson":world.lesson,"lit":world.lit.map(func(p): return (world.inverse*p).round()),
 		"opened":world.opened.map(func(p): return (world.inverse*p).round()),
 		"unlocked":world.unlocked,"summit":area==world.MEADOW and world.checkpoint==world.trailhead,
-		"first_light":area==world.CITY and world.unlocked and world.checkpoint==world.forecourt()}
+		"first_light":area==world.CITY and world.unlocked and world.checkpoint==world.forecourt()})
 	if persist: gear.save()
+
+func cross_into(region: int):
+	collect_all()
+	sound.ui("portal")
+	area = region
+	if gear.traveler: gear.chapter = maxi(gear.chapter,gear.ROAD.find(region))
+	if gear.traveler and gear.journal.has(area):
+		gear.journey = gear.journal[area]
+		resume_journey()
+	else:
+		reset()
+	remember_journey()
+	arrival = 3.8
 
 func resume_journey():
 	var journey = gear.journey
@@ -243,6 +261,7 @@ func reset(prepared=false):
 		world.begin(area,screen=="lost")
 		grove.load_region(world)
 	formation.build(grove)
+	doors.build(world)
 	cut_path.clear()
 	touched.clear()
 	entry_pose = null
@@ -347,12 +366,17 @@ func populate():
 	# The Sunmeads are a respite. Aurelis is the third combat region.
 	var difficulty = 1.6 if area==world.CITY else float(area)
 	var health_scale = 1.+difficulty*.36+gear.cycle*.44
+	var woodland = area==0 and gear.traveler and (gear.chapter>=2 or gear.campaign!=null)
 	for i in world.data.packs.size():
 		if world.visited.has(i): continue
 		var point = world.data.packs[i]
 		if hero.distance_to(point)>760.: continue
 		world.visited[i] = true
-		for j in (3+i%3):
+		# Keep the village, shrine approaches and far lake quiet. Larger
+		# groups hold the ford, the stairs and the road to Highwatch.
+		if woodland and i in [0,1,4,5,8,12]: continue
+		var strength = [0,0,4,5,0,0,5,6,0,5,4,6,0][i] if woodland else 3+i%3
+		for j in strength:
 			var k = (j+i)%3
 			var offset = Vector2.from_angle(j*2.4+i)*Vector2(70,40)
 			var health = int([35,28,44][k]*health_scale)
@@ -367,10 +391,13 @@ func open_chest(p,part,item,boss):
 	# short reveal is transient, so a retry never spawns another pickup.
 	world.opened.append(p)
 	world.guide(hero)
+	award_coins(6 if boss else 4)
 	remember_journey(false)
+	var prize = make_drop(p,part,item,boss,true)
+	prize.start = clock
+	chest_openings[p] = prize
 	sound.emit_at("chest",p)
-	chest_openings[p] = {"start":clock,"slot":part,"item":item,"approach":hero-p}
-	collect({"slot":part,"item":item,"boss":boss})
+	collect(prize)
 
 func travel():
 	if area==world.RILL:
@@ -417,7 +444,12 @@ func travel():
 	if distance>110.: pass_armed = true
 	if world.unlocked and distance<56 and pass_armed:
 		collect_all()
-		if area==world.CITY:
+		if area==0 and gear.traveler and not gear.campaign:
+			pass_armed = false
+			gear.chapter = 3
+			remember_journey()
+			change_screen("horizon")
+		elif area==world.CITY:
 			pass_armed = false
 			world.checkpoint = world.forecourt()
 			remember_journey()
@@ -480,7 +512,7 @@ func change_screen(s):
 		# Show a new reward even if its weapon lives on another page.
 		# A second tap on the row is still needed to equip it.
 		inspected = -1
-		if area==world.RILL and unread:
+		if unread and last_pickup.x>=0 and last_pickup.y>=0:
 			slot = last_pickup.x
 			inspected = last_pickup.y
 		elif area==world.PROLOGUE and world.lesson==5 and unread:
@@ -493,10 +525,14 @@ func change_screen(s):
 func _notification(what):
 	if on_title and screen!="bag": return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if screen in ["door","inside"]:
+			doors.back()
+			return
 		if potions.hud.opened:
 			potions.hud.cancel()
 			return
-		if screen in ["","bag","pause","map","controls"]: change_screen("pause" if screen=="" else "")
+		if screen=="horizon": change_screen("")
+		elif screen in ["","bag","pause","map","controls"]: change_screen("pause" if screen=="" else "")
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		potions.hud.cancel()
 		pause_menu.finish(self)
@@ -505,8 +541,15 @@ func _notification(what):
 			change_screen("pause")
 
 func menu_click(p):
+	if screen=="horizon":
+		if Rect2(354,310,252,55).has_point(p): home_requested.emit()
+		elif Rect2(354,373,252,50).has_point(p): change_screen("")
+		return
 	if screen=="map":
-		if world.choose_route(p,hero):
+		if doors.pin(self,p):
+			change_screen("")
+			return
+		if world.choose_route(p,hero,gear.discoveries):
 			news = "Following the main road" if world.pinned==Vector2.INF else "Route marked on your map"
 			notice = 1.65
 		change_screen("")
@@ -554,7 +597,10 @@ func menu_click(p):
 		if screen == "won":
 			gear.cycle += 1
 			gear.taken_potions.clear()
-			gear.journey.clear()
+			gear.journey = {}
+			gear.journal.clear()
+			gear.discoveries.clear()
+			gear.chapter = 0
 			gear.save()
 			area = 0
 		reset()
@@ -567,11 +613,20 @@ func menu_click(p):
 		queue_redraw()
 
 func _input(e):
+	if screen in ["door","inside"]:
+		doors.input(self,e)
+		return
 	if screen=="" and potions.hud.input(self,e): return
 	if screen=="controls":
 		touch_editor.input(self,e)
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
+		if screen=="" and e.keycode==KEY_E:
+			doors.begin(self)
+			return
+		if screen=="horizon" and e.keycode==KEY_ESCAPE:
+			change_screen("")
+			return
 		if e.keycode in KEYS or e.keycode in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_M,KEY_I,KEY_B]:
 			keyboard_hints = true
 		if screen=="pause":
@@ -618,6 +673,7 @@ func _input(e):
 	if screen != "":
 		menu_click(p-BAG_OFFSET if screen=="bag" else p)
 		return
+	if doors.interact(self,p): return
 	keyboard_hints = false
 	var corner = p-top_right
 	if corner.y < 86 and corner.x > 765:
@@ -746,6 +802,7 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 			news = "First Light awaits" if area==world.CITY else "The gate is open"
 			notice = 2.
 		gear.kills += 1
+		gear.coins += 2 if m.k==3 else 1
 		if gear.kills%12==0:
 			level += 1
 			sound.ui("level")
@@ -759,37 +816,87 @@ func hit(m,amount,push=0.,element=GOLD,contact=Vector2.INF,source=-1,heavy=false
 			spawn_drop(m.p,part,item,m.k==3)
 		potions.reward(self,m)
 
-# The roll stays fixed from the moment the enemy falls through collection.
-# Keep the landing site on walkable ground, with a little room between drops.
-func spawn_drop(origin,slot,item,boss=false):
-	var tier = Gear.TIERS[slot][item]
-	var angle = hero.angle_to_point(origin)+.78+drops.size()*2.4
-	var landing = origin
-	for j in 6:
-		var candidate = world.move(origin,Vector2.from_angle(angle+j*1.05)*Vector2(35.,23.))
-		if drops.all(func(other): return other.landing.distance_to(candidate)>37.):
-			landing = candidate
-			break
-	var fall = .37+.041*tier
-	var pickup = fall+[.49,.62,1.04,1.24][tier]
-	drops.append({"p":origin,"origin":origin,"landing":landing,"tier":tier,"t":0.,
-		"slot":slot,"item":item,"boss":boss,"fall":fall,"pickup":pickup})
+# Choose the destination once. Leave the space directly in front of the
+# approaching knight clear, and throw from the lining over the near lip.
+func drop_site(origin,from_case):
+	var bearing = hero.angle_to_point(origin)+.78+drops.size()*2.4
+	var side = -1. if hero.x>origin.x else 1.
+	var best = origin
+	var score = -INF
+	for j in 8:
+		var step = Vector2.from_angle(bearing+j*TAU/8.)*Vector2(48,33)
+		if from_case:
+			var direction = side if j%2==0 else -side
+			var x = [65.,46.,26.,9.][j>>1]*direction
+			step = Vector2(x,46.+5.*(j>>1)-x*.25)
+		var site = origin+step
+		if not world.walkable(site) or not world.clear_line(origin,site): continue
+		var distance = minf(71.,site.distance_to(hero))
+		for other in drops:
+			distance = minf(distance,site.distance_to(other.landing))
+		for key in chest_openings:
+			distance = minf(distance,site.distance_to(chest_openings[key].landing))
+		var quality = distance-.8*j
+		if quality>score:
+			score = quality
+			best = site
+		if distance>=67.: break
+	return best
 
-func drop_height(d):
-	var age = d.t-d.fall
+# First lift the item into view in the opening. The lid hitting its stop
+# supplies the upward impulse, even at a 30 Hz display rate.
+const LIFT_TIME = .102
+
+func make_drop(origin,slot,item,boss,from_case):
+	var tier = Gear.TIERS[slot][item]
+	var landing = drop_site(origin,from_case)
+	var delay = (.22 if gear.reduced_motion else .34) if from_case else 0.
+	var fall = (LIFT_TIME+.745+.047*tier) if from_case else (.44+.066*tier)
+	var dwell = [.49,.62,1.04,1.24][tier]
+	var pickup = fall+(maxf(.82,dwell) if from_case else dwell)
+	return {"p":origin,"origin":origin,"landing":landing,"tier":tier,"t":-delay,
+		"slot":slot,"item":item,"boss":boss,"fall":fall,"pickup":pickup,
+		"from_case":from_case,"rebound":.145+.019*tier,"pull":.22}
+
+func spawn_drop(origin,slot,item,boss=false):
+	drops.append(make_drop(origin,slot,item,boss,false))
+
+# At contact, keep a little lateral momentum through the first rebound.
+# Start a chest throw vertically so the prize actually clears the rim.
+func drop_floor(d,t):
+	var u = clampf(t/d.fall,0.,1.)
+	if d.from_case:
+		const RUN_UP = .22
+		u = (u*u/(2.*RUN_UP) if u<RUN_UP else u-RUN_UP*.5)/(1.-RUN_UP*.5)
+	var skid = 1.-clampf((t-d.fall)/d.rebound,0.,1.)
+	return d.origin.lerp(d.landing,u*(1.-.065*skid*skid))
+
+func drop_altitude(d,t):
+	var age = t-d.fall
 	var force = float(d.tier)
 	if age<0.:
-		var u = d.t/d.fall
-		var arc = 35.+20.*force
-		if gear.reduced_motion: arc *= .68
-		return lerpf(39.,15.,u)+arc*4.*u*(1.-u)
-	# A hard first contact, one short rebound, then the enchantment
-	# lifts the gear clear of the ground before the magnet takes over.
-	var rebound = minf(1.,age/(.14+.014*force))
-	var bounce = 4.*rebound*(1.-rebound)*(6.+2.5*force)
-	var hover = 25.+1.2*force+(1.6+.57*force)*sin(age*(6.3+force))
-	if gear.reduced_motion: bounce *= .45
-	return lerpf(15.+bounce,hover,smoothstep(.15+.014*force,.35+.025*force,age))+20.*smoothstep(0.,.21,d.t-d.pickup)
+		if d.from_case and t<LIFT_TIME: return lerpf(1.,24.,smoothstep(0.,LIFT_TIME,t))
+		var start = 24. if d.from_case else 39.
+		var flight = d.fall-LIFT_TIME if d.from_case else d.fall
+		var elapsed = flight+age
+		var gravity = 970. if gear.reduced_motion else 1620.
+		return lerpf(start,15.,elapsed/flight)-.5*gravity*elapsed*age
+	var bounce = 0.
+	if not gear.reduced_motion:
+		# Two parabolas with progressively less energy at each contact.
+		var phase = age/d.rebound
+		var u = phase if phase<1. else minf(1.,(phase-1.)/.43)
+		bounce = 4.*u*(1.-u)*(6.+2.5*force)*(1. if phase<1. else .185)
+	var hover = 25.+1.2*force
+	if not gear.reduced_motion: hover += (1.6+.57*force)*sin(age*(6.3+force))
+	var settle = d.rebound*1.43
+	var height = lerpf(15.+bounce,hover,smoothstep(settle,settle+.2,age))
+	var pull = clampf((t-d.pickup)/d.pull,0.,1.)
+	var lift = 0. if gear.reduced_motion else 14.*sin(PI*pull)
+	return lerpf(height,43.,smoothstep(0.,1.,pull))+lift
+
+func drop_height(d):
+	return drop_altitude(d,d.t)
 
 func advance_drops(dt):
 	var index := 0
@@ -797,21 +904,45 @@ func advance_drops(dt):
 		var count := drops.size()
 		advance_drop(drops[index],dt)
 		if drops.size()==count: index+=1
+	# Chests are already saved. Their visual copies never participate in
+	# the roll pool, collect_all, or the inventory write on landing.
+	if chest_openings:
+		for key in chest_openings.keys():
+			advance_drop(chest_openings[key],dt)
 
 func advance_drop(d,dt):
 	var previous = d.t
 	d.t += dt
-	if previous<d.fall:
-		# Shed the horizontal throw before the plunge so the light
-		# and the item share one fixed point on the ground.
-		d.p = d.origin.lerp(d.landing,1.-pow(1.-minf(1.,d.t/(d.fall*.71)),2))
-		if d.t>=d.fall:
-			sound.emit_at("drop"+str(d.tier),d.p,-3.)
-	if previous<d.pickup and d.t>=d.pickup: sound.emit_at("magnet",d.p,-9.)
-	if d.t>d.pickup:
-		var speed = 620.*smoothstep(0.,.2,d.t-d.pickup)
-		d.p = d.p.move_toward(hero,dt*speed)
-		if d.p.distance_to(hero)<13. and d.t-d.pickup>.14: collect(d)
+	if d.from_case and previous<0. and d.t>=0.:
+		sound.emit_at("magnet",d.origin,-12.,.79)
+	if d.t<0.: return
+	if d.from_case and not gear.reduced_motion and previous<LIFT_TIME and d.t>=LIFT_TIME:
+		sound.emit_at("mail",d.origin,-13.,.72)
+	if previous<d.fall+d.rebound:
+		d.p = drop_floor(d,d.t)
+	if previous<d.fall and d.t>=d.fall:
+		sound.emit_at("drop"+str(d.tier),d.p,-3.)
+		if world.wet(d.p):
+			sound.emit_at("splash0",d.p,-10.,1.16)
+			fx("ripple",d.p,ICE,.56)
+	if d.t<d.pickup: return
+	if previous<d.pickup:
+		sound.emit_at("magnet",d.p,-9.)
+		d.pull = clampf(d.p.distance_to(hero)/780.+.105,.2,.65)
+	# Track a moving recipient, including a dash across the return path.
+	var u = minf(1.,(d.t-d.pickup)/d.pull)
+	d.p = d.landing.lerp(hero,u*u)
+	if u<1.: return
+	if d.from_case:
+		chest_openings.erase(d.origin)
+		sound.ui("take"+str(d.tier))
+	else:
+		collect(d)
+	if not gear.reduced_motion:
+		var center = hero-Vector2(0,43)
+		for j in 5+d.tier:
+			var dir = Vector2.from_angle(j*2.4)
+			fx("spark",center+dir*6.,Gear.COLORS[d.tier],.22,3.,dir*73.+Vector2.UP*42.)
 
 func collect(d):
 	# A king stays defeated once the hero claims the reward.
@@ -820,8 +951,9 @@ func collect(d):
 	unread = true
 	last_pickup = Vector2i(d.slot,d.item)
 	notice = 2.
-	sound.ui("take"+str(Gear.TIERS[d.slot][d.item]))
-	drops.erase(d)
+	if not d.get("from_case",false):
+		sound.ui("take"+str(Gear.TIERS[d.slot][d.item]))
+		drops.erase(d)
 
 func collect_all():
 	potions.settle(self)
@@ -1899,6 +2031,7 @@ func advance_effects(dt: float):
 	effects.resize(kept)
 
 func _process(elapsed):
+	if doors.tick(self,minf(elapsed,.08)): return
 	if screen!="": return
 	queue_redraw()
 	if potions.hud.advance(self,elapsed): return
@@ -1979,7 +2112,7 @@ func _process(elapsed):
 	advance_effects(dt)
 	# Include projectile and rush contacts in the frame that draws them.
 	combat_visibility(dt)
-	if drops: advance_drops(dt)
+	if drops or chest_openings: advance_drops(dt)
 	potions.advance(self,dt)
 	for i in range(mobs.size()-1,-1,-1):
 		if mobs[i].hp<=0: mobs.remove_at(i)

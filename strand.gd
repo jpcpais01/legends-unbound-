@@ -3,14 +3,15 @@ extends RefCounted
 # Lesson indices are saved. Cleared groups, the relic and both fires survive
 # a cold launch. An interrupted fight restarts at the preceding milestone.
 const ENCOUNTERS = {
-	1:[[0,30,0,0]],
-	3:[[0,33,-27,12],[0,30,49,-12]],
-	5:[[0,29,-42,-23],[0,30,18,33],[0,30,51,-34]],
-	7:[[0,46,-46,-22],[1,38,38,32],[2,43,78,-64]]
+	1:[[0,39,0,0]],
+	3:[[0,42,-40,29],[0,38,50,-32]],
+	5:[[0,38,-62,-23],[0,39,12,48],[0,38,72,-34]],
+	7:[[0,72,-63,36],[1,49,64,5],[2,60,32,-97]]
 }
 const SUN = Color("ffcb66")
 const SEA = Color("76e6de")
 const GUIDE = preload("res://herald.gd")
+const Residents = preload("res://residents.gd")
 var herald = GUIDE.new()
 var read_map = false
 var tried = [false,false,false]
@@ -53,6 +54,12 @@ func travel(a):
 	var i = w.lesson
 	var goal = w.milestones()[i]
 	var distance = a.hero.distance_to(goal)
+	find_coins(a)
+	# A chest and its lesson normally save together. If an imported save
+	# already has the open lid, continue without granting a second sword.
+	if i==4 and goal in w.opened:
+		advance(a,goal)
+		return
 	for chest in w.data.caches:
 		if chest in w.opened or a.hero.distance_to(chest)>53.: continue
 		var reward = chest==w.data.caches[0]
@@ -60,41 +67,45 @@ func travel(a):
 		if reward: advance(a,goal,false)
 		var slot = 0 if reward else (3 if chest==w.data.caches[1] else 1)
 		a.open_chest(chest,slot,1,false)
+		# A runner can reach the cape before the pickup notice clears.
+		if reward and a.gear.equipped[0]!=a.Gear.Weapon.FROSTBRAND:
+			a.news += "  ·  Press I to equip" if a.keyboard_hints else "  ·  Equip in your bag"
 		return
 	if i in ENCOUNTERS:
 		if not w.visited.has(i):
-			if distance<395.:
+			# A pin past the cape should not wake the camp across the
+			# flowers. A direct approach still meets the sentries.
+			if distance<(270. if w.pinned.is_finite() else 390.):
 				w.visited[i] = true
 				for j in ENCOUNTERS[i].size():
 					var e = ENCOUNTERS[i][j]
 					a.camp_member(goal,Vector2(e[2],e[3]),e[0],e[1],j)
+					a.mobs.back().wait = 1.65 if i==1 else .78+.36*j
 		elif a.mobs.is_empty():
 			if i==7:
 				a.sound.emit_at("gate",goal)
-				a.news = "Dawn Gate stands open"
+				a.news = "The road to Rillhaven is open" if a.gear.traveler else "Dawn Gate stands open"
 				a.notice = 2.
 			advance(a,a.hero)
 		w.track_encounter(a.hero,a.mobs)
 	elif i==0 and distance<68.:
 		advance(a,goal)
 	elif i in [2,6] and distance<65.:
-		w.lit.append(goal)
+		if goal not in w.lit: w.lit.append(goal)
 		var wounded = a.hp<a.gear.max_hp()
 		a.hp = a.gear.max_hp()
 		a.sound.emit_at("shrine",goal,0.,1. if i==2 else 1.12)
-		a.news = "Health restored  ·  Checkpoint reached" if wounded else "Checkpoint reached"
-		if i==6: a.news = "The beacon burns again"
-		a.notice = 2.
+		a.news = "Healed  ·  Checkpoint saved" if wounded else "Starfall Priory  ·  Checkpoint saved"
+		if i==2 and not Residents.marked(a,"finn",Residents.HELPED):
+			a.news = "Checkpoint saved  ·  Finn needs a courier"
+		elif i==6:
+			a.news = "Beacon lit  ·  Noll trades by the tower"
+			if Residents.has_delivery(a,"noll"): a.news = "Beacon lit  ·  Give Noll the letter at the tower"
+		a.notice = 1.8 if i==2 else 2.2
 		advance(a,goal)
 	elif i==8 and distance<56.:
-		a.collect_all()
-		a.area = 0
-		a.reset()
-		a.remember_journey()
+		a.cross_into(w.RILL if a.gear.traveler else 0)
 		a.sound.lesson(9)
-		a.news = "Beyond the sea  ·  The Dawnwild"
-		a.notice = 3.
-		a.started = true
 		return
 	w.guide(a.hero)
 
@@ -107,6 +118,25 @@ func advance(a,at,persist=true):
 	flourish = 1.
 	tried.fill(false)
 	a.remember_journey(persist)
+
+func find_coins(a):
+	var w = a.world
+	for index in w.SHORE_FINDS:
+		var key = w.SHORE_FINDS[index]
+		if key in a.gear.discoveries: continue
+		var p = w.data.nodes[index]
+		if a.hero.distance_squared_to(p)>60.*60. or not w.clear_line(a.hero,p): continue
+		a.gear.discoveries[key] = true
+		a.award_coins(3)
+		a.gear.save()
+		if w.pinned==p:
+			w.pinned = Vector2.INF
+			w.last_cell = Vector2i(-1,-1)
+		a.sound.emit_at("shine",p,-5.,1.24)
+		a.sparks(p-Vector2(0,20),SUN,12)
+		a.news = "A purse among the poppies" if index==14 else "A sailor’s purse in the sand"
+		a.notice = 1.8
+		flourish = 1.
 
 func threat_distance(a):
 	var nearest = INF
@@ -282,12 +312,33 @@ func fly(a,dt):
 	herald.advance(dt,velocity.length(),turn,reduced,bird,heading)
 	flourish = maxf(0.,flourish-1.25*dt)
 
+func coin(a,p,r):
+	a.draw_circle(p,r+1.5,a.INK)
+	a.draw_circle(p,r,Color("d37b2b"))
+	a.draw_circle(p-Vector2(0,1.5),r-.5,SUN)
+	a.ring(p-Vector2(0,1.5),r*.72,Color("a25b22"),1.25)
+	a.diamond(p-Vector2(0,1.5),r*.45,a.CREAM)
+
+func gold_marker(a,at):
+	var glint = .5 if a.gear.reduced_motion else .5+.5*cos(a.clock*3.)
+	a.shadow(at,19.)
+	a.halo(at-Vector2(0,16),SUN,45.,.33+.19*glint)
+	coin(a,at-Vector2(6,10),7.)
+	coin(a,at+Vector2(8,-9),6.)
+	coin(a,at-Vector2(0,22.+3.*glint),10.)
+	a.diamond(at+Vector2(8,-31),2.+3.*glint,a.CREAM)
+
 func marker(a):
 	var w = a.world
+	var t = 0. if a.gear.reduced_motion else a.clock
+	for index in w.SHORE_FINDS:
+		if w.SHORE_FINDS[index] in a.gear.discoveries: continue
+		var at = w.data.nodes[index]
+		if at.distance_squared_to(a.hero)>820.*820.: continue
+		gold_marker(a,at)
 	if threat_distance(a)<220. and w.pinned==Vector2.INF: return
 	var p = w.destination
 	if p.distance_to(a.hero)>580.: return
-	var t = 0. if a.gear.reduced_motion else a.clock
 	a.draw_at(p,0.,Vector2(1.,.51))
 	a.halo(Vector2.ZERO,SUN,82.,.27)
 	for j in 8:
@@ -301,53 +352,75 @@ func marker(a):
 		a.diamond(q,2.,Color(a.CREAM,sin(age*PI)))
 
 func attack_hint(a):
-	return [0,"Move close and hold J to strike" if a.keyboard_hints else "Move close and hold Attack"]
+	return [0,"Move close and hold J for a combo" if a.keyboard_hints else "Move close and hold Attack for a combo"]
 
 func ability_hint(a,id):
 	var name = a.Gear.SKILLS[a.gear.equipped[0]] if id==1 else a.Gear.SUPERS[a.gear.equipped[2]]
 	if a.cooldown[id]>0.:
 		return [0,("Hold J while " if a.keyboard_hints else "Hold Attack while ")+name+" recharges"]
 	var key = "K" if id==1 else "L"
-	return [id,("Press "+key+" for " if a.keyboard_hints else "Tap to cast ")+name]
+	var source = "weapon" if id==1 else "cape"
+	return [id,("Press "+key+" for " if a.keyboard_hints else "Tap the "+source+" for ")+name]
+
+func healing_hint(a):
+	if a.hp*2>a.gear.max_hp() or a.potions.cooldown>0. or a.gear.potions[0]==0: return []
+	if a.gear.selected_potion==0:
+		return [6,"Press Q to drink Heartblood" if a.keyboard_hints else "Tap the bottle to heal"]
+	return [6,"Press 1 then Q to heal" if a.keyboard_hints else "Hold the bottle to choose Heartblood"]
 
 func cue(a):
 	var w = a.world
-	var near = threat_distance(a)<185.
+	var distance = threat_distance(a)
+	var near = distance<185.
 	var pc = a.keyboard_hints
+	if near:
+		var healing = healing_hint(a)
+		if healing: return healing
 	if w.pinned!=Vector2.INF and not near:
-		if threat_distance(a)<250.: return [-1,"The swallow returns after combat"]
-		return [-1,"Follow the swallow to "+w.place_name(w.pinned)]
+		if distance<250.: return [-1,"The swallow returns after combat"]
+		var inn = a.doors.destination(w.pinned)
+		return [-1,"Visit "+inn if inn else "Follow the swallow to "+w.place_name(w.pinned)]
 	match w.lesson:
 		0:
-			if a.started: return [-1,"Follow the golden swallow to the rise"]
+			if a.started: return [-1,"Follow the swallow into the gold ring"]
 			return [3,"Use WASD to follow the swallow" if pc else "Drag the stick to follow the swallow"]
-		1: return attack_hint(a)
+		1:
+			if tried[0] and near: return [0,"Keep holding J to chain strikes" if pc else "Keep holding Attack to chain strikes"]
+			return attack_hint(a)
 		2:
 			if a.hp<a.gear.max_hp(): return [-1,"Approach the shrine to heal"]
 			return [-1,"Reach the shrine to set a checkpoint"]
 		3:
-			if not near and not read_map:
-				return [4,"Press M to find hidden chests" if pc else "Tap the map to find hidden chests"]
-			if not near: return [-1,"Cross Gull Bridge to Coral Reach"]
-			return ability_hint(a,1)
-		4: return [-1,"Approach the chest at Smuggler’s Rest"]
+			if near: return ability_hint(a,1)
+			if a.hero.distance_to(w.data.shrines[0])<210. and not Residents.marked(a,"finn",Residents.VISITED):
+				return [-1,"Finn waits inside the lit priory door"]
+			if not read_map and not a.mobs:
+				return [4,"Press M to mark a chest or coin" if pc else "Open the map to mark a chest or coin"]
+			return [-1,"Cross Gull Bridge to Coral Reach"]
+		4: return [-1,"Walk up to the chest to claim Frostbrand"]
 		5:
-			if not near and a.unread and a.gear.equipped[0]!=a.Gear.Weapon.FROSTBRAND:
-				return [5,"Open your bag with I to equip Frostbrand" if pc else "Open your bag to equip Frostbrand"]
-			if not near: return [-1,"Follow the shore to the Cape"]
-			return ability_hint(a,2)
+			if distance<240.: return ability_hint(a,2)
+			if a.unread and a.gear.equipped[0]!=a.Gear.Weapon.FROSTBRAND:
+				return [5,"Press I to equip Frostbrand" if pc else "Open your bag to equip Frostbrand"]
+			return [-1,"Follow the shore to the Cape"]
 		6: return [-1,"Light the shrine beneath the beacon"]
 		7:
-			if a.mobs and threat_distance(a)<310.: return [-1,"Step out of red marks before the hit"]
-			return [-1,"Face the last guardians in the High Court"]
-	return [-1,"Walk through Dawn Gate to the Dawnwild"]
+			if distance<310.: return [-1,"Step out of red marks before the hit"]
+			return [-1,"Clear the High Court to open Dawn Gate"]
+	return [-1,"Go through Dawn Gate to Rillhaven" if a.gear.traveler else "Walk through Dawn Gate to the Dawnwild"]
 
 func ribbon(a):
 	# Text and touch hints refer to the same input device. The tutorial takes
 	# the place of the normal objective, keeping the shrine and path clear.
-	if a.notice>0.: return
+	if a.notice>0.:
+		if a.unread and a.world.data.caches[0] in a.chest_openings and a.gear.equipped[0]!=a.Gear.Weapon.FROSTBRAND:
+			highlight(a,5)
+		return
 	var info = cue(a)
-	a.draw_objective("%s   ·   %d/%d"%[a.world.location,a.world.lesson+1,a.world.STEPS.size()],info[1])
+	# The compass remains when the guide makes room for combat. It follows
+	# the same path as the bird, even if a survivor moves behind cover.
+	var title = "%s   ·   %d/%d"%[a.world.location,a.world.lesson+1,a.world.STEPS.size()]
+	a.draw_objective(title,info[1],a.route_bearing())
 	highlight(a,info[0])
 
 func highlight(a,id):
@@ -360,6 +433,9 @@ func highlight(a,id):
 	elif id==3:
 		pos = a.STICK+a.bottom_left
 		radius = a.STICK_RADIUS+7.
+	elif id==6:
+		pos = a.potions.hud.center(a)
+		radius = 33.
 	else:
 		pos = Vector2(798+62*(id-4),a.MENU_Y)+a.top_right
 		radius = 25.
@@ -380,5 +456,13 @@ func chart(a):
 		a.draw_circle(p,11.,a.INK)
 		a.ring(p,10.,color,1.6)
 		a.label(p,str(i+1),13,color)
-	# Frostbrand is milestone five. Only the two hidden treasures are detours.
+	for index in w.SHORE_FINDS:
+		if w.SHORE_FINDS[index] in a.gear.discoveries: continue
+		var at = w.data.nodes[index]
+		var p = w.chart_point(at).round()
+		if at==w.pinned:
+			a.ring(p,14.,a.INK,4.)
+			a.ring(p,14.,a.CREAM,2.)
+		coin(a,p,8.)
+	# Frostbrand is milestone five. The two other chests are detours.
 	w.chapter_chart(a,"The Pilgrim’s Way",w.STEPS,w.data.caches.slice(1))

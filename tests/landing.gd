@@ -55,9 +55,9 @@ func run():
 	check(home.view==home.View.HOME and home.pressed==2,"second finger cannot steal a held button")
 	touch(1,false,2,true)
 	check(home.view==home.View.HOME and home.pressed==-1,"a canceled touch does not open a menu")
-	touch(1,true,0)
+	touch(1,true,4)
 	press_key(KEY_ENTER)
-	touch(1,false,0)
+	touch(1,false,4)
 	check(home.view==home.View.MAPS and not home.fading_out,"holding a touch while opening the picker cannot start a map")
 	root.size = Vector2i(900,800)
 	await process_frame
