@@ -1,0 +1,27 @@
+config_version=5
+[application]
+config/name="Starfall"
+config/version="0.1.0"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+run/main_scene="res://Starfall.tscn"
+run/max_fps=60
+config/quit_on_go_back=false
+config/icon="res://art/star.png"
+boot_splash/bg_color=Color(0.018,0.015,0.05,1)
+boot_splash/image="res://art/star.png"
+boot_splash/fullsize=false
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=0
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+textures/canvas_textures/default_texture_filter=0
+environment/defaults/default_clear_color=Color(0.017,0.017,0.05,1)
+textures/vram_compression/import_etc2_astc=true
