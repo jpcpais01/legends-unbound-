@@ -71,14 +71,18 @@ func start():
 		return id if open(id) else a.region
 	return a.region
 
+func waiting(i:int)->bool:
+	return a.post.active(i) and not a.post.delivered(i)
+
 func reached():
 	if pin<0:return false
+	if stop_at==2:return not waiting(pin)
 	if stop_at==1:return complete(pin)
 	return sites[pin].distance_to(a.hero)<100.
 
 func track(i):
-	pin=i if open(i) else -1
-	stop_at=int(pin>=0 and not complete(pin))
+	pin=i if i>=0 and i<W.SITE_COUNT and open(i) else -1
+	stop_at=2 if waiting(pin) else int(pin>=0 and not complete(pin))
 
 func check():
 	if pin>=0 and (reached() or not open(pin)):
@@ -126,6 +130,8 @@ func objective():
 	if a.music_box.nearby and not a.cleared[a.BELLWATER] and pin in [-1,a.BELLWATER]:return a.music_box.goal()
 	if pin<0:return a.quest()
 	var dest=destination()
+	if stop_at==2:
+		return "Stand by "+a.post.NAMES[pin] if a.post.target==pin else "Find "+a.post.NAMES[pin]+" in "+SHORT[pin]
 	if dest!=pin:
 		if dest==a.WRECK:return "Free the storm ray"
 		if dest==a.BELLWATER:return "Play the bells"
@@ -145,6 +151,10 @@ func waypoints():
 	if a.region==5 and not complete(5):return []
 	if a.music_box.nearby and not complete(a.BELLWATER) and pin in [-1,a.BELLWATER]:return []
 	if path.size()==1:
+		if pin>=0 and stop_at==2 and waiting(pin):
+			var end=a.post.spots[pin]
+			if a.visible_line(a.hero,end):return [a.hero,end]
+			return [a.hero,sites[pin]]
 		if path[0]==4 and complete(4):return [a.centers[4],a.exit_point()]
 		return []
 	return [sites[path[0]],sites[path[1]]]

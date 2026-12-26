@@ -34,6 +34,9 @@ func _init(canvas):
 	ui=canvas
 
 func refresh(dt):
+	if ui.a.panel=="letters":
+		ui.letters.age+=dt
+		return
 	if ui.a.panel=="field":
 		ui.field.refresh(dt)
 		return
@@ -210,8 +213,9 @@ func records(p):
 		["Companions",str(a.rescued.count(true))+" / 3"],["Journeys completed",a.records.wins],
 		["Fastest time",fastest],["All moths rescued",a.records.full]]
 	table(p-Vector2(0,39),rows,339,33)
-	ui.button(p+Vector2(89,232),163,"Back",0)
-	ui.button(p+Vector2(-87,232),174,"Field guide",15,"primary",21)
+	ui.button(p+Vector2(148,232),102,"Back",0,"button",21)
+	ui.button(p+Vector2(-126,232),146,"Field guide",15,"primary",21)
+	ui.button(p+Vector2(22,232),138,"Letters",16,"button",21)
 
 func promise(i:int,rank:int)->Array:
 	var b=ui.a.blessings
@@ -382,4 +386,5 @@ func paint():
 		"map":ui.chart.detail()
 		"help":guide()
 		"field":ui.field.paint()
+		"letters":ui.letters.paint()
 		"reset":reset_dialog()

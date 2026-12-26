@@ -8,6 +8,7 @@ Break the siege at the Broken Stair. Restore the seals in Orchid Vault and the E
 
 The map has eight islands and three small aeries. Select a destination on the map to pin it. There are several reasons to leave the main path.
 
+- Carry three letters for **the Night Post**. Once a court is clear, stand beside Mara at the Broken Stair, Sena in Orchid Vault or Orso at the Ember Choir. Open Journey and choose Letters to find them on the chart. The illustrated letters stay in your archive on future journeys.
 - The Star Lotus in **the Quiet Garden** restores health, refills your flasks and grants a blessing. Stand quietly by the tree after it flowers.
 - Echo Iona’s song in **Bellwater** to earn Tidesilk and the Glassreed estoc.
 - Release Oryn from **the Wreck of Dawn** to earn Stormwake and the Stormkeel falchion.
@@ -49,6 +50,7 @@ The original artwork and audio are included. Rebuilding them is optional. The ge
 - `tools/folio.py` projects the courier rig into 22,896 combat and movement poses across three blades and sixteen directions. Every pose records the sword point and grip. Runtime attacks sweep the moving edge and the trail uses the same points.
 - `tools/beasts.py` paints directional creature parts. The live skeleton supplies the ink, the projected shadows, the weapon grips and the spell origins.
 - `tools/fieldbook.py` binds the six stages and ten enamel portraits. The interactive field guide renders the combat rigs with a separate clock.
+- `tools/post.py` paints the three keepers. `tools/dispatch.py` folds the letters into paper swallows. `tools/letters.py` draws the stationery, signatures and three scenes from the letters.
 - `tools/plan.py` defines the shared ground plane for navigation, paving and the chart. The scenery, lighting and water layers share this projection.
 - `tools/music.py` and `tools/resonance.py` generate the score and its synchronized combat accompaniment. The game mixes them with spatial effects and local ambience. `tools/tempered.py` blends isolated Sound recordings of steel, glass, wood and air with the synthesized impacts. `tools/tempered.npz` holds the source samples. Only the finished sounds ship.
 

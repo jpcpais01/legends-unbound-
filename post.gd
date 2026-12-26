@@ -86,6 +86,9 @@ func reset():
 func delivered(i:int)->bool:
 	return bool(a.posted&BITS[i])
 
+func count()->int:
+	return int(delivered(0))+int(delivered(1))+int(delivered(2))
+
 func saved()->int:
 	var count=a.records.get("letters",0)
 	return count&7 if count is int else 0
@@ -294,6 +297,23 @@ func lighting():
 	if showing>=0 and age<2.1:
 		var u=sin(PI*age/2.1)
 		a.bounce(paper+Vector2(0,47),PULSE[showing],236.,.53*u)
+
+# The survey and mail register use the same poses, on the separate menu
+# clock. Opening either leaves the delivery and its IK targets untouched.
+func portrait(ui,i:int,p:Vector2,read:bool=false):
+	var u=ui.clock*BREATH[i]+i*.21
+	var k=WAIT+OPEN+int(fposmod(u,1.)*READ) if read else int(fposmod(u,1.)*WAIT)
+	var gaze=FACES[i]+.73*sin(1.59*ui.clock+3.1*i)
+	var id=key(i,k,roundi(gaze))
+	ui.glow(p,116.,28.,Color("090515"),.97)
+	paint_cel(ui,id,p,Color.WHITE)
+	var lamp=p+Vector2(data[id+2],data[id+3])
+	if i==0:ui.glow(lamp,97.,94.,PULSE[0],.49+.07*sin(ui.clock*6.))
+	elif i==1:ui.glow(lamp,59.,50.,PULSE[1],.2+.07*sin(ui.clock*3.1))
+
+func seal(ui,p:Vector2,size:float,alpha:=1.):
+	var extent=Vector2.ONE*size
+	ui.draw_texture_rect_region(a.dispatch.PAPER,Rect2((p-extent*.5).round(),extent),Rect2(1056,480,96,96),Color(1.,1.,1.,alpha))
 
 func invitation(i:int):
 	var pin=point(i,4)-Vector2(0,52.-3.*sin(a.time*2.+i))

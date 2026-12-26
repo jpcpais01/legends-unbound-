@@ -9,6 +9,7 @@ const HP=Color("df4140")
 const MAP=preload("res://chart.gd")
 var chart=MAP.new(self)
 var book=preload("res://menus.gd").new(self)
+var letters=preload("res://letters.gd").new(self)
 var field=preload("res://fieldbook.gd").new(self)
 var depressed=[.0,.0,.0,.0,.0]
 var glass_opacity=[1.,1.,1.,1.,1.]
@@ -75,6 +76,16 @@ func available(k):
 	if cd[k]>.0 or a.energy<a.COST[k]:return false
 	return k!=4 or a.potions>0
 
+# When picking up the pad after touching a tab, start at that tab even
+# if the first D-pad or confirm event arrives before the next frame.
+func controller_focus():
+	if not a.controller.active or key_focus>=0 or a.panel=="":return
+	key_focus=40+a.navigator.selected if a.panel=="map" else (60 if a.panel=="settings" else 0)
+	if a.panel=="wardrobe":key_focus=a.wardrobe.FIRST+a.wardrobe.preview
+	if a.panel=="armory":key_focus=a.armory.FIRST+a.armory.selector
+	if a.panel=="field":key_focus=field.FIRST+field.page
+	if a.panel=="letters":key_focus=letters.FIRST+letters.page
+
 func refresh(dt):
 	if a.armory.loading>=0:a.armory.complete()
 	if a.controller.active:a.controller.tick(dt)
@@ -84,11 +95,7 @@ func refresh(dt):
 		panel_changed()
 		last_panel=a.panel
 	if a.panel!="":
-		if a.controller.active and key_focus<0:
-			key_focus=40+a.navigator.selected if a.panel=="map" else (60 if a.panel=="settings" else 0)
-			if a.panel=="wardrobe":key_focus=a.wardrobe.FIRST+a.wardrobe.preview
-			if a.panel=="armory":key_focus=a.armory.FIRST+a.armory.selector
-			if a.panel=="field":key_focus=field.FIRST+field.page
+		controller_focus()
 		book.refresh(dt)
 		return
 	help_time=help_time+dt if not a.started and a.dispatch.age<.0 else .0
@@ -513,6 +520,7 @@ func navigate(key,reverse=false):
 	var ids=[]
 	for entry in controls:
 		if entry[1] not in ids:ids.append(entry[1])
+	controller_focus()
 	var ix=ids.find(key_focus)
 	var horizontal=key in [KEY_LEFT,KEY_RIGHT]
 	if a.panel=="field" and key in [KEY_SPACE,KEY_X]:
@@ -552,6 +560,8 @@ func navigate(key,reverse=false):
 		if a.panel=="field" and key_focus>=field.FIRST and key_focus<field.PLAY:
 			field.choose(key_focus)
 		if a.panel=="map" and key_focus>=40:a.navigator.selected=key_focus-40
+		if a.panel=="letters" and key_focus>=letters.FIRST and key_focus<letters.SHOW:
+			letters.choose(key_focus)
 		if a.panel=="wardrobe" and key_focus>=a.wardrobe.FIRST and key_focus<a.wardrobe.WEAR:
 			a.wardrobe.choose(key_focus)
 		if a.panel=="armory" and key_focus>=a.armory.FIRST and key_focus<a.armory.EQUIP:

@@ -109,6 +109,14 @@ func marker(p,i,large):
 		if last:
 			var flag=t+Vector2(-w*.5-7,-.5)
 			ui.gem(flag,5.,ui.TEAL)
+		if a.post.active(i) and not a.post.delivered(i):
+			# The seal sits at the keeper, even if the player rotates on the
+			# central diamond. Allow the seal itself to select this island.
+			var pin=(p+a.post.SPOTS[i]*SCALE).round()
+			ui.controls.append([Rect2(pin-Vector2(22,18),Vector2(44,36)),40+i])
+			ui.glow(pin,61.,52.,INK,.94)
+			ui.glow(pin,46.,44.,a.post.PULSE[i],.35+.08*sin(ui.clock*3.))
+			a.post.seal(ui,pin,73.)
 		if i>=a.WORLD.FIRST_AERIE:
 			ui.draw_circle(p,14.,Color(INK,.74))
 			a.companions.portrait(ui,i-a.WORLD.FIRST_AERIE,p,.409,-PI*.5,.13+.12*sin(ui.clock*2.+i),Color.WHITE)
@@ -134,11 +142,15 @@ func map_at(at,large):
 	var goal=nav.selected if large and nav.open(nav.selected) else nav.destination()
 	if large or a.hints or nav.pin>=0:trail(at,goal,large)
 	if large:
-		var t=at+Vector2(30,43)
-		ui.label(t,"Isles of the Spire",26,ui.PEARL,-1,ui.TITLE)
-		ui.draw_line(t+Vector2(0,15),t+Vector2(226,15),Color("8e7757"))
-		ui.gem(t+Vector2(228,15),5,ui.GOLD)
-		ui.label(t+Vector2(0,41),"%d/2 seals    ·    %d/3 moths"%[int(a.cleared[1])+int(a.cleared[2]),a.rescued.count(true)],21,ui.GOLD,-1)
+		var t=at+Vector2(18,33)
+		ui.label(t,"Isles of the Spire",24,ui.PEARL,-1,ui.TITLE)
+		ui.draw_line(t+Vector2(0,12),t+Vector2(126,12),Color("8e7757"))
+		ui.gem(t+Vector2(128,12),4,ui.GOLD)
+		var total=[int(a.cleared[1])+int(a.cleared[2]),a.rescued.count(true),a.post.count()]
+		for k in 3:
+			var pos=t+Vector2(0,36+k*24)
+			ui.label(pos,"%d/%d"%[total[k],2 if k==0 else 3],19,ui.GOLD,-1)
+			ui.label(pos+Vector2(27,0),["seals","moths","letters"][k],19,ui.PEARL,-1)
 		ui.centered(at+Vector2(651,465),"N",16,ui.GOLD,0,ui.TITLE)
 		ui.centered(at+Vector2(651,585),"S",16,ui.GOLD,0,ui.TITLE)
 		ui.centered(at+Vector2(713,525),"E",16,ui.GOLD,0,ui.TITLE)
@@ -173,6 +185,10 @@ func map_at(at,large):
 		ui.centered(q+Vector2(14,0),"You",20,ui.PEARL,-1)
 		ui.gem(q+Vector2(75,0),7,ui.TEAL)
 		ui.centered(q+Vector2(87,0),"Restored",20,ui.PEARL,-1)
+		if a.cleared[0]:
+			var pin=at+Vector2(393,570)
+			a.post.seal(ui,pin,73.)
+			ui.centered(pin+Vector2(20,0),"Letters delivered" if a.post.count()==3 else "Letter to deliver",20,ui.PEARL,-1)
 
 func miniature():
 	var a=ui.a
@@ -235,6 +251,10 @@ func cameo(p,i):
 		if i==a.BELLWATER:
 			a.music_box.swing(ui,a,j,base,h/300.,ui.clock,Vector2(.126*sin(ui.clock*4.+j),.17*sin(ui.clock*4.-j)),1.)
 	ui.glow(origin+Vector2(0,11),336,44,Color("080813"),.83)
+	if a.post.active(i):
+		var resident=origin+Vector2(-61 if i!=2 else 63,2)
+		ui.glow(resident-Vector2(0,49),136.,182.,INK,.82)
+		a.post.portrait(ui,i,resident,a.post.delivered(i))
 	if nest:
 		var q=p-Vector2(0,41+4.*sin(ui.clock*2.7))
 		ui.glow(q,150,108,tint,.64)
@@ -263,6 +283,7 @@ func detail():
 	elif i>=a.WORLD.FIRST_AERIE:status=a.companions.NAMES[i-a.WORLD.FIRST_AERIE]+("   ·   Companion" if done else "   ·   Star moth")
 	elif i<5 and not done:status=ui.BOSS[i]
 	elif done and i==5:status="Lotus claimed"
+	elif a.post.active(i):status=("Delivered to " if a.post.delivered(i) else "Letter for ")+a.post.NAMES[i]
 	ui.centered(top+Vector2(0,53),name_of(i),26,ui.PEARL,0,ui.TITLE)
 	ui.centered(top+Vector2(0,89),status,22,ink)
 	cameo(top+Vector2(0,218),i)
@@ -274,6 +295,8 @@ func detail():
 		if i in a.WORLD.PARENTS:
 			var slot=a.WORLD.PARENTS.find(i)
 			if a.rescued[slot]:body[1]=a.companions.NAMES[slot]+" now travels with you."
+		if a.post.active(i) and not a.post.delivered(i):
+			body[0]="Stand by "+a.post.NAMES[i]+" to deliver the letter."
 	elif i>=a.WORLD.FIRST_AERIE and a.cleared[a.navigator.host(i-a.WORLD.FIRST_AERIE)]:
 		body=body.duplicate()
 		body[1]="Approach the shrine to make a friend."
@@ -286,10 +309,11 @@ func detail():
 	elif nav.pin==i:context="Marked on your compass"
 	elif i==a.checkpoint and a.roost<0 or (i>=a.WORLD.FIRST_AERIE and a.roost==i-a.WORLD.FIRST_AERIE):context="Last checkpoint"
 	ui.centered(top+Vector2(0,447),context,21,ink)
-	if locked or i==here:
+	if locked or i==here and not nav.waiting(i):
 		if nav.pin<0:
 			ui.centered(top+Vector2(0,505),"Select an island to mark a path.",20,ui.PALE)
 		else:ui.button(top+Vector2(0,507),322,"Clear marker",10,"primary")
 	else:
-		ui.button(top+Vector2(0,507),322,"Clear marker" if i==nav.pin else "Mark this path",10,"primary")
+		var action="Find "+a.post.NAMES[i] if nav.waiting(i) else "Mark this path"
+		ui.button(top+Vector2(0,507),322,"Clear marker" if i==nav.pin else action,10,"primary")
 	ui.button(top+Vector2(0,573),322,"Return",0)

@@ -1387,14 +1387,18 @@ func set_panel(name):
 	if name=="field" and panel!="field":overlay.field.begin(panel)
 	if panel=="armory" and name!="armory":armory.leave()
 	if name=="armory":armory.begin()
-	if name=="map":map_parent="pause" if panel=="pause" else ""
+	if name=="letters":overlay.letters.begin(panel)
+	if panel=="letters" and name!="letters":overlay.letters.leave()
+	if name=="map":map_parent=panel if panel in ["pause","letters"] else ""
 	var fitting=(panel=="wardrobe" or name=="wardrobe")
 	panel=name
 	if fitting:
 		wardrobe.preview=costume
 		wardrobe.present()
 	if overlay:overlay.panel_changed()
-	if name=="map":navigator.selected=navigator.pin if navigator.pin!=-1 else navigator.start()
+	if name=="map":
+		navigator.selected=navigator.pin if navigator.pin!=-1 else navigator.start()
+		if map_parent=="letters":navigator.selected=overlay.letters.page
 	click_lock=.11
 func toggle():
 	match panel:
@@ -1402,6 +1406,7 @@ func toggle():
 		"pause":set_panel("")
 		"settings","records","help","reset","wardrobe","armory":set_panel("pause")
 		"map":set_panel(map_parent)
+		"letters":set_panel("records")
 		"field":set_panel(overlay.field.parent)
 
 func choose(index):
@@ -1438,14 +1443,18 @@ func choose(index):
 		"wardrobe":wardrobe.choose(index)
 		"armory":armory.choose(index)
 		"field":overlay.field.choose(index)
-		"help","records":set_panel("field" if index==15 else "pause")
+		"help","records":
+			if index==16:set_panel("letters")
+			else:set_panel("field" if index==15 else "pause")
+		"letters":overlay.letters.choose(index)
 		"map":
 			if index>=40 and index<40+WORLD.SITE_COUNT:
 				navigator.selected=index-40
 				sound("pin",-9.,.95+(index-40)*.019)
 			elif index==10:
 				var chosen=navigator.selected
-				navigator.track(chosen if chosen!=navigator.pin and chosen!=navigator.nearest() else -1)
+				var can_visit=chosen!=navigator.nearest() or navigator.waiting(chosen)
+				navigator.track(chosen if chosen!=navigator.pin and can_visit else -1)
 				set_panel("")
 			else:toggle()
 		"death":
