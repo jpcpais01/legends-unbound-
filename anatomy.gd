@@ -54,6 +54,9 @@ var flinch_back:=.0
 var collapse:=.0
 var settle:=.0
 var action:=1.
+var recovery:=.0
+var stagger:=.0
+var released:=false
 
 func _init():
 	var book=JSON.parse_string(FileAccess.get_file_as_string("res://art/beasts.json"))
@@ -224,7 +227,20 @@ func begin(m,clock:float):
 	collapse=smoothstep(.094,.381,falling)
 	settle=smoothstep(.226,.432,falling)-.142*pulse(falling,.414,.478,.48,.57)
 	action=1.-smoothstep(.0,.236,falling)
-	hurt=maxf(pow(clampf(m.hit/.15,0.,1.),1.3),smoothstep(.0,.3,m.get("broken",.0))*.74)
+	recovery=.0
+	stagger=.0
+	released=false
+	if m.get("broken",.0)>.0 and m.has("released_at") and phase<.0:
+		var elapsed=maxf(.0,clock-m.released_at)
+		stagger=smoothstep(.0,.23,elapsed)*smoothstep(.0,.21,m.broken)*action
+		if elapsed<.224:
+			phase=m.released_pose
+			# Keep the time of the break fixed. Wind-up and release
+			# melt into rest without playing the canceled impact.
+			released=true
+			recovery=smoothstep(.0,.224,elapsed)
+			action*=1.-recovery
+	hurt=maxf(pow(clampf(m.hit/.15,0.,1.),1.3),stagger*.74)
 	load_up=pulse(phase,.0,.36,.44,.60)
 	strike=pulse(phase,.409,.616,.654,.96)
 	release=smoothstep(.43,.64,phase)
@@ -234,13 +250,13 @@ func begin(m,clock:float):
 	var axis:Vector2=m.get("track",Vector2(c,s))
 	track=Vector3(axis.x,axis.y*FLOOR_RATIO,.0)
 	breath=sin(t*2.83)
-	if falling>.0:
-		drift*=action
+	if falling>.0 or released:
+		drift*=(1.-smoothstep(.0,.236,falling))
 		strike*=action
 		flare_up*=action
 		load_up*=action
 		breath*=1.-collapse
-		hurt*=action
+		hurt*=1.-smoothstep(.0,.236,falling)
 	raw_muzzle=Vector3(0,-46,46)
 
 static func higher(a:Array,b:Array)->bool:

@@ -3,7 +3,7 @@ extends RefCounted
 # A cut throws little pieces of the surface it struck. Ballistic motion
 # is evaluated from the contact time, independent of render frequency.
 const ACCENT=[Color("f494ff"),Color("ff993c"),Color("ffbc61"),Color("ff90eb"),
-	Color("ff913d"),Color("93ffd8"),Color("ffe974"),Color("7cdaff"),Color("ffd086")]
+	Color("ff913d"),Color("93ffd8"),Color("ffe974"),Color("7cdaff"),Color("ffd086"),Color("53f3ff")]
 const CATCH=["catch0","catch1","catch2"]
 const GRAVITY=1680.
 var a
@@ -11,17 +11,18 @@ var a
 func _init(world):
 	a=world
 
-func release(m,at:Vector2,along:Vector2,hue:Color,heavy:bool,blade:bool):
-	var surface:int=a.mix.species(m)
-	var hard:=surface in [4,6,8]
+func release(m,at:Vector2,along:Vector2,hue:Color,heavy:bool,blade:bool,glass:=false):
+	var surface:int=9 if glass else a.mix.species(m)
+	var hard:=surface in [4,6,8,9]
 	var accent:Color=ACCENT[surface]
 	var axis:Vector2=along if along.length_squared()>.04 else Vector2.RIGHT
 	var count=6 if heavy else 4
-	if not blade:count-=1
+	if glass:count=9
+	elif not blade:count-=1
 	var height=clampf(m.p.y-at.y,18.,144.)
 	var origin:=at+Vector2(0,height)
 	var seed:float=m.seed+.108*m.hp+at.x*.055
-	var veil:=.74 if heavy else .61
+	var veil:=.74 if heavy or glass else .61
 	var bits=[]
 	for idx in count:
 		var step=seed+3.69*idx
@@ -36,8 +37,8 @@ func release(m,at:Vector2,along:Vector2,hue:Color,heavy:bool,blade:bool):
 		var rebound:float=clampf((GRAVITY*flight-lift)*(.27 if hard else .18),32.,156.)
 		var key:="fleck%d_%d"%[surface,idx%3]
 		bits.append([key,v,lift,flight,rebound,turn*4.85,turn*15.+forward*8.,
-			(.57+.14*forward+.085*float(heavy)+.14*float(idx==0))])
-	var source:=2 if heavy else (0 if hard or surface in [1,2] else 1)
+			((.93 if glass else .57)+.14*forward+.085*float(heavy)+.14*float(idx==0))])
+	var source:=1 if glass else 2 if heavy else (0 if hard or surface in [1,2] else 1)
 	a.effects.append({"type":"cut","p":at,"base":origin,"axis":axis,
 		"t":.0,"len":veil,"air":height,"bits":bits,"accent":accent,
 		"key":CATCH[source],"c":hue,"blade":blade,"heavy":heavy})

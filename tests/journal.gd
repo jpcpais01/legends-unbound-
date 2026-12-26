@@ -46,6 +46,8 @@ func run():
 		if m.room==2:old.append(m)
 	old[0].hp-=597
 	old[0].vowed=1
+	assert(old[3].kind==a.arena.LANCER and old[3].buckler)
+	old[3].buckler=false
 	old[1].hp=0.
 	a.kill(old[1])
 	a.hero=a.aeries[0]
@@ -67,6 +69,7 @@ func run():
 	for m in a.enemies:
 		if m.room==2:
 			if m.boss:assert(absf(hp-m.hp)<.01 and m.vowed==1)
+			if m.kind==a.arena.LANCER:assert(not m.buckler)
 			count+=1
 	assert(count==old.size()-1)
 	a.save()

@@ -49,7 +49,7 @@ func create(i:int,kind:int,delta:Vector2,chief:bool):
 	var p:Vector2=a.centers[i]+delta
 	var dir=p.direction_to(a.centers[i]) if delta!=Vector2.ZERO else Vector2.LEFT
 	var m={"room":i,"kind":kind,"p":p,"home":p,"hp":h,"max":h,"boss":chief,"dir":dir,
-		"waypoint":p,"routing":.0,"glance":.0,
+		"waypoint":p,"buckler":kind==LANCER,"routing":.0,"glance":.0,
 		"flank_goal":Vector2.ZERO,"bypass":.0,"drill":.0,"flank":1. if serial%2 else -1.,
 		"id":serial,"phase":-1.,"target":p,"wait":.52+fposmod(serial*.31,.86),
 		"hit":0.,"speed":0.,"seed":serial*1.732,"push":Vector2.ZERO,"cycle":0,
@@ -100,6 +100,7 @@ func populate():
 			m.hp=clampf(state[2],1.,m.max)
 			m.enraged=state[3]
 			m.vowed=int(state[4]) if state.size()>4 else 0
+			if m.kind==LANCER and state.size()>5:m.buckler=state[5]
 			if m.enraged and m.room==4:
 				m.mantle=1.5
 				m.cycle=1
@@ -766,6 +767,34 @@ func awaken(m):
 	a.ring_fx(m.p,a.HUES[m.room],232.,.64)
 	a.sound("boss",-9.,.85,m.p)
 
+# The hit box and warning end immediately. Hands have weight, so they
+# still travel a short arc from that exact pose into the stagger.
+func interrupt(m):
+	m.released_pose=m.phase
+	m.released_at=a.time
+	m.connected=true
+	m.phase=-1.
+	m.trails.clear()
+	m.speed_vec=Vector2.ZERO
+
+# A single glass ward. Its angle follows the pose's left forearm.
+# Losing it stops a thrust, even if the player came around the back.
+func split_guard(m,from:Vector2,blade:bool,crit:bool):
+	var toward=((from-m.p)*DIRECT).normalized()
+	var body=facing(m.dir)*DIRECT
+	var twist=a.bestiary.wrist_turn(m.phase)
+	var blocked=blade and not crit and twist>-2 and body.rotated(twist*PI/8.).dot(toward)>.552
+	# Sample this exact tick. The last visible pose may have been off
+	# camera, or still carrying the shield on the side of the spear.
+	a.bestiary.pose(m,a.time)
+	var rim=m.p+m.rim
+	m.buckler=false
+	interrupt(m)
+	m.broken=.433 if blocked else .59
+	a.feats.breaks+=1
+	a.sound("buckler",-6.,.94 if blocked else 1.08,rim,2)
+	return [rim,.61 if blocked else (1.25 if blade else 1.)]
+
 func stagger(m,amount:float,crit:bool,blade:bool,answer:bool):
 	if not m.boss or m.hp<=0. or m.broken>0.:return
 	# A returned blow carries through the guard. Rapid, shallow hits add
@@ -775,12 +804,9 @@ func stagger(m,amount:float,crit:bool,blade:bool,answer:bool):
 	if blade and a.painter.weapon==a.CUT.KEEL:weight*=1.24
 	m.crack=minf(1.,m.crack+amount*weight/threshold+(.57 if answer else .0))
 	if m.crack<1.:return
-	m.phase=-1.
-	m.trails.clear()
+	interrupt(m)
 	m.broken=1.16
 	a.feats.breaks+=1
-	m.connected=true
-	m.speed_vec=Vector2.ZERO
 	m.crack=.0
 	a.pop(a.score_position(m,true)-Vector2(0,18),a.AQUA,"GUARD BREAK")
 	a.effects.append({"type":"shatter","p":m.p-Vector2(0,71),"c":a.AQUA,"t":.0,"len":.67})

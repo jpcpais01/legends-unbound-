@@ -567,6 +567,10 @@ func kill(m):
 func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,body=hero):
 	if m.hp<=0.:return
 	var exposed=1.27 if m.get("broken",.0)>.0 else 1.
+	var guard=null
+	if m.get("buckler",false):
+		guard=arena.split_guard(m,body,blade,crit)
+		exposed*=guard[1]
 	var dmg=roundi(amount*exposed*(1.+renown.POWER*.01*(level-1)+loot_count*.021)*(1.65 if crit else 1.))
 	m.previous=m.get("previous",m.hp/m.max)
 	m.hp-=dmg
@@ -607,8 +611,16 @@ func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,bo
 		last.val=("CRIT " if crit else "")+str(last.damage)
 		if m.hp<=0:kill(m)
 		return
-	impacts.release(m,impact,tangent,c,crit,blade)
-	sparks(impact,GOLD if blade else c,13 if crit else 8,1.16 if crit else .94,tangent)
+	if guard!=null:
+		# The glass breaks away from its own joint. Keep a flanking
+		# strike's gold contact glint on the actual blade as well.
+		var guarded=guard[1]<1.
+		if guarded:
+			impact=guard[0]
+			c=AQUA
+		impacts.release(m,guard[0],tangent,AQUA,false,blade,true)
+	else:impacts.release(m,impact,tangent,c,crit,blade)
+	sparks(impact,GOLD if blade and guard==null else c,13 if crit else 8,1.16 if crit else .94,tangent)
 	var value=pop(score_position(m,crit),GOLD if crit else (IVORY if blade else c),("CRIT " if crit else "")+str(dmg))
 	value.damage=dmg
 	if not blade:

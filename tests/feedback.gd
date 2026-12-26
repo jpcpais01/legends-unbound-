@@ -126,10 +126,11 @@ func run():
 			a.combo=n
 			a.strike(m,36.,a.face,a.GOLD if n==2 else a.AQUA,1.,n==2,true)
 			var f=a.effects[0]
-			assert(f.type=="cut" and f.bits.size()==(6 if n==2 else 4))
+			var material=9 if j==8 and n==0 else j
+			assert(f.type=="cut" and f.bits.size()==(9 if material==9 else 6 if n==2 else 4))
 			assert(a.etchings.has(f.key))
 			for bit in f.bits:
-				assert(bit[0].begins_with("fleck%d_"%j))
+				assert(bit[0].begins_with("fleck%d_"%material))
 				assert(a.etchings.has(bit[0]))
 				f.t=.0
 				var start:Vector2=a.impacts.foot(f,bit)-Vector2(0,a.impacts.elevation(f,bit))

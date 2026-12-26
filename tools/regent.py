@@ -355,6 +355,90 @@ def nimbus(F):
             dot(HEART[6],p(67),1.2)
 
 
+def aegis(F):
+    # A shallow bowl of smoked glass in a silver frame. Project both lips,
+    # including the recessed back and the leather stirrup on the arm side.
+    def p(a,h=0,g=1.):
+        x,z=cos(a),sin(a)
+        fluke=1.+.139*abs(z)**7+.073*abs(x)**9
+        return F(h+z*2*g,35*x*g*fluke,37*z*g*fluke)
+
+    def lip(depth=0,r=1.):
+        return [p(i*pi/20,depth,r) for i in range(40)]
+
+    side=1 if F.s>-.015 else -1
+    inner=lip(-side*4.)
+    outer=lip(side*4.)
+    poly(COLD[1],*inner,edge=INK,l=2)
+    for j in sorted(range(40),key=lambda j:F.c*cos((j+.5)*pi/20.)):
+        k=(j+1)%40
+        sun=sin((j+.5)*pi/20.)
+        mat=BRASS if (j+1)%5<2 else STEEL
+        poly(mat[3+round(1.7*sun)],inner[j],inner[k],outer[k],outer[j])
+        line(INK,inner[j],inner[k])
+        if j%5==0:line(mat[6],outer[j],inner[j])
+    poly(COLD[2],*outer,edge=INK,l=2)
+    cone=F(12.*side)
+    field=lip(side*5.,.85)
+    for j in range(40):
+        k=(j+1)%40
+        sun=sin((j+.5)*pi/20.)
+        light=round(1.3*sun+.34*cos(F.angle+j*pi/20))
+        edge=STEEL if j%10 not in [0,9] else BRASS
+        poly(edge[4+light],outer[j],outer[k],field[k],field[j])
+        poly((GLACIER if side>0 else COLD)[2+int(side>0)+light//2],
+             field[j],field[k],cone)
+    line(INK,*field,field[0],w=2)
+    line(INK,*outer,outer[0])
+    crescent=lip(side*5.,.95)
+    line(SILVER[7],*crescent[2:17])
+    if side<0:
+        ring=lip(-6.,.63)
+        line(LEATHER[3],*ring,ring[0],w=3)
+        for k in (-1,1):
+            a=F(-7.,k*13.,22.)
+            b=F(-7.,k*13.,-18.)
+            trunk(LEATHER,(*a,4),(*F(-14.,k*12.,0.),4),(*b,4),hard=True)
+            for q in (a,b):
+                dot(BRASS[2],q,2)
+                dot(BRASS[6],off(q,0,-1))
+        return
+    # The Order's four-pointed lodestar is visible intact until it
+    # shatters. Draw its facets in angular order for the steep views.
+    for j in range(8):
+        a=j*pi/4
+        line(GLACIER[1],cone,p(a,6.,.81),w=3)
+        line(GLACIER[5],cone,p(a,6.,.8))
+    traced=lip(6.5,.67)
+    line(COLD[1],*traced,traced[0],w=3)
+    line(STEEL[5],*traced,traced[0])
+    for j in range(4):
+        a=j*pi/2
+        tip=p(a,7.,.94)
+        q=p(a,8.,.67)
+        for k in (-1,1):
+            shoulder=p(a+k*.38,10.,.57)
+            base=p(a+k*.74,14.,.28)
+            poly((BRASS if k==1 else SILVER)[4+j%2],tip,shoulder,base,cone,edge=COLD[1])
+            line(SILVER[6 if k==1 else 4],tip,shoulder,base)
+            poly(GLACIER[4 if k==1 else 6],cone,q,p(a+k*.57,13.,.32))
+        dot(BRASS[6],p(a+pi/4,7.,.94),1.6)
+        dot(CHALK,p(a,7.,.98))
+        q=p(a+pi/4,8.,.61)
+        diamond(BRASS,q,1.+2.*abs(F.s),4.)
+        dot(SILVER[7],off(q,0,-1.))
+        for d in (-1,1):
+            line(COLD[1],p(a,9.,.79),p(a+d*.27,13.,.37),p(a+d*.6,14.,.29))
+            line(GLACIER[7 if d<0 else 4],p(a,9.,.64),p(a+d*.21,14.,.37))
+            line(STEEL[2],p(a+d*.25,6.,.94),p(a+d*.25,6.,.86))
+    boss=F(15.)
+    roundel(BRASS,INDIGO,boss,4.2+6.6*abs(F.s),12.)
+    diamond(GLACIER,F(17.),2+4.*abs(F.s),10.)
+    line(CHALK,F(17.,0,8),F(18.,0,2))
+    dot(CHALK,F(17.,-2,4),1.4)
+
+
+
 def regent(c):
     for high in (True,False):
         prefix='regal_' if high else 'guard_'
@@ -364,5 +448,6 @@ def regent(c):
         }.items():c.slot(prefix+name,lambda f:fn(f,high),1 if name=='tabard' else 16)
     c.slot('sword',sword)
     c.slot('spear',spear)
+    c.slot('aegis',aegis)
     c.slot('crown',coronet)
     c.slot('halo',nimbus,1)

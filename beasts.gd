@@ -330,7 +330,7 @@ func warden(m):
 			if phase>=.0 and m.pattern!=1 and m.has("target"):
 				var offset=m.target-m.p
 				var destination=Vector3(offset.x,offset.y,.0)
-				aim=aim.lerp(destination,smoothstep(.48,.62,phase)*(1.-smoothstep(.72,.96,phase)))
+				aim=aim.lerp(destination,smoothstep(.48,.62,phase)*(1.-smoothstep(.72,.96,phase))*(1.-recovery))
 			if falling>.0:
 				# Recover the height of this exact wrist before rotating
 				# the mallet out of the interrupted swing. Its iron head
@@ -442,11 +442,17 @@ func keeper():
 
 # A pair of local XYZ joints drives both the blade on screen and the
 # collision segment on the flags. Mid-stroke probes work without _draw().
-static func armament(king:bool,pattern:int,u:float,walk:float,bob:float):
+static func cross_grip(u:float)->float:
+	return smoothstep(.0,.375,u)*(1.-smoothstep(.767,.98,u))
+
+static func wrist_turn(u:float)->int:
+	return roundi(-3.*cross_grip(u))
+
+static func armament(king:bool,pattern:int,u:float,walk:float,bob:float,rewind:=.0,sink:=.0):
 	var fraction=smoothstep(.462,.778,u)
 	var windup=smoothstep(.0,.36,u)*(1.-smoothstep(.44,.60,u))
 	var drive=smoothstep(.409,.616,u)*(1.-smoothstep(.654,.96,u))
-	var backhand=smoothstep(.0,.375,u)*(1.-smoothstep(.767,.98,u))
+	var backhand=cross_grip(u)
 	var yaw=.56-.19*walk
 	var tilt=-.317+.055*bob+.064*walk
 	var hand_forward=28.-walk*15.
@@ -475,6 +481,20 @@ static func armament(king:bool,pattern:int,u:float,walk:float,bob:float):
 		hand_forward+=39.*drive-35.*windup
 		hand_side-=19.*drive
 		hand_height+=14.*backhand
+	if rewind>.0:
+		# Blend the angles, not the endpoints. The shaft stays rigid
+		# throughout a canceled thrust or overhead swing.
+		yaw=lerp_angle(yaw,.56-.19*walk if king else .18,rewind)
+		tilt=lerpf(tilt,-.317+.055*bob+.064*walk if king else .97+.1*bob,rewind)
+		hand_forward=lerpf(hand_forward,28.-walk*15.,rewind)
+		hand_side=lerpf(hand_side,31.,rewind)
+		hand_height=lerpf(hand_height,69.+bob*1.92+walk*7.,rewind)
+		backhand*=1.-rewind
+	if sink>.0:
+		hand_forward+=9.*sink
+		hand_side+=6.*sink
+		hand_height-=12.*sink
+		tilt=lerpf(tilt,-asin(clampf((hand_height-2.)/136.,.0,1.)) if king else .31,sink)
 	var grip=Vector3(hand_forward,hand_side,hand_height)
 	var length=136. if king else 126.
 	var tip=grip+Vector3(cos(yaw)*cos(tilt),sin(yaw)*cos(tilt),sin(tilt))*length
@@ -502,11 +522,11 @@ func royal_guard(m,king:bool):
 	var lean=load_up*(.0 if spell else 1.)
 	var charge=strike*(.35 if spell else 1.)
 	var thrust=21.*charge-10.*lean-5.*hurt-14.*flinch_back+15.*collapse
-	var weight=6.*lean+8.*charge
+	var weight=6.*lean+8.*charge+8.*stagger
 	var pelvis=p(0.,2.*walk,67.+4.*stomp+1.6*breath-weight-36.*collapse)
 	var center=pelvis+p(5.+.68*thrust,1.6*walk,34.+2.4*breath-weight*.47-6.*settle)
 	var sway=(.06-.078*walk-.13*lean+.24*charge-.12*hurt-.17*flinch_back+.31*collapse)*c
-	var head=center+p(6.+.23*thrust+16.*settle,.0,41.+sin(t*2.83+.41)-3.*charge-15.*settle)
+	var head=center+p(6.+.23*thrust+16.*settle+8.*stagger,.0,41.+sin(t*2.83+.41)-3.*charge-15.*settle-6.*stagger)
 	var crest=head+p(.0,.0,29.+2.*cos(t*3.1))
 	var cant=sway+c*(.08*sin(t*1.83)+.39*settle)
 	if king:
@@ -547,12 +567,15 @@ func royal_guard(m,king:bool):
 		guard_portrait()
 		if s>=-.47:glow(head+p(16.,.0,4.),RUBY,24.,.29+.17*load_up)
 	var ready=phase>=.0 and phase<.95
-	var data=armament(king,m.pattern,phase,walk,breath)
+	var data=armament(king,m.pattern,phase,walk,breath,recovery,stagger)
 	if falling>.0:yield_weapon(data,king,collapse,settle,flinch_back)
 	var grip=plane(data[0])
 	var tip=plane(data[1])
 	var yaw=data[2]
 	var backhand=data[3]
+	# Carry the rim ahead of the left bracer. When the spear levels, the
+	# second hand takes the haft and turns the cup out of the way.
+	var armed=not king and m.get("buckler",true) and falling<=.0
 	var edge_len=136. if king else 126.
 	var sword_layer=1.6 if near_leg(1,1.) else -2.35
 	if ready and s>.11:sword_layer=3.
@@ -562,7 +585,7 @@ func royal_guard(m,king:bool):
 	var tip_drawn=implement("sword" if king else "spear",sword_layer,grip,tip,edge_len,1.,Color.WHITE,frame+roundi(yaw*8./PI))
 	m.edge=tip_drawn*scale+shift
 	m.hilt=screen(grip)*scale+shift
-	m.cutting=not spell and phase>.472 and phase<.76 and not m.has("fallen")
+	m.cutting=not spell and m.phase>.472 and m.phase<.76 and not m.has("fallen")
 	for side in [-1,1]:
 		var color=Color.WHITE if near_leg(side) else SHADE
 		var shoulder=center+p(-6.*side*walk+4.*side*lean,side*27.,18.-6.*charge)
@@ -571,7 +594,11 @@ func royal_guard(m,king:bool):
 		if side<0:
 			open=pulse(phase,.0,.39,.61,.92)*action if spell else .0
 			wrist=shoulder+p(13.+walk*12.-14.*charge+9.*lean+26.*open,-10.-2.*breath-10.*open,-49.+82.*open+11.*lean)
-			if not king:wrist=wrist.lerp(grip.lerp(tip,.28),backhand)
+			if not king:
+				if armed or released:
+					wrist=wrist.lerp(shoulder+p(38.+walk*4.,4.,-25.+walk*4.+breath),1.-recovery)
+				wrist=wrist.lerp(shoulder+p(23.,23.,-19.),stagger)
+				wrist=wrist.lerp(grip.lerp(tip,.28),backhand)
 			if collapse>.0:wrist=wrist.lerp(p(45.,-34.,9.),collapse)
 			raw_muzzle=wrist+p(6.,.0,4.)
 			if open>.0:glow(raw_muzzle,RUBY,62.,open*.76)
@@ -583,6 +610,19 @@ func royal_guard(m,king:bool):
 		elif open>.27 and s>.0:z=2.74
 		line_part(palette+"cuff",z+.08,elbow,wrist,33.,color,.92)
 		sprite(palette+"hand",z+.16,wrist,c*(-.46*load_up+.32*charge),Vector2.ONE,color)
+		if side<0 and armed:
+			var yaw_slot=wrist_turn(phase)
+			var anchor=wrist+p(9.-15.*backhand,-6.-25.*backhand,1.)
+			var depth=(anchor.y+anchor.z)/FLOOR_RATIO
+			var layer=2.19 if depth>-4. else -3.27
+			var tone=Color.WHITE if depth>.0 else SHADE
+			var rake=c*(.09*walk-.24*backhand)+.032*breath
+			sprite("aegis",layer,anchor,rake,Vector2(.92,.92),tone,frame+yaw_slot)
+			m.rim=screen(anchor)*scale+shift
+			var turn=(frame+yaw_slot)*PI/8.
+			if sin(turn)>.0:
+				var gem=screen(anchor)+Vector2(15.6*cos(turn),15.6*FLOOR_RATIO*sin(turn)).rotated(rake)
+				glow(gem,BLUE,41.,.23+.082*sin(t*4.2))
 	if king and ready:
 		glow(tip_drawn,RUBY,43.,.66*load_up+.15*charge)
 
