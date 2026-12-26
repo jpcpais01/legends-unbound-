@@ -1,6 +1,5 @@
 extends "res://magic.gd"
 const UI=preload("res://interface.gd")
-var bestiary=preload("res://beasts.gd").new()
 func _ready():
 	prepare()
 	prepare_fx()
@@ -30,9 +29,14 @@ func _process(dt):
 	if not calm and shake>0: focus+=Vector2(sin(time*164.),cos(time*215.))*shake
 	position=(center-focus).round()
 	lighting_pass()
-	floor_ink.set_shader_parameter("span",bounds/PAVING.get_size())
-	floor_ink.set_shader_parameter("offset",(WORLD.ORIGIN-position)/PAVING.get_size())
+	var visible_box=Rect2(focus-center,bounds).grow(298)
+	for m in enemies:
+		if m.hp>0. and visible_box.has_point(m.p):bestiary.pose(m,time)
+	for ink in [floor_ink,shadow_layer.material]:
+		ink.set_shader_parameter("span",bounds/PAVING.get_size())
+		ink.set_shader_parameter("offset",(WORLD.ORIGIN-position)/PAVING.get_size())
 	sky_layer.queue_redraw()
+	shadow_layer.queue_redraw()
 	paint_layer.queue_redraw()
 	queue_redraw()
 	overlay.queue_redraw()
@@ -46,7 +50,8 @@ func departing(f):
 	var p=m.p-Vector2(0,27.*high)
 	pool(m.p,c,115.*t,.46*t)
 	if u<.66:
-		bestiary.draw(self,m.kind,p,m.dir,time+m.seed,.0,-1.,t*.36,1.-smoothstep(.0,.63,u),m.room)
+		if not m.has("paint"):bestiary.pose(m,time)
+		bestiary.draw(self,m,light_at(m.p),u)
 	threads(p,c,u*.47,53.,138.,18,.78*t)
 	halo(p-Vector2(0,46),c,78.+u*17.,.46*t)
 
@@ -77,7 +82,10 @@ func _draw():
 		elif s.has("fall"):departing(s.fall)
 		elif s.has("m"):
 			var m=s.m
-			bestiary.draw(self,m.kind,m.p,m.dir,time+m.seed,m.speed,m.phase,m.hit/.34,1.,m.room)
+			# A fresh room can be drawn immediately after its scene opens,
+			# before the first simulation frame builds the visible poses.
+			if not m.has("paint"):bestiary.pose(m,time)
+			bestiary.draw(self,m,light_at(m.p))
 		else:
 			painter.draw(self,hero,face,hero_pose,hurt/.27,light_at(hero))
 	garden_air(view)
@@ -87,7 +95,7 @@ func _draw():
 	ribbon()
 	for m in enemies:
 		if m.hp<=0 or m.p.distance_to(hero)>620 or (m.boss and active[m.room]): continue
-		var p=m.p-Vector2(29,[98,110,177][m.kind]*(1.28 if m.room==4 and m.boss else 1.))
+		var p=m.p-Vector2(29,m.get("top",95)+14.)
 		draw_rect(Rect2(p,Vector2(58,9)),Color("110e1b"))
 		draw_rect(Rect2(p,Vector2(58,9)),Color("6d5943"),false)
 		draw_rect(Rect2(p+Vector2(2,2),Vector2(54*m.hp/m.max,5)),Color("b33339"))

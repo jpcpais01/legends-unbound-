@@ -13,6 +13,7 @@ var etchings={}
 var plates=[]
 var sky_layer:=Node2D.new()
 var paint_layer:=Node2D.new()
+var shadow_layer=preload("res://shadows.gd").new()
 var floor_ink:=ShaderMaterial.new()
 var chord_lengths:=PackedFloat32Array()
 var path_points=PackedVector2Array()
@@ -22,13 +23,18 @@ var path_indices=PackedInt32Array()
 
 func prepare_fx():
 	paper=self
-	sky_layer.z_index=-2
+	sky_layer.z_index=-3
+	shadow_layer.z_index=-2
+	shadow_layer.game=self
 	paint_layer.z_index=-1
 	sky_layer.draw.connect(backdrop.bind(sky_layer))
 	paint_layer.draw.connect(project_lights)
 	floor_ink.shader=preload("res://projection.gdshader")
 	floor_ink.set_shader_parameter("field",preload("res://art/surface.png"))
 	paint_layer.material=floor_ink
+	shadow_layer.material=floor_ink.duplicate()
+	shadow_layer.material.set_shader_parameter("silhouette",true)
+	add_child(shadow_layer)
 	add_child(sky_layer)
 	add_child(paint_layer)
 	chord_lengths.resize(32)
@@ -326,6 +332,7 @@ func project_lights():
 		if f.type=="ring" or f.type=="nova":ground_fx(f)
 	for m in enemies:
 		if m.hp<=0 or not view.has_point(m.p):continue
+		if m.has("paint"):bestiary.shadow(paper,m)
 		pool(m.p,INK,90 if m.boss else 64,.94)
 		telegraph(m)
 	var pose=painter.pose(face,time,gait,locomotion,swing,combo,dash/.173,cast,cast_progress,linking)

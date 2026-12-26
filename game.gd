@@ -105,6 +105,7 @@ var sounds={}
 var music=AudioStreamPlayer.new()
 var click_lock=0.
 var hud
+var bestiary=preload("res://beasts.gd").new()
 var painter=preload("res://hero.gd").new()
 var overlay
 var center=Vector2(640,360)
@@ -828,7 +829,10 @@ func update_enemies(dt):
 		if m.p.distance_to(hero)<49:
 			m.p+=hero.direction_to(m.p)*dt*146.
 		m.p=foe_floor(m,m.p)
-		m.speed=clampf(m.p.distance_to(old)/maxf(.01,dt)/96.,0.,1.)
+		var travel=m.p.distance_to(old)
+		m.speed=clampf(travel/maxf(.004,dt)/96.,0.,1.)
+		m.motion=move_toward(m.get("motion",0.),m.speed,dt*7.)
+		m.stride=fposmod(m.get("stride",m.seed)+travel/(83. if m.boss else 61.),1.)
 		if m.room==4 and m.boss and not m.get("enraged",false) and m.hp<m.max*.48:
 			m.enraged=true
 			note("The hollow king calls his pack")
