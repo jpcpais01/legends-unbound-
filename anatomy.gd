@@ -244,11 +244,10 @@ func shadow(a:Node2D,m,gain:=1.):
 		var size=Vector2(contact[1]*1.7,contact[1]*.65)
 		a.draw_texture_rect(SOFT,Rect2(m.p+contact[0]-size,size*2.),false,Color(color,.88*contact[2]*gain))
 
-func draw(a:Node2D,m,tint:Color,fade:=.0):
+func draw(a:Node2D,m,tint:Color,fade:=.0,yields:=false):
 	var wash=clampf(m.hit/.15,0.,1.)
 	var at=m.p.round()
 	var color=tint+Color(.66,.38,.26,0.)*wash
-	var yields=m.boss and fade==.0 and m.room==a.region and a.tells.sheltered
 	var foreground=m.p.y>=a.hero.y and absf(m.p.x-a.hero.x)<248. and m.p.y-a.hero.y<383.
 	for cell in m.paint:
 		var r=cell[2]

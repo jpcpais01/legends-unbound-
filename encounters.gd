@@ -50,6 +50,7 @@ func create(i:int,kind:int,delta:Vector2,chief:bool):
 	var dir=p.direction_to(a.centers[i]) if delta!=Vector2.ZERO else Vector2.LEFT
 	var m={"room":i,"kind":kind,"p":p,"home":p,"hp":h,"max":h,"boss":chief,"dir":dir,
 		"waypoint":p,"routing":.0,"glance":.0,
+		"flank_goal":Vector2.ZERO,"bypass":.0,"drill":.0,"flank":1. if serial%2 else -1.,
 		"id":serial,"phase":-1.,"target":p,"wait":.52+fposmod(serial*.31,.86),
 		"hit":0.,"speed":0.,"seed":serial*1.732,"push":Vector2.ZERO,"cycle":0,
 		"stun":0.,"pattern":0,"stride":fposmod(serial*.367,1.),"motion":.0,
@@ -237,6 +238,77 @@ func route(m,dt:float,distance:float,pattern:int)->bool:
 	m.routing=minf(.93,.14+m.p.distance_to(point)/118.)
 	return true
 
+# The spear's point and a caster's muzzle must both have room. Check
+# on the ground plane, before telegraphing, never retarget a locked blow.
+func screened_by(m,p:Vector2):
+	var to=(a.hero-p)*DIRECT
+	var span=to.length()
+	if span<52.:return null
+	var axis=to/span
+	var best=span-21.
+	var front=null
+	for other in a.enemies:
+		if other.room!=m.room or other.hp<=.0 or other.arrival>.0 or is_same(m,other):continue
+		if other.phase>.43 and other.phase<.65 and other.pattern==DIVE:continue
+		var b=(other.p-p)*DIRECT
+		var reach=b.dot(axis)
+		if reach<=12. or reach>=best:continue
+		var width=BODY[other.kind]+(6. if m.kind==CASTER else 13.)
+		if absf(b.cross(axis))>=width:continue
+		front=other
+		best=reach
+	return front
+
+func outflank(m,dt:float,distance:float,pattern:int)->bool:
+	m.drill=maxf(.0,m.drill-dt)
+	m.bypass=maxf(.0,m.bypass-dt)
+	if distance>reach(m,pattern)+177. or m.routing>.0:
+		m.bypass=.0
+		return false
+	if m.bypass>.0 and m.p.distance_squared_to(m.flank_goal)>13.*13.:return true
+	m.bypass=.0
+	# Outside striking distance we can reuse the previous free lane briefly.
+	if m.drill>.0 and (m.wait>.0 or distance>reach(m,pattern)):return false
+	m.drill=.137
+	var b=screened_by(m,m.p)
+	if b==null:return false
+	var offset=(b.p-m.p)*DIRECT
+	var length=offset.length()
+	var axis=offset/length
+	var room=BODY[b.kind]+BODY[m.kind]+14.
+	var lean=asin(clampf(room/length,.0,.986))
+	var stride=clampf(sqrt(maxf(.0,length*length-room*room))+44.,99.,211.)
+	var best=-INF
+	var bearing=m.flank
+	var target=m.p
+	# Work round the tangent of the foremost ally. Prefer the same side
+	# over several steps, but allow a switch at a balustrade or pillar.
+	for signum in [m.flank,-m.flank]:
+		for more in [.0,.49,1.08]:
+			var course=axis.rotated(signum*(lean+more))
+			var candidate=a.vows.fence(m.room,m.p,course*FLAT,stride)
+			var travel=a.ground_distance(m.p,candidate)
+			if travel<33.:continue
+			var reach_hero=a.ground_distance(candidate,a.hero)
+			var clear=screened_by(m,candidate)==null and a.visible_line(candidate,a.hero)
+			var score=(124. if clear else .0)-reach_hero*.63+travel*.41-more*29.
+			if signum==m.flank:score+=31.
+			if reach_hero<space(m):score-=77.
+			if score>best:
+				best=score
+				target=candidate
+				bearing=signum
+			if clear and travel>=stride*.91:break
+	if best==-INF:
+		# A completely boxed-in attacker yields and tries the other side.
+		m.wait=maxf(.16,m.wait)
+		m.flank=-m.flank
+		return true
+	m.flank_goal=target
+	m.flank=bearing
+	m.bypass=minf(.521,.079+a.ground_distance(m.p,target)/192.)
+	return true
+
 func lock_lane(m):
 	var d=a.ground_distance(m.p,a.hero)
 	m.start=m.p
@@ -284,6 +356,7 @@ func roots(m):
 
 func commit(m):
 	m.pattern=kind_of(m)
+	m.bypass=.0
 	m.routing=.0
 	m.glance=.0
 	m.retrace=false
@@ -491,7 +564,7 @@ func turn(m,dir:Vector2,dt:float,rate:float):
 	else:m.dir=m.dir.rotated(clampf(m.dir.angle_to(dir),-dt*rate,dt*rate)).normalized()
 
 func footwork(m,distance:float,pattern:int,dt:float):
-	var heading=m.p.direction_to(a.hero)
+	var heading=((a.hero-m.p)*DIRECT).normalized()
 	var zone=reach(m,pattern)
 	var side=1. if m.id%2 else -1.
 	var flow=heading
@@ -514,14 +587,16 @@ func footwork(m,distance:float,pattern:int,dt:float):
 	elif distance<minf(120.,zone*.58):
 		flow=heading.orthogonal()*side*(.35+.15*angle)
 		if distance<63.:flow-=heading*.32
-	if m.routing>0.:
-		flow=m.p.direction_to(m.waypoint)
-		speed=maxf(speed,144.)
-		heading=flow.lerp(heading,.29).normalized()
+	if m.routing>0. or m.bypass>.0:
+		var passing=m.routing<=.0
+		var mark=m.flank_goal if passing else m.waypoint
+		flow=((mark-m.p)*DIRECT).normalized()
+		speed=maxf(speed,162. if passing else 158.)
+		heading=flow.lerp(heading,.44 if passing else .29).normalized()
 	if m.stun>.0 or m.recovery>.0:flow=Vector2.ZERO
-	turn(m,heading,dt,7.36 if m.boss else 10.1)
+	turn(m,heading*FLAT,dt,7.36 if m.boss else 10.1)
 	m.speed_vec=m.speed_vec.move_toward(flow.limit_length(1.)*speed,dt*719.)
-	var step=dt*m.speed_vec
+	var step=dt*m.speed_vec*FLAT
 	m.p+=a.glide(m.p,step,a.solids(m.p))
 
 func patrol(m,dt):
@@ -607,7 +682,7 @@ func enter(m):
 	if m.boss and m.room!=0:m.wait=.59
 
 func motion(m,old:Vector2,dt:float):
-	var travel:float=m.p.distance_to(old)
+	var travel:float=a.ground_distance(m.p,old)
 	m.speed=clampf(travel/maxf(.004,dt)/108.,0.,1.)
 	m.motion=move_toward(m.motion,m.speed,dt*7.)
 	m.stride=fposmod(m.stride+travel/(88. if m.boss else 62.),1.)
@@ -731,6 +806,7 @@ func tick(dt:float):
 			var pattern=kind_of(m)
 			var ready=m.wait<=.0 and m.stun<=.0 and next_windup<=.0 and preparing<2
 			var circling=route(m,dt,distance,pattern)
+			if not circling and not m.boss:circling=outflank(m,dt,distance,pattern)
 			if not circling and ready and distance<=375. and a.vows.eligible(m):
 				a.vows.begin(m)
 				next_windup=.624
