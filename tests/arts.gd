@@ -1,0 +1,81 @@
+extends SceneTree
+
+var a
+func _initialize():
+	if OS.get_environment("STARFALL_TEST")!="1":
+		quit(1)
+		return
+	run.call_deferred()
+
+func run():
+	a=load("res://Starfall.tscn").instantiate()
+	root.add_child(a)
+	a.set_process(false)
+	a.muted=true
+	for box in a.etchings.values():
+		assert(Rect2(Vector2.ZERO,a.RUNES.get_size()).encloses(box))
+	for k in [2,3]:
+		for i in 16:
+			a.restart()
+			a.enemies.clear()
+			a.face=Vector2.from_angle(PI*i/8.)
+			assert(a.action(k))
+			assert(a.action(1))
+			assert(is_equal_approx(a.energy,100.-a.COST[1]))
+			assert(a.cooldown[k]==0. and not a.cast)
+			assert(a.shots.is_empty() and a.bursts.is_empty())
+			a.restart()
+			a.enemies.clear()
+			a.face=Vector2.from_angle(PI*i/8.)
+			a.started=true
+			assert(a.action(k))
+			var step=a.CAST_RELEASE[k]*a.CAST_TIME[k]/6.
+			for j in 5:a.update_hero(step)
+			assert(a.shots.is_empty() and a.bursts.is_empty())
+			a.update_hero(step+.0001)
+			var origin=a.hero+a.painter.cast_tip(a.face,k,a.CAST_RELEASE[k])
+			if k==2:
+				assert(a.shots.size()==5)
+				for s in a.shots:assert((s.p-Vector2(0,42)).is_equal_approx(origin))
+			else:
+				assert(a.bursts.size()==1)
+				assert(a.bursts[0].p.is_equal_approx(origin))
+			var charge=a.energy
+			assert(a.action(1))
+			assert(is_equal_approx(a.energy,charge-a.COST[1]))
+			assert(a.cooldown[k]>0.)
+	# Both axes of the moving front must agree with the floor glyph.
+	for hz in [24.,60.,120.]:
+		a.restart()
+		a.enemies.clear()
+		a.active[0]=true
+		a.bursts.append({"p":Vector2.ZERO,"t":0.,"struck":[]})
+		for d in [Vector2.RIGHT,Vector2.DOWN*a.FLOOR_Y]:
+			for r in [82.,242.,a.SUN_RADIUS-.1,a.SUN_RADIUS+.1]:
+				a.spawn(0,0,d*r)
+				a.enemies[-1].hp=4000.
+		var age=0.
+		var wave=a.bursts[0]
+		while not a.bursts.is_empty():
+			var n=0
+			age+=1./hz
+			a.update_bursts(1./hz)
+			for m in a.enemies:
+				var touched=a.ground_distance(m.p,Vector2.ZERO)<=a.sun_radius(age)
+				if touched:n+=1
+				assert((m.hp<4000.)==touched)
+			assert(n==wave.struck.size())
+		assert(wave.struck.size()==6)
+	# At the threshold the arch must have had time to part before victory.
+	a.cleared.fill(true)
+	a.hero=a.exit_point()
+	a.portal_time=0.
+	a.check_rooms()
+	assert(a.panel=="")
+	a.portal_time=1.5
+	a.check_rooms()
+	assert(a.panel=="victory")
+	print("Blade emission, cancelled spells, projected pulses and the open arch passed.")
+	a.queue_free()
+	await create_timer(.25).timeout
+	quit()

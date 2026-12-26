@@ -7,6 +7,11 @@ const TITLES = ["The Broken Stair","Orchid Vault","The Ember Choir","The Crossin
 const HUES = [Color("81ffff"),Color("c57cff"),Color("ffbb57"),Color("a7f3ff"),Color("ff7cce"),Color("7bffe2")]
 const DUR = [.35,.36,1.65,5.,.85]
 const COST = [0.,12.,23.,45.,0.]
+# World distances are measured on the paving, with the same vertical
+# foreshortening for the damage test, warning and aftershock.
+const FLOOR_Y := .695
+const SUN_RADIUS := 310.
+const SUN_RISE := .197
 const RED = Color("ff505d")
 const GOLD = Color("ffcc78")
 const AQUA = Color("67f9ff")
@@ -24,6 +29,8 @@ var effects=[]
 var shots=[]
 var items=[]
 var remains=[]
+var bursts=[]
+var portal_time=0.
 var active=[false,false,false,false,false,false]
 var cleared=[false,false,false,false,false,false]
 var seen=[true,false,false,false,false,false]
@@ -284,14 +291,16 @@ func restart():
 	items.clear()
 	shots.clear()
 	effects.clear()
+	bursts.clear()
+	portal_time=2. if cleared[4] else 0.
 	active.fill(false)
 	cooldown.fill(0.)
 	if not cleared[0]:
 		active[0]=true
 		spawn(0,2,Vector2(165,-24),true)
-		spawn(0,0,Vector2(285,55))
+		spawn(0,0,Vector2(265,41))
 		spawn(0,1,Vector2(187,121))
-		drop(snap_floor(Vector2(312,121)),0,false)
+		drop(snap_floor(Vector2(332,116)),0,false)
 	for i in [1,2,3,4]:
 		if cleared[i]: continue
 		spawn(i,2,Vector2(0,-68),true)
@@ -309,21 +318,60 @@ func maximum(): return 480.+(level-1)*60.
 func note(s):
 	notice=s
 	message_time=2.1
+func ground_distance(a:Vector2,b:Vector2)->float:
+	var offset=a-b
+	offset.y/=FLOOR_Y
+	return offset.length()
+
 func pop(p,c,n):
-	effects.append({"type":"text","p":p,"v":Vector2(randf_range(-18.,18.),-64.),"t":0.,"len":.72,"c":c,"val":n})
+	# Send new numbers across the shoulder of an older one without
+	# moving a message already being read.
+	var side=-1. if p.x<hero.x else 1.
+	var width=clampf(n.length()*5.,21.,75.)
+	for i in 4:
+		var collision=false
+		for e in effects:
+			if e.type!="text" or e.t>e.len-.16:continue
+			if absf(e.p.x-p.x)>width+e.width or absf(e.p.y-p.y)>23.:continue
+			p+=Vector2(side*(width+6.),-19.)
+			collision=true
+			break
+		if not collision:break
+	var data={"type":"text","p":p,"v":Vector2(side*17.,-58.),"t":0.,"len":.74,"c":c,"val":n,"width":width}
+	effects.append(data)
+	return data
+
 func ring_fx(p,c,size,seconds=.44):
-	effects.append({"type":"ring","p":p,"v":Vector2.ZERO,"t":0.,"len":seconds,"c":c,"val":size})
-func sparks(p,c,count,power=1.):
+	effects.append({"type":"ring","p":p,"t":0.,"len":seconds,"c":c,"val":size})
+
+func sparks(p,c,count,power=1.,axis=Vector2.ZERO):
+	var directed=axis!=Vector2.ZERO
 	for i in count:
-		var v=Vector2.from_angle(randf()*TAU)*randf_range(65.,330.)*power
-		effects.append({"type":"spark","p":p,"v":v,"t":0.,"len":randf_range(.15,.43),"c":IVORY if i%4==0 else c,"val":randf_range(1.,3.)})
-func drop(p,k,thrown=true):
-	items.append({"p":p,"k":k,"t":0. if thrown else 1.,"phase":randf()*TAU})
+		var v:Vector2
+		if directed and i%3!=0:
+			v=axis.rotated(randf_range(-.84,.84))*randf_range(198.,706.)*power
+		else:
+			v=Vector2.from_angle(randf()*TAU)*randf_range(92.,483.)*power
+		v.y-=78.
+		effects.append({"type":"spark","p":p,"v":v,"t":0.,"len":randf_range(.19,.51),
+			"c":IVORY if i%4==0 else c,"val":randf_range(1.,3.2)})
+
+func drop(p,k,thrown=true,origin=null):
+	var src=origin if origin!=null else p
+	items.append({"p":p,"k":k,"t":0. if thrown else 1.,"phase":randf()*TAU,"source":src})
+
 func kill(m):
 	kills+=1
-	sparks(m.p-Vector2(0,37),MAUVE,21)
-	drop(snap_floor(m.p+Vector2(11,14)),0)
-	if m.boss or kills%5==0: drop(snap_floor(m.p+Vector2(-40,33)),1)
+	var release=m.p-Vector2(0,51 if m.boss else 33)
+	sparks(release,MAUVE,23 if m.boss else 12,1.3 if m.boss else .83)
+	# Throw the prizes out of the creature's heart and land them on solid
+	# ground, away from the edge and from other rewards.
+	var side=1. if m.p.x>=hero.x else -1.
+	var where=snap_floor(clear_bases(m.p+Vector2(48.*side,26.)))
+	drop(where,0,true,release)
+	if m.boss or kills%5==0:
+		drop(snap_floor(clear_bases(m.p+Vector2(-53.*side,33.))),1,true,release)
+	effects.append({"type":"fall","p":m.p,"t":0.,"len":.78 if m.boss else .50,"m":m})
 	xp+=32 if m.boss else 18
 	if xp>=75:
 		xp-=75
@@ -332,24 +380,40 @@ func kill(m):
 		pop(hero-Vector2(0,110),GOLD,"LEVEL "+str(level))
 		ring_fx(hero,GOLD,155.)
 		sound("level")
+
 func strike(m,amount,dir,c,force=1.,crit=false,blade=false):
-	if m.hp<=0.: return
+	if m.hp<=0.:return
 	var dmg=roundi(amount*(1.+.11*(level-1)+loot_count*.021)*(1.65 if crit else 1.))
 	m.hp-=dmg
 	m.hit=.15
 	m.push+=dir*force*(57. if m.boss else 185.)
-	if m.phase<0. and not m.boss: m.stun=.135
-	var p=m.p-Vector2(0,53 if m.kind==2 else 39)
+	if m.phase<0. and not m.boss:m.stun=.135
+	var p=m.p-Vector2(0,65 if m.boss else 39)
 	var impact=p
+	var tangent=dir.orthogonal()
 	if blade:
 		var hand=hero+painter.edge(face,swing,combo)
 		var point=hero+painter.tip(face,swing,combo)
 		var contact=Geometry2D.get_closest_point_to_segment(p,hand,point)
-		impact=p+(contact-p).limit_length(39. if m.boss else 26.)
-	sparks(impact,c,13 if crit else 8)
-	pop(p-Vector2(0,73 if m.kind==2 else 51),GOLD if crit else IVORY,("CRIT " if crit else "")+str(dmg))
-	effects.append({"type":"flash","p":impact,"t":0.,"len":.165,"c":c,"val":1.55 if crit else 1.})
-	if m.hp<=0: kill(m)
+		impact=p+(contact-p).limit_length(48. if m.boss else 26.)
+		var vector=point-hero-painter.tip(face,maxf(.0,swing-.039),combo)
+		if vector.length_squared()>4.:tangent=vector.normalized()
+	var last=m.get("last_number",null)
+	var combine=not blade and last and last.t<.133 and last.c==c and not crit
+	if combine:
+		last.damage+=dmg
+		last.val=str(last.damage)
+		if m.hp<=0:kill(m)
+		return
+	var angle=tangent.angle()
+	sparks(impact,GOLD if blade else c,17 if crit else 11,1.22 if crit else 1.,tangent)
+	var value=pop(p-Vector2(0,65 if m.boss else 58),GOLD if crit else (IVORY if blade else c),("CRIT " if crit else "")+str(dmg))
+	value.damage=dmg
+	m.last_number=value
+	m.last_impact=impact
+	effects.append({"type":"flash","p":impact,"t":0.,"len":.162,"c":c,"val":1.31 if crit else .94,"angle":angle})
+	if m.hp<=0:kill(m)
+
 func nearest(reach):
 	var target=null
 	var score=reach*1.25
@@ -470,7 +534,11 @@ func launch_cut():
 	if swing>.1:record_edge(swing,hero)
 
 func record_edge(phase,at):
-	blade_path.append([at+painter.tip(face,phase,combo),at+painter.edge(face,phase,combo),phase])
+	var key=painter._hit(phase,combo)
+	var sample=[at+painter.tip(face,phase,combo),at+painter.edge(face,phase,combo),phase,key]
+	if blade_path and blade_path[-1][3]==key:
+		blade_path[-1]=sample
+	else:blade_path.append(sample)
 
 func action(k):
 	if cooldown[k]>.001 or dash>0.:return false
@@ -536,14 +604,26 @@ func release_spell():
 		sound("bolt")
 	else:
 		sound("burst")
-		ring_fx(source,GOLD,294.,.62)
-		ring_fx(source,AQUA,262.,.49)
-		sparks(source-Vector2(0,8),GOLD,33,1.6)
-		shake=5.8
-		for m in enemies:
-			if m.hp>0 and active[m.room] and m.p.distance_to(source)<310.:
-				strike(m,495.,source.direction_to(m.p),GOLD,2.1,true)
+		bursts.append({"p":source,"t":0.,"struck":[]})
+		effects.append({"type":"nova","p":source,"t":0.,"len":.79})
+		sparks(source-Vector2(0,8),GOLD,33,1.68)
+		shake=4.8
 
+func sun_radius(age:float)->float:
+	return SUN_RADIUS*(1.-pow(1.-clampf(age/SUN_RISE,0.,1.),2.))
+
+func update_bursts(dt):
+	for i in range(bursts.size()-1,-1,-1):
+		var pulse=bursts[i]
+		pulse.t+=dt
+		var radius=sun_radius(pulse.t)
+		for m in enemies:
+			if m.hp<=0 or not active[m.room] or pulse.struck.has(m):continue
+			if ground_distance(pulse.p,m.p)>radius:continue
+			pulse.struck.append(m)
+			effects.append({"type":"pillar","p":m.p,"t":0.,"len":.47})
+			strike(m,495.,pulse.p.direction_to(m.p),GOLD,2.1,true)
+		if pulse.t>=SUN_RISE:bursts.remove_at(i)
 
 func damage(amount):
 	if hero_hp<=0: return
@@ -671,13 +751,14 @@ func begin_hit(m):
 			if floors[m.room].has_point(grid(q)): m.thorns.append(q)
 	sound("boss" if m.boss and m.pattern==2 else "enemy",-7.,.84 if m.boss else 1.18)
 
+const THORN_RADIUS:=75.
 func monster_contact(m):
 	var damage_points=(41+m.room*6+18*int(m.boss))*(1.+ascension*.2)
 	if m.pattern==3:
 		for q in m.thorns:
-			if hero.distance_to(q)<62.: damage(damage_points)
+			if ground_distance(hero,q)<THORN_RADIUS:damage(damage_points)
 			effects.append({"type":"thorn","p":q,"t":0.,"len":.67,"val":m.room,"c":HUES[m.room]})
-			ring_fx(q,RED,56.,.33)
+			ring_fx(q,RED,THORN_RADIUS,.33)
 			sparks(q-Vector2(0,30),HUES[m.room],7)
 		sound("burst",-8.,.76)
 	elif m.pattern==1:
@@ -687,7 +768,7 @@ func monster_contact(m):
 		sound("bolt",-10.,.68)
 	else:
 		var size=blast_radius(m)
-		if hero.distance_to(m.target)<size+10.:
+		if ground_distance(hero,m.target)<size:
 			damage(damage_points)
 		ring_fx(m.target,RED,size,.3)
 		sparks(m.target,RED,13)
@@ -696,7 +777,7 @@ func monster_contact(m):
 				shots.append({"p":m.p,"v":Vector2.from_angle(i*TAU/12.+m.seed+m.cycle)*228.,"len":2.4,"foe":true,"id":m.room})
 		sound("hit",-9.,.76)
 func blast_radius(m):
-	return 174. if m.pattern==2 else (97. if m.boss else 61.)
+	return 198. if m.pattern==2 else (115. if m.boss else 75.)
 func foe_floor(m,q):
 	var r=floors[m.room]
 	return plane(grid(clear_bases(q)).clamp(r.position,r.end))
@@ -780,7 +861,10 @@ func pickup(dt):
 	for i in range(items.size()-1,-1,-1):
 		var item=items[i]
 		item.t+=dt
-		if item.t<.51 or not started: continue
+		if item.t>=.51 and item.t-dt<.51:
+			ring_fx(item.p,[MAUVE,RED,AQUA][item.k],43.,.32)
+			sparks(item.p-Vector2(0,7),[MAUVE,RED,AQUA][item.k],6,.48,Vector2.UP)
+		if item.t<.59 or not started:continue
 		if item.p.distance_to(hero)>148: continue
 		if item.k==1 and potions>=6: continue
 		item.p=item.p.move_toward(hero,dt*450.)
@@ -832,7 +916,7 @@ func check_rooms():
 		note(["The paths awaken","Moon seal restored","Sun seal restored","The stair stands open" if cleared[1] and cleared[2] else "Crossing secured","Enter the starlit arch"][i])
 		if i in [1,2]: set_panel("boon")
 		else: save()
-	if cleared[4] and hero.distance_to(exit_point())<43: win()
+	if cleared[4] and portal_time>=1.37 and hero.distance_to(exit_point())<43:win()
 func exit_point(): return centers[4]+Vector2(0,-273)
 func quest():
 	if not cleared[0]: return "Defeat the Bramble-Terror"
@@ -865,8 +949,8 @@ func fx_tick(dt):
 		if f.has("v"):
 			f.p+=f.v*dt
 			if f.type=="spark":
-				f.v*=exp(-dt*6.)
-				f.v.y+=dt*175.
+				f.v*=exp(-dt*4.83)
+				f.v.y+=dt*384.
 func play_tick(dt):
 	if panel!="": return
 	time+=dt
@@ -879,6 +963,8 @@ func play_tick(dt):
 	update_hero(dt)
 	if started:
 		run_time+=dt
+		if cleared[4]:portal_time+=dt
+		update_bursts(dt)
 		check_rooms()
 		if panel!="": return
 		update_enemies(dt)

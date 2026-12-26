@@ -34,19 +34,40 @@ var free_stair=0.
 var free_bridge=0.
 var illuminated=[0.,0.,0.,0.,0.,0.]
 
+var paper:Node2D
+var bounce_points: Array[Vector2]=[]
+var bounce_materials: Array[Color]=[]
+var bounce_radii: Array[float]=[]
+
+func bounce(at:Vector2,c:Color,radius:float,gain:float):
+	if gain<.006:return
+	bounce_points.append(at)
+	bounce_materials.append(Color(c.r*gain,c.g*gain,c.b*gain,0.))
+	bounce_radii.append(1./(radius*radius))
+
+func reflected(p:Vector2,tint:Color)->Color:
+	var contribution=Color(0,0,0,0)
+	for i in bounce_points.size():
+		var s=1.-bounce_points[i].distance_squared_to(p)*bounce_radii[i]
+		if s>0.:contribution+=bounce_materials[i]*(s*s)
+	# Compress several overlapping hits to retain the contour ink.
+	var maximum=maxf(contribution.r,maxf(contribution.b,contribution.g))
+	return tint+contribution/(1.+maximum*1.35)
+
+
 func halo(p,c,r,gain=.45):
-	draw_texture_rect(SOFT,Rect2(p-Vector2.ONE*r,Vector2.ONE*2.*r),false,Color(c,gain))
+	paper.draw_texture_rect(SOFT,Rect2(p-Vector2.ONE*r,Vector2.ONE*2.*r),false,Color(c,gain))
 func pool(p,c,r,gain=.45):
 	var size=Vector2(r,r*.43)
-	draw_texture_rect(SOFT,Rect2(p-size,size*2.),false,Color(c,gain))
+	paper.draw_texture_rect(SOFT,Rect2(p-size,size*2.),false,Color(c,gain))
 func flare(p,c,r,angle=0.,gain=1.):
-	draw_set_transform(p,angle)
-	draw_texture_rect(FLARE,Rect2(-r,-r,2*r,2*r),false,Color(c,gain))
-	draw_set_transform(Vector2.ZERO)
+	paper.draw_set_transform(p,angle)
+	paper.draw_texture_rect(FLARE,Rect2(-r,-r,2*r,2*r),false,Color(c,gain))
+	paper.draw_set_transform(Vector2.ZERO)
 func txt(p,s,size,c,font=BODY):
 	var x=p.x-font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x*.5
 	var at=Vector2(x,p.y).round()
-	draw_string_outline(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,5,Color("090718e8"))
+	draw_string_outline(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,5,Color(Color("090718"),.91*c.a))
 	draw_string(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,c)
 
 func restart():
@@ -111,20 +132,21 @@ func light_at(p:Vector2)->Color:
 	var a=lightmap.get_pixelv(ij).lerp(lightmap.get_pixelv(ij+Vector2i.RIGHT),f.x)
 	var b=lightmap.get_pixelv(ij+Vector2i.DOWN).lerp(lightmap.get_pixelv(ij+Vector2i.ONE),f.x)
 	var c=a.lerp(b,f.y)
-	return Color(c.r*1.51+.26,c.g*1.51+.26,c.b*1.51+.23)
+	return reflected(p,Color(c.r*1.51+.26,c.g*1.51+.26,c.b*1.51+.23))
 
-func backdrop():
+func backdrop(layer:Node2D):
+	paper=layer
 	var sky=VOID.get_size()
 	var span=sky*maxf(1.,maxf((bounds.x+340.)/sky.x,(bounds.y+240.)/sky.y))
 	var drift=((focus-Vector2(160,-600))*.074).clamp((bounds-span)*.5,(span-bounds)*.5)
 	var dawn=illuminated[4]
 	var shade=Color(.95,.90,1.).lerp(Color(1.71,1.26,1.33),dawn)
-	draw_texture_rect(VOID,Rect2((focus-drift-span*.5).round(),span.ceil()),false,shade)
+	paper.draw_texture_rect(VOID,Rect2((focus-drift-span*.5).round(),span.ceil()),false,shade)
 	for i in 112:
 		var g=glimmers[i]
 		var point=focus-center+Vector2(fposmod(g.x*bounds.x-focus.x*.19,bounds.x),fposmod(g.y*bounds.y-focus.y*.19,bounds.y))
 		var v=.55+.45*sin(i+time*2.7)
-		draw_rect(Rect2(point.round(),Vector2.ONE*1.56),Color(.76,.83,1.,v))
+		paper.draw_rect(Rect2(point.round(),Vector2.ONE*1.56),Color(.76,.83,1.,v))
 		if i%14==0: flare(point,AQUA,10.,0.,v*.8)
 	# Trailing particles are short enough to stay wholly offscreen at wrap.
 	for j in 3:
@@ -135,7 +157,7 @@ func backdrop():
 		var meteor=focus+origin+d*u
 		var alpha=sin(PI*u)
 		for a in 8:
-			draw_line(meteor-d*.007*a,meteor-d*.007*(a+1),Color("8da5ff",alpha*(8-a)*.084),1.6)
+			paper.draw_line(meteor-d*.007*a,meteor-d*.007*(a+1),Color("8da5ff",alpha*(8-a)*.084),1.6)
 		flare(meteor,IVORY,17.,.46,alpha)
 	# Silhouettes have fixed world positions on different depth planes.
 	# Nothing tiles, and the mist always fades before the edge of its texture.
@@ -147,12 +169,15 @@ func backdrop():
 		var area=Rect2((at-.5*size).round(),size.round())
 		if not view.intersects(area): continue
 		halo(at-Vector2(0,91),Color("9480ef"),size.x*.52,.14)
-		draw_texture_rect(DISTANT[i%3],area,false,Color(.86,.95,1.,.55+b.w*.73))
+		paper.draw_texture_rect(DISTANT[i%3],area,false,Color(.86,.95,1.,.55+b.w*.73))
 	var mist=Color(.54,.56,.83).lerp(Color(.97,.64,.76),illuminated[2]*.43+dawn*.53)
 	for i in 11:
 		var u=fposmod(i*.6673+time*.008,1.)
 		var corner=focus+Vector2(u*bounds.x*1.62-center.x*1.62,(fposmod(i*.381,1.)-.5)*bounds.y*1.4+sin(time*.36+i)*78)
-		draw_texture_rect(HAZE,Rect2(corner-Vector2(321,161),Vector2(642,322)),false,Color(mist,.31*sin(u*PI)))
+		paper.draw_texture_rect(HAZE,Rect2(corner-Vector2(321,161),Vector2(642,322)),false,Color(mist,.31*sin(u*PI)))
+
+	paper.draw_texture(PAVING,-WORLD.ORIGIN,Color(.953,.971,.993))
+	paper=self
 
 func place_props(stack,view):
 	var fringe=view.grow(108.)
@@ -266,6 +291,7 @@ func set_piece(s):
 	elif s.key=="crown":
 		gateway(s)
 		tint=Color(.87,.86,.97)
+	tint=reflected(p-Vector2(0,minf(64.,s.size.y*.23)),tint)
 	var large=s.key in ["wisteria","sanctuary","standard"]
 	if large or not actors.is_empty():
 		cutaway(s,tint,actors,wind)
@@ -383,4 +409,3 @@ func garden_air(view):
 		draw_set_transform(at,angle,Vector2(z,z))
 		draw_texture_rect_region(WINGS,Rect2(-36,-36,72,72),Rect2(key*72,n[2]*72,72,72))
 		draw_set_transform(Vector2.ZERO)
-
