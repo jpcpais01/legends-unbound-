@@ -7,7 +7,6 @@ const FLARE=preload("res://art/lightning.png")
 const BODY=preload("res://fonts/barlowcondensed.ttf")
 const SERIF=preload("res://fonts/cinzel.ttf")
 const UI=preload("res://interface.gd")
-var painter=preload("res://hero.gd").new()
 var bestiary=preload("res://beasts.gd").new()
 var scenery=[]
 var visible_scenery=[]
@@ -16,7 +15,7 @@ var timbers={}
 var focus=Vector2.ZERO
 var plates=[]
 var indices=PackedInt32Array()
-const GLOWS={"reactor":[-37,-132,"ffbf56",118],"amber":[0,-61,"ffac40",83],"purple":[0,-48,"e14bff",74],"mint":[0,-25,"1affe0",71],"gate":[0,-104,"d467ff",152],"shroom":[0,-127,"ff8953",111],"cap":[10,-84,"ffc54d",78],"lamp":[0,-100,"6bfdef",70]}
+const GLOWS={"moon":[-1,-165,"dd78ff",103],"reactor":[-37,-132,"ffbf56",118],"amber":[0,-61,"ffac40",83],"purple":[0,-48,"e14bff",74],"mint":[0,-25,"1affe0",71],"gate":[0,-104,"d467ff",152],"shroom":[0,-127,"ff8953",111],"cap":[10,-84,"ffc54d",78],"lamp":[0,-100,"6bfdef",70]}
 func _ready():
 	prepare()
 	for q in range(0,68,2):
@@ -27,7 +26,7 @@ func _ready():
 	overlay.a=self
 	front.add_child(overlay)
 	hud=overlay.dock
-	for k in ["roots","shroom","reactor","mint","purple","gate","pillar","amber","cap","lamp"]:
+	for k in ["moon","roots","shroom","reactor","mint","purple","gate","pillar","amber","cap","lamp"]:
 		timbers[k]=load("res://art/decor_"+k+".png")
 	dress()
 	get_viewport().size_changed.connect(resized)
@@ -38,6 +37,10 @@ func resized():
 func prop(key,p,s=1.,flip=false):
 	var tex=timbers[key]
 	var size=tex.get_size()*s
+	var shape={"reactor":Vector2(124,52),"pillar":Vector2(42,21),"shroom":Vector2(26,15),"moon":Vector2(91,37),"lamp":Vector2(28,15)}
+	if shape.has(key):
+		var radius=shape[key]*s
+		obstacles.append([p-Vector2(0,radius.y*.78),radius])
 	scenery.append({"z":p.y,"key":key,"p":p,"size":size,"flip":flip,"tex":tex,"s":s,"rect":Rect2(p-Vector2(size.x/2,size.y),size)})
 func cluster(i,x,y,name,s=1.,rev=false):
 	var p=centers[i]+Vector2(x,y)
@@ -54,61 +57,57 @@ func cluster(i,x,y,name,s=1.,rev=false):
 	if name=="gate":
 		for signum in [-1,1]:
 			prop("purple",p+Vector2(112*signum,8)*s,.75*s,rev)
-			prop("mint",p+Vector2(147*signum,2)*s,.74*s,rev)
+			prop("mint",p+Vector2(146*signum,7)*s,.74*s,rev)
 func dress():
-	# First island: the two bridges frame the star engine and the garden.
-	cluster(0,338,-25,"reactor",1.0)
-	cluster(0,481,13,"pillar",1.35)
-	cluster(0,539,16,"lamp",.92)
-	cluster(0,-487,-7,"shroom",1.16)
-	cluster(0,-400,-51,"cap",.92)
-	cluster(0,-466,48,"mint",1.)
-	cluster(0,-183,-177,"pillar",1.23)
-	cluster(0,-122,-201,"purple",1.02)
-	cluster(0,-47,-224,"mint",1.16)
-	cluster(0,36,-220,"cap",1.02)
-	cluster(0,145,-196,"purple",.81)
-	cluster(0,-493,-236,"gate",1.07)
-	cluster(0,-391,-265,"shroom",.86)
-	cluster(0,-609,-211,"cap",1.15)
-	cluster(0,-547,240,"shroom",1.26)
-	cluster(0,-427,269,"cap",.89,true)
-	cluster(0,-246,147,"purple",.83)
-	cluster(0,-170,206,"mint",.93)
-	cluster(0,96,238,"pillar",.68,true)
-	cluster(0,176,208,"cap",1.05,true)
-	cluster(0,264,172,"mint",.82)
-	cluster(0,416,88,"cap",.85)
-	# Far courts have their own skyline, repeated colors and landmarks.
-	for i in [1,2,3,4,5]:
-		var radius=ISLES[i].z
-		var palette=["","purple","amber","mint","purple","shroom"][i]
-		for side in [-1,1]:
-			var x=radius*1.65*side
-			cluster(i,x,8,"pillar" if i in [2,3,4] else "shroom",1.12,side>0)
-			cluster(i,x*.91,-28,palette,.93,side>0)
-			cluster(i,x*.84,48,"cap" if i%2==0 else "mint",.86,side<0)
-			cluster(i,x*.33,-radius*.55,"lamp" if i!=5 else "cap",.82,side<0)
-			cluster(i,x*.25,radius*.72,palette,.71,side<0)
-			cluster(i,x*.37,radius*.59,"mint",.84)
-			cluster(i,x*.51,-radius*.39,"cap" if i in [1,5] else "pillar",.87)
-			if i==4:
-				cluster(i,x*.55,-radius*.40,"reactor",1.2,side>0)
-				cluster(i,x*.27,-radius*.66,"pillar",1.58)
-				cluster(i,x*.71,radius*.23,"lamp",.98)
-		cluster(i,0,-radius*.683,["","gate","reactor","pillar","gate","shroom"][i],1.33 if i!=4 else 1.58)
-		if i==3:
-			cluster(i,86,-202,"amber")
-			cluster(i,-90,-202,"purple")
-		if i==5:
-			cluster(i,-207,59,"cap")
-			cluster(i,270,56,"shroom",.86)
+	# Keep the six causeways open. Each court has its own skyline and
+	# the only gateway is the actual exit, set back beyond the king.
+	var layouts=[
+		[
+			[366,-27,"reactor",.97],[521,13,"lamp",.94],[-486,-7,"shroom",1.17],
+			[-403,-50,"cap",.92],[-464,51,"mint",1.],[-147,-187,"pillar",1.07],
+			[-59,-220,"purple",1.07],[45,-239,"mint",1.24],[99,-209,"cap",1.],
+			[156,-177,"purple",.72],[-112,216,"mint",.93],[-216,161,"purple",.74],
+			[53,257,"pillar",.83],[146,207,"cap",.91],[232,161,"mint",.89],[424,73,"cap",.73]
+		],[
+			[0,-184,"moon",1.14],[-159,-176,"purple",.95],[157,-164,"mint",1.14],
+			[-471,-7,"shroom",1.22],[-359,-61,"cap",.86],[-412,52,"mint",1.2],
+			[476,6,"pillar",1.16],[427,-34,"purple",1.19],[379,47,"mint",1.15],
+			[-94,206,"cap",.95],[27,234,"purple",1.14],[100,211,"mint",.93]
+		],[
+			[6,-185,"reactor",1.10],[-156,-164,"amber",.92],[169,-159,"lamp",1.01],
+			[-495,4,"pillar",1.31],[-392,32,"amber",1.08],[-423,-41,"mint",.9],
+			[472,7,"pillar",.96],[359,-50,"amber",1.29],[422,60,"cap",.89],
+			[-130,203,"mint",.9],[-30,244,"amber",1.15],[98,196,"lamp",.89]
+		],[
+			[3,-237,"pillar",1.37],[81,-231,"amber",1.15],[-76,-239,"purple",1.03],
+			[-569,7,"lamp",1.04],[-445,-48,"pillar",1.1],[-408,64,"purple",.9],
+			[537,-14,"pillar",1.32],[434,31,"amber",.98],[371,85,"mint",.93],
+			[-87,254,"lamp",.89],[93,250,"lamp",.89],[0,286,"mint",1.03]
+		],[
+			[12,-235,"gate",1.42],[-383,-167,"reactor",1.17],[383,-167,"reactor",1.17,true],
+			[-700,9,"pillar",1.58],[700,9,"pillar",1.58,true],
+			[-604,56,"purple",1.23],[604,56,"purple",1.23],[-513,100,"lamp",1.11],[513,100,"lamp",1.11],
+			[-130,299,"lamp",1.04],[130,299,"lamp",1.04],[0,357,"purple",.95],
+			[-461,147,"mint",1.05],[461,147,"mint",1.05]
+		],[
+			[-49,-165,"shroom",1.32],[66,-185,"cap",1.04],[-121,-136,"mint",1.14],
+			[-372,5,"shroom",1.05],[-304,-39,"cap",.86],[-267,69,"mint",.91],
+			[385,1,"shroom",1.12,true],[293,40,"cap",.81],[264,80,"purple",.72],
+			[-76,166,"mint",1.12],[13,204,"cap",.75],[91,148,"shroom",.91]
+		]
+	]
+	for i in layouts.size():
+		for entry in layouts[i]:
+			cluster(i,entry[0],entry[1],entry[2],entry[3],entry.size()>4)
+	# The normal of a bridge is its short axis in ground space.
 	for i in ROADS.size():
-		if i==0: continue
-		var p=plane(ROADS[i].get_center())
+		var road=ROADS[i]
+		var is_x=road.size.x>road.size.y
+		var lateral=Vector2.DOWN if is_x else Vector2.RIGHT
+		var offset=minf(road.size.x,road.size.y)*.5-16.
 		for j in [-1,1]:
-			var side=Vector2(j*84,j*(42 if i!=3 else -42))
-			prop("lamp" if i in [1,4] else "purple",p+side,.82)
+			var p=plane(road.get_center()+lateral*offset*j)
+			prop(["purple","lamp","mint","amber","lamp","cap"][i],p,.74 if i!=4 else .93,j>0)
 	var r=RandomNumberGenerator.new()
 	r.seed=9412
 	for i in 182:
@@ -141,14 +140,12 @@ func txt(p,s,size,c,font=BODY):
 	draw_string_outline(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,5,Color("090718e8"))
 	draw_string(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,c)
 func backdrop():
-	var p=focus*.074
-	var offset=(focus-center-Vector2(fposmod(p.x,VOID.get_width()),fposmod(p.y,VOID.get_height()))).round()
-	var tex=VOID.get_size()
-	for i in range(-1,ceili(bounds.x/tex.x)+1):
-		for j in range(-1,ceili(bounds.y/tex.y)+1):
-			var corner=offset+Vector2(i,j)*tex
-			if Rect2(corner,tex).intersects(Rect2(focus-center,bounds)):
-				draw_texture(VOID,corner)
+	# A single, overscanned star field. The camera can pan anywhere on the
+	# six islands without a tiled edge or wrap, even in ultrawide view.
+	var sky=VOID.get_size()
+	var span=sky*maxf((bounds.x+340.)/sky.x,(bounds.y+240.)/sky.y)
+	var drift=((focus-Vector2(160,-600))*.074).clamp((bounds-span)*.5,(span-bounds)*.5)
+	draw_texture_rect(VOID,Rect2((focus-drift-span*.5).round(),span.ceil()),false)
 	for i in 14:
 		var u=fposmod(i*.6673+time*.008,1.)
 		var corner=focus+Vector2(u*bounds.x*1.62-center.x*1.62,(fposmod(i*.381,1.)-.5)*bounds.y*1.4+sin(time*.36+i)*78)
@@ -172,19 +169,28 @@ func set_piece(s):
 	if s.key in ["cap","shroom"]: tilt=.019*sin(time*1.75+p.x)
 	draw_set_transform(p.round(),tilt,Vector2(-s.s if s.flip else s.s,s.s))
 	var tint=Color(.80,.80,.89,opacity)
-	if s.key=="gate" and p.y< -1500 and not cleared[4]: tint=Color(.42,.46,.54,opacity)
+	if s.key=="gate" and not cleared[4]: tint=Color(.55,.53,.58,opacity)
 	if s.key=="roots": tint=Color(.82,.83,.72,opacity)
-	if s.key=="gate" and p.y< -1500 and cleared[4]: halo(Vector2(0,-94),AQUA,133,.48*opacity)
+	if s.key=="gate" and cleared[4]: tint=Color(.94,.95,1.,opacity)
 	draw_texture(s.tex,Vector2(-s.tex.get_width()*.5,-s.tex.get_height()),tint)
 	draw_set_transform(Vector2.ZERO)
+	if s.key=="gate":
+		gateway(s,opacity)
+		if not cleared[4]: return
 	if not GLOWS.has(s.key): return
 	var spec=GLOWS[s.key]
 	var lamp=p+Vector2(spec[0]*(-1 if s.flip else 1),spec[1])*s.s
 	var c=Color(spec[2])
 	var v=.82+.17*sin(p.x*3.+time*2.18)
 	halo(lamp,c,spec[3]*s.s,opacity*.49*v)
-	if s.key in ["lamp","reactor","mint"]:
+	if s.key in ["lamp","reactor","mint","moon"]:
 		flare(lamp,c,39*s.s,time*.35,v*opacity*.79)
+	if s.key=="moon":
+		for j in 6:
+			var angle=j*PI/3.+time*.36
+			var q=lamp+Vector2(cos(angle),sin(angle)+.16*cos(angle))*56.*s.s
+			flare(q,MAUVE,28.,angle,opacity)
+			draw_circle(q,1.8,Color(IVORY,opacity))
 	if s.key=="reactor":
 		halo(p-Vector2(0,248*s.s),GOLD,168*s.s,opacity*.18*v)
 		flare(p+Vector2(87,-295)*s.s,IVORY,56.,time*.33,v*.7)
@@ -197,6 +203,27 @@ func set_piece(s):
 			halo(pt,c,9.,sin(u*PI)*opacity*.58)
 			draw_rect(Rect2(pt.round(),Vector2(2,3)),Color(c,sin(u*PI)*opacity))
 
+func gateway(s,opacity):
+	var core=s.p+Vector2(-8,-127)*s.s
+	if not cleared[4]:
+		for side in [-1,1]:
+			var a=core+Vector2(-59,side*46-14)*s.s
+			var b=core+Vector2(58,-side*46+14)*s.s
+			draw_line(a,b,Color(INK,opacity),7.)
+			for j in 22:
+				var p=a.lerp(b,(j+.5)/22.)
+				draw_arc(p,4.+j%2,0,TAU,8,Color("94755a",opacity),1.3)
+		halo(core,RED,56.,opacity*.62)
+		flare(core,GOLD,39.,time*.24,opacity)
+	else:
+		pool(exit_point(),MAUVE,182.,.78*opacity)
+		for j in 36:
+			var u=fposmod(j*.47+time*.38,1.)
+			var angle=j*2.39+time*1.72+u*2.7
+			var q=core+Vector2(48*cos(angle),68*sin(angle))*(1.-u)*s.s
+			flare(q,AQUA if j%2==0 else IVORY,17.,angle,opacity*sin(u*PI))
+		halo(core,MAUVE,143.,.6*opacity)
+		flare(core,IVORY,90.,time*.28,.9*opacity)
 func pickup_view(item):
 	var age=item.t
 	var p=item.p
@@ -236,51 +263,54 @@ func pickup_view(item):
 		draw_line(q-Vector2(59,14),q+Vector2(59,-14),Color(col,.58))
 		txt(q+Vector2(0,6),key,19,col)
 
-func strokes(origin,turn,side,flip,tip,fade,head,tail):
-	# A line of light grows from a hairline behind the blade to the cutting edge.
-	var trim=[.01,.22,.07,.29,.12,.02,.22,.08]
-	var spectrum=["6636df","c453ff","ff7138","ffdc95","f5ffff","44edff","5177ff","52dcff"]
-	var size=[122.,119.,112.,108.,102.,94.,85.,132.]
-	var width=[15.,7.,6.,5.,8.,5.,4.,2.]
-	for row in 8:
-		var path=PackedVector2Array()
-		var colors=PackedColorArray()
-		var hue=Color(spectrum[row])
-		var prev=Vector2.ZERO
+func ribbon():
+	if swing<.225 or swing>.69 or blade_path.size()<3: return
+	var fade=(1.-smoothstep(.46,.69,swing))*smoothstep(.21,.325,swing)
+	var n=blade_path.size()
+	var leading=blade_path[-1]
+	var start=n-2
+	while start>0 and blade_path[start][2]>swing-.235: start-=1
+	var hue=GOLD if combo==2 or empowered else AQUA
+	# Sample the actual blade in world space, including forward travel,
+	# and draw a tapered sheet between its previous edge positions.
+	var path=PackedVector2Array()
+	var colors=PackedColorArray()
+	var corners=[]
+	var blades=[]
+	for j in 35:
+		var f=start+(n-1.-start)*j/34.
+		var i=mini(floori(f),n-2)
+		var h=blade_path[maxi(i-1,0)]
+		var p=blade_path[i]
+		var q=blade_path[i+1]
+		var next=blade_path[mini(i+2,n-1)]
+		var at=p[0].cubic_interpolate(q[0],h[0],next[0],f-i)
+		var hand=p[1].lerp(q[1],f-i)
+		corners.append(at)
+		blades.append(at-hand)
+		if j%5==1: halo(at,hue,33.,.26*fade*j/34.)
+	for band in 5:
+		path.clear()
+		colors.clear()
+		var tint=[Color("8854ff"),Color("ff8259"),hue,IVORY,hue][band]
+		var weight=[.38,.79,.79,.98,.89][band]
 		for j in 35:
 			var u=j/34.
-			var progress=lerpf(trim[row],1.,u)
-			var angle=turn+lerpf(tail,head,progress)*side
-			var radial=Vector2(cos(angle)*flip,sin(angle)*.58)
-			var radius=size[row]*(1.14 if combo==2 else 1.)*(.76+.24*progress)
-			var at=origin+radial*radius
-			at=at.lerp(tip,pow(progress,7.)*(1.-smoothstep(.39,.55,swing)))
-			var normal=(at-prev).orthogonal().normalized() if j else radial
-			var d=normal*width[row]*(.03+smoothstep(.0,.66,u))*smoothstep(-.04,.21,1.-u)
-			var color=Color(hue,fade*pow(u,.48)*(.40 if row in [0,6] else .92))
-			path.append(at+d)
-			path.append(at-d)
-			colors.append(color)
-			colors.append(color)
-			if row==5 and j%4==0: halo(at,AQUA,42,fade*.23)
-			if row in [2,7] and j%5==1:
-				var speck=at+radial*(sin(j*3.73+row)*19.)
-				draw_line(speck,speck+normal.orthogonal()*6.,color,2.)
-			prev=at
+			var width=(.04+.96*pow(sin(u*2.7),.67))*(1.18 if combo==2 else 1.)
+			var offset=[.10,.045,-.065,.0,-.37][band]*width
+			var edge=[.42,.155,.31,.06,.03][band]*width
+			var normal=(corners[mini(34,j+1)]-corners[maxi(0,j-1)]).orthogonal().normalized()
+			if normal.dot(blades[j])<0: normal=-normal
+			var blade=blades[j]+normal*maxf(0.,29.-absf(normal.dot(blades[j])))
+			var at=corners[j]+blade*offset
+			path.append(at)
+			path.append(at-blade*edge)
+			var alpha=fade*weight*pow(u,.66)
+			colors.append(Color(tint,alpha))
+			colors.append(Color(tint,alpha*(.04 if band in [0,2] else .89)))
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,path,colors)
-func ribbon():
-	if swing<.14 or swing>.82: return
-	var fade=(1.-smoothstep(.48,.82,swing))*smoothstep(.14,.28,swing)
-	var mirror=-1. if face.x<0 else 1.
-	var dir=atan2(face.y*1.44,absf(face.x))
-	var signum=1. if combo==0 else -1.
-	var origin=hero-Vector2(0,45)
-	var head=clampf((swing-.38)*9.1,-1.69,1.62)
-	var tail=maxf(-2.6,head-2.88*(1.-smoothstep(.44,.82,swing)))
-	var point=painter.tip(face,swing,combo)+hero
-	strokes(origin,dir,signum,mirror,point,fade,head,tail)
-	flare(point,IVORY,73.,time*3.,fade)
-	halo(point,AQUA,48.,fade*.55)
+	flare(leading[0],IVORY,56.,time*3.,fade)
+	halo(leading[0],hue,44.,fade*.55)
 
 func telegraph(m):
 	var u=m.phase/.62
@@ -388,7 +418,7 @@ func _draw():
 			var m=s.m
 			bestiary.draw(self,m.kind,m.p,m.dir,time+m.seed,m.speed,m.phase,m.hit/.15,1.,m.room)
 		else:
-			painter.draw(self,hero,face,time,velocity.length()/262.,swing,combo,dash/.173,hurt/.27)
+			painter.draw(self,hero,face,time,gait,locomotion,swing,combo,dash/.173,hurt/.27)
 	plates.clear()
 	for item in items:
 		if view.grow(70).has_point(item.p): pickup_view(item)

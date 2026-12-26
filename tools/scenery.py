@@ -487,6 +487,52 @@ def reactor():
     glow(243,280,36,'00fff2',.11)
     finish()
 
+def moon():
+    # A bronze lunar instrument between the two shrines of the Orchid Vault.
+    start(251,276,'moon')
+    for j in range(4):
+        block(124,239-j*11,87-9*j,12,87-9*j,'3e4253')
+    for sign in (-1,1):
+        cx=124+sign*64
+        for j in range(3):
+            block(cx,230+sign*14-j*30,29,30,27,'363649')
+        for h in (0,10,81,91):
+            block(cx,232+sign*14-h,41,9,38,'675245')
+        crystal(cx,150+sign*14,cx+sign*14,81+sign*14,12,
+                ['1a0e30','341643','572890','824ac6','d976ff','e4caff','fff9fe'])
+        tube([(cx,123),(cx-sign*12,154),(cx+sign*47,192),(cx+sign*13,211),(cx+sign*42,246)],(5,.8))
+        ivy(cx+sign*13,156)
+        sprout(cx,231)
+    for radius in (80,68):
+        def p(a,r): return 124+cos(a)*r,111+sin(a)*r+cos(a)*r*.16
+        points=[p(j*tau/120,radius) for j in range(121)]
+        for colr,width in [(ink,10),('6d4a3e',7),('ddad6d',3),('644446',1)]:
+            line(points,colr,width)
+        for j in range(24):
+            a=j*pi/12
+            line([p(a,radius-3),p(a,radius+4)],'fbd192',2)
+            if j%3==0:
+                x,y=p(a,radius)
+                gem(x,y,5,7,'301847')
+                gem(x,y,2,4,'dca8ff',None)
+    for j in range(12):
+        a=j*tau/12
+        poly([p(a,61),p(a+.06,57),p(a,41 if j%3 else 30),p(a-.06,57)],'d7a665')
+    for j in (0,pi):
+        x,y=p(j,75)
+        disc(x,y,16,lit=True)
+    gem(124,29,13,26,'86654b')
+    gem(124,29,7,20,'cf81ef')
+    gem(124,29,4,13,'ffeeff')
+    for i in range(3):
+        gem(124,111,23-6*i,39-9*i,('50246f','9a51da','ff9ffe')[i])
+    gem(124,111,4,15,'fffedc',None)
+    glow(124,111,68,'ca65fd',.93)
+    for i in range(33):
+        x=R.randint(31,219)
+        sprout(x,231+.18*(x-124)+R.randint(-3,6),.61)
+    finish()
+
 def accents():
     start(96,105,'amber')
     for j in range(16):
@@ -527,6 +573,7 @@ def accents():
     finish()
 
 if __name__=='__main__':
+    moon()
     roots()
     purple()
     mushrooms()

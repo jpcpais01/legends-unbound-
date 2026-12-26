@@ -134,7 +134,7 @@ func modal():
 			button(x-123,y+108,220,"Keep playing",0)
 			button(x+123,y+108,220,"Start anew",1)
 		"help":
-			var guide=["Move with WASD or the arrow keys. Hold J or click to strike.","Space to dodge. K fires a fan of shards. L unleashes Sunburst.","Q drinks a flask. Press M for the map and Esc to pause."] if not a.touch else ["Move on the left. On the right, hold to strike or swipe to dodge.","Use the bottom buttons to dash, heal, fire shards or cast Sunburst.","Tap the map to see the route. Tap the twin bars to pause."]
+			var guide=["Move with WASD or the arrow keys. Hold J or click to strike.","Space to dodge. K fires a fan of shards. L unleashes Sunburst.","Q drinks a flask. Press M for the map and Esc to pause."] if not a.touch else ["Move on the left. On the right, hold to strike or swipe to dodge.","Tap the arrow to dash, bottle to heal, violet blade for shards or star for Sunburst.","Tap the map to see the route. Tap the twin bars to pause."]
 			guide.append_array(["Land three swings for a critical hit. Hits restore energy.","Dash through an impact to charge your next sword hit.","Each Ruin Shard you collect strengthens every attack."])
 			for j in guide.size(): label(Vector2(x,y-91+40*j),guide[j],20,PEARL if j<3 else TEAL)
 			button(x,y+176,307,"Back to the Spire",0)
@@ -154,12 +154,78 @@ func modal():
 		"map":
 			chart(mid+Vector2(0,8),.123,true)
 			button(x,y+190,304,"Return",0)
+# Touch and rendering share one layout in logical viewport units. The outer
+# margin leaves room for Android's navigation gestures and display cutouts.
+const PADS=[Vector2(89,101),Vector2(220,60),Vector2(207,174),Vector2(97,236),Vector2(330,68)]
+const RADII=[64.,47.,48.,48.,42.]
+const ACCENTS=[Color("ffb879"),Color("ffe5a0"),Color("be94ff"),Color("ff9661"),Color("f17c92")]
+func button_center(k:int) -> Vector2:
+	return (a.bounds*.966-PADS[k]).round()
+func touch_pick(p:Vector2) -> int:
+	for k in 5:
+		if p.distance_to(button_center(k))<RADII[k]+9.: return k
+	return -1
+func touch_hud(cd):
+	var anchor=Vector2(a.bounds.x*.035,18).round()
+	var health=a.hero_hp/a.maximum()
+	# Single glass orb with twin enamel rails leaves the lower screen open.
+	for i in 3:
+		var y=anchor.y+24+i*22
+		var length=[217.,188.,159.][i]
+		var f=[health,a.energy*.01,a.xp/75.][i]
+		var h=15 if i!=2 else 5
+		var p=Vector2(anchor.x+76,y)
+		draw_rect(Rect2(p,Vector2(length,h)).grow(4),Color("0b0918"))
+		draw_rect(Rect2(p,Vector2(length,h)).grow(3),STEEL,false,1.5)
+		draw_rect(Rect2(p,Vector2(length,h)),Color("241a2d"))
+		if f>0.:
+			draw_texture_rect_region(dock.ATLAS,Rect2(p,Vector2(length*f,h)),Rect2(0,374+18*i,204*f,h))
+		gem(p+Vector2(length+3,h*.5),7. if i<2 else 5.,GOLD)
+	label(anchor+Vector2(96,15),"LEVEL  %d"%a.level,16,GOLD,-1)
+	label(anchor+Vector2(289,15),"%d / %d"%[ceili(a.hero_hp),a.maximum()],17,PEARL,1)
+	draw_set_transform(anchor-Vector2(43,4),0,Vector2.ONE*.82)
+	draw_circle(Vector2(113,70),55,Color("140e23"))
+	draw_circle(Vector2(113,70),53,STEEL,false,2.)
+	draw_circle(Vector2(113,70),49,GOLD,false,1.)
+	dock.orb(self,0,a.time,health)
+	dock.paint(self,13,6,13,142,112,128)
+	draw_set_transform(Vector2.ZERO)
+	for k in 5:
+		var p=button_center(k)
+		var r=RADII[k]
+		var ready=(cd[k]<=0 or k==0) and a.energy>=a.COST[k] and (k!=4 or a.potions>0)
+		var col=ACCENTS[k] if ready else STEEL
+		var strength=1. if a.down[k] else (.62 if ready else .26)
+		draw_texture_rect(a.SOFT,Rect2(p-Vector2.ONE*r*1.53,Vector2.ONE*r*3.06),false,Color(col,strength*.52))
+		draw_circle(p,r+4,Color("080613df"),true,-1,true)
+		draw_circle(p,r,Color("19152bf6"),true,-1,true)
+		draw_arc(p,r,0,TAU,64,Color("88704f"),2.,true)
+		draw_arc(p,r-4,0,TAU,64,Color(col,strength),1.5,true)
+		draw_arc(p,r,-2.67,-1.22,32,Color("ffe0a6"),2.,true)
+		var side=roundf(r*(1.45 if a.down[k] else 1.61))
+		draw_texture_rect_region(dock.ATLAS,Rect2((p-Vector2.ONE*side*.5).round(),Vector2.ONE*side),Rect2(536+54*k,367,50,50),Color.WHITE if ready else Color("787083"))
+		for j in [-1,1]:
+			var q=p+Vector2(0,r*j)
+			gem(q,6,GOLD)
+			gem(q,4,col.darkened(.5))
+		if cd[k]>0.:
+			draw_arc(p,r-6,-PI*.5,TAU*(1.-cd[k])-.5*PI,60,col.lightened(.5),3.,true)
+			if k in [2,3] and cd[k]*a.DUR[k]>=.05:
+				draw_circle(p,21,Color("0b0719dc"))
+				label(p+Vector2(0,8),"%.1f"%(cd[k]*a.DUR[k]),23)
+		if k==4:
+			var number=p+Vector2(28,27)
+			draw_circle(number,14,Color("0c0a18"))
+			draw_circle(number,14,GOLD,false,1.)
+			label(number+Vector2(0,7),str(a.potions),20)
+
 func _draw():
 	if not a: return
 	var cd=[]
 	for i in 5: cd.append(clampf(a.cooldown[i]/a.DUR[i],0.,1.))
 	dock_pos=Vector2(a.center.x,a.bounds.y)
-	dock.draw(self,dock_pos,a.time,a.hero_hp/a.maximum(),a.energy*.01,a.xp/75.,cd,a.potions,a.touch)
+	if a.touch: touch_hud(cd)
+	else: dock.draw(self,dock_pos,a.time,a.hero_hp/a.maximum(),a.energy*.01,a.xp/75.,cd,a.potions,a.touch)
 	boss_bar()
 	mini_map()
 	if a.stick_id>=0 and a.touch:
@@ -169,11 +235,11 @@ func _draw():
 	if a.counter>0.:
 		label(Vector2(a.center.x,a.bounds.y-163),"Counterstrike ready",21,TEAL)
 	elif a.message_time>0.:
-		var p=Vector2(a.center.x,a.bounds.y-175)
+		var p=Vector2(a.center.x,a.bounds.y-(86 if a.touch else 175))
 		draw_texture_rect(a.SOFT,Rect2(p-Vector2(269,45),Vector2(538,90)),false,Color("08070ef7"))
 		label(p+Vector2(0,5),a.notice,23,GOLD)
 	elif not a.started and a.time>2.8:
-		var p=Vector2(a.center.x,a.bounds.y-170)
+		var p=Vector2(a.center.x,a.bounds.y-(49 if a.touch else 170))
 		label(p,"Drag on the left to move    ·    Hold on the right to attack    ·    Swipe to dodge" if a.touch else "WASD   Move      ·      Hold J   Attack      ·      Space   Dodge      ·      Esc   Menu",18,PEARL)
 	elif not a.touch and dock.pick(mouse,dock_pos)>=0:
 		label(dock_pos-Vector2(0,155),LABELS[dock.pick(mouse,dock_pos)],22,GOLD)
@@ -190,8 +256,8 @@ func press(p,id,mobile):
 		return
 	if pause_box.grow(8).has_point(p): a.set_panel("pause");return
 	if map_box.has_point(p): a.set_panel("map");return
-	var k=dock.pick(p,dock_pos)
-	if k<0 and dock.contains(p,dock_pos): return
+	var k=touch_pick(p) if a.touch else dock.pick(p,dock_pos)
+	if not a.touch and k<0 and dock.contains(p,dock_pos): return
 	if k<0 and mobile and p.x<a.center.x:
 		if a.stick_id<0:
 			a.stick_id=id
@@ -202,13 +268,13 @@ func press(p,id,mobile):
 		k=0
 		a.active_mouse=true
 		a.pointer=p
-		if mobile:
-			a.swipe_id=id
-			a.swipe_origin=p
-			a.swipe_time=a.time
 		if a.swing<0. and a.dash<=0.:
 			a.face=(p-a.center).normalized()
 			if a.face==Vector2.ZERO: a.face=Vector2.RIGHT
+	if k==0 and mobile and a.swipe_id<0:
+		a.swipe_id=id
+		a.swipe_origin=p
+		a.swipe_time=a.time
 	a.touch_ids[id]=k
 	a.down[k]=true
 	a.trigger(k)

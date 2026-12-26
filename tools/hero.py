@@ -55,8 +55,9 @@ def limb(p,q,r=4):
     circ(q,4,8,0)
     line(11,v(q,-2,-1),v(q,1,-2),v(q,3,-1))
     line(9,v(q,-1,2),v(q,3,0))
-def shoe(p,angle):
-    f=frame(p,angle)
+def shoe(p,angle,c,s):
+    toe=frame(p,angle*c)
+    def f(x,y):return toe(x*(.41+.59*abs(c))*(-1 if c<0 else 1),y+max(0,x)*s*.35)
     poly(8,f(-4,-8),f(3,-9),f(5,-5),f(10,-4),f(11,-1),f(7,0),f(-5,0),b=0)
     line(0,f(-4,-2),f(8,-2))
     line(10,f(-4,-6),f(0,-5),f(3,-6))
@@ -84,7 +85,7 @@ def mantle(p,ang,back):
     jewel(f(4,-5))
     circ(f(-8,-2),3,9,0)
     point(f(-8,-3),12)
-def hood(p,s,ang):
+def hood(p,s,ang,c):
     f=frame(p,ang)
     # Pointed, quilted hood with a slit of reflected sky.
     poly(2,f(-13,6),f(-10,-7),f(-4,-12),f(4,-11),f(10,-7),f(12,0),f(10,9),f(-5,11),b=0)
@@ -100,8 +101,8 @@ def hood(p,s,ang):
         point(f(-7+4*j,-5-j),6)
     line(22,f(-10,-5),f(-11,0),f(-12,3))
     if s>-.7:
-        off=round(max(0,1-s)*7)
-        g=lambda x,y:f(off+x*(1-off*.055),y)
+        off=round(c*8.6)
+        g=lambda x,y:f(off+x*(1-abs(off)*.055),y)
         poly(0,g(-9,0),g(1,-4),g(8,-1),g(7,8),g(2,11),g(-7,8))
         poly(4,g(-7,5),g(3,3),g(7,4),g(3,9),g(-4,7))
         line(7,g(2,4),g(6,4),g(4,6))
@@ -109,7 +110,7 @@ def hood(p,s,ang):
         line(12,g(-8,0),g(0,-4),g(8,-1))
         line(27,g(-6,1),g(-2,2),g(0,2),w=2)
         line(17,g(-4,1),g(-1,2))
-        if off<7:line(28,g(4,2),g(6,1))
+        if abs(off)<7:line(28,g(4,2),g(6,1))
         jewel(g(0,-4),3)
         line(11,f(-9,-2),g(-8,0),g(-6,7))
         line(15,g(6,6),g(4,8))
@@ -120,8 +121,8 @@ def hood(p,s,ang):
     poly(3,f(-13,5),f(-7,8),f(3,10),f(10,8),f(8,13),f(-1,15),f(-12,10),b=0)
     line(21,f(-10,7),f(-3,11),f(6,11))
     line(23,f(3,11),f(8,10))
-    jewel(f(-8,6))
-def tail(p,t,run,s,blast):
+    jewel(f(round(-8*c),6))
+def tail(p,t,run,s,blast,c):
     # A strip of night sky, pleated and tapered, driven by two waves.
     n=99
     xs=[]
@@ -129,8 +130,9 @@ def tail(p,t,run,s,blast):
         u=i/(n-1)
         a=tau*(u*1.36-t)
         h=6+5*u+sin(a+.46)*2-10*smooth((u-.83)/.18)
-        x=-(67+27*run+33*blast)*u
-        y=(13*run+20*blast-6)*-u+sin(a)*u*12+5*sin(u*3.6-t*tau)*u-6*u-s*12*u
+        x=-(67+27*run+27*blast)*u*(c+.27*s*s)+s*8*sin(a)*u
+        x-=s*s*(19*sin(u*pi)+9*sin(a+.45)*u)
+        y=(13*run+20*blast-6)*-u+sin(a)*u*12+5*sin(u*3.6-t*tau)*u-6*u-s*(26+13*run)*u
         xs.append((v(p,x,y),h))
     for i,(q,h) in enumerate(xs):
         u=i/(n-1)
@@ -176,113 +178,152 @@ def ease_keys(keys,t):
     span=j[0]-k[0]
     u=clamp((t-k[0])/span)
     return [k[n]*(1-smooth(u))+j[n]*smooth(u)+u*(1-u)*((1-u)*(j[n]-h[n])*span/(j[0]-h[0])-u*(m[n]-k[n])*span/(m[0]-k[0])) for n in range(1,len(k))]
-# Phase, wrist azimuth and height, extension, lift, body twist and reach.
-READY=[.41,.84,23,48,-.17,0]
+# Local coordinates are forward, right, and elevation. The sword hand
+# stays on the same anatomical side for the entire turn.
+# Phase, grip (f,r,z), azimuth, elevation, shoulder turn, weight transfer.
+READY=(17,16,44,.53,.27,-.10,0)
 ATTACK=[
- [(0,*READY),(.16,1.94,.98,20,69,.9,-4),(.267,1.32,.68,29,60,.35,1),(.38,0,0,40,47,-.5,7),(.50,-1.34,-.48,34,40,-.99,10),(.62,-1.87,-.25,28,40,-.84,7),(.84,-.61,-.12,26,37,-.43,3),(1,*READY)],
- [(0,*READY),(.145,-1.51,-.45,25,40,-.78,-3),(.25,-1.12,-.39,29,39,-.61,-2),(.38,0,0,40,48,.2,7),(.52,1.6,.89,32,73,.61,6),(.64,2.1,1.12,23,73,.9,3),(.85,1.25,1.01,23,58,.28,2),(1,*READY)],
- [(0,*READY),(.14,1.57,.14,26,44,.96,-5),(.25,1.88,.21,27,42,1.0,-6),(.32,1.12,.12,32,44,.33,1),(.38,0,0,39,47,-.52,10),(.49,-1.76,-.07,36,49,-1.36,12),(.63,-2.14,.36,28,51,-1.05,9),(.83,-.2,.36,27,48,-.28,3),(1,*READY)]
+ [(0,*READY),(.13,8,24,55,1.52,.62,.40,-3),(.22,16,29,60,1.53,.39,.45,-2),
+  (.31,32,20,55,.93,.12,-.06,2),(.38,43,2,49,0,0,-.68,6),
+  (.48,32,-17,43,-1.23,-.13,-1.,8),(.61,16,-19,42,-1.87,-.08,-1.08,7),
+  (.77,22,-7,44,-.89,.19,-.74,4),(.93,18,12,43,.58,.41,-.18,.5),(1,*READY)],
+ [(0,*READY),(.12,18,-6,39,-.83,-.18,-.60,-1),(.23,14,-20,38,-1.82,-.26,-1.,-2),
+  (.31,33,-16,42,-1.04,-.15,-.91,2),(.38,43,2,49,0,0,-.53,6),
+  (.49,26,28,63,1.36,.63,.37,8),(.63,9,24,70,2.2,1.09,.61,6),
+  (.80,14,20,55,1.33,.81,.24,3),(1,*READY)],
+ [(0,*READY),(.12,7,23,50,1.47,.38,.38,-2),(.23,-4,30,51,2.53,.14,1.03,-6),
+  (.30,18,29,51,1.86,.04,.62,-2),(.38,43,2,48,0,0,-.56,8),
+  (.47,21,-24,49,-1.65,.03,-1.27,11),(.60,4,-21,56,-2.36,.45,-1.37,8),
+  (.74,17,-16,57,-1.74,.81,-1.01,5),(.88,23,6,46,.13,.69,-.38,1),(1,*READY)]
 ]
+def joint(start,end,axis,length):
+    # Equal length two-bone chain. Resolve the elbow/knee on the plane
+    # specified by the pole, before projecting it onto the sprite.
+    d=[b-a for a,b in zip(start,end)]
+    r=max(.001,sum(k*k for k in d))
+    dot=sum(x*y for x,y in zip(axis,d))/r
+    ortho=[x-dot*y for x,y in zip(axis,d)]
+    k=sqrt(max(0,length**2-r/4)/max(.001,sum(a*a for a in ortho)))
+    return tuple(a+b*.5+m*k for a,b,m in zip(start,d,ortho))
+
+def gait(t,run):
+    # Constant ground speed during stance, heel release then toe clearance.
+    contact=.36 if run else .56
+    extent=21 if run else 18
+    if t<contact:
+        u=t/contact
+        return extent*(1-2*u),0,.38*smooth((u-.71)/.29)-.17*(1-smooth(u/.17))
+    u=(t-contact)/(1-contact)
+    return ease_keys([(0,-extent,0,.38),(.16,-extent-3,13 if run else 5,.88 if run else .56),
+        (.40,-10,21 if run else 9,.62),(.68,15 if run else 10,13 if run else 7,.01),
+        (.9,extent+2,3,-.24),(1,extent,0,-.17)],u)
+
 def paint(a,state,phase):
     global im,d
     im=Image.new("P",(320,255),0)
     d=ImageDraw.Draw(im)
     s,c=sin(a),cos(a)
     def proj(f,y,z):
-        return f*c-y*s,(f*s+y*c)*.59-z
+        return f*c-y*s,(f*s+y*c)*.61-z
+    def depth(p): return p[0]*s+p[1]*c
     def add(p,delta):return v(p,*delta)
     def P(p,f,y,z):return add(p,proj(f,y,z))
     run=state=='run'
+    travel=run or state=='walk'
     dash=state=='dash'
-    swing=state in (0,1,2)
-    if swing:
-        yaw,up,reach,lift,twist,drive=ease_keys(ATTACK[state],phase)
-        # On the profile pass the blade rises over the temple before
-        # cutting down across the body. Keep it clear of the view axis.
-        if state==0:
-            up+=.49*pulse(phase,.01,.19,.38)-.57*pulse(phase,.38,.53,.82)
-        elif state==1:
-            up-=.59*pulse(phase,.0,.16,.38)-.52*pulse(phase,.38,.54,.79)
-        else:
-            up-=.28*pulse(phase,.02,.22,.38)-.26*pulse(phase,.38,.54,.84)
-        up-=s*.15*pulse(phase,.26,.38,.63)
-        wind=pulse(phase,.0,.149,.27)
-        lunge=pulse(phase,.15,.41,.88)
-        strain=lunge+wind*.46
-        stream=.21*wind+.9*pulse(phase,.17,.48,.96)
-    else:
-        swing=wind=lunge=strain=0
-        yaw,up,reach,lift,twist,drive=READY
-        stream=0
-    if not run and not dash:
-        quiet = 1.-smooth(phase/.14)+smooth((phase-.84)/.16) if swing else 1.
-        yaw-=.9*s*quiet
-        up-=.16*max(0,s)*quiet
+    swing=isinstance(state,int)
     beat=phase*tau
-    stride=sin(beat)
     breath=sin(beat) if state=='idle' else 0
-    if run:
-        reach+=6-9*stride
-        lift+=4-9*stride+cos(beat)*3
-        twist-=.46*stride
-        yaw=2.86+.12*stride
-        up=-.14+.15*cos(beat)
-        drive=2.
-    if dash:
-        reach=28
-        lift=38
-        twist=.42
-        yaw=2.86
-        up=-.22
-        drive=8
-        stream=1.6
-    lean=3+run*7+dash*15+strain*8
-    hip=proj(drive,0,43-6*strain-13*dash-3*run*cos(beat*2+.38))
-    shoulder=P(hip,lean,0,25-2*strain-5*dash+breath*1.1)
-    head=P(shoulder,2+strain*3,0,14)
+    stride=cos(beat+.35) if travel else 0
+    hf,hr,lift,yaw,up,twist,drive=READY
+    wind=lunge=stream=0
+    sway=1.3*breath
+    if swing:
+        hf,hr,lift,yaw,up,twist,drive=ease_keys(ATTACK[state],phase)
+        wind=pulse(phase,.0,.19,.36)
+        lunge=pulse(phase,.17,.43,.96)
+        stream=.2*wind+.9*pulse(phase,.19,.51,.98)
+        # Keep the cutting arc clear of the legs in both profiles.
+        up-=s*.22*pulse(phase,.26,.38,.58)
+    elif travel:
+        lag=cos(beat-.31)
+        hf=12-12*stride+run*(2-4*stride)
+        hr=16+2*sin(beat)
+        lift=40+3*lag+run*(4-4*stride)+1.8*sin(2*beat)
+        twist=.42*stride
+        yaw=.76+.26*lag+run*.16
+        up=.14-.14*lag+run*.08
+        sway=2.1*sin(beat+.67)
+    elif dash:
+        hf,hr,lift,yaw,up,twist,drive=-8,21,37,2.76,-.12,.42,8
+        stream=1.22
+    else:
+        hf+=1.3*cos(beat)
+        lift+=1.5*breath
+        yaw+=.053*cos(beat-.45)
+        up+=.058*sin(beat-.8)
+    # Open the guard when the camera looks along the cutting edge.
+    guard=1.-smooth(phase/.20)+smooth((phase-.78)/.22) if swing else 1.
+    if not dash:
+        # A lower, narrower guard on the forward diagonal keeps the
+        # grip on the right, with the point clear of the head and knees.
+        narrow=max(0,2*s*c)**2
+        yaw+=guard*(.51*s*s-.29*c*s-narrow*(.73 if travel else .58))
+        up+=guard*(.18*sin(a+yaw)-.16*narrow)
+    strain=lunge+wind*.46
+    lean=3+travel*2+run*5+dash*14+strain*7
+    rise=43-6*strain-13*dash+breath*.59
+    if travel: rise+=(-1.6-1.6*run)*cos(2*beat-1.3)
+    hip=proj(drive,sway,rise)
+    neck=(drive+lean,sway*.5,rise+25-2*strain-5*dash+breath*.77)
+    shoulder=proj(*neck)
+    head=P(shoulder,2+strain*3,0,14+(.8*cos(2*beat-1.5) if travel else 0))
     legs=[];arms=[]
     for j in [1,-1]:
-        out=j
-        h=P(hip,j*twist*2.,6*j,0)
-        step=14
-        if run:
-            step=27.*stride
-            height=max(0,cos(beat)*j)*17
-            pitch=clamp(-j*stride+.3)*.65*clamp(height/5)
+        base=(drive+j*stride*2.7,sway+5*j,rise)
+        h=proj(*base)
+        if travel:
+            step,height,pitch=gait((phase+(.5 if j<0 else 0))%1,run)
         elif dash:
-            step=27
+            step=27*j
             height=8.-j*4
             pitch=.9 if j<0 else -.28
         else:
             height=0
-            step+=15*strain
+            step=12*j
             pitch=0
-        foot=proj(j*step,9*j,height)
-        foot=v(foot,(8+5*strain)*j*s*s*s*s,0)
-        ankle=v(foot,0,-6)
-        k=mix(h,ankle,.5)
-        k=P(k,5+5*strain+(8+6*j*cos(beat))*run+dash*6,j*1.,run*height*.22)
-        legs.append((h,k,foot,pitch,j*(step*s+7*c)))
-        shoulder_p=P(shoulder,-j*twist*6,j*7,j*twist*1.8)
+            if swing:
+                if j==1:
+                    step+=14*smooth((phase-.16)/.21)*(1-smooth((phase-.65)/.33))
+                    height=5*pulse(phase,.13,.26,.37)+3*pulse(phase,.63,.79,.99)
+                else:
+                    pitch=.28*lunge
+        lateral=(6 if travel else 9)*j
+        foot=proj(step,lateral,height)
+        knee=joint(base,(step,lateral,height+6),(1,.16*j,0),21.6)
+        k=proj(*knee)
+        legs.append((h,k,foot,pitch,.5*depth(knee)+.5*depth((step,lateral,0))))
+        upper=(neck[0]-sin(twist)*j*10,neck[1]+cos(twist)*j*10,neck[2]+j*twist*1.6)
         if j==1:
-            turn=yaw*(.63 if swing else .08)
-            if dash: turn=2.64
-            if run: turn=.8+.42*stride
-            hand=proj(drive+reach*cos(turn),reach*sin(turn)+9*(1-lunge),lift+breath*1.2)
-            elbow=mix(shoulder_p,hand,.51)
-            elbow=P(elbow,-6*(1-lunge)-2,5,(-6+strain*4))
-            blade=proj(cos(yaw)*cos(up)*66,sin(yaw)*cos(up)*66,sin(up)*66)
-            if hypot(*blade)<23:
-                blade=(blade[0],23* (1 if blade[1]>=0 else -1))
-            tip=add(hand,blade)
-            weight=s*(reach*cos(turn)-lean)+c*(9+reach*sin(turn))
+            grip=(drive+hf,hr,lift)
+            # Retain foreshortening. Shift a nearly end-on blade slightly
+            # outboard so the guard never turns inside out at the camera.
+            dx=cos(yaw)*cos(up)*70
+            dy=sin(yaw)*cos(up)*70
+            blade=proj(dx,dy,70*sin(up))
+            if hypot(*blade)<24:
+                k=24/max(.1,hypot(*blade))
+                blade=(blade[0]*k,blade[1]*k)
+            tip=add(proj(*grip),blade)
+            sword_hand=proj(*grip)
+
         else:
-            free=18-56*lunge+stride*run*24+wind*9
+            free=8-24*lunge+stride*(15+6*run)+wind*9
             if dash:free=-16
-            hand=P(hip,free,-12,10+3*strain+max(0,stride)*run*13+breath)
-            elbow=P(mix(shoulder_p,hand,.5),-1-3*run,-4,-7)
-            weight=s*(free-lean)-13*c
-        arms.append((j,shoulder_p,elbow,hand,weight))
+            grip=(drive+free,-14-6*strain,41+4*strain+max(0,stride)*travel*(10+8*run)+breath)
+        elbow=joint(upper,grip,(-1,.50*j,-.89),18.1)
+        weight=depth(upper)*.33+depth(elbow)*.3+depth(grip)*.37-depth(neck)
+        arms.append((j,proj(*upper),proj(*elbow),proj(*grip),weight))
     def arm(j,p,e,h,weight):
         segment(p,e,5,4)
         limb(e,h)
@@ -290,17 +331,19 @@ def paint(a,state,phase):
         circ(v(p,0,-1),7,4,0,5)
         line(6,v(p,-6,-2),v(p,-2,-5),v(p,3,-5),v(p,6,-3))
         line(11,v(p,-7,-1),v(p,1,4),v(p,7,0))
-        jewel(v(p,2,0),3)
         if j==1:
+            jewel(v(p,2,0),3)
             steel(h,tip)
-            circ(h,4,9,0)
-            for x in [-2,0,2]:
-                line(11,v(h,x,-2),v(h,x,-1))
-                point(v(h,x,1),8)
+            f=frame(h,atan2(tip[1]-h[1],tip[0]-h[0]))
+            poly(9,f(-5,-3),f(2,-4),f(4,1),f(1,5),f(-5,3),b=0)
+            for x in [-3,-1,1]:
+                line(11,f(x,-2),f(x,1))
+                point(f(x,2),8)
+            line(12,f(0,-3),f(3,-2),f(3,0))
     def skirt():
         for j in (-1,1):
             F=frame(v(hip,3*j,0),.09*s+lean*.012+twist*.31)
-            x=-11+10*j-6*run-strain*8
+            x=(-11-6*run-strain*8)*c+10*j
             y=15+6*j+3*run*sin(beat+j)
             poly(18,F(-8,-3),F(6,-6),F(12,5),F(9,12),F(x,y),F(x+3,y-5),b=0)
             poly(4,F(-6,1),F(6,-1),F(8,6),F(x+4,y-2))
@@ -311,65 +354,61 @@ def paint(a,state,phase):
     for h,k,p,pitch,z in sorted(legs,key=lambda l:l[-1]):
         segment(h,k,7,5)
         segment(k,v(p,0,-6),5,4,True,True)
-        shoe(p,pitch)
+        shoe(p,pitch,c,s)
         circ(k,5,3,0)
         line(14,v(k,-3,-1),v(k,2,-3),v(k,4,0))
         line(16,v(k,1,-3),v(k,3,-2))
         point(v(k,3,1),11)
-    tail_phase=phase
+    tail_phase=phase if not travel else phase-.11
     for a0 in arms:
         if a0[-1]<0:arm(*a0)
     skirt()
-    if s>-.7:tail(v(head,-7,7),tail_phase,run,s,stream)
+    if s>-.7:tail(v(head,-7*c,7),tail_phase,run,s,stream,c)
     mantle(hip,atan2(shoulder[0]-hip[0],hip[1]-shoulder[1]),s<-.5)
     for a0 in arms:
         if a0[-1]>=0:arm(*a0)
-    if s<=-.7:tail(v(head,-7,7),tail_phase,run,s,stream)
-    hood(head,.95*s,.11*run+.17*dash+.15*strain-.04*breath)
-    return rgba(im),tip
+    if s<=-.7:tail(v(head,-7*c,7),tail_phase,run,s,stream,c)
+    hood(head,.95*s,c*(.11*run+.17*dash+.15*strain-.04*breath),c)
+    return rgba(im),tip,sword_hand
 def rgba(image):
     image.putpalette([x for col in pal for x in col],rawmode="RGBA")
     return image.convert('RGBA')
-def contact():
-    ref=Image.new('RGB',(5*240,5*169),'#474145')
-    for j,(state,t) in enumerate([('idle',0),('run',.15),(0,.38),(1,.54),('dash',.11)]):
-        for i in range(5):
-            image,tip=paint((i-2)*pi/4,state,t)
-            pos=i*240+120-160,j*169+132-180
-            ref.paste(image,pos,image)
-    ref.save("/dev/shm/star/hero.png")
-if __name__=="__main__" and "contact" in sys.argv:contact()
-
 def atlas():
     import json
-    sprites=[]
-    defs=[]
-    for i in range(-4,5):
-        for state,n in [('idle',16),('run',20),(0,17),(1,17),(2,17),('dash',8)]:
+    sprites=[]; defs=[]
+    for i in range(16):
+        for state,n in [('idle',20),('walk',24),('run',24),(0,23),(1,23),(2,23),('dash',8)]:
             for j in range(n):
-                t=j/(n-1) if isinstance(state,int) else j/n
+                t=j/n
                 if isinstance(state,int):
-                    t=.38*t/.375 if t<=.375 else .38+.62*(t-.375)/.625
-                image,tip=paint(i*pi/8,state,t)
+                    t=.38*j/8 if j<=8 else .38+.62*(j-8)/14
+                image,tip,grip=paint(i*pi/8,state,t)
                 x,y,r,b=image.getbbox()
-                if min(x,y,image.width-r,image.height-b)<2:
-                    print("clip",i,state,j,x,y,r,b)
+                assert min(x,y,image.width-r,image.height-b)>=2,(i,state,j,x,y,r,b)
                 sprites.append((len(sprites),im.crop((x,y,r,b))))
-                defs.append([0,0,r-x,b-y,x-160,y-180,round(tip[0]),round(tip[1])])
-    x=y=2;rh=0
-    sheet=Image.new("P",(3600,5200))
+                defs.append([0,0,r-x,b-y,x-160,y-180,*map(round,tip+grip),0])
+    def save(sheet,number,h):
+        sheet=sheet.crop((0,0,sheet.width,h))
+        print("SIZE",number,sheet.size)
+        sheet.putpalette([x for col in pal for x in col[:3]],rawmode="RGB")
+        sheet.save(ROOT/'art'/('hero'+(str(number) if number else '')+'.png'),transparency=0,optimize=True)
+    x=y=2;rh=0;number=0
+    sheet=Image.new("P",(4032,4096))
     for k,image in sorted(sprites,key=lambda x:-x[1].height):
         if x+image.width+2>sheet.width:
             x=2
             y+=rh+3
             rh=0
+        if y+image.height+2>sheet.height:
+            save(sheet,number,y-1)
+            number+=1
+            x=y=2
+            sheet=Image.new("P",(4032,4096))
         rh=max(rh,image.height)
         sheet.paste(image,(x,y))
         defs[k][:2]=[x,y]
+        defs[k][-1]=number
         x+=image.width+3
-    sheet=sheet.crop((0,0,sheet.width,y+rh+2))
-    print("SIZE",sheet.size)
-    sheet.putpalette([x for col in pal for x in col[:3]],rawmode="RGB")
-    sheet.save(ROOT/'art/hero.png',transparency=0,optimize=True)
+    save(sheet,number,y+rh+2)
     (ROOT/'art/hero.json').write_text(json.dumps(defs,separators=(',',':')))
-if __name__=="__main__" and "contact" not in sys.argv:atlas()
+if __name__=="__main__":atlas()

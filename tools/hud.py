@@ -353,6 +353,13 @@ def atlas():
             for y in range(h):
                 a=.56+.47*sin((y+1)*pi/h)+.09*sin(x/31)+.03*cos(x/2)
                 at.putpixel((x,ty+y),tuple(min(255,round(k*a+[18,64,10,0,0,0,0,0,0,0,0,0,9,34][y])) for k in c)+(255,))
+    # The phone buttons use circular crops, independent of keyboard badges.
+    mask=Image.new("L",(50,50))
+    ImageDraw.Draw(mask).ellipse((0,0,49,49),255)
+    for j in range(5):
+        cut=at.crop((202+j*50,276,252+j*50,326))
+        cut.putalpha(ImageChops.multiply(cut.getchannel("A"),mask))
+        at.alpha_composite(cut,(536+54*j,367))
     return at
 
 

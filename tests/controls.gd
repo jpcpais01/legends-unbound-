@@ -49,12 +49,18 @@ func run():
 	a.choose(3)
 	a.choose(0)
 	assert(a.muted and a.calm and a.panel=="")
-	for k in 5:
-		var x=a.hud.ACTIONS[k]+210
-		var point=Vector2(x,676)
-		contact(3,point)
-		assert(a.pending==k)
-		contact(3,point,false)
+	for size in [Vector2(1280,720),Vector2(1560,720),Vector2(1280,960),Vector2(1840,720)]:
+		a.bounds=size
+		for k in 5:
+			var point=a.overlay.button_center(k)
+			var radius=a.overlay.RADII[k]
+			assert(Rect2(Vector2.ZERO,size).grow(-radius).has_point(point))
+			for j in range(k):
+				assert(point.distance_to(a.overlay.button_center(j))>radius+a.overlay.RADII[j]+15)
+			contact(3,point)
+			assert(a.pending==k and a.down[k])
+			contact(3,point,false)
+			assert(not a.down[k])
 	a.cleared[0]=true
 	a.cleared[2]=true
 	a.checkpoint=2

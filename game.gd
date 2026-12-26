@@ -4,7 +4,7 @@ const ISLES = [Vector3(0,0,320),Vector3(-950,0,307),Vector3(0,-950,320),Vector3(
 const ROADS = [Rect2(-700,-102,445,204),Rect2(-101,-710,202,451),Rect2(-1052,-680,204,440),Rect2(-670,-1050,417,200),Rect2(-1065,-1760,230,540),Rect2(-88,250,176,485)]
 const TITLES = ["The Broken Stair","Orchid Vault","The Ember Choir","The Crossing","The Shattered Spire","The Quiet Garden"]
 const HUES = [Color("81ffff"),Color("c57cff"),Color("ffbb57"),Color("a7f3ff"),Color("ff7cce"),Color("7bffe2")]
-const DUR = [.31,.36,1.65,5.,.85]
+const DUR = [.35,.36,1.65,5.,.85]
 const COST = [0.,12.,23.,45.,0.]
 const RED = Color("ff505d")
 const GOLD = Color("ffcc78")
@@ -15,6 +15,7 @@ const INK = Color("0d0b1a")
 const BOONS = [["Sunsteel","Your sword deals 32% more damage."],["Moonwell","Hits restore 3 health and 4 extra energy."],["Comet Heart","A dash carves a path of falling stars."]]
 const TRACK = "user://spire.dat"
 var floors=[]
+var obstacles=[]
 var centers=[]
 var enemies=[]
 var effects=[]
@@ -47,6 +48,13 @@ var camera=Vector2.ZERO
 var velocity=Vector2.ZERO
 var dodge=Vector2.RIGHT
 var swing=-1.
+var gait=0.
+var locomotion=0
+var cut_hits=[]
+var empowered=false
+var blade_path=[]
+var advance=0.
+const TEMPO=[.35,.335,.455]
 var length_sec=.32
 var combo=0
 var chain=0.
@@ -81,12 +89,22 @@ var sounds={}
 var music=AudioStreamPlayer.new()
 var click_lock=0.
 var hud
+var painter=preload("res://hero.gd").new()
 var overlay
 var center=Vector2(640,360)
 var bounds=Vector2(1280,720)
 
 static func plane(p): return Vector2(p.x-p.y,(p.x+p.y)*.5)
 static func grid(p): return Vector2(p.x*.5+p.y,p.y-p.x*.5)
+func clear_bases(p):
+	# A solid footprint follows the pedestal, never the decorative crown.
+	for base in obstacles:
+		var v=p-base[0]
+		if absf(v.x)>=base[1].x or absf(v.y)>=base[1].y: continue
+		var local=v/base[1]
+		if local.length_squared()<1.:
+			p=base[0]+(local.normalized() if local!=Vector2.ZERO else Vector2.DOWN)*base[1]
+	return p
 func snap_floor(p):
 	var cell=grid(p)
 	if not cleared[1] or not cleared[2] or not cleared[3]: cell.y=maxf(-1315,cell.y)
@@ -105,13 +123,13 @@ func snap_floor(p):
 	return plane(closest)
 
 func move(p,v):
-	var candidate=snap_floor(p+v)
+	var candidate=snap_floor(clear_bases(p+v))
 	# Project onto the nearest edge rather than losing speed on a diagonal.
 	if v.length_squared()>.01 and (candidate-p).length_squared()<v.length_squared()*.9:
 		var other=Vector2(signf(v.x),signf(v.y)*.5)
 		if v.y==0: other.y=.5*signf((candidate-p).y)
 		if v.x==0: other.x=signf((candidate-p).x)
-		var slide=snap_floor(p+other.normalized()*v.length())
+		var slide=snap_floor(clear_bases(p+other.normalized()*v.length()))
 		if (slide-p).dot(v)>(candidate-p).dot(v): candidate=slide
 	return candidate
 
@@ -221,6 +239,10 @@ func restart():
 	panel=""
 	started=false
 	swing=-1.
+	gait=0.
+	locomotion=0
+	blade_path.clear()
+	cut_hits.clear()
 	chain=0.
 	hero_hp=maximum()
 	potions=maxi(2,potions)
@@ -262,7 +284,7 @@ func restart():
 	remains.clear()
 	if not cleared[5]: drop(centers[5],2,false)
 	if cleared[0]: note(TITLES[region]+"   ·   Checkpoint")
-	if cleared[4]: win()
+	if cleared[4]: note("Enter the starlit arch")
 
 func maximum(): return 480.+(level-1)*60.
 func note(s):
@@ -291,7 +313,7 @@ func kill(m):
 		pop(hero-Vector2(0,110),GOLD,"LEVEL "+str(level))
 		ring_fx(hero,GOLD,155.)
 		sound("level")
-func strike(m,amount,dir,c,force=1.,crit=false):
+func strike(m,amount,dir,c,force=1.,crit=false,blade=false):
 	if m.hp<=0.: return
 	var dmg=roundi(amount*(1.+.11*(level-1)+loot_count*.021)*(1.65 if crit else 1.))
 	m.hp-=dmg
@@ -299,9 +321,15 @@ func strike(m,amount,dir,c,force=1.,crit=false):
 	m.push+=dir*force*(57. if m.boss else 185.)
 	if m.phase<0. and not m.boss: m.stun=.135
 	var p=m.p-Vector2(0,53 if m.kind==2 else 39)
-	sparks(p,c,13 if crit else 8)
+	var impact=p
+	if blade:
+		var hand=hero+painter.edge(face,swing,combo)
+		var point=hero+painter.tip(face,swing,combo)
+		var contact=Geometry2D.get_closest_point_to_segment(p,hand,point)
+		impact=p+(contact-p).limit_length(39. if m.boss else 26.)
+	sparks(impact,c,13 if crit else 8)
 	pop(p-Vector2(0,73 if m.kind==2 else 51),GOLD if crit else IVORY,("CRIT " if crit else "")+str(dmg))
-	effects.append({"type":"flash","p":p,"t":0.,"len":.165,"c":c,"val":1.55 if crit else 1.})
+	effects.append({"type":"flash","p":impact,"t":0.,"len":.165,"c":c,"val":1.55 if crit else 1.})
 	if m.hp<=0: kill(m)
 func nearest(reach):
 	var target=null
@@ -319,23 +347,34 @@ func aim(reach):
 	var m=nearest(reach)
 	if m and hero.distance_to(m.p)>1: return hero.direction_to(m.p)
 	return face
-func slash():
+# Sweep out from the weapon side. A target can enter during the follow-through,
+# but can only take damage once. The overhead return travels the opposite way.
+func slash(prev,phase):
 	var count=0
+	var first=cut_hits.is_empty()
+	var limit=[1.43,1.56,2.14][combo]
 	for m in enemies:
-		if m.hp<=0. or not active[m.room]: continue
+		if m.hp<=0. or not active[m.room] or cut_hits.has(m): continue
 		var dir=hero.direction_to(m.p)
 		var d=hero.distance_to(m.p)
-		if d>150.+combo*10.+(21. if m.boss else 0.): continue
-		if d>61 and dir.dot(face)<[-.13,-.25,-.68][combo]: continue
+		var radius=53. if m.boss else 33.
+		if d>113.+combo*9.+radius: continue
+		var angle=face.angle_to(dir)*(1. if combo!=1 else -1.)
+		if d<35.: angle=0.
+		if absf(angle)>limit+asin(minf(.9,radius/maxf(1.,d))): continue
+		var arrival=.38-clampf(angle/limit,-1.,1.)*.115
+		if phase<arrival or prev>arrival+.058: continue
 		count+=1
-		strike(m,[156,184,234][combo]*(1.75 if counter>0 else 1.)*(1.+skills[0]*.32),dir,GOLD if combo==2 or counter>0 else AQUA,1.+combo*.34,combo==2 or counter>0)
+		cut_hits.append(m)
+		var critical=combo==2 or empowered
+		strike(m,[166,188,255][combo]*(1.75 if empowered else 1.)*(1.+skills[0]*.32),dir,GOLD if critical else AQUA,1.+combo*.34,critical,true)
 		hero_hp=minf(maximum(),hero_hp+skills[1]*3.)
 		energy=minf(100.,energy+8.+4.*skills[1])
-	if count:
+	if count and first:
 		counter=0.
-		shake=3.6+combo
-		stop=.022+.011*combo
-		sound("hit",-6.,1.05-.08*combo)
+		shake=[2.6,3.3,5.1][combo]
+		stop=[.028,.024,.048][combo]
+		sound("hit",-5.,1.05-.08*combo)
 
 func trigger(k):
 	if panel!="": return
@@ -355,10 +394,14 @@ func action(k):
 		face=aim(270.)
 		swing=0.
 		combo=(combo+1)%3 if chain>0 else 0
-		length_sec=[.31,.31,.406][combo]
-		cooldown[k]=length_sec-.025
-		chain=.74
-		sound("slash",-7.,[1.13,1.,.86][combo])
+		length_sec=TEMPO[combo]
+		cooldown[k]=length_sec
+		chain=length_sec+.37
+		cut_hits.clear()
+		blade_path.clear()
+		empowered=counter>0
+		var target=nearest(256.)
+		advance=clampf(hero.distance_to(target.p)-99.,0.,42.) if target else 19.
 	elif k==1:
 		dodge=walk.normalized() if walk.length()>.12 else face
 		if active_mouse and walk.length()<.12 and pointer.distance_to(center)>5.: dodge=(pointer-center).normalized()
@@ -427,8 +470,9 @@ func update_hero(dt):
 	counter=maxf(0.,counter-dt)
 	hurt=maxf(0.,hurt-dt)
 	invul=maxf(0.,invul-dt)
-	if swing<0:
-		if walk.length()>.12: face=walk.normalized()
+	if swing>=1.: swing=-1.
+	if swing<0 and dash<=0:
+		if walk.length()>.08: face=walk.normalized()
 		elif active_mouse and (pointer-center).length()>12: face=(pointer-center).normalized()
 	if buffer>0 and pending>=0:
 		if action(pending): pending=-1
@@ -447,15 +491,31 @@ func update_hero(dt):
 		if not calm:
 			effects.append({"type":"echo","p":hero,"dir":face,"t":0.,"len":.19,"c":AQUA})
 		return
-	velocity=velocity.move_toward(walk*262.,dt*(2700. if walk.length()>.01 else 3300.))
-	var lunge=0.
+	var speed=134. if Input.is_key_pressed(KEY_SHIFT) else 262.
+	var desired=walk*speed if walk.length()>.08 else Vector2.ZERO
+	velocity=velocity.move_toward(desired,dt*(2010. if desired!=Vector2.ZERO else 2540.))
+	var before=hero
 	if swing>=0.:
 		var prev=swing
-		swing+=dt/length_sec
-		if prev<.38 and swing>=.38: slash()
-		if swing>.1 and swing<.39 and (walk.length()<.1 or walk.dot(face)>-.3) and not nearest(87.): lunge=340.
-		if swing>=1.: swing=-1.
-	hero=move(hero,(velocity*(.71 if swing>=0 else 1.)+face*lunge)*dt)
+		swing=minf(1.,swing+dt/length_sec)
+		var thrust=smoothstep(.16,.405,swing)-smoothstep(.16,.405,prev)
+		if walk.dot(face)<-.3: thrust=0.
+		var speed_scale=.64-.48*smoothstep(.21,.36,swing)*(1.-smoothstep(.46,.79,swing))
+		hero=move(hero,velocity*speed_scale*dt+face*advance*thrust)
+		if prev<.19 and swing>=.19: sound("slash",-7.,[1.13,1.,.86][combo])
+		if swing>.1 and swing<=.68:
+			blade_path.append([hero+painter.tip(face,swing,combo),hero+painter.edge(face,swing,combo),swing])
+		if swing>=.26 and prev<.56: slash(prev,swing)
+	else:
+		hero=move(hero,velocity*dt)
+		var distance=hero.distance_to(before)
+		var rate=distance/maxf(dt,.00001)
+		# Hysteresis keeps a thumb resting near the walk/run threshold steady.
+		if rate<12: locomotion=0
+		elif rate>184: locomotion=2
+		elif rate<154 or locomotion==0: locomotion=1
+		if locomotion:
+			gait=fposmod(gait+distance/(116.67 if locomotion==2 else 64.29),1.)
 
 func begin_hit(m):
 	m.cycle+=1
@@ -503,7 +563,7 @@ func blast_radius(m):
 	return 174. if m.pattern==2 else (97. if m.boss else 61.)
 func foe_floor(m,q):
 	var r=floors[m.room]
-	return plane(grid(q).clamp(r.position,r.end))
+	return plane(grid(clear_bases(q)).clamp(r.position,r.end))
 func update_enemies(dt):
 	var preparing=0
 	for m in enemies:
@@ -631,11 +691,11 @@ func check_rooms():
 		sound("gate")
 		shots.clear()
 		ring_fx(centers[i],HUES[i],337.,.85)
-		note(["The paths awaken","Moon seal restored","Sun seal restored","The stair stands open","Enter the starlit arch"][i])
+		note(["The paths awaken","Moon seal restored","Sun seal restored","The stair stands open" if cleared[1] and cleared[2] else "Crossing secured","Enter the starlit arch"][i])
 		if i in [1,2]: set_panel("boon")
 		else: save()
-	if cleared[4] and hero.distance_to(exit_point())<91: win()
-func exit_point(): return centers[4]+Vector2(0,-242)
+	if cleared[4] and hero.distance_to(exit_point())<43: win()
+func exit_point(): return centers[4]+Vector2(0,-273)
 func quest():
 	if not cleared[0]: return "Defeat the Bramble-Terror"
 	if not cleared[1] or not cleared[2]: return "Restore the seals   %d / 2"%(int(cleared[1])+int(cleared[2]))

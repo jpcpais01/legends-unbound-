@@ -30,6 +30,8 @@ for _ in range(2880):
 bg.quantize(220,dither=0).save('art/sea.png')
 m=np.exp(-((x-688)/385)**2-((y-430)/193)**2)*np.clip(.46+.14*noise+.23*fractal(66),0,1)
 im=Image.new("RGBA",(w,h),'white')
+# Fade to exact transparency on every border of the moving mist.
+m*=np.sin(np.pi*x/(w-1))**2*np.sin(np.pi*y/(h-1))**2
 im.putalpha(Image.fromarray(np.uint8(255*m)))
 im.resize((410,225)).save('art/vapor.png')
 y,x=np.mgrid[-128:128,-128:128]/127.5
