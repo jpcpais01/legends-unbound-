@@ -66,7 +66,7 @@ func courier():
 
 func _draw():
 	if game==null:return
-	courier()
+	if game.threshold.age<.0:courier()
 	var view=Rect2(game.focus-game.center,game.bounds).grow(246.)
 	for m in game.enemies:
 		if m.hp<=0. or not view.has_point(m.p):continue

@@ -279,6 +279,12 @@ func _draw():
 	dock_pos=Vector2(a.center.x,a.bounds.y)
 	controls.clear()
 	sliders.clear()
+	if a.panel!="" and a.threshold.crossing():
+		if a.threshold.age>=a.threshold.VEIL:
+			draw_rect(Rect2(Vector2.ZERO,a.bounds),Color("050518b8"))
+			book.paint()
+		a.threshold.veil(self)
+		return
 	if a.panel!="":
 		draw_rect(Rect2(Vector2.ZERO,a.bounds),Color("050518b8"))
 		book.paint()

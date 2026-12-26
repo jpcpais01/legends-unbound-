@@ -62,6 +62,7 @@ func lighting_pass():
 	bounce_radii.clear()
 	bounce_materials.clear()
 	companions.light()
+	threshold.light()
 	for f in effects:
 		match f.type:
 			"nova":bounce(f.p,GOLD,438.,.73*(1.-f.t/f.len))
@@ -331,6 +332,7 @@ func floor_reflections():
 		if strength<.03:continue
 		var r=1./sqrt(bounce_radii[i])
 		graze(bounce_points[i],ink/strength,r,strength*(.25 if r<300 else .12))
+	if threshold.age>=.0:return
 	# Continue the blade down onto the stone at the actual sword point.
 	# In profile the ribbon is longest. A high guard breaks it up.
 	var key=painter.frames[hero_key()]
@@ -383,7 +385,7 @@ func project_lights():
 		if m.hp<=0 or not view.has_point(m.p):continue
 		if m.has("paint"):bestiary.shadow(paper,m)
 		pool(m.p,INK,90 if m.boss else 64,.94)
-	pool(hero,INK,67.,.86)
+	if threshold.age<.0:pool(hero,INK,67.,.86)
 	if swing>=0:pool(hero+face*58,AQUA,141.,.28*sin(swing*PI))
 	# Project the warning rims last. A shadow cast by another enemy
 	# should never punch a hole in the safe/unsafe boundary.

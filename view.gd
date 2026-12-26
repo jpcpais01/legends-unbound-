@@ -25,12 +25,17 @@ func resized():
 	bounds=get_viewport_rect().size
 	center=bounds*.5
 	position=(center-camera).round()
+func win():
+	if panel=="victory":return
+	super()
+	if hero.distance_to(exit_point())<43.:threshold.begin()
+
 func _process(dt):
 	mix.update(dt)
 	click_lock=maxf(0.,click_lock-dt)
 	# The illustration and controls still animate when combat is paused.
 	# Keep the draw lists for the scene until the viewport or play changes.
-	if frozen_scene and panel!="":
+	if frozen_scene and panel!="" and not threshold.crossing():
 		overlay.refresh(dt)
 		overlay.queue_redraw()
 		return
@@ -41,6 +46,7 @@ func _process(dt):
 		remain-=step
 	overlay.refresh(dt)
 	frozen_scene=panel!=""
+	if threshold.crossing():threshold.advance(minf(.086,dt))
 	if panel=="":
 		breathe(dt)
 		painter.stream(minf(dt,.086),hero,face,velocity,swing,dash,combo)
@@ -129,7 +135,7 @@ func _draw():
 		for j in 3:
 			var u=time*6.+j*TAU/3.
 			flare(hero+Vector2(62*cos(u),23*sin(u)-39),AQUA,28.,u,.87)
-	stack.append({"z":hero.y})
+	if threshold.age<.0:stack.append({"z":hero.y})
 	stack.sort_custom(func(x,y): return x.z<y.z)
 	var skin=light_at(hero)
 	var near_actor=null
@@ -168,7 +174,8 @@ func _draw():
 				var key=painter.frames[hero_pose]
 				painter.scarf(self,hero+Vector2(key[4],key[5]),Color(skin,.81))
 	garden_air(view)
-	companions.draw_flock()
+	if threshold.age<.0:companions.draw_flock()
+	else:threshold.walk()
 	pickup_pass(view)
 	for s in shots:shot_view(s)
 	energy_view()

@@ -19,6 +19,7 @@ const SKYLINES = [
 	Vector4(-1219,-829,.64,.41),Vector4(927,-936,.56,.34),
 	Vector4(-410,793,.58,.35),Vector4(9,-1017,.74,.43)
 ]
+var threshold=preload("res://threshold.gd").new(self)
 var scenery=[]
 var visible_scenery=[]
 var glimmers=[]
@@ -71,6 +72,7 @@ func txt(p,s,size,c,font=BODY):
 
 func restart():
 	super()
+	threshold.age=-1.
 	opening=float(cleared[4])
 	free_stair=float(cleared[0])
 	free_bridge=float(cleared[3] and cleared[1] and cleared[2])
@@ -466,10 +468,10 @@ func flame(at:Vector2,size:float,seed_value:float,gain:float):
 func gateway(s):
 	var z=s.s
 	var base=s.p-Vector2(0,50*z)
-	var at=base-Vector2(0,127*z)
 	# Behind the doors, the portal exactly follows the arch silhouette.
 	draw_texture_rect(timbers.veil,Rect2(base-Vector2(96,275)*z,Vector2(192,275)*z),false)
 	var u=smoothstep(.04,1.,opening)
+	if u>.01:threshold.portal(base,z,u)
 	var span=1.-u*.98
 	for j in [-1,1]:
 		var origin=base+Vector2(96*j,-275)*z
@@ -481,14 +483,8 @@ func gateway(s):
 	if u<.94:
 		halo(base-Vector2(0,139*z),RED,70*z,(1.-u)*(.46+.09*sin(time*3.3)))
 	if u<=0:return
-	pool(exit_point(),MAUVE,192.,.73*u)
-	for j in 32:
-		var t=fposmod(j*.47+time*.38,1.)
-		var teta=j*2.39+time*1.72+t*2.7
-		var q=at+Vector2(68*cos(teta),101*sin(teta))*(1.-t)*z
-		flare(q,AQUA if j%2==0 else IVORY,17.,teta,u*sin(t*PI))
-	halo(at,MAUVE,151.,.43*u)
-	flare(at,IVORY,87.,time*.24,.89*u)
+	var warm=MAUVE.lerp(Color("ffb260"),u)
+	pool(exit_point(),warm,177.,.56*u)
 
 func garden_air(view):
 	for n in night_moths:

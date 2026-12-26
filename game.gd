@@ -385,7 +385,7 @@ func restart():
 	remains.clear()
 	if not cleared[5]: drop(centers[5],2,false)
 	if cleared[0]: note(TITLES[region]+"   ·   Checkpoint")
-	if cleared[4]: note("Enter the starlit arch")
+	if cleared[4]: note("The Spire   ·   Checkpoint")
 
 func maximum(): return 480.+(level-1)*60.
 func note(s):
@@ -917,7 +917,7 @@ func check_rooms():
 		sound("gate")
 		shots.clear()
 		ring_fx(centers[i],HUES[i],337.,.85)
-		note(["The paths awaken","Moon seal restored","Sun seal restored","The stair stands open" if cleared[1] and cleared[2] else "Crossing secured","Enter the starlit arch"][i])
+		note(["The paths awaken","Moon seal restored","Sun seal restored","The stair stands open" if cleared[1] and cleared[2] else "Crossing secured","The Hollow King has fallen"][i])
 		if i in [1,2]: set_panel("boon")
 		else: save()
 	if cleared[4] and portal_time>=1.37 and hero.distance_to(exit_point())<43:win()
@@ -983,6 +983,12 @@ func play_tick(dt):
 			var near=1.-smoothstep(258.,471.,absf(m.p.x-hero.x))
 			extra=clampf(121.-ceiling,.0,78.)*near
 			break
+	if cleared[4] and region==4:
+		# Ease the rose window into frame when approaching the open stair.
+		var distance=hero-exit_point()
+		var approach=1.-smoothstep(149.,324.,distance.length())
+		var reveal=distance.y+439.-center.y-(47. if touch else 24.)
+		extra=approach*clampf(reveal,.0,116. if touch else 103.)
 	headroom=move_toward(headroom,extra,dt*(219. if extra>headroom else 101.))
 	camera=camera.lerp(hero+velocity.limit_length(255.)*.057+camera_bias(),1.-exp(-dt*11.4))
 

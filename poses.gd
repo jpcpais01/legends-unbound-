@@ -30,8 +30,8 @@ func set_ink(node:Node2D):
 	ink.set_shader_parameter("swatches",preload("res://art/swatches.png"))
 	node.material=ink
 
-func draw(a:Node2D,index:int,at:Vector2,color:Color):
-	a.draw_set_transform(at.round())
+func draw(a:Node2D,index:int,at:Vector2,color:Color,scale:float=1.):
+	a.draw_set_transform(at.round(),.0,Vector2.ONE*scale)
 	for strip in regions[index]:
 		a.draw_texture_rect_region(pages[strip[0]],strip[1],strip[2],color)
 	a.draw_set_transform(Vector2.ZERO)
