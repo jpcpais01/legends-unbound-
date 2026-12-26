@@ -30,6 +30,13 @@ func run():
 			var center=lamp[0]+Vector2.DOWN.rotated(incline)*(lamp[1]*.78+hangers.EYE_HEIGHT[id]*(.72 if id>=6 else .84))
 			assert(not a.supported(center))
 			assert(not a.supported(center+Vector2(0,23)))
+	var sky=Rect2(-a.WORLD.ORIGIN,a.PAVING.get_size())
+	var seen=[]
+	for light in hangers.windows:
+		assert(sky.grow(-24.).has_point(light[0]))
+		assert(not a.supported(light[0]))
+		if light[1] not in seen:seen.append(light[1])
+	assert(seen.size()==9)
 	var flock=a.shoal
 	assert(flock.frames.size()==40)
 	for i in flock.frames.size():

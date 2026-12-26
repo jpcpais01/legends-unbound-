@@ -7,11 +7,19 @@ const FLAMES=[Color("c585ff"),Color("ffb55b"),Color("81c9ff"),
 	Color("ffbb57"),Color("57ffee")]
 const EYE_HEIGHT=[23,19,22,24,27,19,21,22,20]
 const LANTERNS=preload("res://art/lanterns.png")
+const UNDERLIGHT=[Color("a670ff"),Color("d276ff"),Color("ffa135"),
+	Color("45cede"),Color("f55f76"),Color("33edcc"),Color("db98ff"),
+	Color("ffbb4e"),Color("69f2de")]
 var a
 var lamps=[]
+var windows=[]
 
 func _init(world):
 	a=world
+	var seeds=JSON.parse_string(FileAccess.get_file_as_string("res://art/candles.json"))
+	for entry in seeds:
+		var p=Vector2(entry[0],entry[1])
+		windows.append([p,entry[2],entry[3],fposmod(p.x*.617+p.y*.33,13.)])
 	var info=JSON.parse_string(FileAccess.get_file_as_string("res://art/pendants.json"))
 	for entry in info:
 		var i=int(entry[0])
@@ -20,6 +28,16 @@ func _init(world):
 		lamps.append([pivot,entry[3],cut,i,i*.731+.17])
 
 func draw(layer,view):
+	var nearby=view.grow(41.)
+	for lamp in windows:
+		var tip=lamp[0]
+		if not nearby.has_point(tip):continue
+		var clock=a.time+lamp[3]
+		var power=.74+.15*sin(clock*1.14)+.08*cos(clock*2.85)
+		var gain=lamp[2]*(.82+.58*a.illuminated[lamp[1] if lamp[1]<6 else a.WORLD.PARENTS[lamp[1]-6]])
+		var tint=UNDERLIGHT[lamp[1]]
+		a.halo(tip,tint,42.*gain,.37*power)
+		a.flare(tip,tint,13.*gain,clock*.27,power*gain*.91)
 	var fringe=view.grow(181.)
 	for lamp in lamps:
 		var p=lamp[0]

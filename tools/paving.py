@@ -696,32 +696,6 @@ def undercroft(e,d):
             line(d,[(x,y-5),(x-1,y),(x,y+3)],(72,113,141))
 
 
-def recesses(e,d):
-    if e.bridge or e.n<115: return
-    # Deep lancets beneath the sanctuary. Some have a single lit pane.
-    fade=(9,14,25)
-    for x in range(R(28,78),e.n-24,R(66,78)):
-        r=R(7,11)
-        def lancet(dx,dy):
-            return [e.point(x+(r+dx)*s,y+dy) for s,y in
-                    [(-1,84),(-1,42),(-.83,37),(0,28),(.83,37),(1,42),(1,84)]]
-        for c0,w in [((8,13,22),6),((37,45,54),4),((66,68,67),1)]:
-            line(d,lancet(2,0),c0,w)
-        poly(d,lancet(-1,3),fade)
-        line(d,lancet(0,0),(12,17,25),2)
-        line(d,lancet(-2,3)[:4],(46,45,54))
-        e.quad(d,x-r-3,x+r+3,84,86,(46,50,53))
-        if not R(0,4):
-            flame=R(66,111)
-            for i in range(0,25):
-                a=mix((flame,round(flame*.67),36),fade,i/24)
-                line(d,[e.point(x-2,45+i),e.point(x+3,45+i)],a)
-            line(d,[e.point(x,38),e.point(x,77)],fade,2)
-            line(d,[e.point(x-r+2,52),e.point(x+r-2,52)],fade,2)
-    for z,col,w in [(16,(10,18,30),3),(18,(59,61,61),1),(20,(13,21,32),1)]:
-        line(d,[e.point(0,z),e.point(e.n,z)],col,w)
-
-
 def garland(e,d):
     # Swags of tiny dark glossy leaves clinging below the coping. Intermittent
     # long strings are reserved for piers so the open arch silhouette survives.
@@ -966,7 +940,9 @@ def foliage(d,base,size):
 
 def render():
     from span import crown,rail,lanterns
+    from undercity import gallery, crown as hanging, roots as strand, save_lights
     pendants=[]
+    lights=[]
     rng.seed(seed)
     pieces=[Edge(room,e,room in BRIDGES) for room in AREAS for e in edges(room,AREAS)]
     pieces.sort(key=lambda e:e.point(e.n/2)[1])
@@ -975,8 +951,9 @@ def render():
     for e in pieces:
         if e.front:
             undercroft(e,d)
+            hanging(e,d,lights)
             brickwork(e,d)
-            recesses(e,d)
+            gallery(e,d)
             if e.bridge:
                 growth(e,d)
                 for s in (16,e.n-16):support(e,d,s)
@@ -1001,6 +978,7 @@ def render():
         if e.front and not e.bridge:
             roots=Image.new("RGBA",(W,H))
             growth(e,ImageDraw.Draw(roots))
+            strand(e,ImageDraw.Draw(roots),lights)
             # The next platform may cross beneath a root. Only keep pixels
             # over walkable ground where the knot meets its own ledge.
             guard=surface.getchannel("A")
@@ -1015,6 +993,7 @@ def render():
             if e.front:
                 for s in range(R(38,63),e.n-19,97):foliage(d,e.point(s,1),R(7,16))
     lanterns(pendants)
+    save_lights(lights,sides,surface)
     return sides
 
 
