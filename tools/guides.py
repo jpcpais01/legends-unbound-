@@ -7,6 +7,7 @@ from pathlib import Path
 from math import sin,cos,tau,pi
 from PIL import Image,ImageDraw
 from atelier import palette
+import pigment
 import json
 
 STEPS=16
@@ -132,7 +133,7 @@ def draw():
         packed.paste(im,(x,y))
         h=max(h,im.height)
         x+=im.width+2
-    packed.crop((0,0,width,y+h+2)).save(ART/'guides.png',optimize=True)
+    pigment.publish(packed.crop((0,0,width,y+h+2)),'guides')
     (ART/'guides.json').write_text(json.dumps([v for _,v in cells],separators=(',',':')))
     print("%d views, %d x %d"%(len(cells),width,y+h+2))
 

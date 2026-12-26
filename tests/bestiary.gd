@@ -6,6 +6,13 @@ func _initialize():
 	if OS.get_environment("STARFALL_TEST")!="1":
 		quit(1)
 		return
+	var size=0
+	for key in ["beasts","omens","guides","iona","oryn"]:
+		var page=load("res://art/"+key+".png").get_image()
+		assert(page.get_format()==Image.FORMAT_L8, key+" should stay one byte per pixel on import")
+		size+=page.get_width()*page.get_height()
+	assert(preload("res://art/pigment.png").get_size()==Vector2(256,5))
+	print("Indexed character pages ",size," bytes before the shared ink table.")
 	var anatomy=load("res://beasts.gd").new()
 	var shadows=load("res://shadows.gd").new()
 	var book=Rect2(Vector2.ZERO,anatomy.ATLAS.get_size())

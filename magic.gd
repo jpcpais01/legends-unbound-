@@ -36,6 +36,8 @@ func prepare_fx():
 	paint_layer.draw.connect(project_lights)
 	floor_ink.shader=preload("res://projection.gdshader")
 	floor_ink.set_shader_parameter("field",preload("res://art/surface.png"))
+	floor_ink.set_shader_parameter("omen_page",preload("res://art/omens.png").get_size())
+	floor_ink.set_shader_parameter("pigment",preload("res://art/pigment.png"))
 	paint_layer.material=floor_ink
 	shadow_layer.material=floor_ink.duplicate()
 	shadow_layer.material.set_shader_parameter("silhouette",true)

@@ -16,6 +16,7 @@ ART=ROOT/'art'
 sys.path.insert(0,str(ROOT/'tools'))
 import hero
 import vestments
+import pigment
 
 
 def verify(name,pages,poses,table):
@@ -76,7 +77,16 @@ def run():
     assert table==hero.pal
     assert lut.tobytes()==vestments.table(hero.pal).tobytes()
     relief=materials()
-    flight=[Image.open(ART/(p+'.png')) for p in ('oryn','starfins')]
+    # Also validate every RGBA value against the drawing CRC saved
+    # before indexing, including the alpha used to cast a shadow.
+    flight=[Image.open(ART/(p+'.png')) for p in (*pigment.PAGES,'starfins')]
+    assert pigment.table().tobytes()==Image.open(ART/'pigment.png').tobytes()
+    pixels=0
+    for name,sheet in zip(pigment.PAGES,flight[:-1],strict=True):
+        rgba=pigment.expand(sheet)
+        assert np.array_equal(rgba[:,:,3],np.asarray(pigment.alpha(name)))
+        pixels+=sheet.width*sheet.height
+    print(pixels,'actor pixels, exact RGBA. Saved %.2f MiB'%(pixels*3/1048576),flush=True)
     spell=Image.open(ART/'spells.png')
     front=Image.open(ART/'embers.png')
     ink=Image.open(ART/'fire_ink.png')

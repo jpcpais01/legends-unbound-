@@ -5,6 +5,7 @@ shadow colours. Coordinates are relative to the joint. x points forward on
 the animal, y to its right, z towards the sky.
 """
 from pathlib import Path
+import pigment
 from math import cos, sin, hypot, pi, tau
 from random import Random
 from PIL import Image, ImageDraw
@@ -283,7 +284,7 @@ class Cabinet:
         assert y+high+2<=4096,y+high
         out=Image.new("RGBA",(wide,y+high+2))
         for im,bb in order:out.paste(im,tuple(bb[:2]))
-        out.save(ART/(stem+'.png'),compress_level=8)
+        pigment.publish(out,stem)
         info=dict(names=self.index,cels=[entry[1] for entry in self.cels])
         (ART/(stem+'.json')).write_text(json.dumps(info,separators=(',',':')))
-        print("Painted",len(self.index),"parts",len(self.cels),"angles",out.size,"%.1f MiB"%(out.width*out.height/262144))
+        print("Painted",len(self.index),"parts",len(self.cels),"angles",out.size)

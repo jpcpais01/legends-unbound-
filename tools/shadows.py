@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import sys
 from atelier import ART
+import pigment
 REDUCTION=3
 
 
@@ -50,7 +51,7 @@ def raster(form,alpha):
 
 
 def build(n):
-    alpha=Image.open(ART/'beasts.png').getchannel("A")
+    alpha=pigment.alpha("beasts")
     with tempfile.TemporaryDirectory() as folder:
         stream=Path(folder)/"joints"
         subprocess.run(["godot","--headless","--audio-driver","Dummy","-s","tools/casts.gd","--",str(stream),str(n)],

@@ -1,8 +1,11 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Only the Courier's L8 pages use the ink table. Select them once per
-// vertex, keeping the regular draw order for the blade, cloak and scenery.
+// Pick the ink material once per vertex. A single canvas can draw
+// alternating layers of silk, metal, skin and scenery at native depth.
+uniform sampler2D pigment : source_color, filter_nearest, repeat_disable;
+uniform vec4 ensemble_a;
+uniform vec4 ensemble_b;
 uniform sampler2D swatches : source_color, filter_nearest, repeat_disable;
 uniform int costume;
 uniform vec2 first_page;
@@ -38,8 +41,13 @@ void vertex() {
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(384.0)) ||
 		matches_page(TEXTURE_PIXEL_SIZE, vec2(256.0)) ||
 		matches_page(TEXTURE_PIXEL_SIZE, spell_page)) { lookup = 4.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.xy) ||
-		matches_page(TEXTURE_PIXEL_SIZE, flight_pages.zw)) { lookup = 5.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.zw)) { lookup = 5.0; }
+	// Exact order of the five ink rows in tools/pigment.py.
+	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_a.xy)) { lookup = 6.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_a.zw)) { lookup = 7.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_b.xy)) { lookup = 8.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_b.zw)) { lookup = 9.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.xy)) { lookup = 10.0; }
 	tint = COLOR;
 }
 
@@ -55,10 +63,14 @@ float glancing(vec2 normal, vec2 ray, float reach) {
 
 void fragment() {
 	if (lookup > 4.5) {
+		if (lookup > 5.5) {
+			int slot = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
+			COLOR = tint * texelFetch(pigment, ivec2(slot, int(lookup) - 6), 0);
+		}
 		// In a flyover the near wing remains in front of the boots.
 		// Ease the membrane open around the hands and face, leaving
 		// the deck and the cast shadow behind the Courier visible.
-		if (aerial > 0.0) {
+		if (aerial > 0.0 && (lookup < 5.5 || lookup > 9.5)) {
 			vec2 world = SCREEN_UV * view_span.xy + view_span.zw;
 			vec2 torso = lantern.xy + vec2(0., 40.);
 			vec2 body = eye_line - torso;
