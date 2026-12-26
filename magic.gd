@@ -7,8 +7,8 @@ const FX_COLORS = [RED,AQUA,GOLD,MAUVE,Color("65ffe3")]
 const TINTS = [Color("c673ff"),Color("fe6b67"),Color("60ffe0")]
 const MISSES = ["missile0","missile1","missile2","missile3","missile4"]
 const IMPACTS = ["clash0","clash1","clash2","clash3","clash4"]
-const BARBS = ["barb0","barb1","barb2","barb3","barb4"]
 const SPOILS = ["Ruin Shard","Flask","Star Lotus"]
+var tells=preload("res://tells.gd").new(self)
 var etchings={}
 var plates=[]
 var sky_layer:=Node2D.new()
@@ -65,7 +65,14 @@ func lighting_pass():
 	if cast and cast_progress<CAST_RELEASE[cast]:
 		bounce(hero,MAUVE if cast==2 else GOLD,211.,cast_progress)
 	for shot in shots:
-		bounce(shot.p,RED if shot.foe else MAUVE,132.,.21)
+		bounce(shot.p,FX_COLORS[shot.get("ink",3)],132.,.21)
+	for m in enemies:
+		if m.phase<=.0 or m.phase>=.69:continue
+		var strength=smoothstep(.04,.33,m.phase)*(1.-smoothstep(.565,.69,m.phase))
+		bounce(m.p,RED,140. if m.boss else 97.,.36*strength)
+		if m.pattern==TACTICS.THORNS:
+			for q in m.thorns:bounce(q,RED,132.,.23*strength)
+		elif m.pattern!=TACTICS.VOLLEY:bounce(m.target,RED,172.,.28*strength)
 
 func rune(key:String,at:Vector2,size:Vector2,angle:float=0.,tint:Color=Color.WHITE,pivot:=Vector2(.5,.5)):
 	draw_set_transform(at,angle)
@@ -268,31 +275,10 @@ func warn_ground(p:Vector2,radius:float,u:float,many:=false):
 			flare(p+Vector2(cos(a),FLOOR_Y*sin(a))*radius,GOLD,27.,a,burn)
 		threads(p,RED,u,radius,56.,7,burn)
 
-func telegraph(m):
-	var u=m.phase/.62
-	if u<0 or u>=1:return
-	if m.pattern==3:
-		for q in m.thorns:warn_ground(q,THORN_RADIUS,u,true)
-	elif m.pattern==1:
-		var start=m.p-Vector2(0,42)
-		var count=2 if m.boss else 0
-		for i in range(-count,count+1):
-			var dir=m.dir.rotated(i*.235)
-			var to=start+dir*328.
-			var perp=dir.orthogonal()
-			var fill=Color(RED,.19+.25*u)
-			paper.draw_polygon(PackedVector2Array([start-perp*6,start+perp*6,to]),
-				PackedColorArray([fill,fill,Color(RED,0.)]))
-			for j in 3:
-				var p=start+dir*(40.+fposmod(u*146.+j*89.,267.))
-				var w=1.-float(j)*.12
-				paper.draw_polyline(PackedVector2Array([p-perp*6,p+dir*11.,p+perp*6]),Color(RED.lerp(GOLD,u),(.57+.36*u)*w),1.55)
-		halo(start,RED,61.,u)
-	else:warn_ground(m.target,blast_radius(m),u)
-
 func shot_view(s):
 	var p=s.p-Vector2(0,42)
-	var id=0 if s.foe else 3
+	var id=s.get("ink",0 if s.foe else 3)
+	p+=s.get("offset",Vector2.ZERO)*(1.-smoothstep(.0,.206,s.get("age",.0)))
 	var tint=FX_COLORS[id]
 	var k=smoothstep(.0,.068,s.get("age",.1))
 	var a=s.v.angle()
@@ -330,11 +316,12 @@ func project_lights():
 		if view.has_point(item.p):pickup_shadow(item)
 	for f in effects:
 		if f.type=="ring" or f.type=="nova":ground_fx(f)
+		if f.type in ["thorn","arrival","rift"]:tells.floor_impact(f)
 	for m in enemies:
 		if m.hp<=0 or not view.has_point(m.p):continue
 		if m.has("paint"):bestiary.shadow(paper,m)
 		pool(m.p,INK,90 if m.boss else 64,.94)
-		telegraph(m)
+		tells.warn_ground(m)
 	var pose=painter.pose(face,time,gait,locomotion,swing,combo,dash/.173,cast,cast_progress,linking)
 	painter.book.shadow(paper,pose,hero,.54)
 	pool(hero,INK,63.,.89)
@@ -385,13 +372,7 @@ func effect(f):
 	var u=f.t/f.len
 	var v=1.-u
 	match f.type:
-		"thorn":
-			var height=smoothstep(.0,.139,u)*(1.-smoothstep(.52,1.,u))
-			var id=[0,1,2,3,4][f.val]
-			var size=Vector2(127.+14.*sin(f.p.x),119.+25.*cos(f.p.y))
-			rune(BARBS[id],f.p+Vector2(0,10.),size*Vector2(.97,height),.13*sin(f.p.x),
-				Color(1.,1.,1.,minf(1.,height*2.)),Vector2(.5,1.))
-			halo(f.p-Vector2(0,34*height),f.c,72.,.49*v)
+		"shatter","arrival":tells.shards(f)
 		"spark":
 			var q=f.p-f.v*(.032+f.val*.009)*v
 			draw_line(q,f.p,Color(f.c,minf(v*2.,1.)),maxf(1.,f.val*v))

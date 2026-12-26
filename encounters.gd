@@ -1,0 +1,564 @@
+extends RefCounted
+
+# Every intention is expressed in floor coordinates. The renderer reads the
+# locked footprint directly. It never advances an attack or chooses a target.
+const JAW:=0
+const CASTER:=1
+const CHIEF:=2
+const SPINDLE:=3
+const LANCER:=4
+const BITE:=0
+const VOLLEY:=1
+const SLAM:=2
+const THORNS:=3
+const LANCE:=4
+const DIVE:=5
+const CONTACT:=.62
+const THORN_RADIUS:=74.
+const FLAT:=Vector2(1.,.695)
+const DIRECT:=Vector2(1.,1./.695)
+const CHIEF_HEALTH=[2760,9650,11200,15200,28990]
+const CHIEF_DMG=[79.,112.,126.,137.,159.]
+const CHIEF_SEQUENCES=[
+	[BITE,THORNS,BITE,VOLLEY],
+	[THORNS,VOLLEY,DIVE,VOLLEY],
+	[SLAM,VOLLEY,BITE,SLAM],
+	[DIVE,VOLLEY,THORNS,BITE],
+	[THORNS,BITE,VOLLEY,SLAM,BITE],
+]
+const FRACTURE=[2260.,3980.,4380.,5560.,6980.]
+const WALK=[164.,91.,89.,179.,129.]
+const BODY=[49.,34.,64.,33.,36.]
+const COLOR=[3,3,0,4,0]
+var a
+var serial:=0
+var next_windup:=0.
+
+func new_run(game):
+	a=game
+	serial=0
+	next_windup=.0
+
+func create(i:int,kind:int,delta:Vector2,chief:bool):
+	var h=[545.,704.,0.,496.,1020.][kind]*(1.+[.0,.29,.31,.49,.73,.0][i])
+	if chief:h=CHIEF_HEALTH[i]
+	h*=1.+a.ascension*.55
+	var p:Vector2=a.centers[i]+delta
+	var dir=p.direction_to(a.centers[i]) if delta!=Vector2.ZERO else Vector2.LEFT
+	var m={"room":i,"kind":kind,"p":p,"home":p,"hp":h,"max":h,"boss":chief,"dir":dir,
+		"id":serial,"phase":-1.,"target":p,"wait":.52+fposmod(serial*.31,.86),
+		"hit":0.,"speed":0.,"seed":serial*1.732,"push":Vector2.ZERO,"cycle":0,
+		"stun":0.,"pattern":0,"stride":fposmod(serial*.367,1.),"motion":.0,
+		"enraged":false,"crack":.0,"broken":.0,"recovery":.0,"entered":false,
+		"speed_vec":Vector2.ZERO,"arrival":.0,"trails":[],"connected":false}
+	serial+=1
+	a.enemies.append(m)
+	return m
+
+func populate():
+	# One clear line of approach per bridge. Leave a path to the throne
+	# between the guard lances, and room around the Choir's pipe furnace.
+	if not a.cleared[0]:
+		a.active[0]=true
+		create(0,CHIEF,Vector2(165,-24),true)
+		create(0,JAW,Vector2(265,41),false)
+		create(0,CASTER,Vector2(187,121),false)
+		a.drop(a.snap_floor(Vector2(332,116)),0,false)
+	if not a.cleared[1]:
+		create(1,CHIEF,Vector2(9,-57),true)
+		create(1,SPINDLE,Vector2(-223,1),false)
+		create(1,SPINDLE,Vector2(219,7),false)
+		create(1,JAW,Vector2(46,111),false)
+	if not a.cleared[2]:
+		create(2,CHIEF,Vector2(22,-66),true)
+		create(2,CASTER,Vector2(-211,-19),false)
+		create(2,CASTER,Vector2(201,30),false)
+		create(2,LANCER,Vector2(-59,119),false)
+	if not a.cleared[3]:
+		create(3,CHIEF,Vector2(-22,-81),true)
+		create(3,LANCER,Vector2(31,130),false)
+		create(3,JAW,Vector2(-188,18),false)
+		create(3,SPINDLE,Vector2(205,19),false)
+	if not a.cleared[4]:
+		create(4,CHIEF,Vector2(0,-82),true)
+		create(4,LANCER,Vector2(-182,60),false)
+		create(4,LANCER,Vector2(182,60),false)
+
+func footing(room:int,q:Vector2)->Vector2:
+	var r=a.floors[room]
+	var v=a.plane(a.grid(q).clamp(r.position,r.end))
+	return a.plane(a.grid(a.clear_bases(v)).clamp(r.position,r.end))
+
+static func ray(heading:Vector2)->Vector2:
+	return (heading*DIRECT).normalized()*FLAT
+
+static func facing(heading:Vector2)->Vector2:
+	return Vector2.from_angle(roundf((heading*DIRECT).angle()*8./PI)*PI/8.)*FLAT
+
+static func along(p:Vector2,q:Vector2,t:float)->Vector2:
+	return p+((q-p)*DIRECT).limit_length(t)*FLAT
+
+static func kind_of(m)->int:
+	if m.boss:
+		var list=CHIEF_SEQUENCES[m.room]
+		if m.enraged and m.room==4:list=[SLAM,DIVE,BITE,VOLLEY,THORNS,BITE]
+		return list[m.cycle%list.size()]
+	if m.kind==CASTER:return VOLLEY
+	if m.kind==LANCER:return LANCE
+	if m.kind==SPINDLE:return DIVE
+	return BITE
+
+static func reach(m,pattern:int)->float:
+	match pattern:
+		THORNS:return 427.
+		VOLLEY:return 472. if m.boss else 345.
+		SLAM:return 243.
+		LANCE:return 192.
+		DIVE:return 365. if m.boss else 246.
+		_:return 218. if m.room==4 and m.boss else 173. if m.boss else 139.
+
+static func radius(m)->float:
+	match m.pattern:
+		THORNS:return THORN_RADIUS
+		SLAM:return 143. if m.room==4 else 163.
+		LANCE:return 41.
+		DIVE:return 62. if m.boss else 36.
+		_:return 92. if m.boss else 64.
+
+static func is_sweep(m)->bool:
+	return m.boss and m.room==4 and m.pattern==BITE
+
+static func uses_blade(m)->bool:
+	return is_sweep(m) or m.pattern==LANCE or (m.room==4 and m.pattern==SLAM)
+
+static func fan(m):
+	var count=[2,2,2,3,3][m.room] if m.boss else 0
+	var arc=.293 if m.room==3 else .232
+	var dir=(m.aim*DIRECT).normalized()
+	var paths=[]
+	for i in range(-count,count+1):paths.append(dir.rotated(i*arc)*FLAT)
+	return paths
+
+func aim_at(m):
+	var aim=a.hero+a.velocity.limit_length(182.)*(.142 if m.boss else .087)
+	var dir=m.p.direction_to(aim)
+	if dir!=Vector2.ZERO:m.dir=dir
+	m.aim=ray(m.dir)
+	m.socket=m.p+m.aim*minf(43. if m.boss else 37.,a.ground_distance(aim,m.p)*.55)
+	m.rays=fan(m)
+
+func lock_lane(m):
+	var d=a.ground_distance(m.p,a.hero)
+	m.start=m.p
+	m.aim=facing(m.dir) if m.pattern==LANCE else ray(m.dir)
+	var lunge:float
+	if m.pattern==LANCE:
+		lunge=clampf(d-110.,.0,66.)
+		m.landing=footing(m.room,m.p+m.aim*lunge)
+		m.target=m.landing+m.aim*140.
+	else:
+		lunge=minf(d+105.,405. if m.boss else 287.)
+		m.landing=footing(m.room,m.p+m.aim*lunge)
+		m.aim=ray(m.landing-m.p) if m.landing!=m.p else ray(m.dir)
+		m.target=m.landing
+
+func roots(m):
+	# A gap the width of the duelist is always kept between outer thorns.
+	m.target=footing(m.room,a.hero+a.velocity.limit_length(182.)*.19)
+	m.thorns=[m.target]
+	var rim=[2,4,3,4,5][m.room]
+	var radius_ring=196. if m.room==4 else 179.
+	for n in rim:
+		var phi=m.seed*.3+m.cycle*.76+n*TAU/rim
+		var point=m.target+Vector2.from_angle(phi)*radius_ring*FLAT
+		if point.distance_to(footing(m.room,point))<5.:m.thorns.append(point)
+
+func commit(m):
+	m.pattern=kind_of(m)
+	m.cycle+=1
+	m.phase=.0
+	m.connected=false
+	m.trails.clear()
+	m.start=m.p
+	m.landing=m.p
+	if a.hero!=m.p:m.dir=m.p.direction_to(a.hero)
+	m.aim=facing(m.dir)
+	m.target=m.p+m.aim*94.
+	m.duration=[.89,1.12,1.36,.96,1.05][m.kind]
+	match m.pattern:
+		THORNS:
+			roots(m)
+			m.duration=1.48 if m.room!=0 else 1.59
+		VOLLEY:
+			aim_at(m)
+			m.duration=1.13 if m.boss else 1.08
+		LANCE,DIVE:
+			lock_lane(m)
+			if m.boss:m.duration=1.24
+		SLAM:
+			m.duration=1.54
+			m.target=m.p+m.aim*(184. if m.room==4 else 108.)
+		BITE:
+			if is_sweep(m):
+				m.duration=1.33
+				m.target=m.p
+			elif m.boss and m.room==2:m.target=m.p+m.aim*108.
+			else:
+				m.target=along(m.p,a.hero,156. if m.boss else 138.)
+				m.landing=footing(m.room,along(m.p,m.target,
+					maxf(.0,a.ground_distance(m.p,m.target)-(72. if m.boss else 56.))))
+	if m.enraged:m.duration*=.873
+	m.speed_vec=Vector2.ZERO
+	m.push=Vector2.ZERO
+	next_windup=.347 if m.boss else .263
+	a.sound("boss" if m.boss and m.pattern in [SLAM,THORNS] else "enemy",-9. if m.boss else -12.,.84 if m.boss else 1.18)
+
+func power(m):
+	var points=CHIEF_DMG[m.room] if m.boss else ([52.,50.,.0,42.,66.][m.kind]+m.room*6.)
+	return roundf(points*(1.+a.ascension*.235))
+
+func impact(m):
+	if m.connected:return
+	m.connected=true
+	a.damage(power(m))
+
+func bolt(m,origin:Vector2,release:Vector2,d:Vector2,speed:float,lifetime:float):
+	var color_id=COLOR[m.room] if m.boss else 0
+	var damage=roundf(power(m)*(.74 if m.boss else 1.))
+	a.shots.append({"p":origin,"v":d*speed,"len":lifetime,"age":.0,"foe":true,
+		"id":m.room,"ink":color_id,"damage":damage,"source":release,
+		"offset":release-origin+Vector2(0,42),"from":origin})
+
+func fire(m):
+	# An offscreen enemy has no painted pose. Evaluate the release joint at
+	# the contact mark even if the last rendered frame was in anticipation.
+	var pose=m.duplicate(false)
+	pose.phase=CONTACT
+	a.bestiary.pose(pose,a.time-(m.phase-CONTACT)*m.duration)
+	var release=m.p+pose.muzzle
+	for dir in m.rays:
+		bolt(m,m.socket,release,dir,356. if m.boss else 391.,1.83)
+	a.sparks(release,a.HUES[m.room] if m.boss else a.RED,7,.55,m.aim)
+	a.sound("bolt",-10.,.68)
+
+func release(m):
+	if m.pattern==VOLLEY:
+		fire(m)
+		return
+	if m.pattern==THORNS:
+		for index in m.thorns.size():
+			var q:Vector2=m.thorns[index]
+			var key="spine%d_%d"%[m.room,(m.cycle+index)%3]
+			if a.ground_distance(a.hero,q)<THORN_RADIUS:impact(m)
+			a.effects.append({"type":"thorn","p":q,"t":.0,"len":.657,"key":key,"c":a.HUES[m.room]})
+			a.ring_fx(q,a.RED,THORN_RADIUS,.33)
+			a.sparks(q-Vector2(0,30),a.HUES[m.room],7)
+		a.sound("burst",-9.,.76)
+		return
+	if m.pattern in [DIVE,LANCE] or is_sweep(m):
+		if m.pattern==DIVE:
+			a.ring_fx(m.landing,a.HUES[m.room],radius(m)*1.57,.33)
+			a.sparks(m.landing,a.HUES[m.room],12,.74,m.aim)
+		return
+	var size=radius(m)
+	if a.ground_distance(a.hero,m.target)<size:impact(m)
+	a.ring_fx(m.target,a.RED,size,.32)
+	a.sparks(m.target,a.GOLD if m.room==2 else a.RED,14)
+	if m.pattern==SLAM:
+		# The force comes from the struck flag, leaving space between spokes.
+		var count=10 if m.room==4 else 8
+		for i in count:
+			var dir=Vector2.from_angle((i+.5)*TAU/count+(m.cycle%3)*.255)*FLAT
+			bolt(m,m.target,m.target-Vector2(0,8),dir,249.,1.73)
+		a.effects.append({"type":"rift","p":m.target,"t":.0,"len":1.55,"c":a.GOLD,"val":size,"angle":m.aim.angle()})
+		a.effects.append({"type":"flash","p":m.target,"t":.0,"len":.241,"c":a.GOLD,"val":1.36})
+		if a.ground_distance(a.hero,m.target)<280.:a.shake=maxf(a.shake,3.8)
+	a.sound("hit",-9.,.76)
+
+func blade_segment(m,probe:Array,p:Vector2):
+	var grip:Vector3=probe[0]
+	var edge:Vector3=probe[1]
+	var hilt=p+Vector2(grip.x,grip.y)
+	var tip=p+Vector2(edge.x,edge.y)
+	m.trails.append([tip-Vector2(0,edge.z),hilt-Vector2(0,grip.z),m.phase])
+	if m.trails.size()>19:m.trails.pop_front()
+	if m.connected:return
+	# A raised weapon can pass above a head. Clip to the player's height
+	# before sweeping its horizontal segment against the body capsule.
+	var h=107.
+	if minf(grip.z,edge.z)>h:return
+	var high=inverse_lerp(grip.z,edge.z,h) if absf(grip.z-edge.z)>.001 else .0
+	var left=hilt
+	var right=tip
+	if grip.z>h:left=hilt.lerp(tip,high)
+	if edge.z>h:right=hilt.lerp(tip,high)
+	var player=a.hero*DIRECT
+	var center=Geometry2D.get_closest_point_to_segment(player,left*DIRECT,right*DIRECT)
+	var dist=player.distance_to(center)
+	if dist<(radius(m) if m.pattern==LANCE else 36.):
+		impact(m)
+		a.sparks(a.hero-Vector2(0,61),a.RED,8,.78,(tip-hilt).normalized())
+
+func test_blade(m,before:float,old:Vector2):
+	var start=maxf(before,.48)
+	var end=minf(m.phase,.758)
+	if end<=start:return
+	# Steps are at most ~5 degrees apart, even during a skipped frame.
+	var n=maxi(1,ceili((end-start)*205.))
+	for i in range(1,n+1):
+		var u=lerpf(start,end,float(i)/n)
+		var offset=(m.phase-u)*m.duration
+		var point=old.lerp(m.p,inverse_lerp(before,m.phase,u))
+		blade_segment(m,a.bestiary.royal_probe(m,u,a.time-offset),point)
+
+func attack(m,dt:float):
+	var old:Vector2=m.p
+	var before=m.phase
+	m.phase+=dt/m.duration
+	if m.pattern==VOLLEY and before<.35:aim_at(m)
+	if m.start!=m.landing:
+		var spring=.445 if m.pattern==DIVE else .362
+		var land=.647 if m.pattern==DIVE else .615
+		var progress=smoothstep(spring,land,m.phase)
+		m.p=m.start.lerp(m.landing,progress)
+	if uses_blade(m):test_blade(m,before,old)
+	if m.pattern==DIVE and not m.connected and m.phase>=.445 and before<=.65:
+		var closest=Geometry2D.get_closest_point_to_segment(a.hero*DIRECT,old*DIRECT,m.p*DIRECT)
+		if (a.hero*DIRECT).distance_to(closest)<radius(m):impact(m)
+	if before<.455 and m.phase>=.455:
+		if m.pattern==DIVE:a.sound("dash",-12.,1.4 if m.kind==SPINDLE else .75)
+		if uses_blade(m):a.sound("slash",-9.,.64 if m.boss else 1.22)
+	if before<CONTACT and m.phase>=CONTACT:release(m)
+	if m.phase>=1.:
+		m.phase=-1.
+		m.wait=(.33 if m.boss else .72)+randf()*.271
+		m.recovery=.173
+		m.trails.clear()
+		if m.kind==SPINDLE:m.wait+=.48
+
+func turn(m,dir:Vector2,dt:float,rate:float):
+	if dir==Vector2.ZERO:return
+	if m.dir==Vector2.ZERO:m.dir=dir.normalized()
+	else:m.dir=m.dir.rotated(clampf(m.dir.angle_to(dir),-dt*rate,dt*rate)).normalized()
+
+func footwork(m,distance:float,pattern:int,dt:float):
+	var heading=m.p.direction_to(a.hero)
+	var zone=reach(m,pattern)
+	var side=1. if m.id%2 else -1.
+	var flow=heading
+	var speed=WALK[m.kind]
+	if m.boss:
+		speed=[89.,141.,84.,133.,113.][m.room]*(1.18 if m.enraged else 1.)
+	var angle=sin(a.time*2.7+m.seed)
+	if m.kind==CASTER or (m.boss and m.room==1):
+		if distance<149.:flow=-heading*.78
+		elif distance<zone*.82:flow=heading.orthogonal()*(.51+.16*angle)*side
+		else:flow=heading.rotated(angle*.21)
+	elif m.kind==SPINDLE:
+		if distance<115. and m.wait>.12:flow=(-heading*.7+heading.orthogonal()*.71*side)
+		else:flow=heading.rotated(side*.63+angle*.36)
+	elif m.kind==JAW:
+		# Hunt the flanks of the duelist. Close the angle for the lunge.
+		var wrap=clampf((distance-98.)/142.,.0,.62)
+		flow=heading.rotated(side*wrap)
+		if distance<71.:flow=heading.orthogonal()*.38*side-heading*.27
+	elif distance<minf(120.,zone*.58):
+		flow=heading.orthogonal()*side*(.35+.15*angle)
+		if distance<63.:flow-=heading*.32
+	if m.stun>.0 or m.recovery>.0:flow=Vector2.ZERO
+	turn(m,heading,dt,7.36 if m.boss else 10.1)
+	m.speed_vec=m.speed_vec.move_toward(flow.limit_length(1.)*speed,dt*719.)
+	m.p+=dt*m.speed_vec
+
+func patrol(m,dt):
+	# A court seen from a bridge should already be inhabited. The opening
+	# encounter still waits for the first input in a readable composition.
+	if m.room==0 and not m.entered:return
+	if m.p.distance_squared_to(a.hero)>1260.*1260.:return
+	var u=a.time*(.68 if m.boss else .91)+m.seed
+	var aim=Vector2(78.*sin(u*.73),43.*cos(u))
+	aim*=.26 if m.boss else 1.
+	var toward=footing(m.room,m.home+aim)
+	var v=m.p.direction_to(toward)*minf(m.p.distance_to(toward)*1.44,42.)
+	if m.p.distance_to(a.hero)<582. or m.boss:
+		turn(m,m.p.direction_to(a.hero),dt,3.8)
+	else:turn(m,v,dt,3.)
+	m.p+=v*dt
+
+func avoid(m,dt):
+	for b in a.enemies:
+		if b.room!=m.room or b.hp<=0 or is_same(b,m):continue
+		var offset=(m.p-b.p)*DIRECT
+		var space=BODY[m.kind]+BODY[b.kind]
+		if offset.length_squared()>space*space:continue
+		var dir=offset.normalized() if offset!=Vector2.ZERO else Vector2.from_angle(m.seed)
+		m.p+=dir*FLAT*(space-offset.length())*dt*(3.52 if m.boss else 6.8)
+	var away=(m.p-a.hero)*DIRECT
+	var gap=64. if m.boss else 49.
+	if away.length_squared()<gap*gap:
+		var dir=away.normalized() if away!=Vector2.ZERO else -m.dir
+		m.p+=dir*FLAT*dt*minf(244.,(gap-away.length())*12.)
+
+func enter(m):
+	m.entered=true
+	m.wait=.22+fposmod(m.seed,.63)
+	if m.boss and m.room!=0:m.wait=.59
+
+func motion(m,old:Vector2,dt:float):
+	var travel:float=m.p.distance_to(old)
+	m.speed=clampf(travel/maxf(.004,dt)/108.,0.,1.)
+	m.motion=move_toward(m.motion,m.speed,dt*7.)
+	m.stride=fposmod(m.stride+travel/(88. if m.boss else 62.),1.)
+
+func summon(room:int,kind:int,d:Vector2):
+	var point=footing(room,a.centers[room]+d)
+	if a.ground_distance(a.hero,point)<99.:
+		point=footing(room,point+ray(a.hero.direction_to(point))*78.)
+	var m=create(room,kind,point-a.centers[room],false)
+	m.arrival=.6
+	enter(m)
+	m.wait=1.38
+	a.effects.append({"type":"arrival","p":m.p,"t":.0,"len":.8,"c":a.HUES[room]})
+
+func awaken(m):
+	m.enraged=true
+	if m.room==4:m.cycle=0
+	match m.room:
+		1:
+			for side in [-1,1]:summon(1,SPINDLE,Vector2(213.*side,-32))
+		2:summon(2,LANCER,Vector2(31,130))
+		3:
+			for side in [-1,1]:summon(3,JAW,Vector2(204.*side,-22))
+		4:
+			for side in [-1,1]:summon(4,JAW,Vector2(252.*side,-33))
+		_:return
+	a.ring_fx(m.p,a.HUES[m.room],232.,.64)
+	a.sound("boss",-7.,.85)
+
+func stagger(m,amount:float,crit:bool,blade:bool,answer:bool):
+	if not m.boss or m.hp<=0. or m.broken>0.:return
+	# A returned blow carries through the guard. Rapid, shallow hits add
+	# tension but can never chain-stun an enemy through a second opening.
+	var threshold=FRACTURE[m.room]*(1.+a.ascension*.29)
+	var weight=1.15 if crit and blade else .66 if blade else .41
+	m.crack=minf(1.,m.crack+amount*weight/threshold+(.57 if answer else .0))
+	if m.crack<1.:return
+	m.phase=-1.
+	m.trails.clear()
+	m.broken=1.16
+	m.connected=true
+	m.speed_vec=Vector2.ZERO
+	m.crack=.0
+	a.pop(m.p-Vector2(0,151),a.AQUA,"GUARD BREAK")
+	a.effects.append({"type":"shatter","p":m.p-Vector2(0,71),"c":a.AQUA,"t":.0,"len":.67})
+	a.sparks(m.p-Vector2(0,66),a.AQUA,20,1.05,Vector2.UP)
+	a.sound("shard",-8.,.72)
+
+func tick(dt:float):
+	var preparing=0
+	next_windup=maxf(.0,next_windup-dt)
+	for m in a.enemies:
+		if m.hp>0. and m.phase>=.0 and m.phase<CONTACT:preparing+=1
+	var reinforcements=[]
+	for m in a.enemies:
+		if m.hp<=0.:continue
+		var old=m.p
+		m.hit=maxf(.0,m.hit-dt)
+		m.stun-=dt
+		m.recovery-=dt
+		m.wait-=dt
+		if m.arrival>0.:
+			m.arrival=maxf(.0,m.arrival-dt)
+			continue
+		var distance=a.ground_distance(m.p,a.hero)
+		if m.broken>0.:
+			m.broken=maxf(.0,m.broken-dt)
+			if m.broken==.0:m.wait=.24
+		elif m.phase>=.0:
+			attack(m,dt)
+		elif not a.active[m.room] or distance>675. or a.region!=m.room:
+			patrol(m,dt)
+		else:
+			if not m.entered:enter(m)
+			var pattern=kind_of(m)
+			var ready=m.wait<=.0 and m.stun<=.0 and next_windup<=.0 and preparing<2
+			if ready and distance<=reach(m,pattern):
+				commit(m)
+				preparing+=1
+			else:
+				footwork(m,distance,pattern,dt)
+				avoid(m,dt)
+		if m.phase<.0:
+			m.p+=m.push*dt
+			m.push*=exp(-dt*12.)
+			if m.p!=old:m.p=footing(m.room,m.p)
+		else:m.push=Vector2.ZERO
+		motion(m,old,dt)
+		if m.boss and m.room!=0 and not m.enraged and m.hp<m.max*.51:
+			reinforcements.append(m)
+		if a.panel!="":break
+	for m in reinforcements:awaken(m)
+	for n in range(a.enemies.size()-1,-1,-1):
+		if a.enemies[n].hp<=0:a.enemies.remove_at(n)
+
+func deflect(hand:Vector2,point:Vector2,previous:Vector2):
+	# A cut can bat a shot away from the same swept edge that cuts foes.
+	for shot in a.shots:
+		if not shot.foe or shot.p.distance_squared_to(a.hero)>195.*195.:continue
+		if shot.v.dot(shot.p-a.hero)>.0:continue
+		var d=Geometry2D.get_closest_point_to_segment(shot.p,hand,point)
+		var e=Geometry2D.get_closest_point_to_segment(shot.p,previous,point)
+		if minf(shot.p.distance_squared_to(d),shot.p.distance_squared_to(e))>24.*24.:continue
+		var dir=shot.p.direction_to(shot.source+Vector2(0,42))
+		if dir==Vector2.ZERO:dir=-shot.v.normalized()
+		var target=a.nearest(476.)
+		if target!=null:dir=shot.p.direction_to(target.p)
+		shot.foe=false
+		shot.returned=true
+		shot.v=dir*731.
+		shot.ink=1
+		shot.damage=287.
+		shot.len=.69
+		shot.erase("from")
+		shot.offset=Vector2.ZERO
+		a.energy=minf(100.,a.energy+7.)
+		var p=shot.p-Vector2(0,42)
+		a.effects.append({"type":"flash","p":p,"t":.0,"len":.147,"val":.84,"c":a.AQUA})
+		a.sparks(p,a.AQUA,10,.88,dir)
+		a.sound("shard",-8.,1.36)
+
+func missiles(dt:float):
+	for i in range(a.shots.size()-1,-1,-1):
+		var s=a.shots[i]
+		var before=s.get("from",s.p)
+		s.erase("from")
+		s.age=s.get("age",.0)+dt
+		s.p+=s.v*dt
+		s.len-=dt
+		if s.foe:
+			var q=Geometry2D.get_closest_point_to_segment(a.hero*DIRECT,before*DIRECT,s.p*DIRECT)
+			if (a.hero*DIRECT).distance_to(q)<29.:
+				a.damage(s.damage)
+				a.sparks(s.p-Vector2(0,42),a.RED,6,.58)
+				s.len=.0
+		else:
+			var best=null
+			var distance=INF
+			for m in a.enemies:
+				if m.hp<=0 or not a.active[m.room]:continue
+				var q=Geometry2D.get_closest_point_to_segment(m.p,before,s.p)
+				if m.p.distance_to(q)>=36.+14.*int(m.boss):continue
+				var along_segment=before.distance_squared_to(m.p)
+				if along_segment<distance:
+					distance=along_segment
+					best=m
+			if best!=null:
+				var reflected=s.get("returned",false)
+				a.strike(best,s.get("damage",144.),s.v.normalized(),a.AQUA if reflected else a.MAUVE,.46,reflected)
+				s.len=.0
+		# Collision and the visible fragment both end at the foot of solid
+		# masonry. A flying spell may cross empty sky between two bridges.
+		if s.len>.0 and a.clear_bases(s.p).distance_squared_to(s.p)>4.:
+			a.sparks(s.p-Vector2(0,40),a.GOLD,4,.48)
+			s.len=.0
+		if s.len<=.0:a.shots.remove_at(i)

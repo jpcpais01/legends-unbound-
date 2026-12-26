@@ -1,0 +1,231 @@
+extends RefCounted
+
+# Attack signs are drawn on the floor, through the same depth mask as
+# moving shadows. The upper half of the spell follows the animated joint.
+const AI=preload("res://encounters.gd")
+const VERMILION=Color("f85245")
+const HOT=Color("ffb365")
+const IVORY=Color("fff3c3")
+const SCARLET=Color("ff4763")
+const SILVER=Color("a7fffb")
+var a
+
+func _init(world):
+	a=world
+
+func ground_stamp(key:String,p:Vector2,width:Vector2,height:Vector2,pivot:Vector2,hue:Color):
+	var rect:Rect2=a.etchings[key]
+	var along=width*AI.FLAT/rect.size.x
+	var cross=height*AI.FLAT/rect.size.y
+	a.paper.draw_set_transform_matrix(Transform2D(along,cross,p))
+	a.paper.draw_texture_rect_region(a.RUNES,Rect2(-rect.size*pivot,rect.size),rect,hue)
+	a.paper.draw_set_transform(Vector2.ZERO)
+
+func compass(key:String,p:Vector2,radius:float,heading:Vector2,opacity:float):
+	var x=(heading*AI.DIRECT).normalized()*radius*2.
+	ground_stamp(key,p,x,Vector2(-x.y,x.x),Vector2(.5,.5),Color(1.09,1.04,1.,opacity))
+
+func warn_lane(m,u:float):
+	var heading=m.aim*AI.DIRECT
+	var length=a.ground_distance(m.target,m.start)
+	var cross=Vector2(-heading.y,heading.x)
+	var radius=AI.radius(m)
+	if length<11.:
+		a.warn_ground(m.start,radius,u)
+		return
+	var alpha=.53+.41*u
+	var w=radius*112./48.
+	ground_stamp("lane",m.start,heading*length,cross*w,Vector2(.0,.5),Color(1.,1.,1.,alpha))
+	var ground_cross=cross*AI.FLAT
+	var ready=m.start.lerp(m.target,pow(u,1.31))
+	a.pool(ready,VERMILION,radius*1.41,.4*u)
+	for sign in [-1,1]:
+		var brim=ready+ground_cross*radius*sign
+		a.flare(brim,HOT,34.,u*.7,.58+.35*u)
+		a.paper.draw_line(m.start+ground_cross*radius*sign,brim,Color(IVORY,.9),2.)
+	a.flare(ready,IVORY,31.,.71,.73*u)
+	a.edge_wave(m.target,radius,Color(VERMILION,.82),1.8)
+	a.edge_wave(m.target,radius*u,Color(HOT,.66),1.57)
+
+func sweep(m,u:float):
+	var facing=(m.aim*AI.DIRECT).angle()
+	var r=218.
+	compass("sweep",m.p,r*224./207.,m.aim,.63+.34*u)
+	var approach=1.68-3.36*u
+	var marked=m.p+Vector2.from_angle(facing+approach)*r*AI.FLAT
+	a.paper.draw_set_transform(m.p,.0,AI.FLAT)
+	a.paper.draw_arc(Vector2.ZERO,r,facing+approach,facing+1.68,44,Color(IVORY,.91),2.6,true)
+	a.paper.draw_set_transform(Vector2.ZERO)
+	a.flare(marked,IVORY,49.,u*4.,1.)
+	a.halo(marked,HOT,58.,.41)
+	a.pool(m.p+m.aim*113.,VERMILION,185.,.22*u)
+
+func warn_ground(m):
+	if m.phase<.0:return
+	var stop=AI.CONTACT
+	if m.pattern==AI.DIVE:stop=.506
+	if AI.is_sweep(m):stop=.538
+	if m.pattern==AI.LANCE:stop=.568
+	var u=clampf(m.phase/stop,.0,1.)
+	if m.phase>=stop:return
+	if AI.is_sweep(m):
+		sweep(m,u)
+		return
+	match m.pattern:
+		AI.THORNS:
+			for q in m.thorns:a.warn_ground(q,AI.THORN_RADIUS,u,true)
+		AI.VOLLEY:
+			for ray in m.rays:
+				var dir=ray*AI.DIRECT
+				ground_stamp("salvo",m.socket,dir*416.,Vector2(-dir.y,dir.x)*42.,
+					Vector2(.0,.5),Color(1.,1.,1.,.51+u*.44))
+				var p=m.socket+ray*(29.+fposmod(u*371.,346.))
+				a.flare(p,HOT,21.,dir.angle(),.86*u)
+			a.pool(m.socket,VERMILION,94.,.55*u)
+		AI.DIVE,AI.LANCE:warn_lane(m,u)
+		_:
+			a.warn_ground(m.target,AI.radius(m),u)
+			if m.pattern==AI.SLAM:
+				var count=10 if m.room==4 else 8
+				for i in count:
+					var v=Vector2.from_angle((i+.5)*TAU/count+(m.cycle%3)*.255)
+					var at=m.target+v*AI.FLAT*AI.radius(m)*.94
+					ground_stamp("salvo",at,v*110.,Vector2(-v.y,v.x)*27.,
+						Vector2(.0,.5),Color(1.,.86,.79,.8*u))
+
+func flash(m):
+	if m.phase<.0:return
+	var gain=smoothstep(.03,.34,m.phase)*(1.-smoothstep(.525,.693,m.phase))
+	var color=a.HUES[m.room] if m.boss else HOT
+	if m.pattern in [AI.VOLLEY,AI.THORNS]:
+		var focus=m.p+m.muzzle
+		a.flare(focus,IVORY,58.*gain,a.time*1.6,gain*.81)
+		a.halo(focus,color,62.,gain*.66)
+		a.threads(focus,color,m.phase,35.,47.,8,.77*gain)
+	elif m.kind==AI.LANCER:
+		a.halo(m.p+m.edge,SCARLET,53.,gain*.51)
+		a.flare(m.p+m.edge,IVORY,41.,m.edge.angle()*.71,gain)
+	elif m.boss and m.room==2:
+		a.halo(m.p+m.mallet,HOT,83.,gain*.54)
+		a.flare(m.p+m.mallet,IVORY,63.,m.mallet.angle()*.6,gain)
+	elif m.pattern==AI.DIVE and m.phase>=.44 and m.phase<.8:
+		var j=smoothstep(.44,.55,m.phase)*(1.-smoothstep(.66,.8,m.phase))
+		var pos=m.p-Vector2(0,49 if m.boss else 31)
+		var heading=m.aim.angle()
+		for side in [-1,1]:
+			var q=pos+Vector2(-m.aim.y,m.aim.x)*side*(52. if m.boss else 20.)
+			a.rune("missile4",q,Vector2(157.,58.)*j,heading,Color(1.,1.,1.,.71*j),Vector2(.9,.5))
+			a.flare(q,IVORY,28.,heading,j*.87)
+
+func draw_cut(m):
+	var n=m.trails.size()
+	if m.phase<.475 or m.phase>=.862 or n<2:return
+	var fade=(1.-smoothstep(.715,.861,m.phase))*smoothstep(.475,.538,m.phase)
+	var end=m.trails[-1][0]
+	if m.pattern==AI.LANCE:
+		var dir=(m.edge-m.hilt).angle()
+		var energy=fade*(1.-smoothstep(.62,.742,m.phase))
+		a.rune("missile0",end,Vector2(127.,58.)*energy,dir,Color(1.08,1.12,1.,energy),Vector2(.96,.5))
+		a.flare(end,IVORY,47.,dir,energy)
+		a.halo(end,HOT,50.,.48*energy)
+		return
+	var points=PackedVector2Array()
+	var uvs=PackedVector2Array()
+	var tints=PackedColorArray()
+	var indices=PackedInt32Array()
+	var hue=Color(1.26,.714,.694,.96*fade)
+	for i in n:
+		var u=i/float(n-1)
+		var p=m.trails[i][0]
+		var width=(p-m.trails[i][1]).limit_length(105.)*(.25+.75*sin(u*2.88))
+		points.append(p+width*.28)
+		points.append(p-width*.68)
+		uvs.append(Vector2(u,193./384.))
+		uvs.append(Vector2(u,287./384.))
+		tints.append(hue)
+		tints.append(hue)
+		if i==n-1:break
+		var j=i*2
+		indices.append_array(PackedInt32Array([j,j+1,j+2,j+2,j+1,j+3]))
+	RenderingServer.canvas_item_add_triangle_array(a.get_canvas_item(),indices,points,tints,uvs,
+		PackedInt32Array(),PackedFloat32Array(),a.ARCS.get_rid())
+	a.halo(end,SCARLET,60.,.42*fade)
+	a.flare(end,IVORY,58.,.36,fade)
+
+func draw_body(m):
+	var tint=a.light_at(m.p)
+	if m.arrival>.0:
+		var u=.6-m.arrival
+		tint.a*=.27+.73*smoothstep(.0,.46,u)
+		tint=tint.lerp(Color(1.9,1.63,2.4,tint.a),m.arrival*1.3)
+	if m.enraged:
+		var flash=.065+.048*sin(a.time*5.)
+		tint+=Color(1.,.24,.04,.0)*flash
+	if m.broken>.0:tint=tint.lerp(Color(.67,1.16,1.29),.23)
+	# If the sword passes behind the body, its trail also passes behind.
+	var rear=m.has("edge") and m.edge.y<m.hilt.y-24.
+	if rear:draw_cut(m)
+	a.bestiary.draw(a,m,tint)
+	if not rear:draw_cut(m)
+	flash(m)
+	if m.broken>.0:
+		var strength=smoothstep(.0,.3,m.broken)
+		for j in 3:
+			var u=a.time*5.+j*TAU/3.
+			var p=m.p+Vector2(36.*cos(u),10.*sin(u)-m.top-5.)
+			a.flare(p,SILVER,18.,u,strength)
+
+func floor_impact(f):
+	var u=f.t/f.len
+	if f.type=="thorn":
+		a.pool(f.p,Color("11081f"),78.,1.-u*u)
+		a.pool(f.p,f.c,99.,.46*(1.-u))
+		compass("fracture",f.p,63.,Vector2.from_angle(f.p.x),.96*(1.-u))
+	if f.type=="rift":
+		compass("fracture",f.p,f.val*1.34,Vector2.from_angle(f.angle),
+			(1.-smoothstep(.1,.94,u))*smoothstep(.0,.056,u))
+	if f.type=="arrival":
+		a.seal("lotus_seal",f.p,84.*(.39+.61*smoothstep(.0,.33,u)),.2*u,.97*(1.-u))
+		a.pool(f.p,f.c,124.,.71*(1.-u))
+
+func thorn(f):
+	var u=f.t/f.len
+	var grow=smoothstep(.0,.159,u)
+	var winddown=smoothstep(.57,1.,u)
+	var height=(.22+.78*grow)*(1.-winddown)
+	var d=f.p-a.hero
+	var opacity=1.-smoothstep(.76,1.,u)
+	if d.y>12.:
+		opacity*=.38+.62*smoothstep(23.,68.,absf(d.x)+maxf(.0,d.y-84.))
+	var lean=sin(f.p.x)*.084-.13*sin(u*6.)*(1.-grow)
+	var scale=.76+.053*sin(f.p.x+13.)
+	var extents=Vector2(160.,168.)*scale
+	var uv=a.etchings[f.key]
+	# Reveal from below the floor instead of stretching a complete spike.
+	# The feet and cracks stay at one place for the entire attack.
+	uv.size.y*=height
+	extents.y*=height
+	var root=Vector2(.5,.91)*extents
+	a.draw_set_transform(f.p,lean)
+	a.draw_texture_rect_region(a.RUNES,Rect2(-root,extents),uv,
+		Color(1.11,1.08,1.07,opacity))
+	a.draw_set_transform(Vector2.ZERO)
+	a.flare(f.p-Vector2(0,23),f.c,95.,.2,(1.-grow)*.92)
+	a.halo(f.p-Vector2(0,48.*height),f.c,73.,.36*(1.-u))
+	a.threads(f.p,f.c,u*.79,63.,99.,8,.72*(1.-u))
+
+func shards(f):
+	var u=f.t/f.len
+	if f.type=="arrival":
+		a.threads(f.p,f.c,u*.85,72.,161.,14,1.-u)
+		a.rune("ray",f.p,Vector2(173.,189.+79.*u),.0,Color(f.c,(1.-u)*.83),Vector2(.5,1.))
+		return
+	for i in 12:
+		var phi=2.4*i
+		var dir=Vector2.from_angle(phi)
+		var span=86.+42.*sin(i*7.42)
+		var q=f.p+span*dir*(1.-pow(1.-u,2.3))+Vector2(0,-82.*u+157.*u*u)
+		var size=Vector2(17.+9.*cos(i),22.+6.*sin(i))*(1.-u)
+		a.rune("glass",q,size,phi+u*5.7,Color(1.,1.,1.,1.-u*u))
+		if i%2:a.flare(q,SILVER,24.,phi,1.-u)
+	a.halo(f.p,SILVER,130.,.35*(1.-u))

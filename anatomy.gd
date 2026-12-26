@@ -178,7 +178,7 @@ func begin(m,clock:float):
 	view(facing(screen_dir))
 	t=clock+m.seed
 	phase=m.phase
-	hurt=pow(clampf(m.hit/.15,0.,1.),1.3)
+	hurt=maxf(pow(clampf(m.hit/.15,0.,1.),1.3),smoothstep(.0,.3,m.get("broken",.0))*.74)
 	load_up=pulse(phase,.0,.36,.44,.60)
 	strike=pulse(phase,.409,.616,.654,.96)
 	release=smoothstep(.43,.64,phase)

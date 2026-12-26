@@ -9,6 +9,8 @@ from math import sin,cos,pi,tau,atan2,hypot,sqrt
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 import scenery as s
+import portents
+import spines
 from scenery import gem,crystal,poly,oval,line,dot,glow,ink
 from sanctum import BRASS,BRONZE,GLASS,SEA,SUN,STORM
 from botany import lily,TIDE
@@ -245,17 +247,6 @@ def plunder():
     gem(54,50,5,14,'ffffdd',None)
     glow(54,53,23,'78f6ff',.57)
     sprite("lotus")
-    for j,p in enumerate([STORM,MOON,SUN,SEA,FIRE]):
-        s.start(140,184,"barb")
-        for i in range(8):
-            x=R(49,92)
-            dx=x-70
-            crystal(x,168,70+dx*2,R(36,124),R(6,14),p,-1)
-        crystal(64,161,78,6,19,p,0)
-        crystal(78,163,120,63,12,p,0)
-        crystal(57,167,22,88,16,p,0)
-        glow(69,107,39,p[3],.48)
-        sprite("barb"+str(j))
 
 
 def pack():
@@ -288,4 +279,6 @@ if __name__=="__main__":
         sparkler(i,pal)
     fountain()
     plunder()
+    portents.paint(sprites)
+    spines.paint(sprites)
     pack()

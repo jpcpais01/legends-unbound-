@@ -67,6 +67,7 @@ func _draw():
 		stack.append({"z":m.p.y,"m":m})
 	for f in effects:
 		if f.type=="echo":ground_fx(f)
+		if f.type=="thorn":stack.append({"z":f.p.y-12.,"thorn":f})
 		if f.type=="fall":stack.append({"z":f.p.y,"fall":f})
 	var hero_pose=painter.pose(face,time,gait,locomotion,swing,combo,dash/.173,cast,cast_progress,linking)
 	if counter>0.:
@@ -80,12 +81,13 @@ func _draw():
 		if s.has("key"): set_piece(s)
 		elif s.has("chain"): hedge(s)
 		elif s.has("fall"):departing(s.fall)
+		elif s.has("thorn"):tells.thorn(s.thorn)
 		elif s.has("m"):
 			var m=s.m
 			# A fresh room can be drawn immediately after its scene opens,
 			# before the first simulation frame builds the visible poses.
 			if not m.has("paint"):bestiary.pose(m,time)
-			bestiary.draw(self,m,light_at(m.p))
+			tells.draw_body(m)
 		else:
 			painter.draw(self,hero,face,hero_pose,hurt/.27,light_at(hero))
 	garden_air(view)
@@ -95,13 +97,13 @@ func _draw():
 	ribbon()
 	for m in enemies:
 		if m.hp<=0 or m.p.distance_to(hero)>620 or (m.boss and active[m.room]): continue
-		var p=m.p-Vector2(29,m.get("top",95)+14.)
+		var p=m.p-Vector2(29,[97.,112.,186.,127.,162.][m.kind])
 		draw_rect(Rect2(p,Vector2(58,9)),Color("110e1b"))
 		draw_rect(Rect2(p,Vector2(58,9)),Color("6d5943"),false)
 		draw_rect(Rect2(p+Vector2(2,2),Vector2(54*m.hp/m.max,5)),Color("b33339"))
 		draw_line(p+Vector2(2,2),p+Vector2(2+54*m.hp/m.max,2),Color("ff7c68"))
 	for f in effects:
-		if f.type not in ["text","ring","echo","fall"]:effect(f)
+		if f.type not in ["text","ring","echo","fall","rift","thorn"]:effect(f)
 	for f in effects:
 		if f.type=="text":effect(f)
 	for i in range(126,182):

@@ -1,11 +1,12 @@
 extends Node2D
 # All ground contacts use the same two coordinates as the hand-built masonry.
+const TACTICS = preload("res://encounters.gd")
 const WORLD = preload("res://world.gd")
 const ISLES = WORLD.ISLES
 const ROADS = WORLD.ROADS
 const TITLES = ["The Broken Stair","Orchid Vault","The Ember Choir","The Crossing","The Shattered Spire","The Quiet Garden"]
 const HUES = [Color("81ffff"),Color("c57cff"),Color("ffbb57"),Color("a7f3ff"),Color("ff7cce"),Color("7bffe2")]
-const DUR = [.35,.36,1.65,5.,.85]
+const DUR = [.35,.36,1.65,5.,1.24]
 const COST = [0.,12.,23.,45.,0.]
 # World distances are measured on the paving, with the same vertical
 # foreshortening for the damage test, warning and aftershock.
@@ -105,6 +106,7 @@ var sounds={}
 var music=AudioStreamPlayer.new()
 var click_lock=0.
 var hud
+var arena=TACTICS.new()
 var bestiary=preload("res://beasts.gd").new()
 var painter=preload("res://hero.gd").new()
 var overlay
@@ -232,12 +234,7 @@ func save_settings():
 	cfg.save(TRACK)
 
 func spawn(i,kind,delta,chief=false):
-	var h=[505,670,1720][kind]*(1.+[0.,.26,.27,.54,.79,0.][i])*(1.+ascension*.55)
-	if chief and i==4: h=15500*(1.+ascension*.55)
-	if chief and i==3: h=5400*(1.+ascension*.55)
-	if chief and i in [1,2]: h=3620*(1.+ascension*.55)
-	var p=centers[i]+delta
-	enemies.append({"room":i,"kind":kind,"p":p,"home":p,"hp":h,"max":h,"boss":chief,"dir":Vector2.LEFT,"phase":-1.,"target":p,"wait":.66+enemies.size()*.14,"hit":0.,"speed":0.,"seed":enemies.size()*1.732,"push":Vector2.ZERO,"cycle":0,"stun":0.,"pattern":0})
+	return arena.create(i,kind,delta,chief)
 
 func retry():
 	# Roll back rewards from the failed attempt along with its enemies.
@@ -296,19 +293,8 @@ func restart():
 	portal_time=2. if cleared[4] else 0.
 	active.fill(false)
 	cooldown.fill(0.)
-	if not cleared[0]:
-		active[0]=true
-		spawn(0,2,Vector2(165,-24),true)
-		spawn(0,0,Vector2(265,41))
-		spawn(0,1,Vector2(187,121))
-		drop(snap_floor(Vector2(332,116)),0,false)
-	for i in [1,2,3,4]:
-		if cleared[i]: continue
-		spawn(i,2,Vector2(0,-68),true)
-		spawn(i,0,Vector2(-193,23))
-		spawn(i,1,Vector2(181,39))
-		if i<4: spawn(i,i%2,Vector2(-23,143))
-		if i==3: spawn(i,1,Vector2(-263,-26))
+	arena.new_run(self)
+	arena.populate()
 	for it in remains: drop(it[0],it[1],false)
 	remains.clear()
 	if not cleared[5]: drop(centers[5],2,false)
@@ -377,15 +363,17 @@ func kill(m):
 	if xp>=75:
 		xp-=75
 		level+=1
-		hero_hp=minf(maximum(),hero_hp+130.)
+		hero_hp=minf(maximum(),hero_hp+82.)
 		pop(hero-Vector2(0,110),GOLD,"LEVEL "+str(level))
 		ring_fx(hero,GOLD,155.)
 		sound("level")
 
 func strike(m,amount,dir,c,force=1.,crit=false,blade=false):
 	if m.hp<=0.:return
-	var dmg=roundi(amount*(1.+.11*(level-1)+loot_count*.021)*(1.65 if crit else 1.))
+	var exposed=1.27 if m.get("broken",.0)>.0 else 1.
+	var dmg=roundi(amount*exposed*(1.+.11*(level-1)+loot_count*.021)*(1.65 if crit else 1.))
 	m.hp-=dmg
+	arena.stagger(m,dmg,crit,blade,blade and empowered)
 	m.hit=.15
 	m.push+=dir*force*(57. if m.boss else 185.)
 	if m.phase<0. and not m.boss:m.stun=.135
@@ -474,6 +462,7 @@ func slash(prev,phase,origin=hero):
 		var p=origin.lerp(hero,u)
 		var hand=p+blade.position
 		var point=p+blade.end
+		if shots:arena.deflect(hand,point,p0)
 		for m in enemies:
 			if m.hp<=0. or not active[m.room] or cut_hits.has(m):continue
 			var dir=hero.direction_to(m.p)
@@ -586,7 +575,7 @@ func action(k):
 		sound("slash",-12.,1.49 if k==2 else .65)
 	else:
 		potions-=1
-		var recovered=minf(maximum()*.51,maximum()-hero_hp)
+		var recovered=roundf(minf(maximum()*.48,maximum()-hero_hp))
 		hero_hp+=recovered
 		pop(hero-Vector2(0,97),AQUA,"+"+str(roundi(recovered)))
 		ring_fx(hero,AQUA,80.)
@@ -631,6 +620,7 @@ func damage(amount):
 	if dash>0. and not dodged:
 		dodged=true
 		counter=1.55
+		cooldown[0]=0.
 		energy=minf(100.,energy+28.)
 		cooldown[1]=0.
 		pop(hero-Vector2(0,123),AQUA,"PERFECT STEP")
@@ -642,7 +632,7 @@ func damage(amount):
 	shake=5.
 	hero_hp=maxf(0.,hero_hp-amount)
 	sound("hurt")
-	pop(hero-Vector2(0,88),RED,"−"+str(roundi(amount)))
+	pop(hero-Vector2(-12,117),RED,"−"+str(roundi(amount)))
 	if hero_hp<=0.:
 		sound("death")
 		set_panel("death")
@@ -734,133 +724,6 @@ func update_hero(dt):
 			gait=fposmod(gait+dist/cycle,1.)
 
 
-func begin_hit(m):
-	m.cycle+=1
-	m.phase=0.
-	m.dir=m.p.direction_to(hero)
-	m.pattern=0
-	if m.boss and m.room in [1,3,4] and m.cycle%3==1: m.pattern=3
-	elif m.boss and (m.cycle%3==0 or (m.room==2 and m.cycle%2==1)): m.pattern=2
-	elif m.kind==1 or (m.boss and m.cycle%2==0): m.pattern=1
-	m.target=m.p+(hero-m.p).limit_length(133.)
-	if m.pattern==2: m.target=m.p
-	if m.pattern==3:
-		m.target=hero+velocity.limit_length(180.)*.17
-		m.thorns=[m.target]
-		for n in (6 if m.room==4 else 3):
-			var q=m.target+Vector2.from_angle(m.seed+n*TAU/(6. if m.room==4 else 3.))*155.
-			if floors[m.room].has_point(grid(q)): m.thorns.append(q)
-	sound("boss" if m.boss and m.pattern==2 else "enemy",-7.,.84 if m.boss else 1.18)
-
-const THORN_RADIUS:=75.
-func monster_contact(m):
-	var damage_points=(41+m.room*6+18*int(m.boss))*(1.+ascension*.2)
-	if m.pattern==3:
-		for q in m.thorns:
-			if ground_distance(hero,q)<THORN_RADIUS:damage(damage_points)
-			effects.append({"type":"thorn","p":q,"t":0.,"len":.67,"val":m.room,"c":HUES[m.room]})
-			ring_fx(q,RED,THORN_RADIUS,.33)
-			sparks(q-Vector2(0,30),HUES[m.room],7)
-		sound("burst",-8.,.76)
-	elif m.pattern==1:
-		var n=2 if m.boss else 0
-		for i in range(-n,n+1):
-			shots.append({"p":m.p,"v":m.dir.rotated(i*.235)*(310 if m.boss else 342),"len":1.68,"foe":true,"id":m.room})
-		sound("bolt",-10.,.68)
-	else:
-		var size=blast_radius(m)
-		if ground_distance(hero,m.target)<size:
-			damage(damage_points)
-		ring_fx(m.target,RED,size,.3)
-		sparks(m.target,RED,13)
-		if m.pattern==2:
-			for i in 12:
-				shots.append({"p":m.p,"v":Vector2.from_angle(i*TAU/12.+m.seed+m.cycle)*228.,"len":2.4,"foe":true,"id":m.room})
-		sound("hit",-9.,.76)
-func blast_radius(m):
-	return 198. if m.pattern==2 else (115. if m.boss else 75.)
-func foe_floor(m,q):
-	var r=floors[m.room]
-	return plane(grid(clear_bases(q)).clamp(r.position,r.end))
-func update_enemies(dt):
-	var preparing=0
-	for m in enemies:
-		if m.phase>=0 and m.phase<.62: preparing+=1
-	for m in enemies:
-		if m.hp<=0.: continue
-		var distance=m.p.distance_to(hero)
-		if not active[m.room]:
-			m.dir=m.p.direction_to(hero)
-			continue
-		m.hit=maxf(0,m.hit-dt)
-		m.stun-=dt
-		m.wait-=dt
-		var old=m.p
-		m.p+=m.push*dt
-		m.push*=exp(-dt*12.)
-		if m.phase>=0:
-			var before=m.phase
-			m.phase+=dt/((1.12 if m.get("enraged",false) else 1.36) if m.boss else (.93 if m.kind==0 else 1.14))
-			if m.phase<.46 and m.pattern==1: m.dir=m.p.direction_to(hero)
-			if m.pattern==0 and m.phase>.36 and before<.62:
-				m.p+=(m.target-m.p).limit_length(334.*dt)
-			if before<.62 and m.phase>=.62: monster_contact(m)
-			if m.phase>=1.:
-				m.phase=-1.
-				m.wait=(.43 if m.boss else .69)+randf()*.36
-		else:
-			if distance>4.: m.dir=m.p.direction_to(hero)
-			var radius=307. if m.kind==1 else (139. if m.boss else 101.)
-			if m.boss and m.room in [1,3,4] and m.cycle%3==0: radius=390.
-			if m.boss and m.room==2: radius=181.
-			if m.stun<=0 and distance<radius and m.wait<=0 and preparing<2:
-				begin_hit(m)
-				preparing+=1
-			elif m.stun<=0:
-				var flow=m.dir if distance>radius*.74 else m.dir.orthogonal()*.43*sin(time*2.+m.seed)
-				if m.kind==1 and distance<124: flow=-m.dir*.47
-				m.p+=flow*dt*[134.,82.,74.][m.kind]
-		for b in enemies:
-			if b.room!=m.room or is_same(b,m): continue
-			var shift=m.p-b.p
-			var dist=shift.length()
-			var space=58.+22.*int(m.boss or b.boss)
-			if dist<space: m.p+=shift.normalized()*(space-dist)*dt*6.
-		if m.p.distance_to(hero)<49:
-			m.p+=hero.direction_to(m.p)*dt*146.
-		m.p=foe_floor(m,m.p)
-		var travel=m.p.distance_to(old)
-		m.speed=clampf(travel/maxf(.004,dt)/96.,0.,1.)
-		m.motion=move_toward(m.get("motion",0.),m.speed,dt*7.)
-		m.stride=fposmod(m.get("stride",m.seed)+travel/(83. if m.boss else 61.),1.)
-		if m.room==4 and m.boss and not m.get("enraged",false) and m.hp<m.max*.48:
-			m.enraged=true
-			note("The hollow king calls his pack")
-			for side in [-1,1]: spawn(4,0,Vector2(220*side,-22))
-			ring_fx(m.p,RED,245.,.6)
-			sound("boss",-5.,.85)
-	for n in range(enemies.size()-1,-1,-1):
-		if enemies[n].hp<=0: enemies.remove_at(n)
-func update_shots(dt):
-	for i in range(shots.size()-1,-1,-1):
-		var s=shots[i]
-		var before=s.get("from",s.p)
-		s.erase("from")
-		s.age=s.get("age",0.)+dt
-		s.p+=s.v*dt
-		s.len-=dt
-		if s.foe:
-			if hero.distance_to(Geometry2D.get_closest_point_to_segment(hero,before,s.p))<27.:
-				damage((47.+s.id*6.)*(1.+ascension*.2))
-				s.len=0.
-		else:
-			for m in enemies:
-				if m.hp<=0 or not active[m.room]: continue
-				if m.p.distance_to(Geometry2D.get_closest_point_to_segment(m.p,before,s.p))<38.+12*int(m.boss):
-					strike(m,144.,s.v.normalized(),MAUVE,.46)
-					s.len=0.
-					break
-		if s.len<=0: shots.remove_at(i)
 func pickup(dt):
 	for i in range(items.size()-1,-1,-1):
 		var item=items[i]
@@ -902,7 +765,7 @@ func check_rooms():
 		if not cleared[i] and not active[i] and started:
 			active[i]=true
 			for m in enemies:
-				if m.room==i: m.wait=.32+fposmod(m.seed,.65)
+				if m.room==i:arena.enter(m)
 			if i==4: sound("boss")
 		break
 	for i in 5:
@@ -913,7 +776,7 @@ func check_rooms():
 		if living: continue
 		cleared[i]=true
 		checkpoint=i
-		hero_hp=minf(maximum(),hero_hp+110.)
+		hero_hp=minf(maximum(),hero_hp+86.)
 		sound("gate")
 		shots.clear()
 		ring_fx(centers[i],HUES[i],337.,.85)
@@ -971,8 +834,9 @@ func play_tick(dt):
 		update_bursts(dt)
 		check_rooms()
 		if panel!="": return
-		update_enemies(dt)
-		update_shots(dt)
+		arena.tick(dt)
+		if panel!="":return
+		arena.missiles(dt)
 		if hero_hp>0: pickup(dt)
 	camera=camera.lerp(hero+velocity.limit_length(255.)*.075+Vector2(0,-26),1.-exp(-dt*12.))
 
