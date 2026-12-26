@@ -77,6 +77,7 @@ func lighting_pass():
 				bounce(mid,GOLD if f.fire else AQUA,128.,.23*sin(PI*f.t/f.len))
 			"nova":bounce(f.p,GOLD,438.,.73*(1.-f.t/f.len))
 			"prism":bounce(f.p,MAUVE,132.,.27*(1.-f.t/f.len))
+			"ricochet":bounce(f.p+Vector2(0,42),f.c,171. if f.full else 108.,(.53 if f.full else .26)*pow(1.-f.t/f.len,3.))
 			"flash":bounce(f.p,f.c,184.,.62*(1.-f.t/f.len))
 			"cut":
 				if f.t<.235:bounce(f.p,f.c.lerp(f.accent,.35),202.,.74*(1.-f.t/.235))
@@ -182,9 +183,10 @@ func warn_ground(p:Vector2,radius:float,u:float,many:=false):
 			flare(p+Vector2(cos(a),FLOOR_Y*sin(a))*radius,GOLD,27.,a,burn)
 		threads(p,RED,u,radius,56.,7,burn)
 
-func shot_tip(s)->Vector2:
+func shot_tip(s,lead=.0)->Vector2:
 	var tip=s.p-Vector2(0,42)
-	return tip+s.get("offset",Vector2.ZERO)*(1.-smoothstep(.0,.206,s.get("age",.0)))
+	if lead>.0:tip+=s.v*lead
+	return tip+s.get("offset",Vector2.ZERO)*(1.-smoothstep(.0,.206,s.get("age",.0)+lead))
 
 func shot_view(s):
 	var age:float=s.get("age",.0)
@@ -433,6 +435,7 @@ func effect(f):
 	match f.type:
 		"shatter":tells.shards(f)
 		"fray":silk.loose(f)
+		"ricochet":parry.glint(f)
 		"cut":impacts.draw(f)
 		"spark":
 			var q=f.p-f.v*(.032+f.val*.009)*v

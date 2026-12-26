@@ -442,7 +442,7 @@ func bolt(m,origin:Vector2,release:Vector2,d:Vector2,speed:float,lifetime:float)
 	var color_id=COLOR[m.room] if m.boss else 0
 	var damage=roundf(power(m)*(.74 if m.boss else 1.))
 	a.shots.append({"p":origin,"v":d*speed,"len":lifetime,"age":.0,"foe":true,
-		"id":m.room,"ink":color_id,"damage":damage,"source":release,
+		"id":m.room,"ink":color_id,"damage":damage,"source":release,"caster":m,
 		"offset":release-origin+Vector2(0,42),"from":origin})
 
 func fire(m):
@@ -902,35 +902,6 @@ func tick(dt:float):
 	for n in range(a.enemies.size()-1,-1,-1):
 		if a.enemies[n].hp<=0:a.enemies.remove_at(n)
 
-func deflect(hand:Vector2,point:Vector2,previous:Vector2):
-	# A cut can bat a shot away from the same swept edge that cuts foes.
-	for shot in a.shots:
-		if not shot.foe or shot.p.distance_squared_to(a.hero)>195.*195.:continue
-		if shot.v.dot(shot.p-a.hero)>.0:continue
-		var d=Geometry2D.get_closest_point_to_segment(shot.p,hand,point)
-		var e=Geometry2D.get_closest_point_to_segment(shot.p,previous,point)
-		if minf(shot.p.distance_squared_to(d),shot.p.distance_squared_to(e))>24.*24.:continue
-		if not a.visible_line(a.hero,shot.p):continue
-		var dir=shot.p.direction_to(shot.source+Vector2(0,42))
-		if dir==Vector2.ZERO:dir=-shot.v.normalized()
-		var target=a.nearest(476.,shot.p)
-		if shot.has("glass") and shot.glass.hp>.0:target=shot.glass
-		if target!=null:dir=shot.p.direction_to(target.p)
-		shot.foe=false
-		shot.returned=true
-		a.feats.returns+=1
-		shot.v=dir*731.
-		shot.ink=1
-		shot.damage=405. if shot.has("glass") else 287.
-		shot.len=.69
-		shot.erase("from")
-		shot.offset=Vector2.ZERO
-		a.energy=minf(100.,a.energy+7.)
-		var p=shot.p-Vector2(0,42)
-		a.effects.append({"type":"flash","p":p,"t":.0,"len":.147,"val":.84,"c":a.AQUA})
-		a.sparks(p,a.AQUA,10,.88,dir)
-		a.sound("parry",-5.1,1.04,p)
-
 func missiles(dt:float):
 	for i in range(a.shots.size()-1,-1,-1):
 		var s=a.shots[i]
@@ -939,8 +910,12 @@ func missiles(dt:float):
 			continue
 		var before=s.get("from",s.p)
 		s.erase("from")
-		s.age=s.get("age",.0)+dt
-		var shift=s.p+s.v*minf(s.len,dt)-before
+		var elapsed=dt
+		if s.has("return_at"):
+			elapsed=maxf(.0,dt-s.return_at)
+			s.erase("return_at")
+		s.age=s.get("age",.0)+elapsed
+		var shift=s.p+s.v*minf(s.len,elapsed)-before
 		var percent=1.
 		if s.has("halt"):
 			s.p=s.halt
@@ -948,7 +923,7 @@ func missiles(dt:float):
 		else:
 			if shift.length_squared()>.000001:percent=a.prop_distance(before,shift,1.)
 			s.p=before+shift*percent
-			s.len-=dt
+			s.len-=elapsed
 		if s.foe:
 			if crosses(before,s.p,29.):
 				a.damage(s.damage,s.v)

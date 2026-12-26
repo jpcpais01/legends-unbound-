@@ -4,6 +4,8 @@ const CUT=preload("res://swordplay.gd")
 const TACTICS = preload("res://encounters.gd")
 const GATE=preload("res://procession.gd")
 var gates=GATE.new(self)
+const PARRY=preload("res://parry.gd")
+var parry=PARRY.new(self)
 var silk=preload("res://silk.gd").new(self)
 const WORLD = preload("res://world.gd")
 const ISLES = WORLD.ISLES
@@ -711,7 +713,7 @@ func sword_focus(reach=.0):
 func stroke()->int:
 	return painter.REVERSAL if empowered else combo
 
-func slash(prev,phase,origin=hero):
+func slash(prev,phase,origin=hero,span=.0):
 	var first=cut_hits.is_empty()
 	var id=painter.weapon
 	var band=stroke()
@@ -725,13 +727,30 @@ func slash(prev,phase,origin=hero):
 	var anchor=origin.lerp(hero,(a0-prev)/time_span)
 	var p0=anchor+plane0.end
 	var last_phase=a0
+	var flying=false
+	for shot in shots:
+		if shot.foe and shot.p.distance_squared_to(hero)<228.*228.:
+			flying=true
+			break
+	if not flying:
+		for m in enemies:
+			if m.kind==TACTICS.SPINDLE and silk.ready(m):
+				flying=true
+				break
 	for j in range(1,n+1):
 		var instant=lerpf(a0,a1,float(j)/n)
 		var blade=painter.ground(face,instant,stroke())
 		var p=origin.lerp(hero,(instant-prev)/time_span)
 		var hand=p+blade.position
 		var point=p+blade.end
-		if shots:arena.deflect(hand,point,p0)
+		if flying:
+			var grip=PARRY.pin(hand,hand.y-p.y-painter.edge(face,instant,band).y)
+			var edge=PARRY.pin(point,point.y-p.y-painter.tip(face,instant,band).y)
+			var old=PARRY.pin(p0,p0.y-anchor.y-painter.tip(face,last_phase,band).y)
+			if shots:parry.meet(grip,edge,old,instant,span*(instant-prev)/time_span)
+			for m in enemies:
+				if m.kind==TACTICS.SPINDLE and silk.ready(m) and can_hit(m):
+					silk.sever(m,p,grip,edge,old)
 		if not grazed_stone:
 			var t=prop_distance(hand,point-hand,1.)
 			if t<.999 and t>.0:
@@ -744,8 +763,6 @@ func slash(prev,phase,origin=hero):
 				sound("spark",-14.,.87,scuff)
 		for m in enemies:
 			if not can_hit(m):continue
-			if m.kind==TACTICS.SPINDLE and silk.ready(m):
-				silk.sever(m,instant,p,hand,point,p0,anchor+painter.tip(face,last_phase,band))
 			if cut_hits.has(m):continue
 			var dir=hero.direction_to(m.p)
 			var radius=CUT.width(m,dir)
@@ -1132,7 +1149,7 @@ func update_hero(dt):
 				var u=float(j)/steps
 				record_edge(lerpf(prev,swing,u),before.lerp(hero,u))
 		if prev<.338 and swing>=.338:drift.cut(stroke())
-		if swing>.245 and prev<.55:slash(prev,swing,before)
+		if swing>.245 and prev<.55:slash(prev,swing,before,dt)
 		if not empowered and combo<2 and prev<.57 and swing>=.57:
 			linking=attack_held() or orders.left[0]>0.
 	else:

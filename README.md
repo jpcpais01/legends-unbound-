@@ -19,7 +19,7 @@ Inspect and equip blades in the Armory and change mantles in the Wardrobe. You k
 
 Hold your sword button for a three-hit chain. The third cut is critical. Starcut sweeps across groups, Glassreed makes quick thrusts with a second strike, and Stormkeel breaks guards and calls lightning. Ruin Shards raise attack power. Land hits to restore energy.
 
-Watch the floor when an enemy commits to an attack. Step out of the mark or dodge just before contact to recharge Veil Step, regain energy and ready a counterstrike. You can also cut through an incoming projectile to send it back. Cut the silken thread of a diving Spindle before it springs to interrupt its dive. A critical hit or a flank can break a spear guard’s buckler. Break a boss’s teal gauge to interrupt the attack and deal extra damage.
+Watch the floor when an enemy commits to an attack. Step out of the mark or dodge just before contact to recharge Veil Step, regain energy and ready a counterstrike. Face an incoming shot and meet it with the middle of your swing to return it to its caster. A glancing block shatters it. Cut the silken thread of a diving Spindle before it springs to interrupt its dive. A critical hit or a flank can break a spear guard’s buckler. Break a boss’s teal gauge to interrupt the attack and deal extra damage.
 
 | Action | Touch | Keyboard and mouse | Controller |
 | --- | --- | --- | --- |

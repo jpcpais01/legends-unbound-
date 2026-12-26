@@ -78,14 +78,9 @@ func abandon(m):
 		var last=thread(m)
 		slacken(m,first,last,first.lerp(last,.53),false)
 
-func sever(m,phase:float,body:Vector2,hand:Vector2,tip:Vector2,prev:Vector2,old_tip:Vector2):
-	if not ready(m):return
+func sever(m,body:Vector2,grip:Vector3,edge:Vector3,old:Vector3):
 	var start=source(m,a.time)
 	var end=thread(m)
-	var band=a.stroke()
-	var grip=pin(hand,hand.y-body.y-a.painter.edge(a.face,phase,band).y)
-	var edge=pin(tip,tip.y-body.y-a.painter.tip(a.face,phase,band).y)
-	var old=pin(prev,prev.y-old_tip.y)
 	for stem in [grip,old]:
 		var pair=Geometry3D.get_closest_points_between_segments(stem,edge,start,end)
 		var contact:Vector3=pair[1]

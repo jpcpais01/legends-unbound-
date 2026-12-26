@@ -126,9 +126,11 @@ func trial(i:int,hz:float,action:int,wheel:bool):
 					bursts+=1
 			if action==PARRY:
 				for b in a.shots:
-					if not b.foe or b.p.distance_to(a.hero)>147.:continue
+					if not b.foe or b.p.distance_to(a.hero)>147. or b.p.distance_to(a.hero)<35.:continue
 					var cross=b.v.orthogonal().normalized()*24.
-					a.arena.deflect(b.p-cross,b.p+cross,b.p+cross-Vector2(1.,2.))
+					a.face=a.hero.direction_to(b.p)
+					a.parry.meet(a.PARRY.pin(b.p-cross,42.),a.PARRY.pin(b.p+cross,42.),
+						a.PARRY.pin(b.p+cross-Vector2(1.,2.),45.),.38)
 					assert(b.returned and b.v.normalized().dot(b.p.direction_to(m.p))>.999)
 					parries+=1
 		a.arena.missiles(dt)

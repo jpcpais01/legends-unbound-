@@ -95,7 +95,10 @@ func run():
 	a.arena.fire(fire)
 	var missile=a.shots[0]
 	missile.p=a.hero-Vector2(72,0)
-	a.arena.deflect(a.hero-Vector2(44,0),a.hero-Vector2(99,0),a.hero-Vector2(88,19))
+	missile.age=.23
+	a.face=Vector2.LEFT
+	a.parry.meet(a.PARRY.pin(a.hero-Vector2(44,0),42.),a.PARRY.pin(a.hero-Vector2(99,0),42.),
+		a.PARRY.pin(a.hero-Vector2(88,19),44.),.38)
 	assert(not missile.foe and missile.returned and missile.v.x<0.)
 	for i in 22:a.arena.missiles(1./60.)
 	assert(a.hero_hp==999. and fire.hp<fire.max and a.shots.is_empty())
