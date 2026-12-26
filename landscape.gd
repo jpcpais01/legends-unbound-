@@ -19,6 +19,7 @@ const SKYLINES = [
 	Vector4(-1219,-829,.64,.41),Vector4(927,-936,.56,.34),
 	Vector4(-410,793,.58,.35),Vector4(9,-1017,.74,.43)
 ]
+var shoal=preload("res://shoal.gd").new(self)
 var threshold=preload("res://threshold.gd").new(self)
 var scenery=[]
 var visible_scenery=[]
@@ -73,6 +74,7 @@ func txt(p,s,size,c,font=BODY):
 func restart():
 	super()
 	threshold.age=-1.
+	shoal.reset()
 	opening=float(cleared[4])
 	free_stair=float(cleared[0])
 	free_bridge=float(cleared[3] and cleared[1] and cleared[2])
@@ -127,6 +129,7 @@ func dress():
 	for i in 182: glimmers.append(Vector3(rng.randf(),rng.randf(),rng.randf()))
 
 func breathe(dt):
+	shoal.tick()
 	free_stair=move_toward(free_stair,float(cleared[0]),dt*1.38)
 	free_bridge=move_toward(free_bridge,float(cleared[3] and cleared[1] and cleared[2]),dt*1.05)
 	opening=move_toward(opening,float(cleared[4]),dt*.62)
@@ -201,6 +204,7 @@ func backdrop(layer:Node2D):
 		if not view.intersects(area): continue
 		halo(at-Vector2(0,91),Color("9480ef"),size.x*.52,.14)
 		paper.draw_texture_rect(DISTANT[i%3],area,false,Color(.86,.95,1.,.55+b.w*.73))
+	shoal.drift(layer,view)
 	var mist=Color(.54,.56,.83).lerp(Color(.97,.64,.76),illuminated[2]*.43+dawn*.53)
 	for i in 11:
 		var u=fposmod(i*.6673+time*.008,1.)
