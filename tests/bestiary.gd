@@ -34,6 +34,11 @@ func _initialize():
 					m.phase=u
 					anatomy.pose(m,1.3)
 					assert(m.top>=44. and m.top<385.)
+					assert(m.head_box.has_area())
+					assert(-m.head_box.position.y<=m.top+.1)
+					if form==6:
+						assert(m.head_box.size.y>69.)
+						assert(m.head_box.size.x>40.)
 					assert(anatomy.frame==angle)
 					assert(m.paint.size()>=4 and m.muzzle.is_finite())
 					var z=-INF

@@ -7,15 +7,18 @@ const OFFSETS=[
 	Vector2(0,0), Vector2(0,-38), Vector2(0,38),
 	Vector2(1,0), Vector2(-1,0), Vector2(0,-76), Vector2(0,76),
 	Vector2(.88,-38), Vector2(-.88,-38), Vector2(.88,38), Vector2(-.88,38),
-	Vector2(1.63,0), Vector2(-1.63,0), Vector2(0,114)]
+	Vector2(1.63,0), Vector2(-1.63,0), Vector2(0,114),
+	Vector2(1.63,-39),Vector2(-1.63,-39),Vector2(1.63,39),Vector2(-1.63,39),
+	Vector2(1.,76),Vector2(-1.,76),Vector2(2.2,0),Vector2(-2.2,0)]
 var a
 var lanes:Array[Rect2]=[]
 var faces:Array[Rect2]=[]
+var masks:Array[Rect2]=[]
 
 func _init(world):
 	a=world
 
-func safe(p:Vector2,w:float)->Vector2:
+func safe(p:Vector2,w:float,ascent:=.0)->Vector2:
 	var dim:Vector2=a.bounds
 	p.x=clampf(p.x,w+18.,dim.x-w-18.)
 	var bottom=dim.y-(68. if a.touch else 154.)
@@ -40,22 +43,32 @@ func safe(p:Vector2,w:float)->Vector2:
 			var pad=ui.button_center(k)
 			var r=ui.radius(k)
 			bottom=minf(bottom,lerpf(pad.y-r-15.,dim.y,smoothstep(r+6.,r+79.,absf(p.x-pad.x)-w)))
-	p.y=clampf(p.y,top,bottom)
+	p.y=clampf(p.y,minf(top+ascent,bottom),bottom)
 	return p
+
+func footprint(at:Vector2,w:float)->Rect2:
+	return Rect2(at-Vector2(w,29.),Vector2(2.*w,36.))
+
+func overlap(area:Rect2)->float:
+	var cost=.0
+	for q in masks:
+		if area.intersects(q):cost+=950.+q.intersection(area).get_area()*.65
+	for q in lanes:
+		if area.intersects(q):cost+=383.+area.intersection(q).get_area()*.19
+	return cost
 
 func seat(origin:Vector2,half:float,sign_x:float)->Vector2:
 	var best=INF
 	var choice=origin
 	var span=Vector2(maxf(half+45.,78.)*sign_x,1.)
 	for step in OFFSETS:
-		var p=safe(origin+step*span,half)
+		var p=safe(origin+step*span,half,41.)
 		var d=p-origin
 		var cost=absf(d.y)*1.24+absf(d.x)
 		if cost>=best:continue
-		var box=Rect2(p-Vector2(half,29),Vector2(2.*half,36.))
-		for q in lanes:
-			if box.intersects(q):
-				cost+=383.+box.intersection(q).get_area()*.19
+		var box=footprint(p,half)
+		cost+=overlap(box)
+		if cost>=best:continue
 		for q in faces:
 			if box.intersects(q):
 				cost+=76.+box.intersection(q).get_area()*.18
@@ -68,17 +81,21 @@ func seat(origin:Vector2,half:float,sign_x:float)->Vector2:
 func prepare():
 	lanes.clear()
 	faces.clear()
+	masks.clear()
+	masks.append(Rect2(a.position+a.hero-Vector2(29,125),Vector2(58,74)))
 	faces.append(Rect2(a.position+a.hero-Vector2(34.,122.),Vector2(68.,108.)))
 	for m in a.enemies:
 		if m.hp<=0 or not a.active[m.room]:continue
-		var h=a.CROWN_HEIGHT[m.room]-31. if m.boss else a.BAR_HEIGHT[m.kind]+5.
+		var head:Rect2=m.get("head_box",Rect2())
+		if head.has_area():
+			head.position+=m.p+a.position
+			masks.append(head.grow(11. if m.boss else 6.))
+		var h=a.CROWN_HEIGHT[m.room]-16. if m.boss else a.BAR_HEIGHT[m.kind]+5.
 		var w=54. if m.boss else 33.
 		faces.append(Rect2(m.p+a.position-Vector2(w,h),Vector2(2.*w,h*.75)))
 
-func paint(f):
+func position_of(f:Dictionary,base:int)->Vector2:
 	var u=f.t/f.len
-	var base=27 if f.val.begins_with("CRIT") else 23
-	var size=base+roundi(5.*(1.-smoothstep(.0,.215,u)))
 	var raw=f.p+a.position-Vector2(0,11.*sin(u*2.41))
 	if not f.has("lift") or f.get("last")!=f.val:
 		f.last=f.val
@@ -86,11 +103,51 @@ func paint(f):
 		var where=seat(raw,f.width,signf(f.v.x))
 		f.lift=where-raw
 	var pos=safe(raw+f.lift,f.width)
+	# A small motion at a time. If a neighbour approaches, let the
+	# number ride its nearest edge rather than swap lanes mid-flight.
+	var start=pos
+	for turn in 4:
+		var here=footprint(pos,f.width)
+		var total=overlap(here)
+		if total==.0:break
+		var prefer=pos
+		for areas in [masks,lanes]:
+			for block in areas:
+				if not block.intersects(here):continue
+				var x0=block.position.x-f.width-.5
+				var x1=block.end.x+f.width+.5
+				var y0=block.position.y-7.5
+				var y1=block.end.y+29.5
+				for trial in [Vector2(pos.x,y0),Vector2(x0,pos.y),Vector2(x1,pos.y),Vector2(pos.x,y1),
+					Vector2(x0,y0),Vector2(x1,y0),Vector2(x0,y1),Vector2(x1,y1)]:
+					var d=trial.distance_squared_to(start)
+					if d>64.*64. or d*.027>=total:continue
+					var slot=safe(trial,f.width)
+					var loss=d*.027+overlap(footprint(slot,f.width))
+					if loss<total:
+						prefer=slot
+						total=loss
+		if pos==prefer:break
+		pos=prefer
+	# A label can also get trapped between two opponents. Consider
+	# both oblique exits before letting ink meet ink.
+	if overlap(footprint(pos,f.width))>200.:
+		var escape=seat(pos,f.width,signf(f.v.x))
+		if escape.distance_squared_to(start)<102.*102.:pos=escape
+	f.lift+=pos-start
+	return pos
+
+func paint(f):
+	var u=f.t/f.len
+	var base=27 if f.val.begins_with("CRIT") else 23
+	var size=base+roundi(5.*(1.-smoothstep(.0,.215,u)))
+	var pos=position_of(f,base)
+	var raw=f.p+a.position
 	# If the original target is now outside the picture, let the
 	# number disappear with it instead of sticking to the edge.
 	var fade=1.-smoothstep(18.,142.,raw.distance_to(raw.clamp(Vector2.ZERO,a.bounds)))
 	var alpha=minf(1.,(1.-u)*3.1)*fade
 	if alpha<=.01:return
 	if alpha>.34:
-		lanes.append(Rect2(pos-Vector2(f.width,29),Vector2(f.width*2.,36.)))
+		lanes.append(footprint(pos,f.width))
 	a.txt(pos-a.position,f.val,size,Color(f.c,alpha))

@@ -36,6 +36,7 @@ var strike:float
 var flare_up:float
 var release:float
 var height:float
+var head_box:=Rect2()
 var priority:int
 var raw_muzzle:Vector2
 var screen_dir:Vector2
@@ -101,6 +102,13 @@ func sprite(key:String,layer:float,at:Vector2,angle:=.0,size:=Vector2.ONE,tint:=
 		transform.x=fall*transform.x
 		transform.y=fall*transform.y
 	add_piece(layer,region,transform,tint)
+
+func guard_portrait():
+	# Read the exact transformed cell of this face in this pose. The
+	# crown and the helm contribute separately. No guessed boss height.
+	var part=parts[-1]
+	var bounds:Rect2=part[3]*part[2][0]
+	head_box=head_box.merge(bounds) if head_box.has_area() else bounds
 
 func add_piece(layer:float,region:Array,transform:Transform2D,tint:Color):
 	transform.x*=scale
@@ -174,6 +182,7 @@ func begin(m,clock:float):
 	vents=[]
 	contacts=[]
 	height=0.
+	head_box=Rect2()
 	scale=1.
 	shift=Vector2.ZERO
 	# Feet stay in place as the spine takes the blow. Never move a
@@ -207,6 +216,7 @@ func finish(m):
 	m.contacts=contacts
 	m.vents=vents
 	m.top=height
+	m.head_box=head_box
 	m.muzzle=raw_muzzle*scale+shift
 
 func shadow(a:Node2D,m):

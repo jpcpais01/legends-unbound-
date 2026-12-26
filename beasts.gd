@@ -41,6 +41,7 @@ func nightjaw():
 	if s>=-.59:
 		sprite("jaw",z_head-.04,head+p(6.,0.,-7.-spread),lift+c*(.01+.54*bite))
 	sprite("wolf",z_head,head,lift,Vector2(1.11,1.11),Color.WHITE,frame+turn)
+	guard_portrait()
 	if s>=-.48:
 		glow(head+p(10.,0.,1.4),FIRE,23.,.29+.52*flare_up)
 	glow(middle+p(-1.,1.,38.),ORCHID,41.,.17+.08*sin(t*3.2))
@@ -130,6 +131,7 @@ func firecaster():
 	var expression=pitch*.8-.14*c*load_up+.08*cos(t*3.9)*c
 	var swivel=roundi(.62*sin(t*.71)) if drift<.5 and phase<.0 else 0
 	sprite("grin",3. if s>=-.53 else -1.6,head,expression,Vector2(.94,.94),Color.WHITE,frame+swivel)
+	guard_portrait()
 	if s>=-.38:glow(head+p(11.,.0,2.),FIRE,22.,.28+.31*flare_up)
 
 func bramble(m):
@@ -187,6 +189,7 @@ func bramble(m):
 		if high>.1 or reach>.1:glow(grip,ORCHID,52.,high*.26+reach*.24)
 		if side>0:raw_muzzle=grip+p(17.,.0,-6.)
 	sprite("burl",front,head,rotation,Vector2(1.15,1.09))
+	guard_portrait()
 	if s>=-.52:glow(head+p(16.,.0,1.8),ORCHID,27.,.21+.28*flare_up)
 	if s>-.23:glow(center+p(21.,0.,2.),ORCHID,37.,.22+.07*breath+.27*flare_up)
 
@@ -248,6 +251,7 @@ func weaver():
 	sprite("loom",.0,focus,slope)
 	var q=focus+p(7.-load_up*4.,1.+.8*breath,33.+breath)
 	sprite("mask",2.,q,slope+.045*sin(t*1.62))
+	guard_portrait()
 	if s>=-.45:glow(q+p(15.),ORCHID,23.,.24+.19*load_up)
 	glow(focus+p(14.,.0,4.),BLUE,33.,.19+.23*load_up)
 
@@ -257,6 +261,7 @@ func spindle():
 	var pitch=(.11+.12*breath+.23*drift+.57*strike-.38*load_up)*c
 	moth_wings(point,true,beat)
 	sprite("drone",.0,point,pitch)
+	guard_portrait()
 	raw_muzzle=point+p(16.,.0,-5.)
 	glow(point+p(11.,.0,3.),FIRE,25.,.19+.68*flare_up)
 
@@ -318,6 +323,7 @@ func warden(m):
 			sprite("sunshield",z+.39,grip+p(5.,-6.,2.),.15*c,Vector2.ONE,color)
 		sprite("mitt",z+.31,grip,c*arm_tilt,Vector2.ONE,color)
 	sprite("furnace",2. if s>=-.54 else -1.7,head,tilt*.74,Vector2(1.11,1.14))
+	guard_portrait()
 	raw_muzzle=center+p(28.,.0,4.)
 	if s>=-.25:
 		glow(raw_muzzle,FIRE,48.,.36+.31*flare_up+.08*cos(t*4.))
@@ -397,6 +403,7 @@ func keeper():
 	var pose=bow+.13*c+.25*c*strike
 	var gaze=frame+roundi(.67*sin(t*.71)) if phase<0. and drift<.4 else frame
 	sprite("raptor",4. if s>=-.55 else -1.,head,pose,Vector2.ONE,Color.WHITE,gaze)
+	guard_portrait()
 	if s>-.48:glow(head+p(16.,.0,5.),BLUE,33.,.19+.45*flare_up)
 	raw_muzzle=head+p(29.,.0,-5.)
 
@@ -495,8 +502,10 @@ func royal_guard(m,king:bool):
 	var knee_angle=c*(.13*walk+.08*breath-.33*charge)
 	sprite(palette+"tabard",.3 if s>=-.13 else -2.,pelvis+p(13.,.0,4.),knee_angle,Vector2(.86,.95))
 	sprite(palette+"helm",2.5 if s>-.44 else -1.7,head,cant)
+	guard_portrait()
 	if king:
 		sprite("crown",2.79,crest,cant*.47,Vector2(1.16,1.05))
+		guard_portrait()
 		if s>=-.47:glow(head+p(16.,.0,4.),RUBY,24.,.29+.17*load_up)
 	var ready=phase>=.0 and phase<.95
 	var data=armament(king,m.pattern,phase,walk,breath)

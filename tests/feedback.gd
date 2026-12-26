@@ -7,6 +7,39 @@ func _initialize():
 		return
 	run.call_deferred()
 
+func labels():
+	# Volley + finish, point-blank with the king. Each direction has
+	# different regalia and a different transformed face rectangle.
+	var figures=a.figures
+	var count=0
+	a.enemies.clear()
+	var foe=a.arena.create(4,2,Vector2.ZERO,true)
+	a.active[4]=true
+	a.overlay.chief=foe
+	a.position=Vector2(640,392)
+	a.hero=Vector2.ZERO
+	for i in 16:
+		foe.dir=Vector2.from_angle(PI*i/8.)
+		foe.p=-foe.dir*92.
+		foe.phase=.13
+		a.bestiary.pose(foe,.7)
+		a.effects.clear()
+		for value in ["419","303","CRIT 591","GUARD BREAK"]:
+			a.pop(a.score_position(foe,true),a.GOLD,value)
+		for frame in 17:
+			foe.phase+=.034
+			a.bestiary.pose(foe,.7+frame*.017)
+			figures.prepare()
+			for f in a.effects:
+				var pos=figures.position_of(f,27 if f.val.begins_with("CRIT") else 23)
+				var box=figures.footprint(pos,f.width)
+				for mask in figures.masks:assert(not box.intersects(mask.grow(-5.)))
+				for lane in figures.lanes:assert(not box.intersects(lane.grow(-4.)))
+				figures.lanes.append(box)
+				count+=1
+			a.fx_tick(.017)
+	print(count," staged numbers avoided the helm, crown and adjacent labels.")
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -101,6 +134,7 @@ func run():
 							assert(b.distance_to(b.clamp(r.position,r.end))>ui.radius(k))
 						mapped+=1
 	a.resized()
+	labels()
 	print(hits," impact signatures, 16 cancellable reactions, precise hit pause at five display rates and ",mapped," HUD clearance probes.")
 	a.queue_free()
 	await create_timer(.39).timeout
