@@ -87,6 +87,34 @@ func grid():
 		runs+=1
 	assert(count>71)
 
+func tension():
+	setup(0)
+	var rng=RandomNumberGenerator.new()
+	rng.seed=1234
+	var furthest=.0
+	var crossings=0
+	for i in 188:
+		var hz=[24,30,60,90,120,144][i%6]
+		m.loose=i%2+1
+		m.p=a.arena.footing(a.WRECK,center+Vector2(rng.randf_range(-508.,508.),rng.randf_range(-246.,246.)))
+		a.hero=a.arena.footing(a.WRECK,center+Vector2(rng.randf_range(-478.,478.),rng.randf_range(-238.,238.)))
+		m.altitude=52.
+		var launch:Vector2=m.p
+		raid.pull_clear()
+		furthest=maxf(furthest,a.ground_distance(launch,m.rise_to))
+		var top=.0
+		while m.reel>.0:
+			raid.rise(1./hz)
+			var q:Vector2=m.p
+			top=maxf(top,m.altitude)
+			assert(a.arena.footing(a.WRECK,q).distance_to(q)<.08)
+			assert(q.distance_to(Geometry2D.get_closest_point_to_segment(q,launch,m.rise_to))<.055)
+			crossings+=1
+		assert(top>108. and absf(m.altitude-56.)<.003 and m.p.distance_to(m.rise_to)<.005)
+		a.effects.clear()
+	assert(furthest>247.)
+	print(crossings," mooring pulls at six display rates stayed over the deck.")
+
 func signs(hz:int,verb:int):
 	setup(hz%2)
 	var dt=1./hz
@@ -197,6 +225,7 @@ func run():
 	setup(0)
 	rig()
 	grid()
+	tension()
 	await process_frame
 	for hz in [24,30,45,60,75,90,120,144]:
 		for verb in 3:signs(hz,verb)

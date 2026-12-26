@@ -2,7 +2,8 @@ extends "res://rainmaker.gd"
 
 # A raid on the ship's yoke. The ray is rescued, never counted as a kill.
 # Exactly three breakpoints, shared between health, armor and the chains.
-const SCHEDULE=[SWOOP,SALVO,SQUALL,SALVO,SWOOP,SQUALL]
+const SCHEDULE=[SWOOP,SQUALL,SALVO,SQUALL,SWOOP,SALVO]
+const REEL_TIME=.687
 const HOME=Vector2(4.,-44.)
 const MOORINGS=["foredeck","stern","mainsail"]
 const LIMIT=[185.,222.,271.]
@@ -40,11 +41,12 @@ func watch(dt:float):
 		var saved=a.survivors.get(a.WRECK,[])
 		if saved and saved[0].size()>=3:
 			m.hp=clampf(saved[0][2],1.,m.max)
-		m.merge({"loose":missing(),"clock":.0,"stroke":1.1,"scale":1.,"altitude":58.,
+		m.merge({"loose":missing(),"reel":.0,"clock":.0,"stroke":1.1,"scale":1.,"altitude":58.,
 			"stroke_power":.72,"opacity":1.,"reward_glow":.0,"bank":.0,"pitch":.0,
 			"charge":.0,"verb":-1,"which":0,"delay":.0,"span":.0,"launched":false,
 			"clockwise":1.,"action_time":.0,"motion_time":.0,"rays":[],"marks":[]})
 		m.enraged=m.loose>0
+		m.cycle=m.loose
 		m.dir=Vector2.DOWN
 		m.p=a.arena.footing(a.WRECK,m.p)
 	if m:
@@ -82,6 +84,61 @@ func crack():
 		if j<2:
 			a.pop(m.p-Vector2(0,164.),a.AQUA,"Chain broken")
 			m.cycle=1+j
+			if m.loose==now:pull_clear()
+
+# The remaining mooring hauls Oryn sideways as the lock gives way.
+# Choose one uninterrupted line across the deck ahead of time. A player
+# can pursue, keep firing, or wait for the next clearly marked attack.
+func pull_clear():
+	var best=-INF
+	var launch:Vector2=m.p
+	var pin:Vector2=pins[m.loose]
+	var axis=((launch-a.hero)*DIRECT).normalized()
+	var goal=launch
+	var anchor=((pin-launch)*DIRECT).normalized()
+	for i in 16:
+		var course=Vector2.from_angle(i*PI/8.)
+		var target=leash(launch+course*FLAT*282.)
+		var move=(target-launch)*DIRECT
+		if move.length_squared()<64.:continue
+		var point=a.vows.fence(a.WRECK,launch,move.normalized()*FLAT,move.length())
+		var travel=a.ground_distance(launch,point)
+		var gap=a.ground_distance(point,a.hero)
+		var space=point-a.hero
+		var score=minf(travel,263.)+.94*minf(gap,286.)+minf(125.,absf(space.x))
+		score+=56.*course.dot(anchor)+34.*course.dot(axis)-.29*absf(gap-310.)
+		if score>best:
+			best=score
+			goal=point
+	m.rise_from=launch
+	m.rise_to=goal
+	m.rise_height=m.altitude
+	m.reel=REEL_TIME
+	m.wait=REEL_TIME+.043
+	m.broken=maxf(m.broken,REEL_TIME)
+	m.push=Vector2.ZERO
+
+func rise(dt:float):
+	var old:Vector2=m.p
+	var t0=m.reel
+	m.reel=maxf(.0,m.reel-dt)
+	var u=1.-m.reel/REEL_TIME
+	var turn=smoothstep(.03,.83,u)
+	var lift=sin(PI*smoothstep(.0,.97,u))
+	m.p=m.rise_from.lerp(m.rise_to,turn)
+	m.altitude=lerpf(m.rise_height,56.,u)+lift*61.
+	m.pitch=.23*sin(TAU*u)
+	m.charge=.0
+	m.broken=maxf(.0,m.broken-dt)
+	m.stroke_power=1.05
+	m.stroke+=dt*(2.47+3.46*lift)
+	m.push=Vector2.ZERO
+	if t0>=REEL_TIME*.69 and m.reel<REEL_TIME*.69:
+		a.sound("unfurl",-7.7,.896+.06*m.loose,m.p)
+		a.ring_fx(m.p,BLUE,116.,.49)
+	var direction:Vector2=m.rise_from.direction_to(m.rise_to)
+	steer(direction.lerp(m.p.direction_to(a.hero),smoothstep(.07,.62,u)),dt,7.88)
+	a.arena.motion(m,old,dt)
 
 func free_ray():
 	if ending>=.0:return
@@ -177,7 +234,7 @@ func prepare_attack(verb:int):
 	if verb==SWOOP:
 		# A tethered dive can stretch the chains, but never stops right
 		# on the player's sandals when they stand against a parapet.
-		var reach=minf(522.,distance+139.)
+		var reach=minf(547.,distance+174.)
 		var target=a.vows.fence(a.WRECK,m.p,m.aim,reach)
 		if a.ground_distance(target,a.hero)<112. or a.ground_distance(m.p,target)<distance+112.:
 			verb=SALVO if m.cycle%3==0 else SQUALL
@@ -284,6 +341,9 @@ func flight(dt:float):
 	var distance:float=a.ground_distance(a.hero,m.p)
 	var engage=here and distance<572. and a.ground_distance(a.hero,origin)<598.
 	if engage and not m.entered:a.arena.enter(m)
+	if m.reel>.0:
+		rise(dt)
+		return
 	if m.entered and wake==.0:
 		a.note("Strike the yoke to free Oryn")
 		a.sound("skycall",-7.,.76,m.p)
@@ -310,7 +370,9 @@ func flight(dt:float):
 			else:
 				var direction=((a.hero-m.p)*DIRECT).normalized()
 				var flank=Vector2(-direction.y,direction.x)*m.clockwise
-				q=leash(a.hero+(flank*51.-direction*148.)*FLAT)
+				var pitch=1.-smoothstep(.0,85.,absf(a.hero.x-m.p.x))
+				# Sweep out of a vertical stack during the turn back in.
+				q=leash(a.hero+(flank*(56.+pitch*91.)-direction*173.)*FLAT)
 				steer(a.hero-m.p,dt,4.49)
 			var shift=((q-m.p)*DIRECT).limit_length((22. if broken else 121. if engage else 76.)*dt)
 			# Recover from an extended dive smoothly across the limit.

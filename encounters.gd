@@ -17,7 +17,7 @@ const CONTACT:=.62
 const THORN_RADIUS:=74.
 const FLAT:=Vector2(1.,.695)
 const DIRECT:=Vector2(1.,1./.695)
-const CHIEF_HEALTH=[2760,9650,11200,15200,28990,0,0,17940]
+const CHIEF_HEALTH=[2760,9650,11200,15200,28990,0,0,23200]
 const CHIEF_DMG=[79.,112.,126.,137.,159.,0.,0.,132.]
 const CHIEF_SEQUENCES=[
 	[BITE,THORNS,BITE,VOLLEY],
@@ -29,7 +29,7 @@ const CHIEF_SEQUENCES=[
 const FRACTURE=[2260.,3980.,4380.,5560.,6980.,0.,0.,4930.]
 const WALK=[164.,91.,89.,179.,129.]
 const BODY=[49.,34.,64.,33.,36.]
-const DUEL=[91.,92.,102.,110.,100.,.0,.0,94.]
+const DUEL=[105.,96.,112.,132.,108.,.0,.0,127.]
 const COLOR=[3,3,0,4,0,0,0,1]
 var a
 var serial:=0
@@ -192,7 +192,7 @@ func lock_lane(m):
 		m.landing=footing(m.room,m.p+m.aim*lunge)
 		m.target=m.landing+m.aim*140.
 	else:
-		lunge=minf(d+105.,405. if m.boss else 287.)
+		lunge=minf(d+(162. if m.boss else 105.),475. if m.boss else 287.)
 		m.landing=footing(m.room,m.p+m.aim*lunge)
 		m.aim=ray(m.landing-m.p) if m.landing!=m.p else ray(m.dir)
 		m.target=m.landing
@@ -384,7 +384,7 @@ func attack(m,dt:float):
 			var shift=(next-m.p)*DIRECT
 			var to=(a.hero-m.p)*DIRECT
 			var axis=to.normalized()
-			var excess=shift.dot(axis)-maxf(.0,to.length()-space(m)*.82)
+			var excess=shift.dot(axis)-maxf(.0,to.length()-space(m)*(.94 if m.boss else .82))
 			if excess>.0 and a.dash<=.0:
 				next=m.p+(shift-excess*axis)*FLAT
 			m.p=footing(m.room,next)
