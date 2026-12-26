@@ -397,6 +397,7 @@ func project_lights():
 		if f.type=="regrowth" and f.t>.0 and view.has_point(f.p):pool(f.p,INK,65.,.9*aftermath.growth(f))
 		if f.type=="cut":impacts.floor_view(f)
 		if f.type in ["thorn","arrival","rift"]:tells.floor_impact(f)
+		elif f.type=="scorch":storm.scorch(f)
 	for m in enemies:
 		if m.room==WRECK or m.hp<=0 or not view.has_point(m.p):continue
 		if m.has("paint"):bestiary.shadow(paper,m)

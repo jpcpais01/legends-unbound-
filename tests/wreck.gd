@@ -139,7 +139,17 @@ func signs(hz:int,verb:int):
 	assert(a.hero_hp<max_health and m.phase<.0)
 	assert(m.verb==-1)
 	if verb==raid.SQUALL:
-		for mark in m.marks:assert(mark.spent)
+		var strikes=a.effects.filter(func(e):return e.type=="scorch")
+		assert(raid.SQUALL_INK.get_size()==Vector2(1536,1448))
+		assert(strikes.size()==m.marks.size())
+		for j in m.marks.size():
+			var mark=m.marks[j]
+			assert(mark.spent and mark.cell>=0 and mark.cell<4)
+			var burn=strikes[j]
+			assert(burn.p==mark.p and burn.cell==mark.cell)
+			assert(a.supported(burn.p))
+		a.fx_tick(2.6)
+		for f in a.effects:assert(f.type!="scorch")
 	if verb==raid.SWOOP:assert(a.ground_distance(m.p,a.hero)>111.)
 	if verb==raid.SALVO:
 		assert(m.rays.size()>=3)

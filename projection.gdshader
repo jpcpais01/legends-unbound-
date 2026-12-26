@@ -14,6 +14,7 @@ varying vec4 tint;
 
 void vertex() {
 	omen = float(all(lessThan(abs(TEXTURE_PIXEL_SIZE * omen_page - vec2(1.0)), vec2(.0015))));
+	if (all(lessThan(abs(TEXTURE_PIXEL_SIZE * vec2(1536.,1448.) - vec2(1.)), vec2(.0015)))) { omen = 10.; }
 	tint = COLOR;
 }
 
@@ -26,7 +27,7 @@ void fragment() {
 		// Painted roots and sword sockets sit in the same layer as
 		// the floor pulse. They share the actors' lossless ink.
 		int slot = int(texture(TEXTURE, UV).r * 255.0 + .5);
-		COLOR = tint * texelFetch(pigment, ivec2(slot, 1), 0);
+		COLOR = tint * texelFetch(pigment, ivec2(slot, int(omen)), 0);
 	}
 	COLOR.a *= deck.r;
 	// Keep the material visible through bright etched lines. Do not

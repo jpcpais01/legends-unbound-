@@ -63,6 +63,7 @@ void vertex() {
 	if (matches_page(TEXTURE_PIXEL_SIZE, fox_page)) { lookup = 13.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1264.,630.))) { lookup = 14.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1280.,2584.))) { lookup = 15.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1536.,1448.))) { lookup = 16.0; }
 	// Pack four moving relief masks in the same order as catchlight.py.
 	bevel_uv = vec2(0.);
 	basis = vec4(1.,0.,0.,1.);
@@ -169,7 +170,11 @@ void fragment() {
 		// In a flyover the near wing remains in front of the boots.
 		// Ease the membrane open around the hands and face, leaving
 		// the deck and the cast shadow behind the Courier visible.
-		if (aerial > 0.0 && (lookup < 5.5 || lookup == 10.0)) {
+		if (lookup == 16.) {
+			vec2 d = SCREEN_UV * view_span.xy + view_span.zw - eye_line;
+			d.y *= .77;
+			COLOR.a *= .09 + .91 * smoothstep(142., 1867., dot(d,d));
+		} else if (aerial > 0.0 && (lookup < 5.5 || lookup == 10.0)) {
 			vec2 world = SCREEN_UV * view_span.xy + view_span.zw;
 			vec2 torso = lantern.xy + vec2(0., 40.);
 			vec2 body = eye_line - torso;

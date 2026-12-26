@@ -1,5 +1,6 @@
 extends RefCounted
 
+const SQUALL_INK=preload("res://art/squall.png")
 const FLAT=Vector2(1.,.695)
 const DIRECT=Vector2(1.,1./.695)
 const SWOOP=0
@@ -27,7 +28,10 @@ func light():
 	a.bounce(m.p,BLUE if m.loose==3 else FIRE,245.,.19+.38*m.charge)
 	for ring in m.marks:
 		if m.verb==SQUALL and not ring.spent:a.bounce(ring.p,HAZARD,145.,.26)
-	for bolt in shocks:a.bounce(bolt.p,BLUE,293.,.97*(1.-bolt.age/.54))
+	for bolt in shocks:
+		var e=1.-smoothstep(.0,.434,bolt.age)
+		a.bounce(bolt.p,BLUE,272.,.69*e)
+		a.bounce(bolt.from,BLUE,179.,.27*e)
 
 func gather(stack,view:Rect2):
 	if not m or not view.grow(506.).has_point(m.p):return
@@ -80,9 +84,10 @@ func warning():
 				a.flare(point,BLUE,37.,charge,.93*charge)
 	for bolt in shocks:
 		var t=bolt.age/.54
-		a.pool(bolt.p,BLUE,178.,.8*(1.-t))
+		a.pool(bolt.p,BLUE,151.,(.41 if a.soft_light else .61)*(1.-t))
 		a.edge_wave(bolt.p,RAIN_WIDTH*(.58+.67*sqrt(t)),Color(STAR,(1.-t)*.85),2.)
-		a.tells.compass("fracture",bolt.p,RAIN_WIDTH,Vector2.from_angle(bolt.p.x),.94*(1.-t*t))
+		var heat=(.71 if a.soft_light else 1.)*(1.-smoothstep(.17,1.,t))
+		charred(bolt.cell,bolt.p,heat,true)
 
 func harpoon(s,at,angle,gain):
 	var i=posmod(floori(s.age*28.),8)
@@ -151,39 +156,72 @@ func body():
 			var p=at+Vector2(cos(t)*39.,-18.+sin(t)*16.)
 			a.flare(p,BLUE,25.,t,.87)
 
-func jagged(first:Vector2,last:Vector2,offset:float,w:float,energy:float):
-	var v=last-first
-	var unit=v.normalized()
-	var left:=Vector2(-unit.y,unit.x)
-	var line=PackedVector2Array([first])
-	var cells=clampi(roundi(v.length()/15.),6,24)
-	var beat=offset+floorf(m.clock*26.)*.31
-	for j in range(1,cells):
-		var t=float(j)/cells
-		var bend=sin(t*PI)*w*(.71*sin(j*4.771+beat)+.46*cos(beat*1.3-j*7.7))
-		var point=first+t*v+left*bend
-		line.append(point)
-		if j%5==1:
-			var elbow=point+left*w*.93*cos(beat+j)+unit*17.
-			var tip=point+left*w*2.65*cos(beat+j)+unit*32.
-			a.draw_line(point,elbow,Color(BLUE,energy),1.85)
-			a.draw_line(elbow,tip,Color(STAR,energy*.64),1.)
-	line.append(last)
-	a.draw_polyline(line,Color("3a66ff",.24*energy),10.)
-	a.draw_polyline(line,Color(BLUE,.72*energy),5.)
-	a.draw_polyline(line,Color(STAR,energy),2.)
+func charred(cell:int,p:Vector2,heat:float,lit:bool):
+	if heat<.015:return
+	var part=Rect2((cell*2+int(lit))*192,1284,192,144)
+	a.paper.draw_texture_rect_region(SQUALL_INK,Rect2(p-Vector2(96,72),Vector2(192,144)),part,
+		Color(1.,1.,1.,heat))
+
+func scorch(f):
+	var opacity=smoothstep(.0,.068,f.t)*(1.-smoothstep(.336,f.len,f.t))
+	charred(f.cell,f.p,.81*opacity,false)
+
+func cable(start:Vector2,p:Vector2,index:int,extent:float,alpha:float):
+	if extent<.012 or alpha<.012:return
+	var distance=start.distance_to(p)
+	if distance<24.:return
+	var cell=posmod(index,8)
+	var region=Rect2((cell%4)*384,504+floori(cell/4.)*96,4.+376.*extent,96.)
+	a.draw_set_transform(start,start.angle_to_point(p),Vector2(distance/375.,
+		clampf(distance/369.,.56,1.116)))
+	a.draw_texture_rect_region(SQUALL_INK,Rect2(-4.,-48.,region.size.x,96.),region,
+		Color(.97,1.14,1.27,alpha))
+	a.draw_set_transform(Vector2.ZERO)
+
+func rainpath(cell:int,at:Vector2,echo:bool,opacity:float):
+	# A stepped leader and its return stroke share the same fork.
+	# Anchor the last bright pixel at the exact centre of the hazard.
+	if opacity<.012:return
+	var sheet=Rect2(192*(2*cell+int(echo)),0,192,504)
+	var scale=Vector2(1.047+.12*cos(at.x*.114),1.04+.04*sin(at.y))
+	var angle=sin(at.x*.731)*.274
+	a.draw_set_transform(at,angle,scale)
+	a.draw_texture_rect_region(SQUALL_INK,Rect2(-96,-493,192,504),sheet,Color(1.13,1.052,1.13,opacity))
+	a.draw_set_transform(Vector2.ZERO)
 
 func stormlight():
 	if not m:return
+	var strength=.58 if a.soft_light else 1.
+	if m.verb==SQUALL:
+		for ring in m.marks:
+			if ring.spent:continue
+			var lead=ring.eta-m.action_time
+			if lead>.236:continue
+			var reach=smoothstep(.0,.232,.236-lead)
+			cable(ink.socket,ring.p,2*ring.cell,reach,.57*reach*strength)
+			var precursor=smoothstep(.0,.14,.164-lead)
+			a.flare(ring.p,MARK,43.*precursor,.7,.63*precursor)
+			rainpath(ring.cell,ring.p,true,precursor*.24*strength)
 	for hit in shocks:
-		var u=hit.age/.54
-		var energy=1.-smoothstep(.012,.29,hit.age)
+		var age=hit.age
+		var u=age/.54
 		var p=hit.p
-		if energy>.01:
-			var sky=p-Vector2(sin(hit.p.x)*98.,354.)
-			jagged(sky,p,p.x,24.,energy)
-			jagged(hit.from,p,p.y,14.,energy*.58)
-			a.rune("ray",p,Vector2(117,229.),.0,Color(BLUE,.78*energy),Vector2(.5,1.))
-			a.flare(p,STAR,145.,u*.71,energy*.94)
-		a.threads(p,BLUE,u*.67,86.,133.,14,.93*(1.-u))
-		a.halo(p,BLUE,155.,.47*(1.-u))
+		var cell=hit.cell
+		var energy=1.-smoothstep(.014,.283,age)
+		var pulse=(1.-smoothstep(.011,.094,age))+.71*smoothstep(.095,.12,age)*(1.-smoothstep(.124,.226,age))
+		# The second pulse has no second hit. A visible echo stays on
+		# the channel even when the frame jumps over its brightest tip.
+		if a.soft_light:pulse=1.-smoothstep(.0,.201,age)
+		rainpath(cell,p,false,pulse*strength)
+		rainpath(cell,p,true,energy*.91*strength)
+		cable(hit.from,p,cell*2+int(age>.112),1.,energy*strength*.74)
+		if u<.96:
+			var frame=mini(17,floori(u*18./.96))
+			var sheet=Rect2((frame%6)*256,696+floori(frame/6.)*196,256,196)
+			var lean=.25*sin(p.x*3.61)
+			var spread=Vector2(.94+.117*cos(p.x),1.01+.178*sin(p.y))
+			a.draw_set_transform(p,lean,spread)
+			a.draw_texture_rect_region(SQUALL_INK,Rect2(-128,-126,256,196),sheet,Color(1.04,1.,1.14,strength))
+			a.draw_set_transform(Vector2.ZERO)
+			a.flare(p,STAR,95.,u*.71,energy*.75*strength)
+		a.halo(p,BLUE,117.,.38*(1.-u)*strength)

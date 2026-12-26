@@ -280,7 +280,8 @@ func create_mark(p:Vector2,delay:float):
 	if at.distance_to(p)>34.:return
 	for ring in m.marks:
 		if absf(ring.eta-delay-m.delay)<.48 and a.ground_distance(ring.p,at)<109.:return
-	m.marks.append({"p":at,"eta":m.delay+delay,"spent":false})
+	var cell=posmod(3*m.cycle+m.marks.size(),4)
+	m.marks.append({"p":at,"eta":m.delay+delay,"spent":false,"cell":cell})
 
 func impact():
 	if m.connected:return
@@ -322,7 +323,8 @@ func attack_tick(dt:float):
 			ring.spent=true
 			m.connected=false
 			a.arena.test_circle(m,ring.p,RAIN_WIDTH)
-			shocks.append({"p":ring.p,"from":lock_point(),"age":age-ring.eta})
+			shocks.append({"p":ring.p,"from":lock_point(),"age":age-ring.eta,"cell":ring.cell})
+			a.effects.append({"type":"scorch","p":ring.p,"cell":ring.cell,"t":.0,"len":2.452})
 			a.sparks(ring.p,BLUE,14,.86)
 			a.sound("strike",-8.,1.+.118*ring.eta,ring.p)
 	if age>=m.duration:
