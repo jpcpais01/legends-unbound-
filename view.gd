@@ -21,6 +21,7 @@ func resized():
 	frozen_scene=false
 	bounds=get_viewport_rect().size
 	center=bounds*.5
+	position=(center-camera).round()
 func _process(dt):
 	mix.update(dt)
 	click_lock=maxf(0.,click_lock-dt)

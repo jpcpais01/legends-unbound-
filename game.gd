@@ -55,8 +55,9 @@ var stick=Vector2.ZERO
 var touch=false
 var active_mouse=false
 var pointer=Vector2.ZERO
-var pending=-1
-var buffer=0.
+var orders=preload("res://orders.gd").new(self)
+var pending:
+	get:return orders.last()
 var walk=Vector2.ZERO
 var hero=Vector2.ZERO
 var face=Vector2.RIGHT
@@ -499,22 +500,34 @@ func nearest(reach):
 			score=rank
 	return target
 func aim(reach):
+	var target=orders.lock(reach)
+	if target and hero.distance_to(target.p)>1.:return hero.direction_to(target.p)
+	var chosen=orders.bearing()
+	if chosen!=Vector2.ZERO and not touch:return chosen
 	var m=nearest(reach)
 	if m and hero.distance_to(m.p)>1: return hero.direction_to(m.p)
-	return face
+	return chosen if chosen!=Vector2.ZERO else face
 # Choose one stable heading per stroke. Favor groups inside a single cut
 # and a continuing duel, but give a deliberate change of direction priority.
 func sword_focus(reach):
 	var target=null
 	var score=-INF
 	var facing=walk.normalized() if walk.length()>.24 else face
-	if active_mouse and pointer.distance_to(center)>44.:facing=(pointer-center).normalized()
+	var chosen=orders.bearing()
+	var picked=orders.lock(reach)
+	if chosen!=Vector2.ZERO:facing=chosen
 	for m in enemies:
 		if m.hp<=0 or not active[m.room]:continue
 		var distance=hero.distance_to(m.p)
 		if distance>reach:continue
 		var dir=hero.direction_to(m.p)
-		var value=168.-distance+facing.dot(dir)*46.
+		if is_same(picked,m):
+			target=m
+			break
+		# A free click can make a precise cut without snapping to a
+		# distant foe behind the player. Thumb buttons retain auto aim.
+		if chosen!=Vector2.ZERO and not touch and facing.dot(dir)<.61:continue
+		var value=168.-distance+facing.dot(dir)*(96. if chosen!=Vector2.ZERO else 46.)
 		if m.get("focused",false) and distance<187.:value+=27.
 		if m.hp<180. and distance<152.:value+=16.
 		for b in enemies:
@@ -581,9 +594,7 @@ func attack_held():
 func trigger(k):
 	if panel!="" or k<0 or k>4: return
 	started=true
-	buffer=.235
-	pending=k
-	swipe_direction=Vector2.ZERO
+	orders.queue(k)
 
 # When a hold ends during a transfer there is still momentum in the
 # weapon. Fold out of the next windup while returning control immediately.
@@ -604,8 +615,8 @@ func launch_cut():
 	var target=sword_focus(235.)
 	if target and hero.distance_to(target.p)>1.:
 		face=hero.direction_to(target.p)
-	elif active_mouse and pointer.distance_to(center)>10.:
-		face=(pointer-center).normalized()
+	elif orders.bearing()!=Vector2.ZERO:
+		face=orders.bearing()
 	elif walk.length()>.1:face=walk.normalized()
 	swing=.15*momentum if combo==0 else transition
 	length_sec=TEMPO[combo]
@@ -632,15 +643,16 @@ func action(k):
 		if swing>=0. and swing<.66:return false
 		if cast and cast_progress<.77:return false
 	if k==4 and (potions<=0 or hero_hp>=maximum()):return false
-	if energy<COST[k]:return false
-	energy-=COST[k]
+	var refund=COST[cast] if k==1 and cast and cast_progress<CAST_RELEASE[cast] else .0
+	if energy+refund<COST[k]:return false
+	energy=minf(100.,energy+refund)-COST[k]
 	cooldown[k]=DUR[k]
 	if k==0:
 		cast=0
 		launch_cut()
 	elif k==1:
 		dodge=walk.normalized() if walk.length()>.12 else face
-		if active_mouse and walk.length()<.12 and pointer.distance_to(center)>5.:dodge=(pointer-center).normalized()
+		if active_mouse and walk.length()<.12 and orders.bearing()!=Vector2.ZERO:dodge=orders.bearing()
 		if swipe_direction!=Vector2.ZERO:dodge=swipe_direction
 		swipe_direction=Vector2.ZERO
 		settle=0.
@@ -655,9 +667,7 @@ func action(k):
 		carry=0.
 		# A dodge can interrupt a windup. A spell which never left the
 		# sword must not consume energy or lock the spell on cooldown.
-		if cast and cast_progress<CAST_RELEASE[cast]:
-			energy=minf(100.,energy+COST[cast])
-			cooldown[cast]=0.
+		if refund>0.:cooldown[cast]=.0
 		cast=0
 		face=dodge
 		sound("dash")
@@ -772,16 +782,10 @@ func update_hero(dt):
 			desired_dir=walk.normalized()
 			if velocity.length_squared()>4900. and desired_dir.dot(velocity)>0.:
 				desired_dir=velocity.normalized().lerp(desired_dir,.79).normalized()
-		elif active_mouse and (pointer-center).length()>12:desired_dir=(pointer-center).normalized()
+		elif active_mouse and orders.bearing()!=Vector2.ZERO:desired_dir=orders.bearing()
 		var turn=clampf(face.angle_to(desired_dir),-dt*25.,dt*25.)
 		face=face.rotated(turn).normalized()
-	var issued=false
-	if buffer>0. and pending>=0:
-		issued=action(pending)
-		if issued:pending=-1
-		buffer-=dt
-	if not issued and attack_held() and (pending<0 or buffer<=0 or cooldown[pending]>buffer):
-		action(0)
+	orders.tick(dt)
 	if dash>0.:
 		var step=minf(dt,dash)
 		dash-=step
@@ -826,7 +830,7 @@ func update_hero(dt):
 				record_edge(lerpf(prev,swing,u),before.lerp(hero,u))
 		if swing>.245 and prev<.55:slash(prev,swing,before)
 		if combo<2 and prev<.57 and swing>=.57:
-			linking=attack_held() or (pending==0 and buffer>0.)
+			linking=attack_held() or orders.left[0]>0.
 	else:
 		settle=maxf(.0,settle-dt*1.81)
 		hero=move(hero,velocity*dt)
@@ -987,7 +991,7 @@ func reset_input():
 	swipe_id=-1
 	swipe_direction=Vector2.ZERO
 	stick=Vector2.ZERO
-	pending=-1
+	orders.clear()
 	active_mouse=false
 func set_panel(name):
 	if panel!=name:mix.menu(name)

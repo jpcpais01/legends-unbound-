@@ -315,9 +315,6 @@ func press(p,id,mobile):
 		a.active_mouse=true
 		aim_id=id
 		a.pointer=p
-		if a.swing<0. and a.dash<=0.:
-			a.face=(p-a.center).normalized()
-			if a.face==Vector2.ZERO: a.face=Vector2.RIGHT
 	if k==0 and mobile and a.swipe_id<0:
 		a.swipe_id=id
 		a.swipe_origin=p
@@ -366,9 +363,12 @@ func _input(e):
 		elif a.touch_ids.get(e.index,-1)==0:
 			if e.index==aim_id:a.pointer=e.position
 			if e.index==a.swipe_id and a.time-a.swipe_time<.26 and e.position.distance_to(a.swipe_origin)>73.:
+				var heading=a.swipe_origin.direction_to(e.position)
+				# This gesture is now a dodge, not a held slash.
+				release(e.index)
+				a.orders.cancel_cut()
 				a.trigger(1)
-				a.swipe_direction=a.swipe_origin.direction_to(e.position)
-				a.swipe_id=-1
+				a.swipe_direction=heading
 	elif e is InputEventMouseMotion and e.device!=-1:
 		last_touch=false
 		key_focus=-1
@@ -380,10 +380,8 @@ func _input(e):
 		mouse=e.position
 		if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed and a.panel=="":
 			a.pointer=e.position
-			if a.walk.length()<.1 and e.position.distance_to(a.center)>10.:
-				a.trigger(1)
-				a.swipe_direction=a.center.direction_to(e.position)
-			else: a.trigger(1)
+			a.trigger(1)
+			if a.walk.length()<.1:a.swipe_direction=a.orders.from_body(e.position)
 		elif e.button_index==MOUSE_BUTTON_LEFT:
 			if e.pressed: press(mouse,-2,false)
 			else: release(-2)
