@@ -76,6 +76,8 @@ def run():
     assert table==hero.pal
     assert lut.tobytes()==vestments.table(hero.pal).tobytes()
     relief=materials()
+    flight=[Image.open(ART/(p+'.png')) for p in ('oryn','starfins')]
+    spell=Image.open(ART/'spells.png')
     front=Image.open(ART/'embers.png')
     ink=Image.open(ART/'fire_ink.png')
     assert front.mode=='L' and front.size==(1440,82*21)
@@ -86,7 +88,9 @@ def run():
         with Image.open(other) as tex:
             if max(abs(1.-384/tex.width),abs(1.-384/tex.height))<.004:
                 assert other.stem in ("arcs","arcs1","arcs2","arcs3","arcs4"),other
-            for im in pages+[relief,front]:
+            if max(abs(1.-256/tex.width),abs(1.-256/tex.height))<.004:
+                assert other.stem in ("bloom","lightning","sunlace"),other
+            for im in pages+flight+[relief,front,spell]:
                 if Path(im.filename)==other:continue
                 assert max(abs(1.-im.width/tex.width),abs(1.-im.height/tex.height))>.004,other
     size=sum(p.width*p.height for p in pages)

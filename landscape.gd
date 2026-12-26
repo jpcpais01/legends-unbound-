@@ -146,6 +146,9 @@ var eye_line=Vector2.ZERO
 func surface_light():
 	eye_line=hero.round()+painter.hood(hero_key())
 	material.set_shader_parameter("eye_line",eye_line)
+	if storm.m:
+		var flying=storm.m.loose==3 or storm.m.p.y>=hero.y
+		material.set_shader_parameter("aerial",float(flying))
 	var burst=Vector4.ZERO
 	var color=Vector3.ZERO
 	var weight=.0

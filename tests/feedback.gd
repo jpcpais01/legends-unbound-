@@ -40,6 +40,32 @@ func labels():
 			a.fx_tick(.017)
 	print(count," staged numbers avoided the helm, crown and adjacent labels.")
 
+func volley():
+	a.fresh(false)
+	a.started=true
+	a.enemies.clear()
+	a.effects.clear()
+	var foe=a.arena.create(4,2,Vector2.ZERO,true)
+	foe.p=Vector2(80,0)
+	var total=0.
+	for bolt in 5:
+		var before=foe.hp
+		a.strike(foe,30.,Vector2.RIGHT,a.AQUA,.5,true)
+		total+=before-foe.hp
+		if bolt==1:
+			a.strike(foe,31.,Vector2.RIGHT,a.GOLD,.6,true,true,.37)
+		a.fx_tick(.012)
+	var labels=a.effects.filter(func(e):return e.type=="text")
+	assert(labels.size()==2)
+	assert(labels[0].val=="CRIT "+str(roundi(total)) and labels[1].damage<total)
+	assert(a.effects.filter(func(e):return e.type=="cut").size()==2)
+	a.fx_tick(.16)
+	a.strike(foe,30.,Vector2.RIGHT,a.AQUA,.5,true)
+	assert(foe.last_number.damage<total and not is_same(foe.last_number,labels[0]))
+	a.strike(foe,30.,Vector2.RIGHT,a.AQUA,.5,false)
+	assert(a.effects.filter(func(e):return e.type=="text").size()==4)
+	print("Five returned shots shared one impact and one exact total. Blades and later volleys stayed separate.")
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -134,6 +160,7 @@ func run():
 							assert(b.distance_to(b.clamp(r.position,r.end))>ui.radius(k))
 						mapped+=1
 	a.resized()
+	volley()
 	labels()
 	print(hits," impact signatures, 16 cancellable reactions, precise hit pause at five display rates and ",mapped," HUD clearance probes.")
 	a.queue_free()

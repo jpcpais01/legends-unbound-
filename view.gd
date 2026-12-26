@@ -162,9 +162,9 @@ func _draw():
 		var s=stack[i]
 		if s.z<hero.y:break
 		var m=s.get("m") if not s.has("fall") else s.fall.m
-		if m==null:continue
+		if m==null or m.room==WRECK:continue
 		var span=m.p-hero
-		if absf(span.x)>(278. if m.room==WRECK else 181. if m.boss else 116.):continue
+		if absf(span.x)>(181. if m.boss else 116.):continue
 		if span.y>m.get("top",195.)+26.:continue
 		near_actor=s
 		break
@@ -191,9 +191,9 @@ func _draw():
 			ribbon()
 			painter.draw(self,hero,face,hero_pose,hurt/.27,skin)
 			pond.boots(hero_pose)
-		if is_same(s,near_actor):
+		if threshold.age<.0 and is_same(s,near_actor):
 			var cover=skin.lerp(Color(1.95,.76,.93),clampf(hurt/.27,.0,1.))
-			painter.book.draw(self,hero_pose,hero,Color(cover,.81))
+			painter.book.draw(self,hero_pose,hero,Color(cover,.92))
 			if face.y<-.45:
 				var key=painter.frames[hero_pose]
 				painter.scarf(self,hero+Vector2(key[4],key[5]),Color(skin,.81))

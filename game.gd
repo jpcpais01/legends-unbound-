@@ -502,17 +502,23 @@ func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,bo
 		var vector=point-body-painter.tip(face,maxf(.0,stroke_phase-.039),stroke())
 		if vector.length_squared()>4.:tangent=vector.normalized()
 	m.recoil=(dir*.81+tangent*.39)*minf(force,1.52)*(8.3 if m.boss else 13.7)
-	var last=m.get("last_number",null)
-	var combine=not blade and last and last.t<.133 and last.c==c and not crit
-	if combine:
+	# Let a reflected volley land as one legible number. The damage,
+	# stagger, recoil and chain breaks still happen for every bolt.
+	# Keep a simultaneous sword blow separate, even on the same target.
+	var last=m.get("salvo")
+	if not blade and last and last.t<.133 and last.source==c and last.crit==crit:
 		last.damage+=dmg
-		last.val=str(last.damage)
+		last.val=("CRIT " if crit else "")+str(last.damage)
 		if m.hp<=0:kill(m)
 		return
 	impacts.release(m,impact,tangent,c,crit,blade)
 	sparks(impact,GOLD if blade else c,13 if crit else 8,1.16 if crit else .94,tangent)
 	var value=pop(score_position(m,crit),GOLD if crit else (IVORY if blade else c),("CRIT " if crit else "")+str(dmg))
 	value.damage=dmg
+	if not blade:
+		value.crit=crit
+		value.source=c
+		m.salvo=value
 	m.last_number=value
 	m.last_impact=impact
 	if m.hp<=0:kill(m)

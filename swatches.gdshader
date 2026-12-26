@@ -9,6 +9,9 @@ uniform vec2 first_page;
 uniform vec2 second_page;
 uniform vec2 third_page;
 uniform vec2 relief_page;
+uniform vec2 spell_page;
+uniform vec4 flight_pages;
+uniform float aerial;
 uniform vec2 fire_page;
 uniform sampler2D fire_ink : source_color, filter_nearest, repeat_disable;
 uniform vec4 view_span;
@@ -32,7 +35,11 @@ void vertex() {
 				   matches_page(TEXTURE_PIXEL_SIZE, third_page));
 	if (matches_page(TEXTURE_PIXEL_SIZE, relief_page)) { lookup = 2.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, fire_page)) { lookup = 3.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(384.0))) { lookup = 4.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(384.0)) ||
+		matches_page(TEXTURE_PIXEL_SIZE, vec2(256.0)) ||
+		matches_page(TEXTURE_PIXEL_SIZE, spell_page)) { lookup = 4.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.xy) ||
+		matches_page(TEXTURE_PIXEL_SIZE, flight_pages.zw)) { lookup = 5.0; }
 	tint = COLOR;
 }
 
@@ -47,12 +54,27 @@ float glancing(vec2 normal, vec2 ray, float reach) {
 }
 
 void fragment() {
-	if (lookup > 3.5) {
-		// Silk has already been separated in front of and behind the
-		// spine. Keep a little light in front of the mask at grazing
-		// angles, where a foreshortened stroke can cross both eyes.
-		vec2 d = (SCREEN_UV * view_span.xy + view_span.zw - eye_line) * vec2(1.0, .867);
-		COLOR.a *= .19 + .81 * smoothstep(59., 1225., dot(d,d));
+	if (lookup > 4.5) {
+		// In a flyover the near wing remains in front of the boots.
+		// Ease the membrane open around the hands and face, leaving
+		// the deck and the cast shadow behind the Courier visible.
+		if (aerial > 0.0) {
+			vec2 world = SCREEN_UV * view_span.xy + view_span.zw;
+			vec2 torso = lantern.xy + vec2(0., 40.);
+			vec2 body = eye_line - torso;
+			float k = clamp(dot(world - torso, body) / max(1., dot(body, body)), 0., 1.);
+			vec2 d = world - mix(torso, eye_line, k);
+			float window = smoothstep(626., 4785., dot(d,d));
+			COLOR.a *= 1.0 - aerial * (0.80 + 0.172 * k) * (1.0 - window);
+		}
+	} else if (lookup > 3.5) {
+		// Overlapping contact sparks, glass and silk retain their
+		// silhouettes but leave the Courier's eyes in view. This is
+		// local to world ink. Ground light and the HUD stay unaffected.
+		if (view_span.x > 0.0) {
+			vec2 d = (SCREEN_UV * view_span.xy + view_span.zw - eye_line) * vec2(1.0, .83);
+			COLOR.a *= .065 + .935 * smoothstep(85., 1444., dot(d,d));
+		}
 	} else if (lookup > 2.5) {
 		// Red is the phase between two consecutive cels on the fire
 		// strip. Mix heat before looking up the color of the flame.
