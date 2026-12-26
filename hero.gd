@@ -1,46 +1,159 @@
 extends RefCounted
 
-# Every facing owns a full set of projected poses. No negative scales.
+# Each of the 16 facings is drawn from the right-handed skeleton. The scarf
+# follows a set of independent springs, even when the carrier changes clips.
 const ATLAS = [preload("res://art/hero.png"),preload("res://art/hero1.png")]
-const IDLE = 20
-const WALK = 24
-const RUN = 24
-const STRIKE = 23
-const DASH = 8
-const STRIDE = IDLE + WALK + RUN + STRIKE*3 + DASH
+const SILK = preload("res://art/sky_silk.png")
+const IDLE = 24
+const WALK = 28
+const RUN = 28
+const STRIKE = 26
+const DASH = 12
+const FAN = 16
+const NOVA = 26
+const FIGHT = IDLE + WALK + RUN
+const EVADE = FIGHT + STRIKE*3
+const BLEND = EVADE + DASH + FAN + NOVA
+const CARRY = 14
+const LINK = 9
+const STRIDE = BLEND + CARRY*4 + LINK*2
 const CONTACT = .38
-var frames: Array = JSON.parse_string(FileAccess.get_file_as_string("res://art/hero.json"))
+const SEGMENTS = 24
+var book=preload("res://poses.gd").new(ATLAS,"res://art/hero.json")
+var frames: Array = book.keys
+var tail=PackedVector2Array()
+var texcoords=PackedVector2Array()
+var silk_indices=PackedInt32Array()
+var ribbon=PackedVector2Array()
+var hues=PackedColorArray()
+var tail_sign:=-1.
+var last:=Vector2.ZERO
+var wind:=0.
+var bearing:=0.
+var flutter:=0.
+var initialized:=false
+
+func _init():
+	tail.resize(SEGMENTS+1)
+	ribbon.resize(2*(SEGMENTS+1))
+	hues.resize(2*(SEGMENTS+1))
+	for i in SEGMENTS+1:
+		var u:float=float(i)/SEGMENTS
+		texcoords.append(Vector2(u,.0))
+		texcoords.append(Vector2(u,1.))
+		if i<SEGMENTS:
+			var k:=i*2
+			silk_indices.append_array(PackedInt32Array([k,k+1,k+2,k+2,k+1,k+3]))
 
 func _row(dir: Vector2) -> int:
 	return posmod(roundi(dir.angle()*8./PI),16)*STRIDE
 
 func _hit(phase: float, combo: int) -> int:
-	var frame := 8.*phase/CONTACT if phase<=CONTACT else 8.+14.*(phase-CONTACT)/(1.-CONTACT)
-	return IDLE+WALK+RUN+STRIKE*combo+clampi(roundi(frame),0,STRIKE-1)
+	var frame := 10.*phase/CONTACT if phase<=CONTACT else 10.+15.*(phase-CONTACT)/(1.-CONTACT)
+	return FIGHT+STRIKE*combo+clampi(roundi(frame),0,STRIKE-1)
 
 func tip(dir: Vector2, phase: float, combo: int) -> Vector2:
-	var key: Array = frames[_row(dir)+_hit(phase,combo)]
-	return Vector2(key[6],key[7])
+	var key: PackedInt32Array = frames[_row(dir)+_hit(phase,combo)]
+	return Vector2(key[0],key[1])
 
 func edge(dir: Vector2, phase: float, combo: int) -> Vector2:
-	var key: Array = frames[_row(dir)+_hit(phase,combo)]
-	return Vector2(key[8],key[9])
+	var key: PackedInt32Array = frames[_row(dir)+_hit(phase,combo)]
+	return Vector2(key[2],key[3])
 
-func draw(a:Node2D,p:Vector2,dir:Vector2,t:float,gait:float,mode:int,
-		phase:float,combo:int,dash:float,hurt:float):
-	var index := _row(dir)
+func ground(dir: Vector2, phase: float, combo:int) -> Rect2:
+	var key:PackedInt32Array=frames[_row(dir)+_hit(phase,combo)]
+	return Rect2(Vector2(key[6],key[7]),Vector2(key[8],key[9])-Vector2(key[6],key[7]))
+
+func cast_tip(dir:Vector2,kind:int,phase:float)->Vector2:
+	var key=frames[cast_pose(dir,kind,phase)]
+	return Vector2(key[0],key[1])
+
+func cast_pose(dir:Vector2,kind:int,phase:float)->int:
+	var index:=_row(dir)+EVADE+DASH
+	if kind==2: return index+roundi(clampf(phase,0.,1.)*(FAN-1))
+	return index+FAN+roundi(clampf(phase,0.,1.)*(NOVA-1))
+
+func pose(dir:Vector2,t:float,gait:float,mode:int,phase:float,combo:int,dash:float,cast:int=0,meter:float=0.,link:bool=false)->int:
+	var index:=_row(dir)
 	if dash>0.:
-		index += STRIDE-DASH+clampi(floori((1.-dash)*DASH),0,DASH-1)
+		index+=EVADE+clampi(floori((1.-dash)*DASH),0,DASH-1)
+	elif cast>0:
+		index=cast_pose(dir,cast,meter)
+	elif link and phase>=.57 and combo<2:
+		index+=BLEND+CARRY*4+LINK*combo+roundi(clampf((phase-.57)/.43,0.,1.)*(LINK-1))
 	elif phase>=0.:
-		index += _hit(phase,combo)
+		index+=_hit(phase,combo)
+	elif mode>=3:
+		index+=BLEND+(mode-3)*CARRY+floori(fposmod(gait,1.)*CARRY)
 	elif mode==2:
-		index += IDLE+WALK+floori(gait*RUN)
+		index+=IDLE+WALK+floori(fposmod(gait,1.)*RUN)
 	elif mode==1:
-		index += IDLE+floori(gait*WALK)
+		index+=IDLE+floori(fposmod(gait,1.)*WALK)
 	else:
-		index += floori(fposmod(t*.64,1.)*IDLE)
-	var key: Array = frames[index]
-	var region := Rect2(key[0],key[1],key[2],key[3])
-	var anchor := Vector2(key[4],key[5])
-	var tint := Color.WHITE.lerp(Color(2.4,.84,1.08),clampf(hurt,0.,1.))
-	a.draw_texture_rect_region(ATLAS[key[10]],Rect2(p.round()+anchor,region.size),region,tint)
+		index+=floori(fposmod(t*.61,1.)*IDLE)
+	return index
+
+func stream(dt:float,p:Vector2,dir:Vector2,velocity:Vector2,swing:float,dash:float,combo:int):
+	# A crest starts at the collar and runs towards the tip. Use the actual
+	# displacement to avoid a tail blowing in front of a wall during a dash.
+	var reset:=not initialized or last.distance_squared_to(p)>240.*240.
+	var turn_rate:=1.-exp(-dt*14.)
+	var wave:=smoothstep(.17,.43,swing)*(1.-smoothstep(.57,.98,swing))
+	var desired:=maxf(wave*.89,clampf(velocity.length()/265.,0.,1.))
+	if dash>0.:desired=1.36
+	var travel:=dir
+	if velocity.length()>107. and swing<0.:travel=velocity.normalized()
+	if travel.x<-.34:tail_sign=1.
+	elif travel.x>.12 or reset:tail_sign=-1.
+	var target=Vector2(tail_sign*maxf(.69,absf(travel.x)),-travel.y*(.43+.16*wind)-.085-.12*desired).angle()
+	if reset:
+		bearing=target
+		initialized=true
+		wind=desired
+	else:
+		bearing=lerp_angle(bearing,target,turn_rate)
+		wind=lerpf(wind,desired,1.-exp(-dt*8.))
+	flutter=fposmod(flutter+dt*(4.08+wind*3.2),TAU)
+	var extension:=87.+22.*wind
+	var sweep:float=wave*(.22 if combo!=1 else -.25)
+	var axis:=Vector2.from_angle(bearing)
+	for i in range(1,SEGMENTS+1):
+		var u:=float(i)/SEGMENTS
+		var lag:=u*u*.86
+		var width:float=(sin(u*8.17-flutter)*13.+sin(u*4.8-flutter)*7.5)*u
+		var aim:=axis.rotated(sweep*sin(u*PI*.72)*1.6)
+		var desired_point:=aim*u*extension+aim.orthogonal()*width
+		desired_point.y+=u*(u*16.-8.-wind*13.)
+		if reset:tail[i]=desired_point
+		else:
+			var local_velocity:Vector2=(last-p).limit_length(10.)*lag
+			var response:=1.-exp(-dt*(42.-29.*u))
+			tail[i]=(tail[i]+local_velocity).lerp(desired_point,response)
+		# Bound segment stretch on sudden direction changes.
+		var delta:Vector2=tail[i]-tail[i-1]
+		var step:=extension/SEGMENTS
+		tail[i]=tail[i-1]+delta.limit_length(step*1.35)
+	last=p
+
+func scarf(a:Node2D,base:Vector2,col:Color):
+	for i in SEGMENTS+1:
+		var u:=float(i)/SEGMENTS
+		var tangent:Vector2=(tail[mini(i+1,SEGMENTS)]-tail[maxi(0,i-1)]).normalized()
+		var width:=5.5+5.9*sin(u*2.52)+1.4*sin(u*10.-flutter)
+		width*=1.-.86*smoothstep(.84,1.,u)
+		var light:=.91+.135*sin(11.*u-flutter+.6)
+		var normal:=tangent.orthogonal()*width
+		var pos:Vector2=base+tail[i]
+		ribbon[i*2]=(pos+normal).round()
+		ribbon[i*2+1]=(pos-normal).round()
+		hues[i*2]=Color(col.r*light,col.g*light,col.b*light,col.a)
+		hues[i*2+1]=hues[i*2]
+	RenderingServer.canvas_item_add_triangle_array(a.get_canvas_item(),silk_indices,ribbon,hues,texcoords,PackedInt32Array(),PackedFloat32Array(),SILK.get_rid())
+
+func draw(a:Node2D,p:Vector2,dir:Vector2,index:int,hurt:float,light:Color):
+	var key:PackedInt32Array=frames[index]
+	var collar:=p+Vector2(key[4],key[5])
+	var tint:=light.lerp(Color(1.95,.76,.93),clampf(hurt,0.,1.))
+	if dir.y>=-.45:scarf(a,collar,light)
+	book.draw(a,index,p,tint)
+	if dir.y<-.45:scarf(a,collar,light)

@@ -26,6 +26,8 @@ func start():
 	assert(a.panel=="")
 	a.trigger(3)
 	a._process(dt)
+	assert(a.cast==3 and a.kills==0)
+	for n in 16:a._process(dt)
 	assert(a.kills==2)
 	a.invul=0
 	a.damage(600)

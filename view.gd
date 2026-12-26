@@ -26,7 +26,9 @@ func _process(dt):
 		var step=minf(remain,1./60.)
 		play_tick(step)
 		remain-=step
-	if panel=="": breathe(dt)
+	if panel=="":
+		breathe(dt)
+		painter.stream(minf(dt,.086),hero,face,velocity,swing,dash,combo)
 	focus=camera
 	if not calm and shake>0: focus+=Vector2(sin(time*164.),cos(time*215.))*shake
 	position=(center-focus).round()
@@ -189,7 +191,9 @@ func _draw():
 		stack.append({"z":m.p.y,"m":m})
 		pool(m.p,INK,90 if m.boss else 64,.94)
 		telegraph(m)
-	pool(hero,INK,65,.92)
+	var hero_pose=painter.pose(face,time,gait,locomotion,swing,combo,dash/.173,cast,cast_progress,linking)
+	painter.book.shadow(self,hero_pose,hero,.54)
+	pool(hero,INK,63,.89)
 	if counter>0.:
 		halo(hero-Vector2(0,65),AQUA,109.,.51)
 		for j in 3:
@@ -205,7 +209,7 @@ func _draw():
 			var m=s.m
 			bestiary.draw(self,m.kind,m.p,m.dir,time+m.seed,m.speed,m.phase,m.hit/.15,1.,m.room)
 		else:
-			painter.draw(self,hero,face,time,gait,locomotion,swing,combo,dash/.173,hurt/.27)
+			painter.draw(self,hero,face,hero_pose,hurt/.27,light_at(hero))
 	garden_air(view)
 	plates.clear()
 	for item in items:

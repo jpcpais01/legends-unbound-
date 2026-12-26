@@ -12,13 +12,17 @@ func run():
 	a.set_process(false)
 	var body=a.painter
 	assert(body.frames.size()==16*body.STRIDE)
-	for frame in body.frames:
-		var texture=body.ATLAS[int(frame[10])]
-		assert(texture.get_width()<=4096 and texture.get_height()<=4096)
-		assert(frame[0]>=1 and frame[1]>=1)
-		assert(frame[0]+frame[2]<texture.get_width() and frame[1]+frame[3]<texture.get_height())
-		var span=Vector2(frame[6]-frame[8],frame[7]-frame[9]).length()
-		assert(span>=22. and span<88.)
+	for i in body.frames.size():
+		var frame=body.frames[i]
+		var span=Vector2(frame[0]-frame[2],frame[1]-frame[3]).length()
+		assert(span>=22. and span<98.)
+		assert(not body.book.regions[i].is_empty())
+		for strip in body.book.regions[i]:
+			var texture=body.ATLAS[strip[0]]
+			assert(texture.get_width()<=4096 and texture.get_height()<=4096)
+			assert(strip[2].position.x>=1 and strip[2].position.y>=1)
+			assert(strip[2].end.x<texture.get_width() and strip[2].end.y<texture.get_height())
+			assert(strip[1].size==strip[2].size)
 	for facing in 16:
 		var dir=Vector2.from_angle(facing*PI/8.)
 		assert(body._row(dir)==facing*body.STRIDE)
@@ -44,6 +48,25 @@ func run():
 		assert(a.cut_hits.size()==3)
 		assert(a.enemies[3].hp==a.enemies[3].max)
 		assert(a.enemies[0].hp==a.enemies[1].hp and a.enemies[1].hp==a.enemies[2].hp)
+	# A bracketing pair, a center target and a rear control. Include
+	# coarse intervals so a missed render frame cannot skip the return cut.
+	for j in 3:
+		a.combo=j
+		for n in 16:
+			a.face=Vector2.from_angle(n*PI/8.)
+			for rate in [24.,60.,120.]:
+				a.enemies.clear()
+				a.cut_hits.clear()
+				for side in [.98,0.,-.98,PI]:
+					a.spawn(0,0,a.face.rotated(side)*118.)
+				var prev=.17
+				while prev<.55:
+					a.swing=prev+1./(rate*a.TEMPO[j])
+					a.slash(prev,a.swing)
+					prev=a.swing
+				assert(a.cut_hits.size()==3)
+				assert(a.enemies[3].hp==a.enemies[3].max)
+				assert(a.enemies[0].hp==a.enemies[1].hp and a.enemies[1].hp==a.enemies[2].hp)
 	a.cleared.fill(true)
 	var nodes=a.centers+a.aeries
 	for link in a.WORLD.LINKS:

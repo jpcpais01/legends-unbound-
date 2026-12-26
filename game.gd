@@ -50,13 +50,20 @@ var camera=Vector2.ZERO
 var velocity=Vector2.ZERO
 var dodge=Vector2.RIGHT
 var swing=-1.
+var cast=0
+var cast_progress=0.
 var gait=0.
 var locomotion=0
 var cut_hits=[]
 var empowered=false
 var blade_path=[]
 var advance=0.
-const TEMPO=[.35,.335,.455]
+const TEMPO=[.414,.40,.537]
+const CAST_TIME=[0.,0.,.297,.525]
+const CAST_RELEASE=[0.,0.,.40,.48]
+var linking=false
+var echo_cooldown=0.
+var carry=0.
 var length_sec=.32
 var combo=0
 var chain=0.
@@ -246,6 +253,11 @@ func restart():
 	panel=""
 	started=false
 	swing=-1.
+	cast=0
+	cast_progress=0.
+	painter.initialized=false
+	linking=false
+	carry=0.
 	gait=0.
 	locomotion=0
 	blade_path.clear()
@@ -354,96 +366,184 @@ func aim(reach):
 	var m=nearest(reach)
 	if m and hero.distance_to(m.p)>1: return hero.direction_to(m.p)
 	return face
-# Sweep out from the weapon side. A target can enter during the follow-through,
-# but can only take damage once. The overhead return travels the opposite way.
-func slash(prev,phase):
-	var count=0
-	var first=cut_hits.is_empty()
-	var limit=[1.43,1.56,2.14][combo]
+# Choose one stable heading per stroke. Favor groups inside a single cut
+# and a continuing duel, but give a deliberate change of direction priority.
+func sword_focus(reach):
+	var target=null
+	var score=-INF
+	var facing=walk.normalized() if walk.length()>.24 else face
+	if active_mouse and pointer.distance_to(center)>44.:facing=(pointer-center).normalized()
 	for m in enemies:
-		if m.hp<=0. or not active[m.room] or cut_hits.has(m): continue
+		if m.hp<=0 or not active[m.room]:continue
+		var distance=hero.distance_to(m.p)
+		if distance>reach:continue
 		var dir=hero.direction_to(m.p)
-		var d=hero.distance_to(m.p)
-		var radius=53. if m.boss else 33.
-		if d>113.+combo*9.+radius: continue
-		var angle=face.angle_to(dir)*(1. if combo!=1 else -1.)
-		if d<35.: angle=0.
-		if absf(angle)>limit+asin(minf(.9,radius/maxf(1.,d))): continue
-		var arrival=.38-clampf(angle/limit,-1.,1.)*.115
-		if phase<arrival or prev>arrival+.058: continue
-		count+=1
-		cut_hits.append(m)
-		var critical=combo==2 or empowered
-		strike(m,[166,188,255][combo]*(1.75 if empowered else 1.)*(1.+skills[0]*.32),dir,GOLD if critical else AQUA,1.+combo*.34,critical,true)
-		hero_hp=minf(maximum(),hero_hp+skills[1]*3.)
-		energy=minf(100.,energy+8.+4.*skills[1])
+		var value=168.-distance+facing.dot(dir)*46.
+		if m.get("focused",false) and distance<187.:value+=27.
+		if m.hp<180. and distance<152.:value+=16.
+		for b in enemies:
+			if is_same(m,b) or b.hp<=0. or not active[b.room]:continue
+			if hero.distance_squared_to(b.p)>161.*161.:continue
+			if dir.dot(hero.direction_to(b.p))>.30:value+=23.
+		if value>score:
+			score=value
+			target=m
+	for m in enemies:
+		m.focused=is_same(m,target)
+	return target
+
+# The blade and heel positions are projected separately from their elevations.
+# Check every crossed pose at low frame rates and the swept tip between them.
+func slash(prev,phase,origin=hero):
+	var first=cut_hits.is_empty()
+	var count=0
+	var a0=maxf(.246,prev)
+	var a1=minf(.55,phase)
+	if a1<a0:return
+	var n=maxi(1,ceili((a1-a0)*55.))
+	var plane0=painter.ground(face,a0,combo)
+	var p0=origin+plane0.end
+	for j in range(1,n+1):
+		var u=float(j)/n
+		var blade=painter.ground(face,lerpf(a0,a1,u),combo)
+		var p=origin.lerp(hero,u)
+		var hand=p+blade.position
+		var point=p+blade.end
+		for m in enemies:
+			if m.hp<=0. or not active[m.room] or cut_hits.has(m):continue
+			var dir=hero.direction_to(m.p)
+			var radius=52. if m.boss else 37.+9.5*absf(dir.y)
+			if m.p.distance_squared_to(hero)>202.*202.:continue
+			var angle=absf(face.angle_to(dir))
+			var d=hero.distance_to(m.p)
+			if angle>[1.63,1.76,2.38][combo] and d>35.:continue
+			var q=Geometry2D.get_closest_point_to_segment(m.p,hand,point)
+			var r=Geometry2D.get_closest_point_to_segment(m.p,p0,point)
+			var reach=minf(q.distance_squared_to(m.p),r.distance_squared_to(m.p))
+			# The shoulder and guard cover the small pocket under the hilt.
+			if reach>radius*radius and (d>67. or a1<.35 or prev>.445): continue
+			count+=1
+			cut_hits.append(m)
+			var critical=combo==2 or empowered
+			var power=[166.,188.,255.][combo]*(1.75 if empowered else 1.)*(1.+skills[0]*.32)
+			strike(m,power,dir,GOLD if critical else AQUA,1.+combo*.34,critical,true)
+			hero_hp=minf(maximum(),hero_hp+skills[1]*3.)
+			energy=minf(100.,energy+8.+4.*skills[1])
+		p0=point
 	if count and first:
 		counter=0.
-		shake=[2.6,3.3,5.1][combo]
-		stop=[.028,.024,.048][combo]
+		shake=[2.6,3.3,4.7][combo]
+		stop=[.024,.019,.038][combo]
 		sound("hit",-5.,1.05-.08*combo)
 
+func attack_held():
+	return down[0] or Input.is_key_pressed(KEY_J) or Input.is_key_pressed(KEY_F)
+
 func trigger(k):
-	if panel!="": return
+	if panel!="" or k<0 or k>4: return
 	started=true
-	if k<0 or k>4: return
-	buffer=.19
+	buffer=.235
 	pending=k
 	swipe_direction=Vector2.ZERO
+
+func launch_cut():
+	var transition=linking and combo<2
+	var momentum=carry
+	carry=0.
+	linking=false
+	combo=(combo+1)%3 if chain>0 else 0
+	var target=sword_focus(235.)
+	if target and hero.distance_to(target.p)>1.:
+		face=hero.direction_to(target.p)
+	elif active_mouse and pointer.distance_to(center)>10.:
+		face=(pointer-center).normalized()
+	elif walk.length()>.1:face=walk.normalized()
+	swing=.176 if transition else (.15*momentum if combo==0 else .0)
+	length_sec=TEMPO[combo]
+	cooldown[0]=length_sec*(1.-swing)
+	chain=cooldown[0]+.39
+	cut_hits.clear()
+	blade_path.clear()
+	empowered=counter>0
+	advance=clampf(hero.distance_to(target.p)-103.,0.,55.) if target else 22.
+	if empowered:advance+=16.
+	if swing>.1:record_edge(swing,hero)
+
+func record_edge(phase,at):
+	blade_path.append([at+painter.tip(face,phase,combo),at+painter.edge(face,phase,combo),phase])
+
 func action(k):
-	if cooldown[k]>.001 or dash>0.: return false
-	if k!=1 and k!=4 and swing>=0. and swing<.66: return false
-	if k==4 and (potions<=0 or hero_hp>=maximum()): return false
-	if energy<COST[k]: return false
+	if cooldown[k]>.001 or dash>0.:return false
+	if k!=1 and k!=4:
+		if swing>=0. and swing<.66:return false
+		if cast and cast_progress<.77:return false
+	if k==4 and (potions<=0 or hero_hp>=maximum()):return false
+	if energy<COST[k]:return false
 	energy-=COST[k]
 	cooldown[k]=DUR[k]
 	if k==0:
-		face=aim(270.)
-		swing=0.
-		combo=(combo+1)%3 if chain>0 else 0
-		length_sec=TEMPO[combo]
-		cooldown[k]=length_sec
-		chain=length_sec+.37
-		cut_hits.clear()
-		blade_path.clear()
-		empowered=counter>0
-		var target=nearest(256.)
-		advance=clampf(hero.distance_to(target.p)-99.,0.,42.) if target else 19.
+		cast=0
+		launch_cut()
 	elif k==1:
 		dodge=walk.normalized() if walk.length()>.12 else face
-		if active_mouse and walk.length()<.12 and pointer.distance_to(center)>5.: dodge=(pointer-center).normalized()
-		if swipe_direction!=Vector2.ZERO: dodge=swipe_direction
+		if active_mouse and walk.length()<.12 and pointer.distance_to(center)>5.:dodge=(pointer-center).normalized()
+		if swipe_direction!=Vector2.ZERO:dodge=swipe_direction
 		swipe_direction=Vector2.ZERO
 		dash=.173
+		echo_cooldown=0.
 		dodged=false
 		invul=.272
 		swing=-1.
+		blade_path.clear()
+		linking=false
+		carry=0.
+		# A dodge can interrupt a windup. A spell which never left the
+		# sword must not consume energy or lock the spell on cooldown.
+		if cast and cast_progress<CAST_RELEASE[cast]:
+			energy=minf(100.,energy+COST[cast])
+			cooldown[cast]=0.
+		cast=0
 		face=dodge
 		sound("dash")
-		for m in enemies: m["burned"]=false
-	elif k==2:
-		face=aim(620.)
-		for i in range(-2,3):
-			var dir=face.rotated(i*.173)
-			shots.append({"p":hero,"v":dir*665.,"len":.79,"foe":false,"id":i})
-		sound("bolt")
-	elif k==3:
-		sound("burst")
-		ring_fx(hero,GOLD,294.,.62)
-		ring_fx(hero,AQUA,262.,.49)
-		sparks(hero-Vector2(0,42),GOLD,48,1.6)
-		shake=6.
-		invul=.38
-		for m in enemies:
-			if m.hp>0 and active[m.room] and m.p.distance_to(hero)<310:
-				strike(m,495.,hero.direction_to(m.p),GOLD,2.1,true)
+		for m in enemies:m["burned"]=false
+	elif k in [2,3]:
+		face=aim(620. if k==2 else 390.)
+		swing=-1.
+		cast=k
+		cast_progress=0.
+		linking=false
+		carry=0.
+		if k==3:invul=maxf(invul,.54)
+		sound("slash",-12.,1.49 if k==2 else .65)
 	else:
 		potions-=1
-		hero_hp=minf(maximum(),hero_hp+maximum()*.51)
-		pop(hero-Vector2(0,97),AQUA,"+"+str(roundi(maximum()*.51)))
+		var recovered=minf(maximum()*.51,maximum()-hero_hp)
+		hero_hp+=recovered
+		pop(hero-Vector2(0,97),AQUA,"+"+str(roundi(recovered)))
 		ring_fx(hero,AQUA,80.)
 		sound("heal")
 	return true
+
+func release_spell():
+	var source=hero+painter.cast_tip(face,cast,CAST_RELEASE[cast])
+	if cast==2:
+		for i in range(-2,3):
+			var dir=face.rotated(i*.19)
+			shots.append({"p":source+Vector2(0,42),"v":dir*759.,"len":.81,"foe":false,"id":i,
+				"from":hero+face*16.,"age":0.,"source":source})
+		sparks(source,MAUVE,14,1.03)
+		effects.append({"type":"flash","p":source,"t":0.,"len":.18,"c":MAUVE,"val":.92})
+		sound("bolt")
+	else:
+		sound("burst")
+		ring_fx(source,GOLD,294.,.62)
+		ring_fx(source,AQUA,262.,.49)
+		sparks(source-Vector2(0,8),GOLD,33,1.6)
+		shake=5.8
+		for m in enemies:
+			if m.hp>0 and active[m.room] and m.p.distance_to(source)<310.:
+				strike(m,495.,source.direction_to(m.p),GOLD,2.1,true)
+
 
 func damage(amount):
 	if hero_hp<=0: return
@@ -477,14 +577,21 @@ func update_hero(dt):
 	counter=maxf(0.,counter-dt)
 	hurt=maxf(0.,hurt-dt)
 	invul=maxf(0.,invul-dt)
-	if swing>=1.: swing=-1.
-	if swing<0 and dash<=0:
-		if walk.length()>.08: face=walk.normalized()
-		elif active_mouse and (pointer-center).length()>12: face=(pointer-center).normalized()
-	if buffer>0 and pending>=0:
-		if action(pending): pending=-1
+	if swing>=1.:swing=-1.
+	if cast_progress>=1.:cast=0
+	if swing<0 and dash<=0 and not cast:
+		var desired_dir=face
+		if walk.length()>.08:desired_dir=walk.normalized()
+		elif active_mouse and (pointer-center).length()>12:desired_dir=(pointer-center).normalized()
+		var turn=clampf(face.angle_to(desired_dir),-dt*32.,dt*32.)
+		face=face.rotated(turn).normalized()
+	var issued=false
+	if buffer>0. and pending>=0:
+		issued=action(pending)
+		if issued:pending=-1
 		buffer-=dt
-	elif down[0] or Input.is_key_pressed(KEY_J) or Input.is_key_pressed(KEY_F): action(0)
+	if not issued and attack_held() and (pending<0 or buffer<=0 or cooldown[pending]>buffer):
+		action(0)
 	if dash>0.:
 		var step=minf(dt,dash)
 		dash-=step
@@ -495,34 +602,56 @@ func update_hero(dt):
 				if active[m.room] and m.hp>0 and not m.get("burned",false) and hero.distance_to(m.p)<100:
 					m.burned=true
 					strike(m,288.*skills[2],dodge,MAUVE)
-		if not calm:
-			effects.append({"type":"echo","p":hero,"dir":face,"t":0.,"len":.19,"c":AQUA})
+		echo_cooldown-=dt
+		if echo_cooldown<=0.:
+			effects.append({"type":"echo","p":hero,"dir":face,"t":0.,"len":.17,"c":AQUA,
+				"key":painter.pose(face,time,gait,locomotion,-1.,combo,maxf(.001,dash/.173))})
+			echo_cooldown+=.033
 		return
 	var speed=134. if Input.is_key_pressed(KEY_SHIFT) else 262.
 	var desired=walk*speed if walk.length()>.08 else Vector2.ZERO
 	velocity=velocity.move_toward(desired,dt*(2010. if desired!=Vector2.ZERO else 2540.))
 	var before=hero
-	if swing>=0.:
+	if cast:
+		var prev=cast_progress
+		cast_progress=minf(1.,cast_progress+dt/CAST_TIME[cast])
+		var anchor=.37 if cast==2 else .26
+		var glide=smoothstep(.19,.42,cast_progress)-smoothstep(.19,.42,prev)
+		hero=move(hero,velocity*anchor*dt+face*glide*(11. if cast==2 else 6.))
+		if prev<CAST_RELEASE[cast] and cast_progress>=CAST_RELEASE[cast]:release_spell()
+	elif swing>=0.:
 		var prev=swing
 		swing=minf(1.,swing+dt/length_sec)
-		var thrust=smoothstep(.16,.405,swing)-smoothstep(.16,.405,prev)
-		if walk.dot(face)<-.3: thrust=0.
-		var speed_scale=.64-.48*smoothstep(.21,.36,swing)*(1.-smoothstep(.46,.79,swing))
+		var thrust=smoothstep(.15,.385,swing)-smoothstep(.15,.385,prev)
+		if walk.dot(face)<-.3:thrust=0.
+		var speed_scale=.73-.54*smoothstep(.21,.36,swing)*(1.-smoothstep(.46,.79,swing))
 		hero=move(hero,velocity*speed_scale*dt+face*advance*thrust)
-		if prev<.19 and swing>=.19: sound("slash",-7.,[1.13,1.,.86][combo])
-		if swing>.1 and swing<=.68:
-			blade_path.append([hero+painter.tip(face,swing,combo),hero+painter.edge(face,swing,combo),swing])
-		if swing>=.26 and prev<.56: slash(prev,swing)
+		if prev<.19 and swing>=.19:sound("slash",-7.,[1.13,1.,.86][combo])
+		if prev<.68 and swing>.1:
+			var steps=maxi(1,ceili((swing-prev)*26.))
+			for j in range(1,steps+1):
+				var u=float(j)/steps
+				record_edge(lerpf(prev,swing,u),before.lerp(hero,u))
+		if swing>.245 and prev<.55:slash(prev,swing,before)
+		if combo<2 and prev<.57 and swing>=.57:
+			linking=attack_held() or (pending==0 and buffer>0.)
+		if linking and not attack_held() and (pending!=0 or buffer<=0.):linking=false
 	else:
 		hero=move(hero,velocity*dt)
-		var distance=hero.distance_to(before)
-		var rate=distance/maxf(dt,.00001)
-		# Hysteresis keeps a thumb resting near the walk/run threshold steady.
-		if rate<12: locomotion=0
-		elif rate>184: locomotion=2
-		elif rate<154 or locomotion==0: locomotion=1
-		if locomotion:
-			gait=fposmod(gait+distance/(116.67 if locomotion==2 else 64.29),1.)
+		var dist=hero.distance_to(before)
+		var rate=dist/maxf(dt,.00001)
+		carry=move_toward(carry,smoothstep(144.,219.,rate),dt*8.15)
+		var stride=roundi(carry*5.)
+		if rate<9. and stride==0:locomotion=0
+		elif stride==5:locomotion=2
+		elif stride==0:locomotion=1
+		else:locomotion=2+stride
+		if locomotion and dist>.0001:
+			var d=(hero-before)/dist
+			var ground_factor=lerpf(1.,.83,d.y*d.y)
+			var cycle=lerpf(64.69,121.47,carry)*ground_factor
+			gait=fposmod(gait+dist/cycle,1.)
+
 
 func begin_hit(m):
 	m.cycle+=1
@@ -630,7 +759,9 @@ func update_enemies(dt):
 func update_shots(dt):
 	for i in range(shots.size()-1,-1,-1):
 		var s=shots[i]
-		var before=s.p
+		var before=s.get("from",s.p)
+		s.erase("from")
+		s.age=s.get("age",0.)+dt
 		s.p+=s.v*dt
 		s.len-=dt
 		if s.foe:
