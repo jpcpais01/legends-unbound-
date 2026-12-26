@@ -21,6 +21,8 @@ class Sheets:
         self.pal=pal
         self.frames=[]
         self.pieces=[]
+        self.splits={}
+        self.shared=[]
         self.strip=strip
 
     def append(self,image,anchor,extra):
@@ -51,7 +53,20 @@ class Sheets:
         for rect in boxes:
             x0,y0,x1,y1=rect
             part=[0,0,x1-x0,y1-y0,x0-anchor[0],y0-anchor[1],0]
-            self.pieces.append((image.crop(rect),part))
+            piece=image.crop(rect)
+            # Successive breaths, blinks and weight shifts can share a row
+            # even when the feet or hand move. Compare every byte, preserving
+            # the individual offset of each strip from its own foot origin.
+            if self.path.name=="hero.png":
+                key=piece.size,piece.tobytes()
+                twin=self.splits.get(key)
+                if twin is not None:
+                    self.shared.append((part,twin))
+                else:
+                    self.splits[key]=part
+                    self.pieces.append((piece,part))
+            else:
+                self.pieces.append((piece,part))
             parts.append(part)
         self.frames.append((extra,parts))
 
@@ -87,4 +102,6 @@ class Sheets:
             x+=image.width+2
             high=max(high,image.height)
         write(sheet,page,y+high+1)
+        for dest,twin in self.shared:
+            dest[0],dest[1],dest[6]=twin[0],twin[1],twin[6]
         return [[*extra,[n for p in parts for n in p]] for extra,parts in self.frames]

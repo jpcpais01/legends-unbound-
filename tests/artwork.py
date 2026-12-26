@@ -109,10 +109,7 @@ def run():
     for i in range(16):
         for state,n in hero.STATES:
             for j in range(n):
-                cyclic=state in ('idle','walk','run') or str(state).startswith('carry')
-                phase=j/n if cyclic else j/(n-1)
-                if isinstance(state,int):
-                    phase=hero.CONTACT*j/10 if j<=10 else hero.CONTACT+(1.-hero.CONTACT)*(j-10)/(n-11)
+                phase=hero.at_time(state,n,j)
                 records.append((i*pi/8,state,phase))
     verify("hero",pages[:-1],records,table)
     hero.DENSITY=2

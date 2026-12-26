@@ -601,6 +601,65 @@ def pauldron(p,j,bearing,angle):
         if j==-1:line(13,f(-3,-2),f(0,1),f(3,-2))
 
 
+def travel_grip(t,run,s,c):
+    """Undelayed twist drives the shoulders, the point follows later."""
+    beat=t*tau
+    stride=cos(beat+.06)
+    lag=cos(beat-.53)
+    # When running upstage the hilt can otherwise line up with the
+    # waist. Let the fist drop beside the hip as the shoulder extends.
+    far=max(0.,-c)*max(0.,s)
+    lift=43.+3.45*lag+run*(.12-2.95*stride-10.*far)+1.55*sin(2*beat)
+    forward=(15-8.8*stride)*(1.-run)+(-8.1-9.2*stride-12.*far)*run
+    lateral=17.8+1.4*sin(beat-.5)+run*3.
+    yaw=(.598+.192*lag)*(1.-run)+(2.945+.119*cos(beat-.45))*run
+    pitch=(.154-.138*lag)*(1.-run)+(-.082+.113*sin(beat-.65))*run-.245*sin(run*pi)
+    twist=(.32+.17*run)*stride+.09*run
+    return forward,lateral,lift,yaw,pitch,twist,2.05*sin(beat+.67)
+
+
+def slant(yaw,up,a,guard,run,travel):
+    # Raise the point clear of the mask on the forward and rear diagonals.
+    s,c=sin(a),cos(a)
+    narrow=max(0,2*s*c)**2
+    yaw+=guard*(1.-run)*(.3*s*s-.29*c*s-narrow*(.49+.10*travel))
+    up+=guard*(1.-run)*(.11*sin(a+yaw)-.11*narrow)
+    toward=smooth((s-.14)/.72)
+    across=smooth((c+.54)/.25)
+    yaw+=run*(.15*s*s-.36*s*c-toward*across*(.69-1.42*min(0,c)))
+    up-=run*(.21*s*s+toward*(.11+.12*max(0,-c))+.19*(1-across)*max(s,0))
+    up-=.37*run*max(0.,-2.*c*s)*smooth(s/.61)
+    return yaw,up
+
+
+# Clip frames that replace the beginning of each action when it is
+# launched from a sprint. The active edge and release keys stay identical.
+MOVES=(0,1,2,3,'dash','fan','nova')
+STEPS=(4,5,5,5,3,4,5)
+OFFSET=(2,0,0,0,0,0,0)
+RATE=(.038,.038,.038,.038,1./11,1./15,1./25)
+
+
+def overstep(t,run,travel,stagger,spread,side,s,c):
+    """Project a foot on its return to stance. Keep one leg supporting
+    the pelvis while the other recovers instead of sliding both together.
+    """
+    step,h,pitch=gait((t+(.5 if side<0 else 0))%1,run,c,s)
+    lateral=6.15*side+1.4*cos(t*tau+.06)*min(1.,h*.1)
+    if travel<1.:
+        gap=hypot(step-stagger*side,lateral-spread*side)
+        support=1 if t<.5 else -1
+        # The free foot comes home first. The last foot rolls onto its
+        # toe before following. Both retain the height of the live cycle.
+        amount=clamp(1.34*travel-(.34 if support!=side else 0.))
+        step=stagger*side+(step-stagger*side)*amount
+        lateral=spread*side+(lateral-spread*side)*amount
+        h=amount*h+(sin(pi*amount)**2)*min(6.,gap*.24)
+        pitch=pitch*amount+(.22 if side<0 else -.1)*sin(pi*amount)
+    return step,lateral,h,pitch
+
+
+
 def paint(angle,state,phase,shade=None):
     global im,d
     if isinstance(state,str) and state.startswith("link"):
@@ -619,10 +678,23 @@ def paint(angle,state,phase,shade=None):
     def depth(p):return p[0]*s+p[1]*c
     def plus(p,q):return v(p,*q)
 
+    # A running entry uses the same rig as its grounded counterpart.
+    # Interpolate targets first, solve the two-bone chains only once.
+    arriving=isinstance(state,tuple)
+    if arriving:
+        action_index,support=state
+        state=MOVES[action_index]
+        entry=phase
+        runner=.071+.5*support+entry*.152
+        phase=(OFFSET[action_index]+entry*STEPS[action_index])*RATE[action_index]
+        blend=1.-smooth(entry)
+    else:
+        blend=0.
+    getting=isinstance(state,str) and state.startswith("step")
     transition=isinstance(state,str) and state.startswith('carry')
     transfer=isinstance(state,str) and state.startswith('link')
-    run=float(state[-1])/5 if transition else float(state=='run')
-    travel=transition or bool(run) or state=='walk'
+    run=float(state[-1])/7 if transition else float(state=='run')
+    travel=float(state[-1])/3 if getting else float(transition or bool(run) or state=='walk')
     dash=state=='dash'
     swing=isinstance(state,int)
     spell=state in ('fan','nova','recoil')
@@ -664,15 +736,9 @@ def paint(angle,state,phase,shade=None):
                 brace=pulse(phase,.01,.37,.98)
         sway+=1.84*twist+2.35*wind-2.85*lunge
     elif travel:
-        # Lead with the elbow. The point has greater inertia than the fist.
-        lag=cos(beat-.53)
-        lift=40+3.4*lag+run*(2.5-2.95*stride)+1.55*sin(2*beat)
-        hf=(12-11.7*stride)*(1.-run)+(-6-9.*stride)*run
-        hr=17.4+1.4*sin(beat-.5)+run*3.
-        yaw=(.62+.23*lag)*(1.-run)+(2.99+.12*cos(beat-.45))*run
-        up=(.087-.16*lag)*(1.-run)+(-.09+.13*sin(beat-.65))*run-.24*sin(run*pi)
-        twist=(.32+.17*run)*stride+.09*run
-        sway=2.05*sin(beat+.67)
+        own=travel_grip(phase,run,s,c)
+        rest=(*READY[:6],-.5)
+        hf,hr,lift,yaw,up,twist,sway=[q+(p-q)*travel for p,q in zip(own,rest)]
     else:
         hf+=1.46*cos(beat-.15)
         lift+=1.34*breath+.66*sin(beat*2-.5)
@@ -680,32 +746,58 @@ def paint(angle,state,phase,shade=None):
         up+=.082*sin(beat-.8)
         twist+=.061*sin(beat-.47)
     if not dash:
-        # Keep the foil in the open on the forward and rear diagonals.
-        narrow=max(0,2*s*c)**2
-        yaw+=guard*(1.-run)*(.3*s*s-.29*c*s-narrow*(.59 if travel else .49))
-        up+=guard*(1.-run)*(.11*sin(a+yaw)-.11*narrow)
-        # When running towards the viewer keep the trailing point low
-        # and outside the right knee, clear of the mask.
-        toward=smooth((s-.14)/.72)
-        across=smooth((c+.54)/.25)
-        yaw+=run*(.15*s*s-.36*s*c-toward*across*(.69-1.42*min(0,c)))
-        up-=run*(.21*s*s+toward*(.11+.12*max(0,-c))+.19*(1-across)*max(s,0))
+        yaw,up=slant(yaw,up,a,guard,run,travel)
+    if not cut:
+        free=(6.7+3.3*travel)-24*lunge+stride*(14+6*run)*travel+wind*11
+        if dash:free=-16*dip+10*(1-dip)
+        side=-16-6*(lunge+wind*.62)
+        height2=48-4*travel+6*(lunge+wind*.62)+max(0,stride)*travel*(9+6*run)+breath*1.07
+    if blend:
+        form=travel_grip(runner,1.,s,c)
+        ty,tu=slant(form[3],form[4],a,1.,1.,1.)
+        old=(*form[:3],ty,tu,*form[5:])
+        goal=(hf,hr,lift,yaw,up,twist,sway)
+        hf,hr,lift,yaw,up,twist,sway=[v+(u-v)*blend for u,v in zip(old,goal)]
+        # Clear the far shoulder before a backhand. Never rotate through
+        # the torso just because the rear path has a shorter angle.
+        if state in (1,3,'nova'):
+            lift+=sin(entry*pi)*(13. if state==1 else 6.)
+            up+=sin(entry*pi)*(.68 if state==3 else .34)
+        ts=cos(runner*tau+.06)
+        free+=(10+20*ts-free)*blend
+        side+=(-16.-side)*blend
+        height2+=(44+max(0,ts)*15.-height2)*blend
+        drive*=1.-blend
+        turn*=1.-blend
+        nod*=1.-blend
+        brace*=1.-blend
+        stream*=1.-blend
+        dip*=1.-blend
+        wind*=1.-blend
+        lunge*=1.-blend
     strain=lunge+wind*.62
     lean=4.35+travel*1.15+run*7.4+dip*13.8+8*lunge-5.*wind
     if cut:lean-=dip*6.8
     elif state=='recoil':lean-=11.*wind
     rise=43.6+1.74*travel-4.5*strain-12.4*dip+breath*.56
-    if travel:rise+=(-1.35-1.42*run)*cos(2*beat-1.43)
+    if travel:rise+=travel*(-1.35-1.42*run)*cos(2*beat-1.43)
+    if blend:
+        run=blend
+        rise+=(45.34-2.77*cos(2*runner*tau-1.43)-rise)*blend
+        lean+=(12.9-lean)*blend
+        # The coat keeps travelling after the shift in body weight.
+        beat+=atan2(sin(runner*tau-beat),cos(runner*tau-beat))*blend
     hip=proj(drive,sway,rise)
     neck=(drive+lean,sway*.48,rise+26.2-3.5*strain-7*dip+breath*.75-run*2.5)
     shoulder=proj(*neck)
     skull=(neck[0]+1.3+strain*4+run*2.75,neck[1],
-           neck[2]+13.8+(.67*cos(2*beat-1.5) if travel else 0))
+           neck[2]+13.8+(.67*cos(2*beat-1.5)*(travel+blend)))
     head=proj(*skull)
     if shade:shade.body((drive,sway,rise),neck,skull,stream,beat,run)
     legs=[]
     arms=[]
-    leg_angle=-.17*stride if travel else .47*twist+hip_turn
+    leg_angle=(-.17*stride)*travel+(.47*twist+hip_turn)*(1.-travel)
+    if blend:leg_angle+=(-.17*ts-leg_angle)*blend
     # Open a fencer's stagger into a wider lateral plant as the near leg
     # turns between the camera and its partner. Commit that lead leg to
     # the lunge and let the off foot roll onto its toes.
@@ -732,10 +824,9 @@ def paint(angle,state,phase,shade=None):
     for j in [1,-1]:
         base=(drive-sin(leg_angle)*j*5.2,sway+5.25*j*cos(leg_angle),rise)
         h=proj(*base)
-        lateral=(6.15 if travel else spread)*j
+        lateral=spread*j
         if travel:
-            step,height,pitch=gait((phase+(.5 if j<0 else 0))%1,run,c,s)
-            lateral+=1.4*stride*min(1.,height*.1)
+            step,lateral,height,pitch=overstep(phase,run,travel,stagger,spread,j,s,c)
         else:
             height=0
             step=stagger*j
@@ -780,8 +871,14 @@ def paint(angle,state,phase,shade=None):
                     step+=9*wind-(17.-stagger)*lunge
                     lateral-=4*wind
                     height=4.*wind
+        if blend:
+            before=overstep(runner,1.,1.,stagger,spread,j,s,c)
+            after=step,lateral,height,pitch
+            step,lateral,height,pitch=[p+(q-p)*blend for p,q in zip(after,before)]
+            height+=3.*sin(pi*blend)
         foot=proj(step,lateral,height)
-        posture=(.23 if travel else (.41 if j==1 else 1.05-.49*lunge))
+        posture=.41 if j==1 else 1.05-.49*lunge
+        posture+=(.23-posture)*(travel+blend)
         knee=joint(base,(step,lateral,height+6),(1,posture*j,.10),22.45)
         k=proj(*knee)
         if shade:shade.leg(base,knee,(step,lateral,height),pitch)
@@ -811,11 +908,6 @@ def paint(angle,state,phase,shade=None):
             # Foreshortening the glint cannot extend gameplay reach.
             t_ground=proj(whole_tip[0],whole_tip[1],0)
         else:
-            if not cut:
-                free=(10 if travel else 6.7)-24*lunge+stride*(14+6*run)+wind*11
-                if dash:free=-16*dip+10*(1-dip)
-                side=-16-6*strain
-                height2=(44 if travel else 48)+6*strain+max(0,stride)*travel*(9+6*run)+breath*1.07
             target=(drive+free,side,height2)
             if brace>0.:
                 axis=(cos(yaw)*cos(up),sin(yaw)*cos(up),sin(up))
@@ -882,7 +974,19 @@ def rgba(image):
     return image.convert('RGBA')
 # Store only the visible strips. The scarf is a separate strip of sky attached
 # to the collar at runtime. It can keep its own momentum across animation cuts.
-STATES=[('idle',24),('walk',28),('run',28),(0,26),(1,26),(2,26),(3,26),('dash',12),('fan',16),('nova',26)]+[('carry'+str(i),14) for i in range(1,5)]+[('link0',9),('link1',9),('recoil',9)]
+STATES=([('idle',40),('walk',28),('run',28),(0,26),(1,26),(2,26),(3,26),
+         ('dash',12),('fan',16),('nova',26)]
+        +[('carry'+str(i),12) for i in range(1,7)]
+        +[('step1',12),('step2',12),('link0',9),('link1',9),('recoil',9)]
+        +[((action,foot),count) for foot in range(2) for action,count in enumerate(STEPS)])
+
+
+def at_time(state,n,j):
+    if isinstance(state,int):
+        return CONTACT*j/10 if j<=10 else CONTACT+(1-CONTACT)*(j-10)/(n-11)
+    cyclic=state in ('idle','walk','run') or str(state).startswith(('carry','step'))
+    return j/n if cyclic or isinstance(state,tuple) else j/(n-1)
+
 
 def atlas():
     import json
@@ -893,9 +997,7 @@ def atlas():
     for i in range(16):
         for state,n in STATES:
             for j in range(n):
-                t=j/n if state in ('idle','walk','run') or str(state).startswith('carry') else j/(n-1)
-                if isinstance(state,int):
-                    t=CONTACT*j/10 if j<=10 else CONTACT+(1-CONTACT)*(j-10)/(n-11)
+                t=at_time(state,n,j)
                 image,tip,grip,knot,h_ground,t_ground=paint(i*pi/8,state,t,shade)
                 shade.crop()
                 atlas.append(im,ORIGIN,list(map(round,tip+grip+knot+h_ground+t_ground)))

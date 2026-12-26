@@ -9,7 +9,7 @@ const LENGTH=[1.,1.078,1.022,.933,1.06]
 const BREADTH=[1.,1.085,1.19,1.16,1.12]
 const WEIGHT=[1.,1.07,.914,1.18,.864]
 var costume=0
-const IDLE = 24
+const IDLE = 40
 const WALK = 28
 const RUN = 28
 const STRIKE = 26
@@ -20,11 +20,17 @@ const FIGHT = IDLE + WALK + RUN
 const REVERSAL = 3
 const EVADE = FIGHT + STRIKE*(REVERSAL+1)
 const BLEND = EVADE + DASH + FAN + NOVA
-const CARRY = 14
+const CARRY = 12
+const SPEEDS = 7
+const WALK_IN = BLEND + CARRY*(SPEEDS-1)
+const LINKS = WALK_IN + CARRY*2
 const LINK = 9
 const FLINCH = 9
-const RECOIL = BLEND + CARRY*4 + LINK*2
-const STRIDE = RECOIL + FLINCH
+const RECOIL = LINKS + LINK*2
+const DRIVE = RECOIL + FLINCH
+# Begin each action off the supporting leg, then use its exact contact pose.
+const LEADS = [0,4,9,14,19,22,26,31]
+const STRIDE = DRIVE + LEADS[7]*2
 const CONTACT = .38
 const SEGMENTS = 24
 var book
@@ -94,22 +100,32 @@ func cast_pose(dir:Vector2,kind:int,phase:float)->int:
 	if kind==2: return index+roundi(clampf(phase,0.,1.)*(FAN-1))
 	return index+FAN+roundi(clampf(phase,0.,1.)*(NOVA-1))
 
-func pose(dir:Vector2,t:float,gait:float,mode:int,phase:float,combo:int,dash:float,cast:int=0,meter:float=0.,link:bool=false)->int:
+func entry(action:int,step:int,foot:int,native:int)->int:
+	if foot<0 or step>=LEADS[action+1]-LEADS[action]:return native
+	return DRIVE+foot*LEADS[7]+LEADS[action]+maxi(0,step)
+
+func pose(dir:Vector2,t:float,gait:float,mode:int,phase:float,combo:int,dash:float,cast:int=0,meter:float=0.,link:bool=false,foot:int=-1)->int:
 	var index:=_row(dir)
 	if dash>0.:
-		index+=EVADE+clampi(floori((1.-dash)*DASH),0,DASH-1)
+		var step:=clampi(floori((1.-dash)*DASH),0,DASH-1)
+		index+=entry(4,step,foot,EVADE+step)
 	elif cast>0:
-		index=cast_pose(dir,cast,meter)
+		var step:=roundi(clampf(meter,.0,1.)*((FAN if cast==2 else NOVA)-1))
+		index+=entry(cast+3,step,foot,cast_pose(dir,cast,meter)-index)
 	elif link and phase>=.57 and combo<2:
-		index+=BLEND+CARRY*4+LINK*combo+roundi(clampf((phase-.57)/.43,0.,1.)*(LINK-1))
+		index+=LINKS+LINK*combo+roundi(clampf((phase-.57)/.43,0.,1.)*(LINK-1))
 	elif phase>=0.:
-		index+=_hit(phase,combo)
+		var frame:=_hit(phase,combo)
+		var step:=frame-FIGHT-combo*STRIKE-(2 if combo==0 else 0)
+		index+=entry(combo,step,foot,frame)
+	elif mode<0:
+		index+=WALK_IN+(-mode-1)*CARRY+posmod(roundi(gait*CARRY),CARRY)
 	elif mode>=3:
-		index+=BLEND+(mode-3)*CARRY+floori(fposmod(gait,1.)*CARRY)
+		index+=BLEND+(mode-3)*CARRY+posmod(roundi(gait*CARRY),CARRY)
 	elif mode==2:
-		index+=IDLE+WALK+floori(fposmod(gait,1.)*RUN)
+		index+=IDLE+WALK+posmod(roundi(gait*RUN),RUN)
 	elif mode==1:
-		index+=IDLE+floori(fposmod(gait,1.)*WALK)
+		index+=IDLE+posmod(roundi(gait*WALK),WALK)
 	else:
 		index+=floori(fposmod(t*.61,1.)*IDLE)
 	return index

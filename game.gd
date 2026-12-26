@@ -91,6 +91,8 @@ var linking=false
 var settle=0.
 var echo_cooldown=0.
 var carry=0.
+var pace=.0
+var drive_foot=-1
 var length_sec=.32
 var combo=0
 var chain=0.
@@ -402,6 +404,8 @@ func restart():
 	linking=false
 	settle=0.
 	carry=0.
+	pace=.0
+	drive_foot=-1
 	gait=0.
 	locomotion=0
 	blade_path.clear()
@@ -682,7 +686,7 @@ func hero_key():
 		return painter.recoil(face,(.27-hurt)/.208)
 	if settle>0. and combo<2 and swing<0. and not cast and dash<=0.:
 		return painter.pose(face,time,gait,0,settle,combo+1,.0)
-	return painter.pose(face,time,gait,locomotion,swing,stroke(),dash/.173,cast,cast_progress,linking)
+	return painter.pose(face,time,gait,locomotion,swing,stroke(),dash/.173,cast,cast_progress,linking,drive_foot)
 
 func launch_cut():
 	var transition=.19 if linking and combo<2 else settle
@@ -698,9 +702,12 @@ func launch_cut():
 	elif orders.bearing()!=Vector2.ZERO:
 		face=orders.bearing()
 	elif walk.length()>.1:face=walk.normalized()
-	swing=.15*momentum if combo==0 else transition
+	# Use the matching windup when already partway through the draw.
+	# In a full sprint the first two frames are replaced by the running entry.
+	swing=.222*momentum if combo==0 else transition
+	if drive_foot>=0:swing=.076 if combo==0 else .0
 	length_sec=.461 if empowered else TEMPO[combo]
-	if empowered:swing=.068*momentum
+	if empowered:swing=.0
 	cooldown[0]=length_sec*(1.-swing)
 	chain=cooldown[0]+.39
 	cut_hits.clear()
@@ -718,7 +725,8 @@ func launch_cut():
 
 func record_edge(phase,at):
 	var key=painter._hit(phase,stroke())
-	var cell=painter.frames[painter._row(face)+key]
+	var index=painter.entry(stroke(),key-painter.FIGHT-stroke()*painter.STRIKE-(2 if stroke()==0 else 0),drive_foot,key)
+	var cell=painter.frames[painter._row(face)+index]
 	var far_y=at.y+lerpf(cell[7],cell[9],.86)
 	var sample=[at+Vector2(cell[0],cell[1]),at+Vector2(cell[2],cell[3]),phase,key,far_y]
 	if blade_path and blade_path[-1][3]==key:
@@ -735,6 +743,11 @@ func action(k):
 	if energy+refund<COST[k]:return false
 	energy=minf(100.,energy+refund)-COST[k]
 	cooldown[k]=DUR[k]
+	if k!=4:
+		drive_foot=posmod(roundi(2.*(gait-.071)),2) if carry>=.73 and settle<=.0 else -1
+		pace=.0
+		locomotion=0
+		gait=.0
 	if k==0:
 		cast=0
 		launch_cut()
@@ -879,7 +892,7 @@ func update_hero(dt):
 				desired_dir=velocity.normalized().lerp(desired_dir,.79).normalized()
 		elif active_mouse and orders.bearing()!=Vector2.ZERO:desired_dir=orders.bearing()
 		elif controller.active and controller.pointing()!=Vector2.ZERO:desired_dir=controller.pointing()
-		var turn=clampf(face.angle_to(desired_dir),-dt*25.,dt*25.)
+		var turn=clampf(face.angle_to(desired_dir),-dt*20.8,dt*20.8)
 		face=face.rotated(turn).normalized()
 	orders.tick(dt)
 	if dash>0.:
@@ -895,7 +908,7 @@ func update_hero(dt):
 		echo_cooldown-=dt
 		if echo_cooldown<=0.:
 			effects.append({"type":"echo","p":hero,"dir":face,"t":0.,"len":.17,"c":AQUA,
-				"key":painter.pose(face,time,gait,locomotion,-1.,combo,maxf(.001,dash/.173))})
+				"key":painter.pose(face,time,gait,locomotion,-1.,combo,maxf(.001,dash/.173),0,.0,false,drive_foot)})
 			echo_cooldown+=.033
 		return
 	var speed=134. if Input.is_key_pressed(KEY_SHIFT) else 262.
@@ -942,12 +955,25 @@ func update_hero(dt):
 		hero=move(hero,arena.approach(hero,velocity*dt))
 		var dist=hero.distance_to(before)
 		var rate=dist/maxf(dt,.00001)
-		carry=move_toward(carry,smoothstep(144.,219.,rate),dt*8.15)
-		var stride=roundi(carry*5.)
-		if rate<9. and stride==0:locomotion=0
-		elif stride==5:locomotion=2
-		elif stride==0:locomotion=1
-		else:locomotion=2+stride
+		drive_foot=-1
+		# Control is immediate. The shoulder comes back to guard more
+		# slowly than the feet brake. Keep the same cycle while changing
+		# speeds and carry the free boot through the final transfer.
+		if settle>0.:
+			carry=.0
+			return
+		var speed_mix=smoothstep(144.,219.,rate) if pace>.835 else .0
+		carry=move_toward(carry,speed_mix,dt*6.86)
+		var stride=roundi(carry*painter.SPEEDS)
+		var moving=rate>9. or stride>0
+		pace=move_toward(pace,1. if moving else .0,dt*(11.7 if moving else 9.3))
+		if stride==painter.SPEEDS:locomotion=2
+		elif stride>0:locomotion=2+stride
+		elif pace>.835:locomotion=1
+		elif pace>.166:locomotion=-clampi(roundi(pace*3.),1,2)
+		else:
+			locomotion=0
+			if not moving:gait=.0
 		if locomotion and dist>.0001:
 			var d=(hero-before)/dist
 			var ground_factor=lerpf(1.,.83,d.y*d.y)
