@@ -104,10 +104,7 @@ func foe_bars():
 		var near=absf(center_pt.x-hero.x)
 		var room=1.-smoothstep(451.,587.,distance)
 		if m.arrival>.0:room*=GATE.reveal(m)
-		if m.get("falcon",false) and m.phase>=.0 and m.has("muzzle"):
-			var hand=m.p+m.muzzle
-			var gather=smoothstep(.04,.31,m.phase)*(1.-smoothstep(.59,.78,m.phase))
-			room*=1.-.84*gather*(1.-smoothstep(24.,83.,center_pt.distance_to(hand)))
+		room*=.12+.88*figures.space(center_pt,Vector2(33.,7.))
 		# Ease away from the helm and the strike warnings at the feet.
 		# A leaping hound can cross both boundaries in a few frames.
 		var dy=center_pt.y-hero.y
@@ -117,6 +114,11 @@ func foe_bars():
 		for other in enemies:
 			if is_same(other,m) or other.room!=m.room or not can_hit(other):continue
 			var across=absf(center_pt.x-other.p.x)
+			var head:Rect2=other.get("head_box",Rect2())
+			if head.has_area():
+				var q=center_pt-other.p
+				var gap=q-q.clamp(head.position,head.end)
+				room*=.14+.86*smoothstep(.0,23.,(gap.abs()-Vector2(33.,6.)).max(Vector2.ZERO).length())
 			if across>70.:continue
 			var y=other.p.y-center_pt.y
 			if y<19. or y>(143. if other.boss else 105.):continue
@@ -151,11 +153,14 @@ func _draw():
 	storm.gather(stack,view)
 	blessings.queue(stack)
 	swords.queue(stack)
+	var hero_pose=hero_key()
+	figures.clear_sky(hero+painter.hood(hero_pose))
 	var pressure=.0
 	var master=null
 	for m in enemies:
 		if m.hp<=0 or not view.grow(506 if m.room==WRECK else 190).has_point(m.p): continue
 		visible_scenery.append(m.p)
+		figures.reserve(m)
 		if m.boss and m.room==region and m.room!=WRECK:master=m
 		var d=m.p-hero
 		# A broad wing can cross over the hood long before its joint.
@@ -173,7 +178,6 @@ func _draw():
 		if f.type=="fall" and view.grow(275.).has_point(f.p):stack.append({"z":f.p.y,"fall":f})
 	tells.sightlines(master)
 	material.set_shader_parameter("overlap",pressure)
-	var hero_pose=hero_key()
 	if counter>0.:
 		halo(hero-Vector2(0,65),AQUA,109.,.51)
 		for j in 3:
@@ -226,7 +230,7 @@ func _draw():
 	swords.flash()
 	music_box.singer.trace()
 	rites.traces(view)
-	garden_air(view)
+	garden_air(view,figures)
 	if threshold.age<.0:companions.draw_flock()
 	else:threshold.walk()
 	for s in shots:

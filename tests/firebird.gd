@@ -60,6 +60,13 @@ func flight(i,hz,action):
 	start.phase=AI.CONTACT
 	a.bestiary.pose(start,when)
 	var hold=m.p+start.muzzle
+	var signs=a.figures
+	signs.clear_sky(a.hero+a.painter.hood(a.hero_key()))
+	signs.reserve(start)
+	assert(signs.flutter(start.p+start.head_box.get_center())<.01)
+	assert(signs.flutter(hold)<.1)
+	assert(signs.space(hold+Vector2(45,0),Vector2(33.,7.))<.1)
+	assert(signs.flutter(hold+Vector2(999.,0.))>.999)
 	# Launch just before, just after or directly on the contact tick.
 	var f=[.0,.141,.493,.79][i%4]
 	m.phase=AI.CONTACT-dt*(1.-f)/m.duration
@@ -90,6 +97,11 @@ func flight(i,hz,action):
 		assert(pin.distance_to(a.shot_tip(s))<.001)
 		if s.foe:
 			assert(s.v==expected)
+			if s.len>.1:
+				signs.clear_sky(a.hero+a.painter.hood(a.hero_key()))
+				assert(signs.flutter(pin)<.01)
+				assert(signs.space(pin+Vector2(47.,6.),Vector2(33.,7.))<.01)
+				assert(signs.space(pin+Vector2(110.,6.),Vector2(33.,7.))>.999)
 			var h=BIRD.height(s,s.age)
 			peak=maxf(peak,h)
 			assert(absf(s.p.y-h-pin.y)<.01)

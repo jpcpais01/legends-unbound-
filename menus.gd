@@ -342,7 +342,7 @@ func guide():
 	for k in [-1,1]:ui.gem(Vector2(x,p.y+5+189*k),7.,ui.GOLD)
 	var entries=[
 		["Movement","Drag on the left. Reach farther to run." if a.touch else "WASD or arrows to run. Hold Shift to walk."],
-		["Blade","Cut through incoming shots to return them."],
+		["Blade","Meet a shot mid-swing to return it."],
 		["Guard","Break the teal gauge with critical hits and","counters. Exposed bosses take 27% extra damage."],
 		["Shards","Ruin Shards strengthen all your attacks."],
 		["Isles","Tap the map to mark a destination." if a.touch else "Press M to mark a destination on the map."]]

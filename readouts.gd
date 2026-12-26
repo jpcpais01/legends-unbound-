@@ -14,9 +14,51 @@ var a
 var lanes:Array[Rect2]=[]
 var faces:Array[Rect2]=[]
 var masks:Array[Rect2]=[]
+var portraits:Array[Rect2]=[]
+var signals:Array[Vector4]=[]
 
 func _init(world):
 	a=world
+
+# These zones are in world pixels. A drifting moth can pass behind
+# the windup, then the live missile, without hiding either silhouette.
+func clear_sky(at:Vector2):
+	portraits.clear()
+	signals.clear()
+	portraits.append(Rect2(at-Vector2(23.,26.),Vector2(46.,52.)))
+	for s in a.shots:
+		if s.get("spent",false) or not s.foe:continue
+		var point=a.shot_tip(s)
+		var r=32. if s.has("falcon") else 17.
+		signals.append(Vector4(point.x,point.y,r,smoothstep(.0,.091,s.len)))
+
+func reserve(m):
+	var head:Rect2=m.get("head_box",Rect2())
+	if head.has_area():
+		head.position+=m.p
+		portraits.append(head)
+	if m.phase<.0 or not m.has("muzzle") or m.pattern!=a.TACTICS.VOLLEY:return
+	var hand:Vector2=m.p+m.muzzle
+	var gather=smoothstep(.04,.31,m.phase)*(1.-smoothstep(.59,.78,m.phase))
+	var r=31. if m.get("falcon",false) else 19.
+	signals.append(Vector4(hand.x,hand.y,r,gather))
+
+func space(at:Vector2,extent:=Vector2.ZERO)->float:
+	var amount=1.
+	for s in signals:
+		var dx=maxf(.0,absf(at.x-s.x)-extent.x)
+		if dx>s.z+38.:continue
+		var dy=maxf(.0,absf(at.y-s.y)-extent.y)
+		var clear=smoothstep(s.z,s.z+38.,sqrt(dx*dx+dy*dy))
+		amount=minf(amount,1.-s.w*(1.-clear))
+	return amount
+
+func flutter(at:Vector2)->float:
+	var margin=INF
+	for rect in portraits:
+		var point=at.clamp(rect.position,rect.end)
+		margin=minf(margin,at.distance_squared_to(point))
+	return minf(smoothstep(13.,51.,sqrt(margin)),space(at))
 
 func safe(p:Vector2,w:float,ascent:=.0)->Vector2:
 	var dim:Vector2=a.bounds
@@ -149,6 +191,10 @@ func paint(f):
 	# number disappear with it instead of sticking to the edge.
 	var fade=1.-smoothstep(18.,142.,raw.distance_to(raw.clamp(Vector2.ZERO,a.bounds)))
 	var alpha=minf(1.,(1.-u)*3.1)*fade
+	if not signals.is_empty():
+		# A fast projectile crosses a number in a fraction of a second.
+		# Keep the lane stable and let the point shine through the ink.
+		alpha*=.26+.74*space(pos-a.position-Vector2(0,8),Vector2(f.width,13.))
 	if alpha<=.01:return
 	if alpha>.34:
 		lanes.append(footprint(pos,f.width))

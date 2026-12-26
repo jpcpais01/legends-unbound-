@@ -224,4 +224,5 @@ func captions(prepared:bool):
 		it.caption=move_toward(it.caption,aim,dt*10.)
 		if it.caption<.04:continue
 		labels.append(box)
-		a.name_plate(q-a.position,title,a.GOLD if it.grade else it.hue,it.caption)
+		var reach=a.figures.space(q-a.position,box.size*.5)
+		a.name_plate(q-a.position,title,a.GOLD if it.grade else it.hue,it.caption*reach)

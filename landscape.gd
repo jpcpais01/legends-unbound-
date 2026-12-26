@@ -543,7 +543,7 @@ func gateway(s):
 	var warm=MAUVE.lerp(Color("ffb260"),u)
 	pool(exit_point(),warm,177.,.56*u)
 
-func garden_air(view):
+func garden_air(view,figures):
 	for n in night_moths:
 		if not view.grow(118).has_point(n[0]):continue
 		var phase=n[1]
@@ -553,11 +553,13 @@ func garden_air(view):
 		var flee=hero-Vector2(0,42)
 		var d=at.distance_to(flee)
 		if d<116.: at+=flee.direction_to(at)*(116.-d)*.65+Vector2.UP*(116.-d)*.36
+		var visible_wing=figures.flutter(at)
+		if visible_wing<.01:continue
 		var z=n[3]*(.41+.09*sin(a+.79))
 		var key=posmod(floori(time*31+phase*8),6)
 		var angle=.35*cos(a*3.1)+.57*sin(a)
 		var col=[AQUA,MAUVE,GOLD][n[2]]
-		halo(at,col,36*z,.37)
+		halo(at,col,36*z,.37*visible_wing)
 		draw_set_transform(at,angle,Vector2(z,z))
-		draw_texture_rect_region(WINGS,Rect2(-36,-36,72,72),Rect2(key*72,n[2]*72,72,72))
+		draw_texture_rect_region(WINGS,Rect2(-36,-36,72,72),Rect2(key*72,n[2]*72,72,72),Color(1.,1.,1.,visible_wing))
 		draw_set_transform(Vector2.ZERO)
