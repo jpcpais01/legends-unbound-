@@ -19,6 +19,7 @@ const SKYLINES = [
 	Vector4(-1219,-829,.64,.41),Vector4(927,-936,.56,.34),
 	Vector4(-410,793,.58,.35),Vector4(9,-1017,.74,.43)
 ]
+var crossings=preload("res://bridges.gd").new(self)
 var shoal=preload("res://shoal.gd").new(self)
 var threshold=preload("res://threshold.gd").new(self)
 var scenery=[]
@@ -212,6 +213,7 @@ func backdrop(layer:Node2D):
 		paper.draw_texture_rect(HAZE,Rect2(corner-Vector2(321,161),Vector2(642,322)),false,Color(mist,.31*sin(u*PI)))
 
 	paper.draw_texture(PAVING,-WORLD.ORIGIN,Color(.953,.971,.993))
+	crossings.draw(layer,view)
 	paper=self
 
 func place_props(stack,view):

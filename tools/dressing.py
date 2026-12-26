@@ -139,14 +139,17 @@ def layout():
                 prop(i,X-36*sign*scale,Y+23*scale,'mint',scale*.65,flip)
     for i,(l,t,r,b) in enumerate(BRIDGES):
         normal=(r-l)<(b-t)
-        delta=min(r-l,b-t)/2-(38 if i in (1,4) else 25)
+        delta=min(r-l,b-t)/2-(34 if i in (1,4) else 25)
         for sign in (-1,1):
             x,y=project((l+r)*.5+delta*sign*normal,(t+b)*.5+delta*sign*(1-normal))
             if i>=6 and sign==1:continue
-            name=['purple','lamp','mint','amber','lamp','cap','foxglove','candle','waterlily'][i]
+            name=['purple','flint','mint','amber','rose','cap','foxglove','candle','waterlily'][i]
             if sign<0:
-                name=['bud','fan','bells','spinel','lamp','carpet','foxglove','candle','waterlily'][i]
-            prop(9+i,x,y,name,.74 if i!=4 else .97,sign==1)
+                name=['bud','lamp','bells','spinel','lamp','carpet','foxglove','candle','waterlily'][i]
+            # The high lantern sits on the far rail only. On the near
+            # rail a low crystal or rose cannot eclipse a level blade.
+            scale=([.66,.59,.78,.62,.56,.67][i] if sign>0 else (.74 if i!=4 else .93))
+            prop(9+i,x,y,name,scale,sign==1)
     return out
 
 

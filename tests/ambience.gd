@@ -11,6 +11,25 @@ func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
+	var hangers=a.crossings
+	var touched=[]
+	assert(hangers.lamps.size()==a.ROADS.size())
+	for lamp in hangers.lamps:
+		var id=lamp[3]
+		assert(id not in touched)
+		touched.append(id)
+		assert(Rect2(Vector2.ZERO,hangers.LANTERNS.get_size()).encloses(lamp[2]))
+		var span=a.ROADS[id]
+		var point=a.grid(lamp[0]-Vector2(0,45))
+		var from_edge=span.end-point
+		assert(absf(minf(from_edge.x,from_edge.y))<=1.) # Both axis projections round to pixels
+		assert(span.grow(1.01).has_point(point))
+		# The body of a pendant and the bottom of its arc must
+		# hang over the stars instead of sitting on nearby stone.
+		for incline in [-.135,0.,.135]:
+			var center=lamp[0]+Vector2.DOWN.rotated(incline)*(lamp[1]*.78+hangers.EYE_HEIGHT[id]*(.72 if id>=6 else .84))
+			assert(not a.supported(center))
+			assert(not a.supported(center+Vector2(0,23)))
 	var flock=a.shoal
 	assert(flock.frames.size()==40)
 	for i in flock.frames.size():
@@ -37,7 +56,7 @@ func run():
 		assert(flock.schools.size()==0)
 	a.fresh(false)
 	assert(flock.trail.is_empty() and flock.schools.is_empty())
-	print("Pilgrim ray flight cels, nine underpasses, encounter frequency and suspension passed.")
+	print("Pilgrim ray flight cels, nine suspended lamps and underpasses, encounter frequency and suspension passed.")
 	a.queue_free()
 	await create_timer(.37).timeout
 	quit()

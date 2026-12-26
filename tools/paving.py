@@ -965,6 +965,8 @@ def foliage(d,base,size):
 
 
 def render():
+    from span import crown,rail,lanterns
+    pendants=[]
     rng.seed(seed)
     pieces=[Edge(room,e,room in BRIDGES) for room in AREAS for e in edges(room,AREAS)]
     pieces.sort(key=lambda e:e.point(e.n/2)[1])
@@ -978,6 +980,7 @@ def render():
             if e.bridge:
                 growth(e,d)
                 for s in (16,e.n-16):support(e,d,s)
+                crown(e,d,pendants)
             else:
                 for s in range(R(66,160),e.n-34,186):
                     if R(0,2): support(e,d,s)
@@ -1008,8 +1011,10 @@ def render():
         if e.bridge:
             post(e,d,7)
             post(e,d,e.n-7)
+            rail(e,d)
             if e.front:
                 for s in range(R(38,63),e.n-19,97):foliage(d,e.point(s,1),R(7,16))
+    lanterns(pendants)
     return sides
 
 
