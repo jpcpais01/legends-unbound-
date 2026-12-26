@@ -1,5 +1,7 @@
 extends "res://magic.gd"
 const UI=preload("res://interface.gd")
+var frozen_scene=false
+
 func _ready():
 	prepare()
 	prepare_fx()
@@ -13,15 +15,24 @@ func _ready():
 	get_viewport().size_changed.connect(resized)
 	resized()
 func resized():
+	frozen_scene=false
 	bounds=get_viewport_rect().size
 	center=bounds*.5
 func _process(dt):
 	click_lock=maxf(0.,click_lock-dt)
+	# The illustration and controls still animate when combat is paused.
+	# Keep the draw lists for the scene until the viewport or play changes.
+	if frozen_scene and panel!="":
+		overlay.refresh(dt)
+		overlay.queue_redraw()
+		return
 	var remain=minf(.086,dt)
 	while remain>.00001:
 		var step=minf(remain,1./60.)
 		play_tick(step)
 		remain-=step
+	overlay.refresh(dt)
+	frozen_scene=panel!=""
 	if panel=="":
 		breathe(dt)
 		painter.stream(minf(dt,.086),hero,face,velocity,swing,dash,combo)

@@ -306,6 +306,7 @@ func energy_view():
 
 func project_lights():
 	paper=paint_layer
+	navigator.waylight()
 	var view=Rect2(focus-center,bounds).grow(260.)
 	if cast==3 and cast_progress<CAST_RELEASE[cast]:
 		var u=cast_progress/CAST_RELEASE[cast]
@@ -357,7 +358,7 @@ func ground_fx(f):
 		"nova":
 			var r=sun_radius(f.t)
 			var reveal=1.-smoothstep(.15,.98,u)
-			var fire=1.-smoothstep(.04,.40,u)
+			var fire=(1.-smoothstep(.04,.40,u))*(.48 if soft_light else 1.)
 			pool(f.p,Color("ff742b"),r*1.29,.49*reveal)
 			seal("halo",f.p,r,.3+u*.38,.86*reveal)
 			edge_wave(f.p,r,Color(IVORY,fire),2.+7.*fire)
@@ -370,6 +371,7 @@ func ground_fx(f):
 					flare(p,IVORY,68.,a,fire*.94)
 
 func effect(f):
+	var light=.41 if soft_light else 1.
 	var u=f.t/f.len
 	var v=1.-u
 	match f.type:
@@ -384,18 +386,18 @@ func effect(f):
 			var index=FX_COLORS.find(f.c)
 			if index<0:index=1
 			var size=Vector2.ONE*138.*f.val*(.74+.26*sin(PI*u)-.45*u)
-			halo(f.p,f.c,93.*f.val,v*.69)
-			rune(IMPACTS[index],f.p,size,f.get("angle",.17)+u*.26,Color(1.,1.,1.,minf(1.,v*1.6)))
-			flare(f.p,IVORY,55.*f.val,.17+u*.67,v)
+			halo(f.p,f.c,93.*f.val,v*.69*light)
+			rune(IMPACTS[index],f.p,size,f.get("angle",.17)+u*.26,Color(1.,1.,1.,minf(1.,v*1.6)*light))
+			flare(f.p,IVORY,55.*f.val,.17+u*.67,v*light)
 		"nova":
 			var rise=smoothstep(.0,.21,u)
 			var burn=(1.-smoothstep(.24,.91,u))
-			rune("ray",f.p,Vector2(191.-u*49.,123.+rise*241.),0.,Color(1.,1.,1.,burn*.78),Vector2(.5,1.))
-			flare(f.p,GOLD,196.,.07+u,burn*.83)
+			rune("ray",f.p,Vector2(191.-u*49.,123.+rise*241.),0.,Color(1.,1.,1.,burn*.78*light),Vector2(.5,1.))
+			flare(f.p,GOLD,196.,.07+u,burn*.83*light)
 			threads(f.p,GOLD,u*.46,133.,211.,26,burn)
 		"pillar":
-			rune("ray",f.p,Vector2(127.-u*33.,183.+u*159.),0.,Color(1.,1.,1.,v*.69),Vector2(.5,1.))
-			halo(f.p,GOLD,83.,.52*v)
+			rune("ray",f.p,Vector2(127.-u*33.,183.+u*159.),0.,Color(1.,1.,1.,v*.69*light),Vector2(.5,1.))
+			halo(f.p,GOLD,83.,.52*v*light)
 		"text":
 			var critical=f.val.begins_with("CRIT")
 			var position_y=f.p-Vector2(0,11.*sin(u*2.41))

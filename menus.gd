@@ -1,0 +1,286 @@
+extends RefCounted
+
+# A separate idle rig lets the adventurer stand in the gallery while
+# the battlefield (including any mid-cut pose) remains exactly frozen.
+const GALLERY=preload("res://art/alcove.png")
+const SUN=Color("ffb550")
+const LILAC=Color("d9a1ff")
+const BLUE=Color("77ceff")
+const NIGHT=Color("0c0a19fa")
+const INK=Color("090718")
+const BOON_HUES=[SUN,BLUE,LILAC]
+const BOON_TEXT=[
+	["Each sword hit deals","32% more damage."],
+	["Each sword hit restores","3 health and 4 extra energy."],
+	["Dashing through a foe","deals 288 base damage."]
+]
+const COMBAT=[
+	["Starcut","Hold for three cuts. The last is critical."],
+	["Veil Step","Dash through a hit to charge a counter."],
+	["Shard Fan","Fire five shards from the sword point."],
+	["Sunburst","Slam the ground to release a wave of fire."],
+	["Crimson Flask","Recover up to 48% of your health."]
+]
+var ui
+var actor
+var likeness=preload("res://poses.gd").new([preload("res://art/portrait.png")],"res://art/portrait.json")
+var angle=2
+var turn_id=-99
+var turn_at=.0
+var turn_from=1
+var turn_drag=false
+
+func _init(canvas):
+	ui=canvas
+
+func refresh(dt):
+	if ui.a.panel not in ["pause","victory","death","records"]:return
+	if not actor:actor=preload("res://hero.gd").new(ui.a.painter.book)
+	var face=Vector2.from_angle(PI*angle/8.)
+	actor.stream(minf(dt,.07),Vector2.ZERO,face,Vector2.ZERO,-1.,.0,0)
+
+func turn_area():
+	return Rect2(ui.a.center-Vector2(470.,215.),Vector2(440.,400.))
+
+func grab(id,p):
+	if turn_id!=-99:return
+	turn_id=id
+	turn_at=p.x
+	turn_drag=false
+	turn_from=angle
+
+func turn(to):
+	var x=to.x-turn_at
+	if absf(x)>9:turn_drag=true
+	if turn_drag:angle=posmod(turn_from+roundi(x/22.),16)
+
+func let_go():
+	if not turn_drag:angle=posmod(angle+1,16)
+	turn_id=-99
+
+func gallery(at,won):
+	var a=ui.a
+	var rect=Rect2(at-Vector2(232,285),Vector2(464,570))
+	ui.draw_texture_rect_region(GALLERY,rect,Rect2(464*int(won),0,464,570))
+	var light=SUN if won else BLUE
+	var time=ui.clock
+	var origin=rect.position
+	for j in 35:
+		var t=fposmod(j*.881-time*(.017+.007*(j%3)),1.)
+		var p=origin+Vector2(228.+sin(13.*j)*155.+7*sin(j+time*1.7),54.+341.*t)
+		var pulse=(.51+.48*sin(87*j+time*1.72))*sin(t*PI)
+		if j%4==0:ui.glow(p,35.,35.,light,pulse*.41)
+		ui.gem(p,2.4,Color(ui.PEARL,pulse))
+	for k in [-1,1]:
+		var intensity=.48+.061*sin(10.*time+4*k)+.04*sin(17.*time)
+		var p=at+Vector2(k*195,116)
+		ui.glow(p,179.,168.,Color("ff974e"),intensity)
+		ui.glow(at+Vector2(k*190.,38.),69.,76.,Color("69ffd7"),intensity*.78)
+	var foot=at+Vector2(-1,152)
+	ui.glow(foot+Vector2(-13,8),335.,59.,INK,.94)
+	ui.glow(foot,162.,39.,INK,.86)
+	ui.glow(foot-Vector2(0,125),335.,350.,light,.23)
+	if not actor:refresh(.016)
+	var facing=Vector2.from_angle(PI*angle/8.)
+	var index=20*angle+floori(fposmod(time*.61,1.)*20.)
+	var frame=likeness.keys[index]
+	var col=Color(1.19,1.12,1.16) if won else Color(1.13,1.11,1.22)
+	var knot=foot+Vector2(frame[4],frame[5])
+	# The hero is drawn natively at two pixels per combat pixel. Keep
+	# space at either side of the alcove as the scarf swings past a turn.
+	if facing.y>=-.45:
+		ui.draw_set_transform(knot,.0,Vector2.ONE*1.91)
+		actor.scarf(ui,Vector2.ZERO,col)
+		ui.draw_set_transform(Vector2.ZERO)
+	likeness.draw(ui,index,foot,col)
+	if facing.y<-.45:
+		ui.draw_set_transform(knot,.0,Vector2.ONE*1.91)
+		actor.scarf(ui,Vector2.ZERO,col)
+		ui.draw_set_transform(Vector2.ZERO)
+	var tip=foot+Vector2(frame[0],frame[1])
+	ui.glow(tip,86.,86.,BLUE,.48+.073*sin(time*4.))
+	for i in 3:
+		if not a.rescued[i]:continue
+		var m=at+[Vector2(-126,52),Vector2(108,-67),Vector2(-103,-118)][i]
+		m+=Vector2(14.*sin(1.6*time+i),cos(time*2.7+i*2.17)*8.)
+		ui.glow(m,116.,119.,a.companions.HUES[i],.43)
+		a.companions.portrait(ui,i,m,1.1,.38*sin(time*1.5)-PI*.5,time*1.2+.22*i)
+	ui.nine("gilt",rect.grow(6.))
+	ui.centered(at+Vector2(0,230),"The Spire at Dawn" if won else ui.chart.name_of(a.navigator.nearest()),26,ui.PEARL,0,ui.TITLE)
+	var message="Level %d    ·    %d Ruin Shards    ·    %s"%[a.level,a.loot_count,ui.timecode(a.run_time)]
+	ui.centered(at+Vector2(0,258),message,20,ui.GOLD)
+
+func title(p,text,size=32):
+	ui.glow(p,472.,140.,Color("99568e"),.12)
+	ui.centered(p,text,size,ui.PEARL,0,ui.TITLE)
+	ui.sprite("ornament",p+Vector2(0,37))
+
+func side():
+	var a=ui.a
+	var p=a.center
+	var win=a.panel=="victory"
+	ui.plate(Rect2(p-Vector2(487,296),Vector2(974,592)),NIGHT)
+	gallery(p-Vector2(244,0),win)
+	var m=p+Vector2(235,0)
+	ui.sprite("crest",m-Vector2(0,294))
+	if a.panel=="pause":
+		title(m-Vector2(0,223),"Starfall",39)
+		var txt="Ascent %d"%a.ascension if a.ascension else "The Shattered Spire"
+		ui.centered(m-Vector2(0,150),txt,23,ui.GOLD)
+		ui.button(m-Vector2(0,85),342,"Resume",0,"primary",24)
+		ui.button(m-Vector2(0,19),342,"Chart the Isles",5)
+		ui.button(m+Vector2(0,47),342,"Journey",6)
+		ui.button(m+Vector2(-88,113),170,"How to play",1,"button",21)
+		ui.button(m+Vector2(88,113),170,"Settings",7,"button",21)
+		ui.button(m+Vector2(0,183),342,"New journey",4,"danger",21)
+		var rest="Clear the stair to save a checkpoint."
+		if a.cleared[0]:rest="Checkpoint   ·   "+ui.chart.name_of(a.checkpoint if a.roost<0 else a.roost+6)
+		ui.centered(m+Vector2(0,245),rest,19,ui.PALE)
+	elif a.panel=="records":
+		title(m-Vector2(0,232),"Journey")
+		records(m)
+	else:
+		title(m-Vector2(0,220),"Daybreak" if win else "A Falling Star",35)
+		ui.centered(m-Vector2(0,141),"All three moths fly free." if win and a.records.full>0 and a.rescued.count(true)==3 else "Light returns to the Spire." if win else "The stars remember where you fell.",23,ui.GOLD)
+		var stats=[["Foes slain",a.kills],["Perfect steps",a.feats.steps],["Shots returned",a.feats.returns],["Guards broken",a.feats.breaks]]
+		table(m-Vector2(0,84),stats,308,36)
+		if win:
+			ui.centered(m+Vector2(0,99),"Ascend with your blessings to face stronger foes.",20,ui.PALE)
+			ui.button(m+Vector2(0,163),340,"Ascend   ·   %d"%(a.ascension+1),0,"primary")
+			ui.button(m+Vector2(0,230),340,"Fresh journey",1)
+		else:
+			var spot=a.roost+6 if a.roost>=0 else a.checkpoint
+			ui.centered(m+Vector2(0,105),"Return to "+ui.chart.name_of(spot).replace("The ","the "),23,ui.TEAL)
+			ui.button(m+Vector2(0,181),340,"Rise again",0,"primary")
+
+func table(p,rows,w,h):
+	for j in rows.size():
+		var origin=p+Vector2(0,j*h)
+		var q=origin+Vector2(-w*.5,h*.47)
+		ui.draw_line(q,q+Vector2(w,0),Color("312d45"))
+		ui.centered(origin-Vector2(w*.5,0),rows[j][0],21,ui.PALE,-1)
+		ui.centered(origin+Vector2(w*.5,0),str(rows[j][1]),22,ui.PEARL,1)
+
+func records(p):
+	var a=ui.a
+	for i in 3:
+		var m=p+Vector2((i-1)*131,-131)
+		ui.sprite("rim0",m,64.)
+		ui.sprite("glass"+str(i+5),m,50.,Color.WHITE if a.skills[i] else Color("524966"))
+		ui.centered(m+Vector2(0,46),a.BOONS[i][0]+"  "+str(a.skills[i]),19,ui.PEARL if a.skills[i] else ui.PALE)
+	var fastest=ui.timecode(a.records.fastest) if a.records.wins else "–"
+	var rows=[
+		["Foes slain",str(a.kills)],["Perfect steps",a.feats.steps],["Shots returned",a.feats.returns],
+		["Companions",str(a.rescued.count(true))+" / 3"],["Journeys completed",a.records.wins],
+		["Fastest time",fastest],["All moths rescued",a.records.full]]
+	table(p-Vector2(0,39),rows,339,33)
+	ui.button(p+Vector2(0,232),315,"Back",0)
+
+func choices():
+	var a=ui.a
+	var p=a.center
+	var place=a.TITLES[a.checkpoint]
+	ui.plate(Rect2(p-Vector2(528,281),Vector2(1056,562)),NIGHT)
+	ui.sprite("crest",p-Vector2(0,279))
+	title(p-Vector2(0,217),"Choose a blessing",34)
+	ui.centered(p-Vector2(0,147),place+"   ·   Blessings stack until you start a fresh journey.",21,ui.PALE)
+	for i in 3:
+		var tint=BOON_HUES[i]
+		var mid=p+Vector2((i-1)*330,70)
+		var b=Rect2(mid-Vector2(158,183),Vector2(316,366))
+		ui.controls.append([b,i])
+		var on=ui.active(b,i)
+		ui.plate(b,Color("221833") if on else Color("100f20"),"gilt" if on else "edge")
+		var q=mid-Vector2(0,83+2*sin(1.7*ui.clock+i))
+		ui.glow(q,273.,258.,tint,.21 if on else .16)
+		for j in 17:
+			var u=fposmod(j*.63+ui.clock*.137,.99)
+			var pos=q+Vector2(94.*sin(j*3.1+u*1.7),150*(.5-u))
+			ui.gem(pos,1.75+1.24*sin(j),Color(tint,.54*sin(u*PI)))
+		for j in 3:
+			var t=ui.clock*.22+TAU*j/3.
+			ui.draw_arc(q,75.,t,t+1.7,30,Color(tint,.49),1.,true)
+			ui.gem(q+Vector2.from_angle(t)*75.,4,tint)
+		ui.sprite("rim0",q,148.)
+		ui.sprite("glass"+str(i+5),q,116.)
+		ui.centered(mid+Vector2(0,14),a.BOONS[i][0],25,tint,0,ui.TITLE)
+		for j in 2:
+			ui.centered(mid+Vector2(0,51+27*j),BOON_TEXT[i][j],21,ui.PEARL)
+		var next=a.skills[i]+1
+		var text="Rank "+str(next)
+		if not a.touch:text=str(i+1)+"    ·    "+text
+		ui.button(mid+Vector2(0,132),210,text,i,"primary" if on else "button",21)
+
+func settings():
+	var a=ui.a
+	var p=a.center
+	ui.plate(Rect2(p-Vector2(442,266),Vector2(884,532)),NIGHT)
+	ui.sprite("crest",p-Vector2(0,264))
+	title(p-Vector2(0,201),"Settings")
+	var l=p-Vector2(151,0)
+	var r=p+Vector2(256,0)
+	ui.slide(l-Vector2(0,101),490,"Music",60,"music_level")
+	ui.slide(l-Vector2(0,36),490,"Sound effects",61,"effects_level")
+	ui.slide(l+Vector2(0,29),490,"Touch size",62,"pad_scale")
+	ui.switch(r-Vector2(0,101),287,"Sound",2,not a.muted)
+	ui.switch(r-Vector2(0,36),287,"Camera shake",3,not a.calm)
+	ui.switch(r+Vector2(0,29),287,"Softer flashes",8,a.soft_light)
+	ui.switch(r+Vector2(0,94),287,"Hints & trail",9,a.hints)
+	if a.touch:
+		for j in 5:
+			var at=l+Vector2((j-2)*74.,99.)
+			ui.sprite("rim"+str(j),at,52.*a.pad_scale)
+			ui.sprite("glass"+str(j),at,41.*a.pad_scale)
+	else:ui.centered(l+Vector2(0,98),"Touch size affects the joystick and action buttons.",21,ui.PALE)
+	ui.button(p+Vector2(-126,195),232,"Back",0,"primary")
+	ui.button(p+Vector2(126,195),232,"Defaults",11)
+
+func guide():
+	var a=ui.a
+	var p=a.center
+	ui.plate(Rect2(p-Vector2(539,302),Vector2(1078,604)),NIGHT)
+	ui.sprite("crest",p-Vector2(0,299))
+	title(p-Vector2(0,241),"The Art of the Blade",31)
+	var l=p-Vector2(491,0)
+	for i in 5:
+		var q=l+Vector2(22,-149+i*80)
+		ui.sprite("rim"+str(i),q,72.)
+		ui.sprite("glass"+str(i),q,56.)
+		var key=["Hold sword","Swipe or tap the bird","Tap the violet shards","Tap the sun","Tap the bottle"][i] if a.touch else ["J or left click","Space or right click","K","L","Q"][i]
+		var add="   ·   %d energy"%int(a.COST[i]) if a.COST[i]>0 else ""
+		ui.centered(q+Vector2(53,-15),COMBAT[i][0]+"   ·   "+key+add,21,ui.GOLD,-1)
+		ui.centered(q+Vector2(53,14),COMBAT[i][1],21,ui.PEARL,-1)
+	var x=p.x+23
+	ui.draw_line(Vector2(x,p.y-183),Vector2(x,p.y+196),Color("634731"),1.)
+	for k in [-1,1]:ui.gem(Vector2(x,p.y+5+189*k),7.,ui.GOLD)
+	var entries=[
+		["Movement","Drag on the left. Reach farther to run." if a.touch else "WASD or arrows to run. Hold Shift to walk."],
+		["Blade","Cut through incoming shots to return them."],
+		["Guard","Break the teal gauge with critical hits and","counters. Exposed bosses take 27% extra damage."],
+		["Shards","Ruin Shards strengthen all your attacks."],
+		["Isles","Tap the map to mark a destination." if a.touch else "Press M to mark a destination on the map."]]
+	var y=p.y-166
+	for row in entries:
+		ui.centered(Vector2(x+35,y),row[0],22,ui.TEAL,-1)
+		for j in range(1,row.size()):
+			ui.centered(Vector2(x+35,y+j*25),row[j],21,ui.PEARL,-1)
+		y+=71+(row.size()-2)*26
+	ui.button(p+Vector2(0,249),270,"Back",0,"primary")
+
+func reset_dialog():
+	var p=ui.a.center
+	ui.plate(Rect2(p-Vector2(348,190),Vector2(696,380)),NIGHT)
+	title(p-Vector2(0,109),"Start anew?")
+	ui.centered(p-Vector2(0,18),"This replaces your checkpoint, blessings and companions.",23,ui.PEARL)
+	ui.centered(p+Vector2(0,18),"Your records and settings will stay.",21,ui.PALE)
+	ui.button(p+Vector2(-143,112),259,"Keep playing",0,"primary")
+	ui.button(p+Vector2(143,112),259,"Start anew",1,"danger")
+
+func paint():
+	match ui.a.panel:
+		"pause","victory","death","records":side()
+		"settings":settings()
+		"boon":choices()
+		"map":ui.chart.detail()
+		"help":guide()
+		"reset":reset_dialog()

@@ -40,6 +40,7 @@ var bounce_materials: Array[Color]=[]
 var bounce_radii: Array[float]=[]
 
 func bounce(at:Vector2,c:Color,radius:float,gain:float):
+	if soft_light:gain*=.46
 	if gain<.006:return
 	bounce_points.append(at)
 	bounce_materials.append(Color(c.r*gain,c.g*gain,c.b*gain,0.))

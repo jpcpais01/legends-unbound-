@@ -216,83 +216,8 @@ def lamp(x,y,r,c):
 
 
 def icon(index):
-    fresh(50,50)
-    warm=index<=1 or index==3
-    c0,c1,c2,c3=[('35111e','b81e11','ff8413','fff5ad'),('1e1015','8a4218','ffaf37','fff6c1'),
-        ('140c32','7027d0','dc84ff','ffffff'),('420d26','c91742','ff8137','fff5ac'),
-        ('160e28','7a1535','f12b39','ffa97d')][index]
-    poly([(0,0),(50,0),(50,50),(0,50)],DARK)
-    ellipse(25,25,24,24,c0)
-    lamp(25,25,17,c1)
-    for i in range(72):
-        x=rng.randint(0,49)
-        y=rng.randint(0,49)
-        if i%5:line([(x-6,y+6),(x,y)],(c0 if i%2 else '2b1322') if warm else '361859',.6)
-        else:ellipse(x,y,.55,.55,c2)
-    if index==0:
-        for i in range(6):
-            x=13+4*i
-            line([(x-19,54),(x+18,2)],c1,2.1)
-            line([(x-19,54),(x+18,2)],c2,.66)
-        p=[(14,32),(36,6),(47,3),(44,13),(19,37)]
-        poly(p,c2,DARK,3)
-        poly([p[0],p[1],p[2],(17,35)],c3)
-        line([p[2],(17,35)],'fff7ec',1.8)
-        line([(3,47),(19,31)],DARK,5)
-        line([(7,42),(16,33)],GOLD,3)
-        line([(6,26),(17,34),(24,45)],DARK,6)
-        line([(6,26),(17,34),(24,45)],GOLD,3.8)
-        line([(6,25),(17,33),(24,44)],HI,1)
-        diamond(16,34,4,5)
-    elif index==1:
-        for i in range(3):
-            off=-7+i*10
-            p=[(0,33+off),(24,18+off),(47,13+off),(11,27+off)]
-            poly(p,c2)
-            line([p[1],p[2]],c3,1.3)
-        for dx,c in [(-8,'833a1a'),(-4,'e79036'),(0,c3)]:
-            p=[(x+dx,y) for x,y in [(15,8),(42,19),(21,42),(27,27),(10,32),(26,20)]]
-            poly(p,c,DARK if not dx else c1,1.5)
-            if dx==0:line([p[0],p[1],p[2]],'fff6dd',2)
-    elif index==2:
-        for i in range(3):
-            x,y=[(17,3),(44,5),(48,31)][i]
-            u,v=(x-4,y-46)
-            z=hypot(u,v)
-            u/=z;v/=z
-            p=[(x,y),(x-u*15+v*5,y-v*15-u*5),(5,45),(x-u*15-v*5,y-v*15+u*5)]
-            poly(p,c2,c1,2)
-            poly([p[0],p[1],p[2]],c3)
-            line([p[0],p[2]],c3,1.5)
-            lamp(x,y,5,c1)
-    elif index==3:
-        for i in range(8):
-            t=tau*(i+.5)/8
-            x,y=25+21*cos(t),25+21*sin(t)
-            line([(25,25),(x,y)],c2,1.7)
-            ellipse(x,y,1.8,1.8,c3)
-        ellipse(25,25,16,16,c1,c2,2)
-        ellipse(25,25,12,12,c0,c3,.9)
-        def rays(n,c):
-            poly([(25+cos(tau*i/16)*(n if i%2==0 else .19*n),25+sin(tau*i/16)*(n if i%2==0 else .19*n)) for i in range(16)],c)
-        rays(24,c2);rays(19,c3)
-        lamp(25,25,7,'ffc347')
-    else:
-        p=[(18,9),(31,9),(31,15),(39,22),(40,34),(33,43),(17,43),(10,34),(11,22),(18,15)]
-        poly(p,'312047',DARK,5)
-        poly(p,'442037','a9dad1',1.8)
-        poly([(13,23),(26,25),(37,21),(37,33),(31,41),(17,40),(12,32)],'c00f29')
-        ellipse(25,32,10,7,c2)
-        line([(12,23),(24,25),(38,21)],c3,1.5)
-        line([(16,32),(16,25),(20,21)],'ffebd4',2)
-        line([(31,35),(35,30)],c3,1)
-        line([(24,5),(24,9)],'b06537',12)
-        line([(16,12),(33,12)],DARK,7)
-        line([(16,12),(33,12)],GOLD,4)
-        line([(17,11),(30,11)],HI)
-        line([(25,27),(25,38)],'ffefd0',3)
-        line([(20,32),(30,32)],'ffefd0',3)
-    return baked()
+    from emblems import painted
+    return painted(index).resize((50,50), Image.Resampling.LANCZOS)
 
 
 def chamber(j,full):
@@ -333,10 +258,6 @@ def atlas():
         at.alpha_composite(chamber(i,True),(94*i,276))
     at.alpha_composite(bg)
     fg=vines()
-    fresh()
-    for i,name in enumerate(['HEALTH','ENERGY']):
-        label(name,BARS[i]+103,49,14,'fff2d6')
-    fg.alpha_composite(baked())
     at.alpha_composite(fg,(0,H))
     for j in range(5):at.alpha_composite(icon(j),(202+j*50,276))
     fresh(450,60)
@@ -353,13 +274,6 @@ def atlas():
             for y in range(h):
                 a=.56+.47*sin((y+1)*pi/h)+.09*sin(x/31)+.03*cos(x/2)
                 at.putpixel((x,ty+y),tuple(min(255,round(k*a+[18,64,10,0,0,0,0,0,0,0,0,0,9,34][y])) for k in c)+(255,))
-    # The phone buttons use circular crops, independent of keyboard badges.
-    mask=Image.new("L",(50,50))
-    ImageDraw.Draw(mask).ellipse((0,0,49,49),255)
-    for j in range(5):
-        cut=at.crop((202+j*50,276,252+j*50,326))
-        cut.putalpha(ImageChops.multiply(cut.getchannel("A"),mask))
-        at.alpha_composite(cut,(536+54*j,367))
     return at
 
 

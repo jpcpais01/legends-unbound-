@@ -11,19 +11,33 @@ pal=[(0,0,0,0)]+[tuple(bytes.fromhex(c))+(255,) for c in colors]
 def v(p,x,y): return p[0]+x,p[1]+y
 def mix(p,q,t):return p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])
 ORIGIN=(160,216)
-def xy(p):return round(p[0]+ORIGIN[0]),round(p[1]+ORIGIN[1])
+# The gallery uses the same rig and a denser pen nib. It has its own
+# highlights and stitching, which would turn to noise at combat scale.
+DENSITY=1
+def xy(p):return round((p[0]+ORIGIN[0])*DENSITY),round((p[1]+ORIGIN[1])*DENSITY)
 def point(p,k): d.point(xy(p),k+1)
-def line(k,*ps,w=1):d.line([xy(p) for p in ps],k+1,w,joint='curve')
-def poly(k,*ps,b=None): d.polygon([xy(p) for p in ps],fill=k+1,outline=b+1 if b!=None else None)
+def line(k,*ps,w=1):
+    width=round(w*DENSITY)
+    if DENSITY>1 and w==1 and k not in (0,1,2,18):width=1
+    d.line([xy(p) for p in ps],k+1,max(1,width),joint='curve')
+def poly(k,*ps,b=None):
+    d.polygon([xy(p) for p in ps],fill=k+1,outline=b+1 if b!=None else None,
+              width=DENSITY if b in (0,1) else 1)
 def circ(p,r,k,b=None,ry=None):
     if ry==None:ry=r
     x,y=xy(p)
-    d.ellipse((x-r,y-ry,x+r,y+ry),k+1,outline=b+1 if b!=None else None)
+    r*=DENSITY
+    ry*=DENSITY
+    d.ellipse((x-r,y-ry,x+r,y+ry),k+1,outline=b+1 if b!=None else None,width=DENSITY)
 def jewel(p,r=3):
     x,y=p
     poly(10,(x,y-r),(x+r-1,y),(x,y+r),(x-r+1,y),b=0)
     line(12,v(p,-1,0),v(p,0,-r+1),v(p,1,0))
     point(p,27)
+    if DENSITY>1:
+        poly(25,v(p,0,-r*.55),v(p,r*.4,0),v(p,0,r*.5),v(p,-r*.4,0),b=1)
+        line(26,v(p,-r*.22,0),v(p,0,-.34*r),v(p,.22*r,0))
+        point(p,28)
 def clamp(t):return max(0,min(1,t))
 def smooth(t):
     t=clamp(t)
@@ -56,6 +70,13 @@ def limb(p,q,r=4):
     circ(q,4,8,0)
     line(11,v(q,-2,-1),v(q,1,-2),v(q,3,-1))
     line(9,v(q,-1,2),v(q,3,0))
+    if DENSITY>1:
+        # Knuckles follow the palm on the far, unarmed hand.
+        for u in (-2.4,-.5,1.3):
+            line(1,v(q,u,-.8),v(q,u+1,1.8))
+            point(v(q,u,-1.7),11)
+        line(6,v(q,-3,1),v(q,-1,3))
+        point(v(q,1,3),12)
 def shoe(p,angle,c,s):
     toe=frame(p,angle*c)
     def f(x,y):return toe(x*(.41+.59*abs(c))*(-1 if c<0 else 1),y+max(0,x)*s*.35)
@@ -192,6 +213,21 @@ def hood(p,a,tilt,focus):
     line(26,f(-11,8),f(-6,11))
     line(22,f(2,13),f(9,11))
     jewel(f(round(-8*c),8))
+    if DENSITY>1:
+        # A pearl seam along the fold, and punched holes in the cheek iron.
+        for j in range(5):
+            point(f(-6+j*2.7,11.3+1.6*sin(pi*j/4)),26 if j%2 else 23)
+        if s>-.64:
+            for j in [-1,1]:
+                line(15,g(3*j,6),g(1.7*j,8))
+                line(35,g(3*j,5),g(1.3*j,7))
+                point(g(5.5*j,4.6),17)
+        line(6,f(1,-11.9),f(5,-11),f(8,-9))
+        for x in range(-4,7,2):point(f(x,-10.25+.076*x*x),5)
+        if abs(c)>.34:
+            for j in range(3):
+                line(9,v(b,-7*bias,-5+j*1.5),v(b,-4*bias,-3+j*1.3))
+                point(v(b,-7*bias,-5+j*1.5),12)
 
 
 def steel(p,q,roll,lit):
@@ -218,6 +254,13 @@ def steel(p,q,roll,lit):
         line(4,b(20,0),b(mid,0))
         line(23 if not lit else 17,b(24,-.26),b(mid,-.24))
         for z in [22,26,30]:point(b(z,-.18),28)
+        if DENSITY>1:
+            for n in range(3):
+                x=20+n*6
+                line(24,b(x,.0),b(x+2,-.26),b(x+5,.0),b(x+2,.26),b(x,.0))
+                point(b(x+2,.0),28)
+            line(17,b(38,.17),b(l-13,.07))
+            line(4,b(25,.69),b(l-8,.41))
     for j in (-1,1):
         m=(.46+.54*k)*j
         poly(11,f(4,0),f(3,6*m),f(6,10*m),f(15,13*m),f(11,8*m),f(18,6*m),f(12,2*m),b=0)
@@ -339,6 +382,12 @@ def coattails(hip,c,s,wind,beat,twist,run,front):
         line(12,v(u,1,-1),v(t,0,-2),v(q,-1,-1))
         line(4,f(0,0),f(dx*.6+3,dy*.56))
         point(v(t,0,-2),13)
+        if DENSITY>1:
+            line(18,f(-width+1,1),v(u,2,-1),v(t,0,-5),v(q,-1,-1))
+            for j in range(4):
+                point(v(mix(u,t,(j+.5)/4),0,-3),6)
+            jewel(f(dx*.78,dy*.73),3)
+            line(21,f(dx*.26,dy*.3),f(dx*.71,dy*.64))
 
 
 def pauldron(p,j,bearing,angle):
@@ -353,11 +402,19 @@ def pauldron(p,j,bearing,angle):
     if j==1:
         jewel(f(-2,-1),4)
         point(f(-3,-2),13)
+    if DENSITY>1:
+        for i in (-1,1):
+            line(15,f(i*5,-3),f(i*7,1),f(0,5))
+            point(f(i*6,1),12)
+            line(9,f(i*4,4.8),f(1,7))
+        line(7,f(-6,-3),f(-5,-4),f(-2,-5))
+        line(15,f(-6,2),f(-4,3))
+        if j==-1:line(13,f(-3,-2),f(0,1),f(3,-2))
 
 
 def paint(angle,state,phase):
     global im,d
-    im=Image.new("P",(320,352),0)
+    im=Image.new("P",(320*DENSITY,352*DENSITY),0)
     d=ImageDraw.Draw(im)
     # This inverse projection keeps the ray at contact parallel to the
     # requested screen heading, including the oblique compass positions.
@@ -474,6 +531,12 @@ def paint(angle,state,phase):
                     step+=12*wind-4*lunge
                     lateral-=4*wind
                     height=4.*wind
+        if not travel and not dash:
+            # At the two narrow three-quarter views an exact profile hides
+            # one boot under the other. Open the stance through the hips.
+            crouch=max(0.,1.-abs(12*c-9.5*s)/5.5)*(1.-.72*lunge)
+            step-=j*7.1*crouch
+            lateral+=j*3.55*crouch
         foot=proj(step,lateral,height)
         knee=joint(base,(step,lateral,height+6),(1,.19*j,.06),22.65)
         k=proj(*knee)
@@ -529,6 +592,10 @@ def paint(angle,state,phase):
         line(15,v(k,-3,-1),v(k,2,-3),v(k,4,0))
         line(16,v(k,1,-3),v(k,3,-2))
         point(v(k,3,1),11)
+        if DENSITY>1:
+            line(15,v(k,-4,-1),v(k,-3,2),v(k,0,4),v(k,3,2))
+            line(10,v(k,-3,1),v(k,-1,2),v(k,2,1))
+            point(v(k,-1,0),12)
     for a0 in arms:
         if a0[-1]<0:arm(*a0)
     coattails(hip,c,s,stream,beat,twist,run,True)

@@ -1,0 +1,244 @@
+"""Fittings for the map cabinet, pause screen and touch HUD.
+Frames have straight middles so they retain one-pixel relief at any length.
+"""
+import json
+from pathlib import Path
+from math import hypot, sin, cos, pi, tau
+from random import Random
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+from emblems import painted
+from hud import fresh, baked, ring, diamond, tendril, line, poly, ellipse, bevel
+from hud import GILT, STEEL, PATINA, WINE, HI, DARK, GOLD
+
+ART=Path(__file__).resolve().parents[1]/'art'
+parts={}
+SHALE=['090b13','101824','283441','636766','c8c0a3']
+AMBER=['130b12','402526','965239','d68f56','ffe1a3']
+MINT=['050a16','0a3443','157d81','7bdcae','cdfff1']
+FIRES=['190a23','621a39','cd3759','e8964a','fffacd']
+MOON=['0d091f','311946','7734ac','ea94f5','fff6ff']
+PALE=['15111e','3a3341','765c55','be9e72','fff2cb']
+
+
+def stash(key,img=None):
+    if img is None:img=baked()
+    parts[key]=img.convert('RGBA')
+
+
+def curve(x,y,w,h,top,bot):
+    for line_i in range(h):
+        c=tuple(round((a*(h-line_i)+b*line_i)/h) for a,b in zip(bytes.fromhex(top),bytes.fromhex(bot)))
+        line([(x,y+line_i),(x+w,y+line_i)],c,1.2)
+
+
+def diamond_glass(x,y,r,theme):
+    diamond(x,y,r*.93,r*1.25,GILT)
+    diamond(x,y,r*.65,r*.82,theme)
+    ellipse(x-.23*r,y-.26*r,.83,.85,theme[4])
+
+
+def panel(key,trim,shade,center=False):
+    # A thin repoussé metal frame. 36 px corners and one flat central span.
+    fresh(100,100)
+    for k,c in enumerate([DARK,'12121e',trim[2],trim[1],DARK,trim[1],shade[2],DARK]):
+        h=10-k*.65
+        v=99-k
+        p=[(k,k+h),(k+h,k),(v-h,k),(v,k+h),(v,v-h),(v-h,v),(k+h,v),(k,v-h)]
+        if center and k==7:poly(p,shade[0])
+        else:line([*p,p[0]],c,1.3)
+        if k==2:line(p[:3],trim[4],.89)
+        if k==6:line(p[4:7],trim[3],.89)
+    for sx in (-1,1):
+        for sy in (-1,1):
+            def at(x,y):return (x if sx>0 else 99-x,y if sy>0 else 99-y)
+            def path(v):return [at(*p) for p in v]
+            poly(path([(2,25),(2,10),(10,2),(25,2),(10,10)]),trim[1],DARK,1.7)
+            line(path([(2,25),(2,10),(10,2),(25,2)]),trim[4 if sy>0 else 3],1.)
+            line(path([(18,3),(7,7),(4,18)]),trim[2],1.2)
+            line(path([(8,31),(8,18),(18,8),(31,8)]),trim[2],.83)
+            for x,y in [(15,5),(5,15),(29,3),(3,29)]:ellipse(*at(x,y),1.2,1.2,trim[4],DARK,.5)
+            diamond_glass(*at(10,10),4,shade)
+    stash(key)
+
+
+def button(key,theme,left,right):
+    fresh(86,58)
+    bevel(1,1,83,55,13,theme)
+    p=[(5,14),(14,5),(71,5),(80,14),(80,43),(71,52),(14,52),(5,43)]
+    poly(p,left,theme[3],.83)
+    curve(12,6,61,46,left,right)
+    for s in (-1,1):
+        def flip(path):return [(x if s<0 else 85-x,y) for x,y in path]
+        poly(flip([(5,13),(14,5),(15,5),(15,51),(14,51),(5,43)]),left)
+        line(flip([(3,29),(12,10),(20,6),(26,6)]),theme[3],.65)
+        line(flip([(3,29),(12,46),(20,50),(26,50)]),theme[2],.77)
+        x=14 if s<0 else 71
+        diamond_glass(x,28,5,theme)
+        line([(x,13),(x,19)],theme[2],1.)
+        line([(x,37),(x,43)],theme[2],1.)
+    line([(14,5),(71,5)],theme[3],1)
+    line([(14,52),(71,52)],theme[2],1)
+    stash(key)
+
+
+def shell(name,theme,marked=False):
+    # Antique rings carry legibility, not a row of unrelated neon halos.
+    fresh(152,152)
+    for r,c in [(70,DARK),(67,SHALE[3]),(66,SHALE[1]),(63,'574040'),(62,'ad7d49'),(61,DARK),(59,theme[1])]:
+        ellipse(76,76,r,r,c)
+    for j in range(56):
+        t=tau*j/56
+        def at(r,dt=0):return 76+cos(t+dt)*r,76+sin(t+dt)*r
+        if j%7==0:
+            ellipse(*at(65),1.64,1.64,GOLD,DARK,.62)
+        elif j%2==0:
+            line([at(64),at(66)],STEEL[3],.92)
+        if (j>28 and j<45) or (j>5 and j<15):
+            line([at(62),at(62,.127)],GILT[4],1.25)
+            line([at(67),at(67,.127)],STEEL[4],1.2)
+    for sign in (-1,1):
+        if marked:
+            def at(p):return [(76+sign*(x-76),76+sign*(y-76)) for x,y in p]
+            q=[(8,76),(17,42),(26,31),(37,23),(51,18),(44,25),(41,30),(25,39)]
+            poly(at(q),PATINA[2],DARK,3)
+            line(at(q[:5]),GILT[4],1.6)
+            tendril(at([(17,60),(20,34),(46,17),(14,38)]),3.7,STEEL)
+            line(at(q[4:]),PATINA[3],1.5)
+            diamond_glass(*at([(28,30)])[0],5,theme)
+        xx,yy=76,76+65*sign
+        line([(xx-15,yy-sign),(xx-6,yy+sign*3),(xx+6,yy+sign*3),(xx+15,yy-sign)],GILT[3],1.7)
+        diamond_glass(xx,yy,7,theme)
+    stash(name)
+
+
+def embellish():
+    # Held to the outside edge of a framed plate. Kept off the lettering.
+    fresh(158,63)
+    for s in (-1,1):
+        def f(p):return [(79+s*(x-79),y) for x,y in p]
+        for c,r in [(DARK,5),(STEEL[3],2),(GOLD,.75)]:
+            line(f([(79,31),(3,31)]),c,r)
+        poly(f([(80,47),(70,36),(60,35),(53,30),(66,27),(72,20),(79,16)]),DARK,STEEL[2],2)
+        poly(f([(78,38),(53,32),(39,25),(54,26),(64,19),(75,26)]),PATINA[1],DARK,2)
+        tendril(f([(71,34),(46,43),(27,9),(20,28),(19,35),(29,32),(26,29)]),3.7,PATINA)
+        tendril(f([(69,27),(48,8),(38,27),(49,28),(59,29),(54,20),(52,23)]),3.3,GILT)
+        poly(f([(78,47),(64,36),(56,35),(69,34),(77,24)]),GILT[2],DARK)
+        for x,y in [(39,29),(12,31)]:
+            diamond(*f([(x,y)])[0],3.1,4.7,GILT)
+    diamond(79,30,16,24,STEEL)
+    diamond(79,30,12,19,GILT)
+    diamond(79,30,8.5,14.,MINT)
+    stash('crest')
+    fresh(148,27)
+    for s in (-1,1):
+        for j,c in [(0,'634139'),(1,'ac8553')]:
+            line([(74,12+j),(74+s*70,12+j)],c,.93)
+        line([(74,18),(74+s*8,15),(74+s*19,12),(74+s*37,12)],'af7b4f',1.)
+        for x in (11,29):diamond(74+x*s,12,3,4,GILT)
+    diamond_glass(74,12,7,MINT)
+    stash('ornament')
+
+
+def health():
+    fresh(360,124)
+    for x,y,z in [(92,43,229),(92,66,199),(92,89,159)]:
+        h=8 if y==89 else 19
+        box=[(x,y),(x+z-5,y),(x+z+3,y+h*.5),(x+z-5,y+h),(x,y+h)]
+        poly(box,'180f22',DARK,8)
+        line(box,GILT[2],3)
+        line(box[:3],PALE[4],1.)
+        line(box[2:],PATINA[3],1.)
+        diamond_glass(x+z+2,y+h*.5,5,GILT)
+    # Reserve the lower arc for a readable level medallion.
+    ring(66,57,44)
+    ellipse(66,57,44,44,'190e25')
+    stash('health')
+    fresh(139,122)
+    tendril([(46,101),(12,90),(4,31),(29,23),(46,16),(40,35),(35,28)],5.4,PATINA)
+    tendril([(57,107),(15,95),(7,46),(21,54),(27,59),(13,72),(19,76)],4,WINE)
+    tendril([(31,76),(2,72),(8,102),(18,89)],4.,STEEL)
+    tendril([(22,54),(21,39),(62,8),(38,10),(23,11),(36,20),(33,16)],4.4,PATINA)
+    tendril([(61,102),(31,103),(31,71),(40,79),(45,83),(33,93),(28,84)],3.8,STEEL)
+    tendril([(70,101),(99,111),(102,88),(91,96)],3.,PATINA)
+    for x,y in [(32,25),(39,92),(15,58),(112,83)]:
+        diamond_glass(x,y,4.5,WINE)
+    diamond(67,100,17,17,STEEL)
+    diamond(67,100,14,14,GILT)
+    diamond(67,100,13,13,SHALE)
+    ellipse(67,100,10.5,10.5,'100c19')
+    stash('briar')
+
+
+def leader():
+    fresh(422,50)
+    for y,h,ty in [(11,14,STEEL),(29,6,PATINA)]:
+        bevel(28,y-4,365,h+8,7,ty)
+        poly([(32,y),(388,y),(388,y+h),(32,y+h)],'200f1c' if y==11 else '0e1120')
+    for s in (-1,1):
+        def q(p):return [(211+s*(x-211),y) for x,y in p]
+        poly(q([(37,9),(28,6),(24,17),(10,21),(37,35),(50,34),(41,30)]),'443d39',DARK,3.)
+        line(q([(37,9),(28,6),(24,17),(10,21)]),GOLD,1.4)
+        line(q([(12,21),(37,34),(48,34)]),GILT[3],1.2)
+        line(q([(14,20),(28,26),(43,27)]),PALE[4],.9)
+        tendril(q([(28,22),(11,6),(20,4),(24,8),(28,13),(12,19),(6,12)]),3.,GILT)
+        for x,y,r in [(28,19,8),(11,19,3.8),(42,35,3.6)]:
+            diamond_glass(*q([(x,y)])[0],r,WINE)
+    stash('boss')
+    fresh(74,74)
+    ellipse(37,37,33,33,DARK)
+    for rad,c,th in [(31,STEEL[3],2.),(29,SHALE[2],3.),(26,GILT[3],1.),(24,SHALE[2],1.)]:
+        ellipse(37,37,rad,rad,None,c,th)
+    for i in [0,1]:
+        x=30+i*14
+        poly([(x-2,24),(x+3,24),(x+3,50),(x-2,50)],GOLD,DARK,1.)
+        line([(x-2,50),(x-2,24),(x+2,24)],HI,1.7)
+    for s in [-1,1]:diamond(37,37+s*29,3.6,4.1,GILT)
+    stash("pause")
+
+
+def make():
+    panel('edge',PALE,SHALE)
+    panel('gilt',GILT,MINT)
+    panel('folio',GILT,STEEL,True)
+    button('button',STEEL,'282239','150f22')
+    button('primary',GILT,'452737','241424')
+    button('focus',MINT,'114046','111836')
+    button('danger',WINE,'48132a','240f25')
+    for i,t in enumerate((GILT,AMBER,MOON,FIRES,WINE)):
+        shell('rim'+str(i),t,i==0)
+    for i in range(8):
+        emblem=painted(i)
+        size=emblem.size[0]
+        mask=Image.new("L",(size,size))
+        ImageDraw.Draw(mask).ellipse((0,0,size-1,size-1),255)
+        emblem.putalpha(mask)
+        stash('glass'+str(i),emblem)
+    embellish()
+    health()
+    leader()
+    pack()
+
+
+def pack():
+    img=Image.new('RGBA',(1024,2048))
+    boxes={}
+    x=y=2
+    height=0
+    for name,p in sorted(parts.items(),key=lambda z:-z[1].height):
+        if x+p.width+2>img.width:
+            x=2
+            y+=height+4
+            height=0
+        assert y+p.height+2<img.height
+        img.paste(p,(x,y))
+        boxes[name]=[x,y,p.width,p.height]
+        x+=p.width+4
+        height=max(height,p.height)
+    img.crop((0,0,img.width,y+height+2)).save(ART/'panels.png',optimize=True)
+    (ART/'panels.json').write_text(json.dumps(boxes,indent=1))
+
+
+if __name__=='__main__':
+    make()

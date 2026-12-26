@@ -96,6 +96,7 @@ var checkpoint=0
 var notice=""
 var message_time=0.
 var panel=""
+var map_parent=""
 var loot_count=0
 var ascension=0
 var rescued=[false,false,false]
@@ -104,6 +105,7 @@ var survivors={}
 var feats={"steps":0,"returns":0,"breaks":0,"flasks":0,"damage":0,"darts":0}
 var records={"wins":0,"ascent":0,"fastest":.0,"rescued":0,"full":0}
 var companions=preload("res://guides.gd").new(self)
+var navigator=preload("res://navigation.gd").new(self)
 var journal=preload("res://journal.gd").new(self)
 var muted=false
 var music_level=1.
@@ -165,12 +167,12 @@ func move(p,v):
 	return candidate
 
 func sound(key,vol=-4.,pitch=1.):
-	if muted or not sounds.has(key): return
+	if muted or effects_level<=.0 or not sounds.has(key): return
 	for player in voices:
 		if player.playing: continue
 		player.stream=sounds[key]
 		player.pitch_scale=pitch
-		player.volume_db=vol
+		player.volume_db=vol+linear_to_db(effects_level)
 		player.play()
 		return
 
@@ -187,9 +189,12 @@ func setup_audio():
 	if sounds.has("theme"):
 		music.stream=sounds.theme
 		music.stream.loop=true
-		music.volume_db=-7
 		music.play()
+	apply_audio()
+
+func apply_audio():
 	AudioServer.set_bus_mute(0,muted)
+	music.volume_db=-7.+linear_to_db(maxf(.00001,music_level))
 
 func prepare():
 	touch=OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
@@ -203,6 +208,7 @@ func prepare():
 		floors.append(Rect2(pos-Vector2.ONE*v.z,Vector2.ONE*2.*v.z).grow(-25))
 	for path in ROADS: floors.append(path.grow(-21))
 	for area in WORLD.TERRACES: floors.append(area.grow(-26))
+	navigator.prepare()
 	var complete=journal.load_file()
 	setup_audio()
 	restart()
@@ -225,7 +231,9 @@ func retry():
 
 func restart():
 	reset_input()
+	navigator.reset()
 	panel=""
+	map_parent=""
 	started=false
 	swing=-1.
 	cast=0
@@ -770,16 +778,7 @@ func quest():
 	if not cleared[3]: return "Clear the Crossing"
 	if not cleared[4]: return "Slay the Hollow King"
 	return "Enter the starlit arch"
-func goal():
-	if not cleared[0]: return 0
-	if region==5: return 0
-	if region==4: return 4
-	if region in [1,2]: return 3 if cleared[region] else region
-	if not cleared[1] and not cleared[2]: return 2 if hero.x>0 else 1
-	if not cleared[1]: return 1
-	if not cleared[2]: return 2
-	if region==0: return 1 if hero.x<0 else 2
-	return 3 if not cleared[3] else 4
+func goal():return navigator.step()
 func win():
 	if panel=="victory": return
 	set_panel("victory")
@@ -819,6 +818,7 @@ func play_tick(dt):
 		if panel!="":return
 		arena.missiles(dt)
 		if hero_hp>0: pickup(dt)
+		navigator.check()
 	camera=camera.lerp(hero+velocity.limit_length(255.)*.075+Vector2(0,-26),1.-exp(-dt*12.))
 
 func reset_input():
@@ -832,31 +832,58 @@ func reset_input():
 	active_mouse=false
 func set_panel(name):
 	reset_input()
+	if name=="map":map_parent="pause" if panel=="pause" else ""
 	panel=name
+	if overlay:overlay.panel_changed()
+	if name=="map":navigator.selected=navigator.pin if navigator.pin!=-1 else navigator.start()
 	click_lock=.11
 func toggle():
-	if panel=="": set_panel("pause")
-	elif panel in ["pause","help","map"]: set_panel("")
+	match panel:
+		"":set_panel("pause")
+		"pause":set_panel("")
+		"settings","records","help","reset":set_panel("pause")
+		"map":set_panel(map_parent)
+
 func choose(index):
 	match panel:
-		"pause":
+		"pause","settings":
 			match index:
-				0: set_panel("")
+				0: toggle()
 				1: set_panel("help")
-				2:
-					muted=not muted
-					AudioServer.set_bus_mute(0,muted)
+				2: muted=not muted
 				3: calm=not calm
 				4: set_panel("reset")
-			if index in [2,3]: save_settings()
+				5: set_panel("map")
+				6: set_panel("records")
+				7: set_panel("settings")
+				8: soft_light=not soft_light
+				9: hints=not hints
+				11:
+					muted=false
+					calm=false
+					hints=true
+					soft_light=false
+					music_level=1.
+					effects_level=1.
+					pad_scale=1.
+			if index in [2,3,8,9,11]:
+				apply_audio()
+				save_settings()
 		"reset":
-			if index==0: set_panel("pause")
-			else: fresh(false)
-		"help","map": set_panel("")
+			if index==0:set_panel("pause")
+			else:fresh(false)
+		"help","records":set_panel("pause")
+		"map":
+			if index in range(40,49):navigator.selected=index-40
+			elif index==10:
+				var chosen=navigator.selected
+				navigator.track(chosen if chosen!=navigator.pin and chosen!=navigator.nearest() else -1)
+				set_panel("")
+			else:toggle()
 		"death": retry()
 		"victory": fresh(index==0)
 		"boon":
-			if index>2: return
+			if index<0 or index>2: return
 			skills[index]+=1
 			set_panel("")
 			sound("level")
@@ -885,5 +912,6 @@ func fresh(harder):
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if overlay:overlay.cancel_gestures()
 		if started and panel=="" and ready_to_save: set_panel("pause")
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and ready_to_save: toggle()

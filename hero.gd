@@ -19,8 +19,8 @@ const LINK = 9
 const STRIDE = BLEND + CARRY*4 + LINK*2
 const CONTACT = .38
 const SEGMENTS = 24
-var book=preload("res://poses.gd").new(ATLAS,"res://art/hero.json")
-var frames: Array = book.keys
+var book
+var frames:Array
 var tail=PackedVector2Array()
 var texcoords=PackedVector2Array()
 var silk_indices=PackedInt32Array()
@@ -33,7 +33,9 @@ var bearing:=0.
 var flutter:=0.
 var initialized:=false
 
-func _init():
+func _init(source=null):
+	book=source if source!=null else preload("res://poses.gd").new(ATLAS,"res://art/hero.json")
+	frames=book.keys
 	tail.resize(SEGMENTS+1)
 	ribbon.resize(2*(SEGMENTS+1))
 	hues.resize(2*(SEGMENTS+1))
