@@ -106,21 +106,24 @@ func foe_bars():
 		if center_pt.y>hero.y-125 and center_pt.y<hero.y+10:room*=smoothstep(36.,76.,near)
 		if room<=.02:continue
 		for other in enemies:
-			if other==m or other.hp<=0. or other.room!=m.room:continue
+			if is_same(other,m) or other.hp<=0. or other.room!=m.room:continue
 			var across=absf(center_pt.x-other.p.x)
 			if across>70.:continue
 			var y=other.p.y-center_pt.y
 			if y<19. or y>(143. if other.boss else 105.):continue
 			room*=.3+.7*smoothstep(22.,69.,across)
-		var p=(center_pt-Vector2(28,4)).round()
-		draw_rect(Rect2(p,Vector2(56,9)),Color("100c19",room))
-		draw_rect(Rect2(p,Vector2(56,9)),Color("88735c",room*.83),false)
+		var variant="foe_watch" if m.get("buckler",false) else "foe_split" if m.broken>.0 else "foe_life"
+		var pos=center_pt.round()
+		var tint=Color(1.,1.,1.,room)
+		draw_texture_rect_region(overlay.PANELS,Rect2(pos-Vector2(34,8),Vector2(68,16)),overlay.frames[variant],tint)
 		var hp=clampf(m.hp/m.max,.0,1.)
 		var w=maxi(1,roundi(52.*hp))
 		var tail=roundi(52.*m.get("previous",hp))
-		if tail>w:draw_rect(Rect2(p+Vector2(w+2,2),Vector2(tail-w,5)),Color("f7ae6d",room*.83))
-		draw_rect(Rect2(p+Vector2(2,2),Vector2(w,5)),Color("a82a39",room))
-		draw_line(p+Vector2(2,2),p+Vector2(w+2,2),Color("ff7c68",room))
+		var bed=pos-Vector2(26.,3.)
+		if tail>w:draw_rect(Rect2(bed+Vector2(w,0),Vector2(tail-w,6)),Color("f7ae6d",room*.83))
+		var span=Vector2(w,6)
+		draw_texture_rect_region(overlay.PANELS,Rect2(bed,span),Rect2(overlay.frames.foe_blood.position,span),tint)
+
 
 func _draw():
 	if not overlay: return
@@ -223,9 +226,9 @@ func _draw():
 	renown.orbit()
 	energy_view(hero_pose)
 	if threshold.age<.0:finish_ribbon()
-	foe_bars()
 	for f in effects:
 		if f.type not in ["text","ring","echo","wake","fall","regrowth","scorch","rift","thorn","pillar","nova"]:effect(f)
+	foe_bars()
 	var ready=false
 	for f in effects:
 		if f.type!="text":continue

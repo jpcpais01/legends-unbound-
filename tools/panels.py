@@ -239,6 +239,50 @@ def health():
     stash('briar')
 
 
+def vitals():
+    # A quiet, eleven-pixel inlay over the rank and file. Broken
+    # terminals read even when the scenery is throwing the same hue.
+    ink='#0b0815'
+    for mode,name in enumerate(('life','watch','split')):
+        im=Image.new("RGBA",(68,16))
+        d=ImageDraw.Draw(im)
+        d.rectangle((6,2,61,13),(9,6,16,182))
+        d.rectangle((5,3,62,12),ink)
+        d.line([(6,4),(61,4)],'#6a5751' if mode!=1 else '#438197')
+        d.line([(8,4),(28,4)],'#b9976e' if mode!=1 else '#a7e8f1')
+        d.line([(54,4),(58,4)],'#978465')
+        d.line([(6,11),(61,11)],'#453239')
+        d.rectangle((8,5,59,10),'#27141f')
+        for side in (-1,1):
+            def q(x,y):return (x if side<0 else 67-x,y)
+            d.polygon([q(1,7),q(7,1),q(7,14)],ink)
+            d.line([q(3,7),q(6,4),q(6,11),q(4,9)],'#96775b')
+            d.line([q(3,7),q(5,5)],'#f5cd91')
+            d.point(q(5,8),'#d78d69')
+            if mode==1:
+                d.polygon([q(0,7),q(5,0),q(9,7),q(5,15)],ink)
+                d.polygon([q(1,7),q(5,2),q(8,7),q(5,13)],'#317794')
+                d.line([q(1,7),q(5,2),q(8,7)],'#92e2ee')
+                d.line([q(5,4),q(5,10)],'#80caff',2)
+                d.line([q(2,7),q(7,7)],'#a9fafd')
+                d.line([q(5,5),q(5,8)],'#f2ffea')
+            if mode==2:
+                d.line([q(4,7),q(7,3)],'#d6fff1')
+                d.line([q(3,9),q(6,12)],'#32ccdc')
+                d.line([q(2,5),q(5,2)],'#77dcff')
+        stash('foe_'+name,im)
+    im=Image.new('RGBA',(52,6))
+    d=ImageDraw.Draw(im)
+    for y,c in enumerate(('6a132e','eb7566','ce323b','b42231','95172d','6b1229')):
+        d.line([(0,y),(51,y)],'#'+c)
+    d.line([(1,1),(13,1)],'#ff9d72')
+    d.line([(0,2),(4,2)],'#df514b')
+    d.line([(38,1),(42,1)],'#ff906f')
+    d.line([(46,1),(51,1)],'#de5c52')
+    stash('foe_blood',im)
+
+
+
 def leader():
     fresh(422,50)
     for y,h,ty in [(11,14,STEEL),(29,6,PATINA)]:
@@ -316,6 +360,7 @@ def make():
     embellish()
     health()
     leader()
+    vitals()
     medals()
     pack()
 
