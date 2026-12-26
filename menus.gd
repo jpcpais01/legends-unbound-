@@ -16,7 +16,7 @@ const BOON_TEXT=[
 ]
 const COMBAT=[
 	["Starcut","Hold for three cuts. The last is critical."],
-	["Veil Step","Dash through a hit to charge a counter."],
+	["Veil Step","Dodge a hit, then strike to leap back in."],
 	["Shard Fan","Fire five shards from the sword point."],
 	["Sunburst","Slam the ground to release a wave of fire."],
 	["Crimson Flask","Recover up to 48% of your health."]

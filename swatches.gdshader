@@ -6,6 +6,7 @@ render_mode unshaded;
 uniform sampler2D swatches : source_color, filter_nearest, repeat_disable;
 uniform vec2 first_page;
 uniform vec2 second_page;
+uniform vec2 third_page;
 uniform vec2 relief_page;
 uniform vec4 view_span;
 uniform vec4 lantern;
@@ -23,7 +24,8 @@ bool matches_page(vec2 texel, vec2 extent) {
 
 void vertex() {
 	lookup = float(matches_page(TEXTURE_PIXEL_SIZE, first_page) ||
-				   matches_page(TEXTURE_PIXEL_SIZE, second_page));
+				   matches_page(TEXTURE_PIXEL_SIZE, second_page) ||
+				   matches_page(TEXTURE_PIXEL_SIZE, third_page));
 	if (matches_page(TEXTURE_PIXEL_SIZE, relief_page)) { lookup = 2.0; }
 	tint = COLOR;
 }

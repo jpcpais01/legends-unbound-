@@ -354,7 +354,15 @@ ATTACK=[
   (.268,5,35,54,2.46,.06,1.23,-4),(.316,26,26,40,1.42,.022,.42,3),
   (.38,46,2,39,0,0,-.76,14),(.446,26,-26,39,-1.54,-.012,-1.61,15),
   (.53,-8,-26,49,-2.72,.24,-2.09,12),(.64,0,-22,59,-2.75,.72,-1.83,9),
-  (.76,16,-14,57,-1.72,.92,-1.12,6),(.88,24,7,49,-.1,.69,-.38,2),(1,*READY)]
+  (.76,16,-14,57,-1.72,.92,-1.12,6),(.88,24,7,49,-.1,.69,-.38,2),(1,*READY)],
+ # Reversal. Turn back into the strike from the left hip. The point
+ # passes through deck level, chest height, then over the right shoulder.
+ [(0,*READY),(.08,19,3,44,-.16,.02,-.64,-3),(.172,3,-14,34,-1.72,-.36,-1.48,-6),
+  (.217,1,-17,30,-2.16,-.37,-1.61,-6),(.27,12,-19,29,-1.69,-.35,-1.42,-3),
+  (.327,37,-12,32,-.79,-.32,-1.06,9),(.38,49,2,43,.0,.01,-.72,16),
+  (.428,39,19,59,.62,.44,-.25,18),(.488,32,25,73,1.23,.79,.22,14),
+  (.565,26,22,82,1.46,1.23,.46,9),(.657,19,23,71,1.58,1.1,.54,6),
+  (.772,9,23,56,1.99,.23,.53,4),(.895,20,20,41,.79,.07,-.04,1),(1,*READY)]
 ]
 FAN=[
  (0,*READY),(.16,2,23,53,1.34,.83,.62,-6),(.235,8,24,56,1.14,.97,.56,-6),
@@ -378,7 +386,7 @@ DODGE=[
 
 
 def stroke(n,t):
-    """Body choreography of the three strikes. The two hand positions,
+    """Body choreography of the chain and the reversal. The two hand positions,
     torso coil, weight transfer and support-foot pivot change together.
     t is shared with the collision sweep and the trail at export time.
     """
@@ -420,7 +428,7 @@ def stroke(n,t):
         elbow=48+12*wind+3*load
         twist=.31*heave
         head=-.19*heave+.1*load
-    else:
+    elif n==2:
         # Coil into a deep, two-handed finishing cut. Unweight the
         # back heel and turn through the strike before coming upright.
         fall=.47*wind+.76*pulse(t,.22,.43,.915)
@@ -436,6 +444,26 @@ def stroke(n,t):
         twist=-.29*strike
         head=.17*wind+.04*load
         brace=smooth((t-.01)/.135)*(1.-smooth((t-.42)/.24))
+    else:
+        # Keep low until just before contact, extend the back ankle and
+        # let the left hand open behind as the right follows the blade.
+        wind=pulse(t,.0,.225,.47)
+        load=pulse(t,.24,.393,.805)
+        fall=.81*wind+.22*load-.585*pulse(t,.409,.564,.888)
+        pitch=.79*pulse(t,.23,.438,.89)
+        step=42.
+        plant=smooth((t-.155)/.225)*(1.-smooth((t-.593)/.407))
+        landing=12*toe+7*leave
+        off=6*wind+9*pulse(t,.31,.544,.75)
+        height=4*wind+13*pulse(t,.27,.437,.632)
+        hip=-.49*wind+.47*pulse(t,.33,.51,.89)
+        free=6.7+16*wind-34*pulse(t,.27,.451,.934)
+        out=-16-4.*wind-12.*load
+        elbow=48+4*wind-9*load+9*pulse(t,.44,.667,.89)
+        twist=-.48*wind+.52*pulse(t,.38,.547,.892)
+        head=.14*wind-.21*pulse(t,.29,.546,.854)
+        sling=wind*.51+pulse(t,.24,.462,1.)
+        brace=smooth((t-.046)/.088)*(1.-smooth((t-.27)/.12))
     # Keep every component in the hand-off. Re-evaluating the stance
     # on the following stroke causes a visible one-frame foot switch.
     return (*ease_keys(ATTACK[n],t),wind,load,sling,fall,pitch,step,plant,
@@ -854,7 +882,7 @@ def rgba(image):
     return image.convert('RGBA')
 # Store only the visible strips. The scarf is a separate strip of sky attached
 # to the collar at runtime. It can keep its own momentum across animation cuts.
-STATES=[('idle',24),('walk',28),('run',28),(0,26),(1,26),(2,26),('dash',12),('fan',16),('nova',26)]+[('carry'+str(i),14) for i in range(1,5)]+[('link0',9),('link1',9),('recoil',9)]
+STATES=[('idle',24),('walk',28),('run',28),(0,26),(1,26),(2,26),(3,26),('dash',12),('fan',16),('nova',26)]+[('carry'+str(i),14) for i in range(1,5)]+[('link0',9),('link1',9),('recoil',9)]
 
 def atlas():
     import json

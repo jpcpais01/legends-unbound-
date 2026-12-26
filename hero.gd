@@ -2,7 +2,7 @@ extends RefCounted
 
 # Each of the 16 facings is drawn from the right-handed skeleton. The scarf
 # follows a set of independent springs, even when the carrier changes clips.
-const ATLAS = [preload("res://art/hero.png"),preload("res://art/hero1.png")]
+const ATLAS = [preload("res://art/hero.png"),preload("res://art/hero1.png"),preload("res://art/hero2.png")]
 const SILK = preload("res://art/sky_silk.png")
 const IDLE = 24
 const WALK = 28
@@ -12,7 +12,8 @@ const DASH = 12
 const FAN = 16
 const NOVA = 26
 const FIGHT = IDLE + WALK + RUN
-const EVADE = FIGHT + STRIKE*3
+const REVERSAL = 3
+const EVADE = FIGHT + STRIKE*(REVERSAL+1)
 const BLEND = EVADE + DASH + FAN + NOVA
 const CARRY = 14
 const LINK = 9

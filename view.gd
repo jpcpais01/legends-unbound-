@@ -172,6 +172,7 @@ func _draw():
 			if not m.has("paint"):bestiary.pose(m,time)
 			tells.draw_body(m)
 		else:
+			ribbon()
 			painter.draw(self,hero,face,hero_pose,hurt/.27,skin)
 		if is_same(s,near_actor):
 			var cover=skin.lerp(Color(1.95,.76,.93),clampf(hurt/.27,.0,1.))
@@ -185,7 +186,7 @@ func _draw():
 	else:threshold.walk()
 	for s in shots:shot_view(s)
 	energy_view()
-	ribbon()
+	if threshold.age<.0:finish_ribbon()
 	foe_bars()
 	for f in effects:
 		if f.type not in ["text","ring","echo","fall","rift","thorn","pillar","nova"]:effect(f)

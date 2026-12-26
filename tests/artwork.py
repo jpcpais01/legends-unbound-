@@ -66,7 +66,7 @@ def materials():
 
 
 def run():
-    names=['hero','hero1','portrait']
+    names=['hero','hero1','hero2','portrait']
     pages=[Image.open(ART/(n+'.png')) for n in names]
     assert all(im.mode=='L' for im in pages)
     lut=Image.open(ART/'swatches.png')
@@ -89,10 +89,10 @@ def run():
                 if isinstance(state,int):
                     phase=hero.CONTACT*j/10 if j<=10 else hero.CONTACT+(1.-hero.CONTACT)*(j-10)/(n-11)
                 records.append((i*pi/8,state,phase))
-    verify("hero",pages[:2],records,table)
+    verify("hero",pages[:-1],records,table)
     hero.DENSITY=2
     poses=[(i*pi/8,'idle',j/20.) for i in range(16) for j in range(20)]
-    verify("portrait",pages[2:],poses,table)
+    verify("portrait",pages[-1:],poses,table)
 
 
 if __name__=="__main__":

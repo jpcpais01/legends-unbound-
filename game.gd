@@ -90,6 +90,7 @@ var length_sec=.32
 var combo=0
 var chain=0.
 var dash=0.
+var takeoff=Vector2.INF
 var counter=0.
 var dodged=false
 var invul=0.
@@ -361,6 +362,8 @@ func restart():
 	dash=0.
 	counter=0.
 	dodged=false
+	takeoff=Vector2.INF
+	empowered=false
 	invul=0.
 	hurt=0.
 	recoil=Vector2.ZERO
@@ -471,11 +474,11 @@ func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,bo
 	var impact=p
 	var tangent=dir
 	if blade:
-		var hand=body+painter.edge(face,stroke_phase,combo)
-		var point=body+painter.tip(face,stroke_phase,combo)
+		var hand=body+painter.edge(face,stroke_phase,stroke())
+		var point=body+painter.tip(face,stroke_phase,stroke())
 		var contact=Geometry2D.get_closest_point_to_segment(p,hand,point)
 		impact=p+(contact-p).limit_length(48. if m.boss else 26.)
-		var vector=point-body-painter.tip(face,maxf(.0,stroke_phase-.039),combo)
+		var vector=point-body-painter.tip(face,maxf(.0,stroke_phase-.039),stroke())
 		if vector.length_squared()>4.:tangent=vector.normalized()
 	m.recoil=(dir*.81+tangent*.39)*minf(force,1.52)*(8.3 if m.boss else 13.7)
 	var last=m.get("last_number",null)
@@ -549,6 +552,9 @@ func sword_focus(reach):
 
 # The blade and heel positions are projected separately from their elevations.
 # Check every crossed pose at low frame rates and the swept tip between them.
+func stroke()->int:
+	return painter.REVERSAL if empowered else combo
+
 func slash(prev,phase,origin=hero):
 	var first=cut_hits.is_empty()
 	var count=0
@@ -556,12 +562,12 @@ func slash(prev,phase,origin=hero):
 	var a1=minf(.55,phase)
 	if a1<a0:return
 	var n=maxi(1,ceili((a1-a0)*55.))
-	var plane0=painter.ground(face,a0,combo)
+	var plane0=painter.ground(face,a0,stroke())
 	var time_span=maxf(.00001,phase-prev)
 	var p0=origin.lerp(hero,(a0-prev)/time_span)+plane0.end
 	for j in range(1,n+1):
 		var instant=lerpf(a0,a1,float(j)/n)
-		var blade=painter.ground(face,instant,combo)
+		var blade=painter.ground(face,instant,stroke())
 		var p=origin.lerp(hero,(instant-prev)/time_span)
 		var hand=p+blade.position
 		var point=p+blade.end
@@ -573,7 +579,7 @@ func slash(prev,phase,origin=hero):
 			if m.p.distance_squared_to(hero)>202.*202.:continue
 			var angle=absf(face.angle_to(dir))
 			var d=hero.distance_to(m.p)
-			if angle>[1.63,1.76,2.38][combo] and d>35.:continue
+			if angle>[1.63,1.76,2.38,1.98][stroke()] and d>35.:continue
 			var q=Geometry2D.get_closest_point_to_segment(m.p,hand,point)
 			var r=Geometry2D.get_closest_point_to_segment(m.p,p0,point)
 			var reach=minf(q.distance_squared_to(m.p),r.distance_squared_to(m.p))
@@ -582,16 +588,16 @@ func slash(prev,phase,origin=hero):
 			count+=1
 			cut_hits.append(m)
 			var critical=combo==2 or empowered
-			var power=[166.,188.,255.][combo]*(1.75 if empowered else 1.)*(1.+skills[0]*.32)
-			strike(m,power,dir,GOLD if critical else AQUA,1.+combo*.34,critical,true,instant,p)
+			var power=[166.,188.,255.,368.][stroke()]*(1.+skills[0]*.32)
+			strike(m,power,dir,GOLD if critical else AQUA,1.91 if empowered else 1.+combo*.34,critical,true,instant,p)
 			hero_hp=minf(maximum(),hero_hp+skills[1]*3.)
 			energy=minf(100.,energy+8.+4.*skills[1])
 		p0=point
 	if count and first:
 		if combo==2 or empowered:companions.call_to(0,cut_hits[0])
 		counter=0.
-		shake=[2.6,3.3,4.7][combo]
-		stop=[.024,.019,.038][combo]
+		shake=[2.6,3.3,4.7,4.9][stroke()]
+		stop=[.024,.019,.038,.047][stroke()]
 		mix.contact(cut_hits[0],combo,combo==2 or empowered)
 
 func attack_held():
@@ -609,7 +615,7 @@ func hero_key():
 		return painter.recoil(face,(.27-hurt)/.208)
 	if settle>0. and combo<2 and swing<0. and not cast and dash<=0.:
 		return painter.pose(face,time,gait,0,settle,combo+1,.0)
-	return painter.pose(face,time,gait,locomotion,swing,combo,dash/.173,cast,cast_progress,linking)
+	return painter.pose(face,time,gait,locomotion,swing,stroke(),dash/.173,cast,cast_progress,linking)
 
 func launch_cut():
 	var transition=.19 if linking and combo<2 else settle
@@ -618,27 +624,36 @@ func launch_cut():
 	carry=0.
 	linking=false
 	combo=(combo+1)%3 if chain>0 else 0
-	var target=sword_focus(235.)
+	empowered=counter>0.
+	var target=sword_focus(304. if empowered else 235.)
 	if target and hero.distance_to(target.p)>1.:
 		face=hero.direction_to(target.p)
 	elif orders.bearing()!=Vector2.ZERO:
 		face=orders.bearing()
 	elif walk.length()>.1:face=walk.normalized()
 	swing=.15*momentum if combo==0 else transition
-	length_sec=TEMPO[combo]
+	length_sec=.461 if empowered else TEMPO[combo]
+	if empowered:swing=.068*momentum
 	cooldown[0]=length_sec*(1.-swing)
 	chain=cooldown[0]+.39
 	cut_hits.clear()
 	blade_path.clear()
-	empowered=counter>0
 	advance=clampf(hero.distance_to(target.p)-103.,0.,55.) if target else 22.
-	if empowered:advance+=16.
+	if empowered:
+		# Fold the return dash into the rising blade, then open a fresh
+		# chain. Commit to one mark, including for a moving enemy.
+		chain=.0
+		advance=clampf(hero.distance_to(target.p)-84.,.0,218.) if target else 67.
+		invul=maxf(.228,invul)
+		counter=.0
 	if swing>.1:record_edge(swing,hero)
 	if swing>=.19:sound(mix.CUTS[combo],-6.,1.,Vector2.INF,2)
 
 func record_edge(phase,at):
-	var key=painter._hit(phase,combo)
-	var sample=[at+painter.tip(face,phase,combo),at+painter.edge(face,phase,combo),phase,key]
+	var key=painter._hit(phase,stroke())
+	var cell=painter.frames[painter._row(face)+key]
+	var far_y=at.y+lerpf(cell[7],cell[9],.86)
+	var sample=[at+Vector2(cell[0],cell[1]),at+Vector2(cell[2],cell[3]),phase,key,far_y]
 	if blade_path and blade_path[-1][3]==key:
 		blade_path[-1]=sample
 	else:blade_path.append(sample)
@@ -664,6 +679,8 @@ func action(k):
 		settle=0.
 		recoil=Vector2.ZERO
 		dash=.173
+		takeoff=hero
+		empowered=false
 		echo_cooldown=0.
 		dodged=false
 		invul=.272
@@ -732,18 +749,22 @@ func update_bursts(dt):
 			strike(m,495.,pulse.p.direction_to(m.p),GOLD,2.1,true)
 		if pulse.t>=SUN_RISE:bursts.remove_at(i)
 
+func perfect_step(at:Vector2):
+	if dash<=.0 or dodged:return
+	dodged=true
+	feats.steps+=1
+	counter=1.55
+	cooldown[0]=0.
+	energy=minf(100.,energy+28.)
+	cooldown[1]=0.
+	pop(hero-Vector2(0,123),AQUA,"PERFECT STEP")
+	sound("counter",-4.)
+	ring_fx(at,AQUA,98.)
+	sparks(at-Vector2(0,37),AQUA,8,.68,-dodge)
+
 func damage(amount,direction=Vector2.ZERO):
 	if hero_hp<=0: return
-	if dash>0. and not dodged:
-		dodged=true
-		feats.steps+=1
-		counter=1.55
-		cooldown[0]=0.
-		energy=minf(100.,energy+28.)
-		cooldown[1]=0.
-		pop(hero-Vector2(0,123),AQUA,"PERFECT STEP")
-		sound("counter",-4.)
-		ring_fx(hero,AQUA,98.)
+	if dash>0.:perfect_step(hero)
 	if invul>0.: return
 	invul=.51
 	hurt=.27
@@ -827,17 +848,27 @@ func update_hero(dt):
 		var prev=swing
 		swing=minf(1.,swing+dt/length_sec)
 		var thrust=smoothstep(.15,.385,swing)-smoothstep(.15,.385,prev)
-		if walk.dot(face)<-.3:thrust=0.
+		if walk.dot(face)<-.3 and not empowered:thrust=0.
 		var speed_scale=.73-.54*smoothstep(.21,.36,swing)*(1.-smoothstep(.46,.79,swing))
-		hero=move(hero,velocity*speed_scale*dt+face*advance*thrust)
-		if prev<.19 and swing>=.19:sound(mix.CUTS[combo],-6.,1.,Vector2.INF,2)
+		var offset=velocity*speed_scale*dt+face*advance*thrust
+		if empowered:
+			# Retain the same collision resolution as a ground dash.
+			var count=maxi(1,ceili(offset.length()/16.))
+			for j in count:hero=move(hero,offset/count)
+			if prev<.16 and swing>=.16:sound("reversal",-4.5,1.,Vector2.INF,2)
+			if thrust>.0 and swing<.44 and hero.distance_squared_to(before)>35.:
+				effects.append({"type":"echo","p":before,"dir":face,"t":.0,"len":.123,"c":AQUA,
+					"key":painter._row(face)+painter._hit(prev,stroke())})
+		else:
+			hero=move(hero,offset)
+			if prev<.19 and swing>=.19:sound(mix.CUTS[combo],-6.,1.,Vector2.INF,2)
 		if prev<.68 and swing>.1:
 			var steps=maxi(1,ceili((swing-prev)*26.))
 			for j in range(1,steps+1):
 				var u=float(j)/steps
 				record_edge(lerpf(prev,swing,u),before.lerp(hero,u))
 		if swing>.245 and prev<.55:slash(prev,swing,before)
-		if combo<2 and prev<.57 and swing>=.57:
+		if not empowered and combo<2 and prev<.57 and swing>=.57:
 			linking=attack_held() or orders.left[0]>0.
 	else:
 		settle=maxf(.0,settle-dt*1.81)

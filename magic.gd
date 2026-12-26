@@ -17,7 +17,11 @@ var chord_lengths:=PackedFloat32Array()
 var path_points=PackedVector2Array()
 var path_uv=PackedVector2Array()
 var path_colors=PackedColorArray()
-var path_indices=PackedInt32Array()
+var path_behind=PackedInt32Array()
+var path_front=PackedInt32Array()
+var trail_end=Vector2.ZERO
+var trail_alpha:=.0
+var trail_color=Color.WHITE
 
 func prepare_fx():
 	paper=self
@@ -47,9 +51,6 @@ func prepare_fx():
 	for key in boxes:
 		var b=boxes[key]
 		etchings[key]=Rect2(b[0],b[1],b[2],b[3])
-	for j in BLADE_STEPS:
-		var q=j*2
-		path_indices.append_array(PackedInt32Array([q,q+1,q+2,q+2,q+1,q+3]))
 	path_points.resize((BLADE_STEPS+1)*2)
 	path_uv.resize((BLADE_STEPS+1)*2)
 	path_colors.resize((BLADE_STEPS+1)*2)
@@ -73,7 +74,7 @@ func lighting_pass():
 			"ring":
 				if f.val>=85.:bounce(f.p,f.c,f.val*1.38,.21*(1.-f.t/f.len))
 	if swing>.235 and swing<.66:
-		var tint=GOLD if combo==2 or empowered else AQUA
+		var tint=Color("82ffea") if empowered else GOLD if combo==2 else AQUA
 		bounce(hero+face*67,tint,183.,.34*sin((swing-.235)/.425*PI))
 	if cast and cast_progress<CAST_RELEASE[cast]:
 		bounce(hero,MAUVE if cast==2 else GOLD,211.,cast_progress)
@@ -141,13 +142,16 @@ func name_plate(at:Vector2,label:String,hue:Color,opacity:float):
 # The flat coordinates used for hit testing are distinct from the drawn
 # edge. Build one continuous piece of silk around the last few real poses.
 func ribbon():
+	path_behind.clear()
+	path_front.clear()
+	trail_alpha=.0
 	if swing<.223 or swing>.675 or blade_path.size()<2:return
 	var fade=(1.-smoothstep(.479,.675,swing))*smoothstep(.217,.336,swing)
 	var n=blade_path.size()
 	# Discard the reversal at the backswing. Use the actual leading-edge
 	# distance for the taper, so compressed frames cannot fold the ribbon.
 	var first=n-2
-	var base=painter.FIGHT+combo*painter.STRIKE+(5 if combo==0 else 6)
+	var base=painter.FIGHT+stroke()*painter.STRIKE+(5 if stroke()==0 else 6)
 	var cutoff=maxf(.0,swing-.259)
 	while first>0 and blade_path[first][3]>base and blade_path[first][2]>cutoff:first-=1
 	if blade_path[first][3]<base:return
@@ -158,10 +162,11 @@ func ribbon():
 	if total<8.:return
 	fade*=smoothstep(8.,103.,total)
 	var trail=minf(total,415. if combo==2 else 357.)
-	var band=2 if empowered else combo
-	var hue=[AQUA,Color("ae8bff"),GOLD][band]
+	var band=stroke()
+	var hue=[AQUA,Color("ae8bff"),GOLD,Color("75ffe6")][band]
 	var variant=band*96.
 	var i=first
+	var previous_y=.0
 	for j in BLADE_STEPS+1:
 		var u=float(j)/BLADE_STEPS
 		var distance=total-trail*(1.-u)
@@ -174,7 +179,7 @@ func ribbon():
 		var tip:Vector2=p[0].cubic_interpolate(q[0],prev[0],next[0],f-i)
 		var grip:Vector2=p[1].cubic_interpolate(q[1],prev[1],next[1],f-i)
 		var blade=tip-grip
-		var width=pow(maxf(.0,sin(u*2.98)),.62)*[.88,.75,1.02][band]
+		var width=pow(maxf(.0,sin(u*2.98)),.62)*[.88,.75,1.02,1.12][band]
 		width*=1.+.097*sin(u*8.14+swing*5.2+band)
 		var across=blade.normalized()*(maxf(48.,blade.length())*width)
 		# Two bevels follow either side of the tip. End in a pinpoint at
@@ -185,16 +190,43 @@ func ribbon():
 		path_uv[2*j+1]=Vector2(u,(variant+95.)/384.)
 		path_colors[2*j]=Color(1.28,1.29,1.25,fade)
 		path_colors[2*j+1]=Color(1.14,1.18,1.19,fade*.9)
+		# Compare the depth of the moving steel with the standing
+		# player, independently of how high the point is raised.
+		var y=lerpf(p[4],q[4],f-i)
+		if j>0:
+			var lane=path_front if .5*(previous_y+y)>hero.y+10. else path_behind
+			var b=(j-1)*2
+			lane.append(b)
+			lane.append(b+1)
+			lane.append(b+2)
+			lane.append(b+2)
+			lane.append(b+1)
+			lane.append(b+3)
+		previous_y=y
 		if j%4==2:
 			halo(tip-across*.13,hue,40.,.28*fade*u)
 			if j%8==2:
 				var mote=tip+across*(.38+.17*sin(j))
 				flare(mote,[GOLD,hue,IVORY][(j/4)%3],11.+u*9.,f,fade)
-	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),path_indices,path_points,path_colors,path_uv,
+	trail_end=blade_path[-1][0]
+	trail_alpha=fade
+	trail_color=hue
+	trail_mesh(path_behind)
+	if path_front.is_empty():edge_flash()
+
+func trail_mesh(indices:PackedInt32Array):
+	if indices.is_empty():return
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,path_points,path_colors,path_uv,
 		PackedInt32Array(),PackedFloat32Array(),ARCS.get_rid())
-	var end=blade_path[-1][0]
-	halo(end,hue,38.,fade*.57)
-	flare(end,IVORY,40.,time*3.,fade)
+
+func edge_flash():
+	halo(trail_end,trail_color,38.,trail_alpha*.57)
+	flare(trail_end,IVORY,40.,time*3.,trail_alpha)
+
+func finish_ribbon():
+	if path_front.is_empty():return
+	trail_mesh(path_front)
+	edge_flash()
 
 func warn_ground(p:Vector2,radius:float,u:float,many:=false):
 	var light=RED.lerp(Color("ff7a47"),u)
@@ -258,7 +290,7 @@ func floor_reflections():
 	var key=painter.frames[hero_key()]
 	var hilt=hero+Vector2(key[6],key[7])
 	var point=hero+Vector2(key[8],key[9])
-	var tint=MAUVE if cast==2 or swing>=.0 and combo==1 else GOLD if cast==3 or swing>=.0 and combo==2 else AQUA
+	var tint=MAUVE if cast==2 or swing>=.0 and stroke()==1 else GOLD if cast==3 or swing>=.0 and stroke()==2 else AQUA
 	var charge=(.49 if dash>.0 else .44 if swing>=.0 and swing<=.6 or cast else .25)*soft
 	var lo=point.y-hero.y-key[1]
 	var gain=1.-clampf(lo/163.,.0,.73)

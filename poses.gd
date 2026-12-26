@@ -21,11 +21,12 @@ func _init(atlases: Array,path: String):
 		keys.append(PackedInt32Array(entry))
 
 func set_ink(node:Node2D):
-	assert(pages.size()<=2 and not pages.is_empty())
+	assert(pages.size()<=3 and not pages.is_empty())
 	var ink:=ShaderMaterial.new()
 	ink.shader=preload("res://swatches.gdshader")
 	ink.set_shader_parameter("first_page",pages[0].get_size())
-	ink.set_shader_parameter("second_page",pages[-1].get_size())
+	ink.set_shader_parameter("second_page",pages[mini(1,pages.size()-1)].get_size())
+	ink.set_shader_parameter("third_page",pages[-1].get_size())
 	ink.set_shader_parameter("relief_page",preload("res://art/relief.png").get_size())
 	ink.set_shader_parameter("swatches",preload("res://art/swatches.png"))
 	node.material=ink

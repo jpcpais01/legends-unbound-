@@ -14,7 +14,7 @@ import portents
 import spines
 from scenery import gem,crystal,poly,oval,line,dot,glow,ink
 from sanctum import SEA,SUN
-from botany import lily,TIDE
+from botany import begin,lily,TIDE
 
 rng=Random(601854)
 R=rng.randint
@@ -55,7 +55,7 @@ def slash():
             ['160c55','274eee','0964cd','25dcff','c2fffa','fffcde','ffb140','ff5366','e433f6','4025b7','202868'],
             ['211358','482df3','633cff','bc78ff','fcf4ff','dcffff','36f8f6','4295fd','995bff','c827f7','5a1481'],
             ['6d182e','ac2236','ff4824','ffa432','fff9a4','ffffee','ffd48e','ff7546','eb386a','f041b8','712768'],
-            ['1c094b','661368','762888','eb3297','ffd4ff','fff6ff','ed6bff','b741ff','a032f2','5226d6','273385']
+            ['0c055a','2368f7','05bed0','3cfff0','cafff1','fffce2','ffe8ad','ffb753','97f9db','3d93ce','052368']
         ][j]
         knots=[0.,.13,.205,.28,.369,.41,.448,.502,.581,.698,1.]
         alpha=[.0,.22,.52,.86,.98,1.,1.,.96,.79,.41,.0]
@@ -70,6 +70,10 @@ def slash():
             q=np.minimum(1,np.maximum(.0,1.3-abs(v-p)*82))
             col=col*(1-q[:,:,None])+q[:,:,None]*grad(cols)[k]
             a=np.maximum(a,q*.85*np.minimum(1,u*7)*np.minimum(1,(1-u)*7))
+        if j==3:
+            # A slit of sky between the bronze and the turquoise tracks.
+            fracture=.558+.102*(1-u)**1.56-.036*np.sin(7.*u)
+            a*=1.-np.clip(1.-np.abs(v-fracture)*28.,.0,1.)*.95
         if j<3:
             # Fray the back of the cut into streams. The front stays
             # solid and narrow, so the steel reads through the flare.
@@ -270,7 +274,7 @@ def fountain():
 
 
 def plunder():
-    s.start(108,105,"lotus")
+    begin(108,105,"lotus")
     for j in range(10):
         theta=tau*j/10
         x,y=54+cos(theta)*32,74+sin(theta)*12

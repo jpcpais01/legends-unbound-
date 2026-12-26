@@ -444,6 +444,35 @@ def contact():
         x[n:n+len(u)] += u*.68
     cut('blossom',x,-25.6,.41)
 
+    # About 95 ms elapse between the plant in a Reversal and the
+    # crossing of the blade. Air leads the edge, a wire note follows.
+    t=time(.62)
+    n=step(t/.109)
+    envelope=env(t,.0,.064,.053)
+    x=noise(t,109,610)*envelope
+    x+=.68*noise(t,711,5900)*env(t,.043,.039,.037)
+    x+=.73*np.sin(phase((115.+486.*n-433.*step((t-.108)/.117))*
+                     (1.+.096*noise(t,8,212))))*envelope
+    x+=.22*modes(t,.092,852.,.132,(1.,1.61,2.38),.007)
+    x+=.081*scatter(t,13,.069,.17,1573.,1.42,.97)
+    cut('reversal',stereo(x,-.57+1.14*n),-21.4,.29)
+
+    # Glass and metal land differently. A flask gives a second, quieter
+    # clink as it falls back on its rim after the short bounce.
+    t=time(.41)
+    x=np.zeros(len(t))
+    for at,g in [(0.,1.),(.147,.41)]:
+        x+=g*(.39*noise(t,384,2620)*env(t,at,.0007,.009)+
+              modes(t,at,268.,.023,(1.,1.28,1.67,3.8))+
+              .37*modes(t,at,1108.,.057,(1.,1.71,2.03,3.41)))
+    cut('bottle',x,-25.2,.22)
+    t=time(.94)
+    x=.48*noise(t,262,1720)*env(t,.0,.002,.058)
+    x+=.7*modes(t,.0,326.,.059,(1.,1.61,2.036,3.9))
+    x+=.4*modes(t,.018,977.,.152,(1.,1.19,1.5,2.33))
+    x+=.24*scatter(t,17,.017,.24,1984.,1.67,.66)
+    cut('diadem',x,-23.9,.46)
+
 
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)

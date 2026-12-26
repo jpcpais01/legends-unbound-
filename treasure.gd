@@ -82,7 +82,8 @@ func impact(it):
 	var rare=it.grade>0
 	a.ring_fx(it.home,col,93. if rare else (28. if it.k==1 else 47.),.42 if rare else .294)
 	a.sparks(it.home-Vector2(0,7),col,13 if rare else 4,.66 if rare else .31,Vector2.UP)
-	a.sound("pin" if it.k!=1 else "clasp",-10. if rare else -15.,.8 if rare else 1.31,it.home)
+	var cue="diadem" if rare else "bottle" if it.k==1 else "pin"
+	a.sound(cue,-7. if rare else -12.,.93+it.grade*.036 if rare else 1.13,it.home)
 	if rare:
 		a.effects.append({"type":"flash","p":it.home-Vector2(0,18),"val":.53,"t":.0,"len":.248,"c":col})
 

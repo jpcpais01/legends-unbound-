@@ -229,6 +229,29 @@ func power(m):
 	var points=CHIEF_DMG[m.room] if m.boss else ([52.,50.,.0,42.,66.][m.kind]+m.room*6.)
 	return roundf(points*(1.+a.ascension*.235))
 
+func trailing()->bool:
+	# A well-timed escape still counts if the blow would have landed on
+	# the place the player just left. Ignore early rolls and nearby misses.
+	return a.dash>0. and not a.dodged and a.takeoff.is_finite()
+
+func test_circle(m,at:Vector2,r:float):
+	if a.ground_distance(a.hero,at)<r:
+		impact(m)
+	elif trailing() and a.ground_distance(a.takeoff,at)<r:
+		a.perfect_step(a.takeoff)
+
+func crosses(p:Vector2,q:Vector2,r:float)->bool:
+	var first=p*DIRECT
+	var last=q*DIRECT
+	var foot=a.hero*DIRECT
+	var nearest=Geometry2D.get_closest_point_to_segment(foot,first,last)
+	if foot.distance_squared_to(nearest)<r*r:return true
+	if trailing():
+		var echo=a.takeoff*DIRECT
+		var point=Geometry2D.get_closest_point_to_segment(echo,first,last)
+		if echo.distance_squared_to(point)<r*r:a.perfect_step(a.takeoff)
+	return false
+
 func impact(m):
 	if m.connected:return
 	m.connected=true
@@ -261,7 +284,7 @@ func release(m):
 		for index in m.thorns.size():
 			var q:Vector2=m.thorns[index]
 			var key="spine%d_%d"%[m.room,(m.cycle+index)%3]
-			if a.ground_distance(a.hero,q)<THORN_RADIUS:impact(m)
+			test_circle(m,q,THORN_RADIUS)
 			a.effects.append({"type":"thorn","p":q,"t":.0,"len":.657,"key":key,"c":a.HUES[m.room]})
 			a.ring_fx(q,a.RED,THORN_RADIUS,.33)
 			a.sparks(q-Vector2(0,30),a.HUES[m.room],7)
@@ -273,7 +296,7 @@ func release(m):
 			a.sparks(m.landing,a.HUES[m.room],12,.74,m.aim)
 		return
 	var size=radius(m)
-	if a.ground_distance(a.hero,m.target)<size:impact(m)
+	test_circle(m,m.target,size)
 	a.ring_fx(m.target,a.RED,size,.32)
 	a.sparks(m.target,a.GOLD if m.room==2 else a.RED,14)
 	if m.pattern==SLAM:
@@ -304,10 +327,7 @@ func blade_segment(m,probe:Array,p:Vector2):
 	var right=tip
 	if grip.z>h:left=hilt.lerp(tip,high)
 	if edge.z>h:right=hilt.lerp(tip,high)
-	var player=a.hero*DIRECT
-	var center=Geometry2D.get_closest_point_to_segment(player,left*DIRECT,right*DIRECT)
-	var dist=player.distance_to(center)
-	if dist<(radius(m) if m.pattern==LANCE else 36.):
+	if crosses(left,right,radius(m) if m.pattern==LANCE else 36.):
 		impact(m)
 		a.sparks(a.hero-Vector2(0,61),a.RED,8,.78,(tip-hilt).normalized())
 
@@ -335,8 +355,7 @@ func attack(m,dt:float):
 		m.p=m.start.lerp(m.landing,progress)
 	if uses_blade(m):test_blade(m,before,old)
 	if m.pattern==DIVE and not m.connected and m.phase>=.445 and before<=.65:
-		var closest=Geometry2D.get_closest_point_to_segment(a.hero*DIRECT,old*DIRECT,m.p*DIRECT)
-		if (a.hero*DIRECT).distance_to(closest)<radius(m):impact(m)
+		if crosses(old,m.p,radius(m)):impact(m)
 	if before<.455 and m.phase>=.455:
 		if m.pattern==DIVE:a.sound("dash",-12.,1.4 if m.kind==SPINDLE else .75,m.p)
 		if uses_blade(m):a.sound("slash",-9.,.64 if m.boss else 1.22,m.p)
@@ -553,8 +572,7 @@ func missiles(dt:float):
 		s.p+=s.v*dt
 		s.len-=dt
 		if s.foe:
-			var q=Geometry2D.get_closest_point_to_segment(a.hero*DIRECT,before*DIRECT,s.p*DIRECT)
-			if (a.hero*DIRECT).distance_to(q)<29.:
+			if crosses(before,s.p,29.):
 				a.damage(s.damage,s.v)
 				a.sparks(s.p-Vector2(0,42),a.RED,6,.58)
 				s.len=.0
