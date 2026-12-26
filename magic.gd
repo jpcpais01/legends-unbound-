@@ -328,9 +328,12 @@ func project_lights():
 		if m.hp<=0 or not view.has_point(m.p):continue
 		if m.has("paint"):bestiary.shadow(paper,m)
 		pool(m.p,INK,90 if m.boss else 64,.94)
-		tells.warn_ground(m)
 	pool(hero,INK,67.,.86)
 	if swing>=0:pool(hero+face*58,AQUA,141.,.28*sin(swing*PI))
+	# Project the warning rims last. A shadow cast by another enemy
+	# should never punch a hole in the safe/unsafe boundary.
+	for m in enemies:
+		if m.hp>0 and m.phase>=.0 and view.has_point(m.p):tells.warn_ground(m)
 	paper=self
 
 func ground_fx(f):
@@ -362,13 +365,13 @@ func ground_fx(f):
 			var r=sun_radius(f.t)
 			var reveal=1.-smoothstep(.15,.98,u)
 			var fire=(1.-smoothstep(.04,.40,u))*(.48 if soft_light else 1.)
-			pool(f.p,Color("ff742b"),r*1.29,.49*reveal)
-			seal("halo",f.p,r,.3+u*.38,.86*reveal)
+			pool(f.p,Color("ff742b"),r*1.29,.29*reveal)
+			seal("corona",f.p,r,.3+u*.26,1.*reveal)
 			edge_wave(f.p,r,Color(IVORY,fire),2.+7.*fire)
 			if fire>.02:
 				edge_wave(f.p,r-14.,Color(GOLD,fire*.68),2.)
 				for j in 12:
-					var a=j*PI/6.+.3+u*.38
+					var a=j*PI/6.+.3+u*.26
 					var p=f.p+Vector2(cos(a),FLOOR_Y*sin(a))*r
 					halo(p,GOLD,62.,.51*fire)
 					flare(p,IVORY,68.,a,fire*.94)
@@ -402,9 +405,3 @@ func effect(f):
 		"pillar":
 			rune("ray",f.p,Vector2(127.-u*33.,183.+u*159.),0.,Color(1.,1.,1.,v*.69*light),Vector2(.5,1.))
 			halo(f.p,GOLD,83.,.52*v*light)
-		"text":
-			var critical=f.val.begins_with("CRIT")
-			var position_y=f.p-Vector2(0,11.*sin(u*2.41))
-			var number_size=27 if critical else 23
-			var size=number_size+roundi(5.*(1.-smoothstep(.0,.215,u)))
-			txt(position_y,f.val,size,Color(f.c,minf(1.,v*3.1)))

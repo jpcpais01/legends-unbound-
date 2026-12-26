@@ -71,7 +71,37 @@ func run():
 		var stamp=a.run_time
 		for i in 14:a.play_tick(1./hz)
 		assert(absf((a.run_time-stamp)+.024-14./hz)<.00001)
-	print(hits," impact signatures, 16 cancellable reactions, precise hit pause at five display rates.")
+	# Walk a label along each HUD edge. The minimap, orbs, pause button
+	# and all five pads retain their live touch areas when a crit lands.
+	a.fresh(false)
+	a.touch=true
+	a.overlay.refresh(.01)
+	assert(a.overlay.chief!=null)
+	var mapped=0
+	for span in [Vector2(1280,720),Vector2(1280,960),Vector2(1640,720)]:
+		a.bounds=span
+		a.center=span*.5
+		a.overlay.queue_redraw()
+		await process_frame
+		await process_frame
+		var ui=a.overlay
+		assert(ui.map_box.has_area())
+		for pad in [.82,1.,1.22]:
+			a.pad_scale=pad
+			for i in range(-60,int(span.x+60),29):
+				for j in [-100.,.0,98.,206.,560.,812.,1100.]:
+					for w in [27.,84.]:
+						var p=a.figures.safe(Vector2(i,j),w)
+						var r=Rect2(p-Vector2(w,29),Vector2(w*2,36.))
+						assert(Rect2(Vector2.ZERO,span).encloses(r))
+						assert(not r.intersects(ui.map_box) and not r.intersects(ui.pause_box))
+						assert(not r.intersects(Rect2(a.center.x-204,19.,408.,58.)),str(r," ",span," boss ",ui.chief!=null," ",p))
+						for k in 5:
+							var b=ui.button_center(k)
+							assert(b.distance_to(b.clamp(r.position,r.end))>ui.radius(k))
+						mapped+=1
+	a.resized()
+	print(hits," impact signatures, 16 cancellable reactions, precise hit pause at five display rates and ",mapped," HUD clearance probes.")
 	a.queue_free()
 	await create_timer(.39).timeout
 	quit()

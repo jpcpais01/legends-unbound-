@@ -61,6 +61,7 @@ var walk=Vector2.ZERO
 var hero=Vector2.ZERO
 var face=Vector2.RIGHT
 var camera=Vector2.ZERO
+var headroom=.0
 var velocity=Vector2.ZERO
 var dodge=Vector2.RIGHT
 var swing=-1.
@@ -359,8 +360,9 @@ func restart():
 	combo=0
 	velocity=Vector2.ZERO
 	hero=centers[checkpoint] if roost<0 else aeries[roost]+Vector2(0,42)
-	camera=hero+camera_bias()
 	region=checkpoint
+	headroom=.0
+	camera=hero+camera_bias()
 	face=Vector2.from_angle(PI/8.)
 	enemies.clear()
 	items.clear()
@@ -402,20 +404,8 @@ func score_position(m,crit):
 	return anchor
 
 func pop(p,c,n):
-	# Send new numbers across the shoulder of an older one without
-	# moving a message already being read.
 	var side=-1. if p.x<hero.x else 1.
-	var width=clampf(n.length()*(7.3 if n.begins_with("CRIT") else 6.3),23.,93.)
-	for i in 4:
-		var collision=false
-		for e in effects:
-			if e.type!="text" or e.t>e.len-.16:continue
-			if absf(e.p.x-p.x)>width+e.width or absf(e.p.y-p.y)>31.:continue
-			p+=Vector2(side*(width+9.),-22. if p.y+position.y>159. else 22.)
-			collision=true
-			break
-		if not collision:break
-	var data={"type":"text","p":p,"v":Vector2(side*17.,-58.),"t":0.,"len":.74,"c":c,"val":n,"width":width}
+	var data={"type":"text","p":p,"v":Vector2(side*17.,-58.),"t":0.,"len":.74,"c":c,"val":n}
 	effects.append(data)
 	return data
 
@@ -972,12 +962,23 @@ func play_tick(dt):
 		arena.missiles(dt)
 		if hero_hp>0: pickup(dt)
 		navigator.check()
+	var extra=.0
+	if not cleared[region] and region<5:
+		for m in enemies:
+			if not m.boss or m.hp<=0. or m.room!=region:continue
+			# Preserve upper-body space under the fixed boss gauge. This
+			# uses the standing height, never the moving tips of the wings.
+			var ceiling=m.p.y-hero.y-CROWN_HEIGHT[region]+center.y+(47. if touch else 24.)
+			var near=1.-smoothstep(258.,471.,absf(m.p.x-hero.x))
+			extra=clampf(121.-ceiling,.0,78.)*near
+			break
+	headroom=move_toward(headroom,extra,dt*(219. if extra>headroom else 101.))
 	camera=camera.lerp(hero+velocity.limit_length(255.)*.057+camera_bias(),1.-exp(-dt*11.4))
 
 func camera_bias():
 	# Favor the tall skyline and reserve space for the thumb cluster.
 	# Hold this bias steady across a turn, including diagonal dodges.
-	return Vector2((42. if touch else 21.) if region==0 else .0,-47. if touch else -24.)
+	return Vector2((42. if touch else 21.) if region==0 else .0,(-47. if touch else -24.)-headroom)
 
 func reset_input():
 	touch_ids.clear()

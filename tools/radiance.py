@@ -175,6 +175,51 @@ def sigil(name,pal,n,rays=False,points=False):
     sprite(name,im)
 
 
+def corona():
+    # A glass crown with an open centre. The quick outward pulse has
+    # already struck anything inside the band. Leave that ground clear
+    # for incoming attack tells and pool the heat on the moving edge.
+    y,x=np.mgrid[-240:240,-240:240].astype('f')
+    a=np.arctan2(y,x)
+    r=np.hypot(x,y)
+    def pulse(k):
+        return np.maximum(0, .5+.5*np.cos(a*k))
+    def fog(d,w):
+        return np.exp(-((r-d)/w)**2)
+    spokes=pulse(12)**2
+    drag=198+8*np.sin(12*a)
+    ray=162+42*(1.-spokes)+4*np.sin(a*24)
+    w=(1.3*fog(218,2.4)+.79*fog(213,6)+.48*fog(drag,2.2)
+       +.6*fog(ray,2.6)+.8*fog(197,19)*spokes+.38*fog(224,10))
+    colors=np.array([[110,30,8,0],[221,74,14,30],[255,144,36,110],
+                     [255,208,109,214],[255,254,214,254]])
+    t=[0.,.17,.54,1.,1.62]
+    canvas=np.stack([np.interp(w,t,col) for col in colors.T],axis=-1).astype('uint8')
+    im=Image.fromarray(canvas)
+    d=ImageDraw.Draw(im)
+    def p(t,r):
+        return round(240+cos(t)*r),round(240+sin(t)*r)
+    warm=(255,200,99,235)
+    pearl=(255,251,222,248)
+    for i in range(12):
+        t=i*tau/12
+        a,b,c,e=p(t,231),p(t-.037,211),p(t,171),p(t+.037,211)
+        d.polygon([a,b,c,e],(221,75,22,203),outline=pearl,width=2)
+        d.polygon([a,b,c],fill=warm)
+        d.line([p(t,186),p(t,219)],pearl,3)
+        for sig in [-1,1]:
+            d.line([p(t+sig*.035,222),p(t+sig*.14,207),p(t+sig*.24,216)],warm,2)
+            d.line([p(t+sig*.082,194),p(t+sig*.19,206)],pearl,2)
+            d.line([p(t+sig*.148,215),p(t+sig*.148,224)],pearl,2)
+        # A few drifting, tapered glints separate the medallions.
+        for j in range(1,6):
+            a=t+j*pi/36
+            l=7 if j==3 else 4
+            d.line([p(a,224),p(a,224+l)],pearl if j%2 else warm,2)
+    sprite('corona',im)
+
+
+
 def streak(n,pal):
     s.start(192,96,'beam')
     for j in range(14):
@@ -294,6 +339,7 @@ def pack():
 
 if __name__=="__main__":
     slash()
+    corona()
     sigil("halo",SUN,12,True)
     sigil("glyph",FIRE,8)
     sigil("field",FIRE,5,False,True)

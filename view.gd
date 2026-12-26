@@ -1,6 +1,7 @@
 extends "res://magic.gd"
 const UI=preload("res://interface.gd")
 var frozen_scene=false
+var figures=preload("res://readouts.gd").new(self)
 
 func _ready():
 	prepare()
@@ -109,7 +110,10 @@ func _draw():
 		visible_scenery.append(m.p)
 		stack.append({"z":m.p.y,"m":m})
 	for f in effects:
+		# The rising light is behind the caster. An enemy silhouette
+		# stays legible even when several pillars hit at once.
 		if f.type=="echo":ground_fx(f)
+		if f.type=="nova" or f.type=="pillar":effect(f)
 		if f.type=="thorn":stack.append({"z":f.p.y-12.,"thorn":f})
 		if f.type=="fall":stack.append({"z":f.p.y,"fall":f})
 	var hero_pose=hero_key()
@@ -120,6 +124,21 @@ func _draw():
 			flare(hero+Vector2(62*cos(u),23*sin(u)-39),AQUA,28.,u,.87)
 	stack.append({"z":hero.y})
 	stack.sort_custom(func(x,y): return x.z<y.z)
+	var skin=light_at(hero)
+	var near_actor=null
+	# Reuse this exact pose over the last creature crossing the player.
+	# Opaque pixels outside the overlap simply receive their original
+	# color again, so wings and legs need no separate mask or outline.
+	for i in range(stack.size()-1,-1,-1):
+		var s=stack[i]
+		if s.z<hero.y:break
+		var m=s.get("m") if not s.has("fall") else s.fall.m
+		if m==null:continue
+		var span=m.p-hero
+		if absf(span.x)>(181. if m.boss else 116.):continue
+		if span.y>m.get("top",195.)+26.:continue
+		near_actor=s
+		break
 	for s in stack:
 		if s.has("key"):
 			set_piece(s)
@@ -134,7 +153,13 @@ func _draw():
 			if not m.has("paint"):bestiary.pose(m,time)
 			tells.draw_body(m)
 		else:
-			painter.draw(self,hero,face,hero_pose,hurt/.27,light_at(hero))
+			painter.draw(self,hero,face,hero_pose,hurt/.27,skin)
+		if is_same(s,near_actor):
+			var cover=skin.lerp(Color(1.95,.76,.93),clampf(hurt/.27,.0,1.))
+			painter.book.draw(self,hero_pose,hero,Color(cover,.81))
+			if face.y<-.45:
+				var key=painter.frames[hero_pose]
+				painter.scarf(self,hero+Vector2(key[4],key[5]),Color(skin,.81))
 	garden_air(view)
 	companions.draw_flock()
 	pickup_pass(view)
@@ -143,9 +168,14 @@ func _draw():
 	ribbon()
 	foe_bars()
 	for f in effects:
-		if f.type not in ["text","ring","echo","fall","rift","thorn"]:effect(f)
+		if f.type not in ["text","ring","echo","fall","rift","thorn","pillar","nova"]:effect(f)
+	var ready=false
 	for f in effects:
-		if f.type=="text":effect(f)
+		if f.type!="text":continue
+		if not ready:
+			figures.prepare()
+			ready=true
+		figures.paint(f)
 	for i in range(126,182):
 		var g=glimmers[i]
 		var pt=focus-center+Vector2(fposmod(g.x*bounds.x-focus.x*1.2+sin(g.z*43+time*.87)*20,bounds.x),fposmod(g.y*bounds.y-focus.y*1.2-time*18,bounds.y))
