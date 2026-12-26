@@ -29,14 +29,18 @@ const CHIEF_SEQUENCES=[
 const FRACTURE=[2260.,3980.,4380.,5560.,6980.]
 const WALK=[164.,91.,89.,179.,129.]
 const BODY=[49.,34.,64.,33.,36.]
+const DUEL=[91.,92.,102.,110.,100.]
 const COLOR=[3,3,0,4,0]
 var a
 var serial:=0
+var pacing=RandomNumberGenerator.new()
 var next_windup:=0.
 
 func new_run(game):
 	a=game
 	serial=0
+	# Spark counts and loot variations must not change enemy timing.
+	pacing.seed=randi()
 	next_windup=.0
 
 func create(i:int,kind:int,delta:Vector2,chief:bool):
@@ -368,11 +372,23 @@ func attack(m,dt:float):
 	var before=m.phase
 	m.phase+=dt/m.duration
 	if m.pattern==VOLLEY and before<.35:aim_at(m)
-	if m.start!=m.landing:
+	if m.start!=m.landing and before<.667:
 		var spring=.445 if m.pattern==DIVE else .362
 		var land=.647 if m.pattern==DIVE else .615
 		var progress=smoothstep(spring,land,m.phase)
-		m.p=m.start.lerp(m.landing,progress)
+		var next=m.start.lerp(m.landing,progress)
+		if m.pattern==DIVE:
+			m.p=next
+		else:
+			# A bite carries the jaw forward, never the animal's
+			# whole ribcage through a player who stepped in early.
+			var shift=(next-m.p)*DIRECT
+			var to=(a.hero-m.p)*DIRECT
+			var axis=to.normalized()
+			var excess=shift.dot(axis)-maxf(.0,to.length()-space(m)*.82)
+			if excess>.0 and a.dash<=.0:
+				next=m.p+(shift-excess*axis)*FLAT
+			m.p=footing(m.room,next)
 	if uses_blade(m):test_blade(m,before,old)
 	if m.pattern==DIVE and not m.connected and m.phase>=.445 and before<=.65:
 		if crosses(old,m.p,radius(m)):impact(m)
@@ -382,7 +398,7 @@ func attack(m,dt:float):
 	if before<CONTACT and m.phase>=CONTACT:release(m)
 	if m.phase>=1.:
 		m.phase=-1.
-		m.wait=(.33 if m.boss else .72)+randf()*.271
+		m.wait=(.33 if m.boss else .72)+pacing.randf()*.271
 		m.recovery=.173
 		m.trails.clear()
 		if m.kind==SPINDLE:m.wait+=.48
@@ -436,19 +452,55 @@ func patrol(m,dt):
 	else:turn(m,v,dt,3.)
 	m.p+=v*dt
 
+static func space(m)->float:
+	return DUEL[m.room] if m.boss else 27.+BODY[m.kind]
+
+func approach(p:Vector2,v:Vector2)->Vector2:
+	# Leave room between the fighter's shoulder and the enemy's body.
+	# Suppress only the inward component of a step. Backing out and
+	# strafing remain immediate even while pressed against two enemies.
+	if v==Vector2.ZERO or a.cleared[a.region]:return v
+	var shift=v*DIRECT
+	for m in a.enemies:
+		if m.room!=a.region or m.hp<=0. or m.arrival>.0:continue
+		if m.pattern==DIVE and m.phase>=.41 and m.phase<.667:continue
+		var to=(m.p-p)*DIRECT
+		var gap=space(m)
+		if to.length_squared()>(gap+34.)*(gap+34.):continue
+		var d=to.length()
+		if d<.01:continue
+		var axis=to/d
+		var advance=axis.dot(shift)
+		var room=maxf(.0,d-gap)
+		if advance>room:shift-=(advance-room)*axis
+	return shift*FLAT
+
+func give_room(m,dt):
+	if a.dash>.0:return
+	var away=(m.p-a.hero)*DIRECT
+	var gap=space(m)+7.
+	if away.length_squared()>=gap*gap:return
+	var dir=away.normalized() if away!=Vector2.ZERO else -ray(m.dir)*DIRECT
+	# A landing, knockback or guard break can leave the feet crossed.
+	# Absorb the overlap over a few steps without pushing the player.
+	var squeeze=gap-away.length()
+	var amount=minf(273.*dt,squeeze*(1.-exp(-dt*12.7)))
+	var next=footing(m.room,m.p+dir*FLAT*amount)
+	if a.ground_distance(next,a.hero)<gap-squeeze+.37*amount:
+		for side in [-1,1]:
+			var around=footing(m.room,m.p+dir.rotated(side*.98)*FLAT*amount)
+			if a.ground_distance(around,a.hero)>a.ground_distance(next,a.hero):next=around
+	m.p=next
+
 func avoid(m,dt):
 	for b in a.enemies:
 		if b.room!=m.room or b.hp<=0 or is_same(b,m):continue
 		var offset=(m.p-b.p)*DIRECT
-		var space=BODY[m.kind]+BODY[b.kind]
+		var space=9.+BODY[m.kind]+BODY[b.kind]
 		if offset.length_squared()>space*space:continue
 		var dir=offset.normalized() if offset!=Vector2.ZERO else Vector2.from_angle(m.seed)
-		m.p+=dir*FLAT*(space-offset.length())*dt*(3.52 if m.boss else 6.8)
-	var away=(m.p-a.hero)*DIRECT
-	var gap=64. if m.boss else 49.
-	if away.length_squared()<gap*gap:
-		var dir=away.normalized() if away!=Vector2.ZERO else -m.dir
-		m.p+=dir*FLAT*dt*minf(244.,(gap-away.length())*12.)
+		var rate=5.1 if m.boss else 9.6
+		m.p+=dir*FLAT*minf(188.,(space-offset.length())*rate)*dt
 
 func enter(m):
 	m.entered=true
@@ -461,10 +513,36 @@ func motion(m,old:Vector2,dt:float):
 	m.motion=move_toward(m.motion,m.speed,dt*7.)
 	m.stride=fposmod(m.stride+travel/(88. if m.boss else 62.),1.)
 
+func landing_space(room:int,kind:int,p:Vector2):
+	var gap=a.ground_distance(a.hero,p)-130.
+	for m in a.enemies:
+		if m.hp<=0. or m.room!=room:continue
+		var safe=BODY[m.kind]+BODY[kind]+27.
+		gap=minf(gap,a.ground_distance(m.p,p)-safe)
+		if m.phase>=.0 and m.phase<.65:
+			gap=minf(gap,a.ground_distance(m.landing,p)-safe)
+	return gap
+
+func choose_landing(room:int,kind:int,d:Vector2):
+	# A summoning seal belongs on empty floor, clear of an enemy
+	# already there and clear of the end of its committed lunge.
+	var origin=footing(room,a.centers[room]+d)
+	var best=origin
+	var score=landing_space(room,kind,best)
+	if score>=.0:return best
+	for r in [82.,137.,195.,276.]:
+		for i in 12:
+			var p=origin+Vector2.from_angle(i*PI/6.+.38)*FLAT*r
+			if not a.floors[room].has_point(a.grid(p)) or not a.supported(p):continue
+			var weight=landing_space(room,kind,p)
+			if weight>score:
+				best=p
+				score=weight
+		if score>=.0:break
+	return best
+
 func summon(room:int,kind:int,d:Vector2):
-	var point=footing(room,a.centers[room]+d)
-	if a.ground_distance(a.hero,point)<99.:
-		point=footing(room,point+ray(a.hero.direction_to(point))*78.)
+	var point=choose_landing(room,kind,d)
 	var m=create(room,kind,point-a.centers[room],false)
 	m.arrival=.6
 	enter(m)
@@ -547,12 +625,17 @@ func tick(dt:float):
 				preparing+=1
 			else:
 				footwork(m,distance,pattern,dt)
-				avoid(m,dt)
 		if m.phase<.0:
+			if a.active[m.room] and m.room==a.region:avoid(m,dt)
 			m.p+=m.push*dt
 			m.push*=exp(-dt*12.)
 			if m.p!=old:m.p=footing(m.room,m.p)
 		else:m.push=Vector2.ZERO
+		if a.active[m.room] and m.room==a.region and (m.phase<.0 or m.phase>=.69):
+			if m.phase>=.69:
+				avoid(m,dt)
+				m.p=footing(m.room,m.p)
+			give_room(m,dt)
 		motion(m,old,dt)
 		if m.boss and m.room!=0 and not m.enraged and m.hp<m.max*.51 and not m.vow:
 			reinforcements.append(m)

@@ -844,7 +844,7 @@ func update_hero(dt):
 		cast_progress=minf(1.,cast_progress+dt/CAST_TIME[cast])
 		var anchor=.37 if cast==2 else .26
 		var glide=smoothstep(.19,.42,cast_progress)-smoothstep(.19,.42,prev)
-		hero=move(hero,velocity*anchor*dt+face*glide*(11. if cast==2 else 6.))
+		hero=move(hero,arena.approach(hero,velocity*anchor*dt+face*glide*(11. if cast==2 else 6.)))
 		if prev<CAST_RELEASE[cast] and cast_progress>=CAST_RELEASE[cast]:release_spell()
 	elif swing>=0.:
 		var prev=swing
@@ -856,13 +856,13 @@ func update_hero(dt):
 		if empowered:
 			# Retain the same collision resolution as a ground dash.
 			var count=maxi(1,ceili(offset.length()/16.))
-			for j in count:hero=move(hero,offset/count)
+			for j in count:hero=move(hero,arena.approach(hero,offset/count))
 			if prev<.16 and swing>=.16:sound("reversal",-4.5,1.,Vector2.INF,2)
 			if thrust>.0 and swing<.44 and hero.distance_squared_to(before)>35.:
 				effects.append({"type":"echo","p":before,"dir":face,"t":.0,"len":.123,"c":AQUA,
 					"key":painter._row(face)+painter._hit(prev,stroke())})
 		else:
-			hero=move(hero,offset)
+			hero=move(hero,arena.approach(hero,offset))
 			if prev<.19 and swing>=.19:sound(mix.CUTS[combo],-6.,1.,Vector2.INF,2)
 		if prev<.68 and swing>.1:
 			var steps=maxi(1,ceili((swing-prev)*26.))
@@ -874,7 +874,7 @@ func update_hero(dt):
 			linking=attack_held() or orders.left[0]>0.
 	else:
 		settle=maxf(.0,settle-dt*1.81)
-		hero=move(hero,velocity*dt)
+		hero=move(hero,arena.approach(hero,velocity*dt))
 		var dist=hero.distance_to(before)
 		var rate=dist/maxf(dt,.00001)
 		carry=move_toward(carry,smoothstep(144.,219.,rate),dt*8.15)
