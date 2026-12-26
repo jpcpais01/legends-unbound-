@@ -29,6 +29,7 @@ var turn_id=-99
 var turn_at=.0
 var turn_from=1
 var turn_drag=false
+var flock_shift=[.0,.0,.0]
 
 func _init(canvas):
 	ui=canvas
@@ -39,6 +40,19 @@ func refresh(dt):
 	actor.costume=ui.a.wardrobe.preview if ui.a.panel=="wardrobe" else ui.a.costume
 	var face=Vector2.from_angle(PI*angle/8.)
 	actor.stream(minf(dt,.07),Vector2.ZERO,face,Vector2.ZERO,-1.,.0,0)
+	var frame=likeness.keys[20*angle+floori(fposmod(ui.clock*.61,1.)*20.)]
+	var tip=Vector2(frame[0],frame[1]+152.)
+	for i in 3:
+		var span=flight(i,ui.clock)-tip
+		var air=1.-smoothstep(66.,158.,span.length())
+		flock_shift[i]=move_toward(flock_shift[i],air,dt*(3.74 if air>flock_shift[i] else 1.33))
+
+func flight(i:int,time:float)->Vector2:
+	# The moths keep the beam of the moon between them. The high arch
+	# leaves all sixteen angles of the rotating sword clear.
+	var pt=[Vector2(-126,-145),Vector2(123,-159),Vector2(-5,-194)][i]
+	return pt+Vector2(13.*sin(1.47*time+2.6*i),cos(time*2.39+2.17*i)*7.)
+
 
 func turn_area():
 	return Rect2(ui.a.center-Vector2(470.,215.),Vector2(440.,400.))
@@ -102,10 +116,10 @@ func gallery(at,won):
 	ui.glow(tip,86.,86.,light,.48+.073*sin(time*4.))
 	for i in 3:
 		if not a.rescued[i]:continue
-		var m=at+[Vector2(-126,52),Vector2(108,-67),Vector2(-103,-118)][i]
-		m+=Vector2(14.*sin(1.6*time+i),cos(time*2.7+i*2.17)*8.)
+		var m=at+flight(i,time)+Vector2(0,-24.*flock_shift[i])
 		ui.glow(m,116.,119.,a.companions.HUES[i],.43)
 		a.companions.portrait(ui,i,m,1.1,.38*sin(time*1.5)-PI*.5,time*1.2+.22*i)
+	a.lumen.portrait(ui,foot,time)
 	ui.nine("gilt",rect.grow(6.))
 	if a.panel=="wardrobe":
 		ui.centered(at+Vector2(0,231),"The Courier",25,ui.PEARL,0,ui.TITLE)

@@ -40,6 +40,7 @@ var items=[]
 var finds=preload("res://treasure.gd").new(self)
 var drift=preload("res://drift.gd").new(self)
 var pond=preload("res://estuary.gd").new()
+var lumen=preload("res://lumen.gd").new(self)
 var music_box=preload("res://chimes.gd").new(self)
 var storm=preload("res://storm.gd").new(self)
 var remains=[]
@@ -454,6 +455,7 @@ func restart():
 	portal_time=2. if cleared[4] else 0.
 	rites.reset()
 	music_box.reset()
+	lumen.reset()
 	if pond.a:pond.reset()
 	drift.reset()
 	blessing_delay=.0
@@ -730,6 +732,7 @@ func trigger(k):
 # When a hold ends during a transfer there is still momentum in the
 # weapon. Fold out of the next windup while returning control immediately.
 func hero_key():
+	if lumen.offer>.0 and dash<=.0 and swing<.0 and not cast and hurt<=.0:return painter.kindle(face,lumen.offer)
 	if hurt>.062 and swing<0. and not cast and dash<=0. and not locomotion and settle<=0.:
 		return painter.recoil(face,(.27-hurt)/.208)
 	if settle>0. and combo<2 and swing<0. and not cast and dash<=0.:
@@ -1227,6 +1230,7 @@ func play_tick(dt):
 		arena.missiles(dt)
 		if hero_hp>0: pickup(dt)
 		navigator.check()
+	lumen.tick(dt)
 	var extra=.0
 	if not cleared[region] and (region<5 or region==WRECK):
 		for m in enemies:

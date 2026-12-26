@@ -30,6 +30,7 @@ func set_ink(node:Node2D):
 	ink.set_shader_parameter("pigment",preload("res://art/pigment.png"))
 	var creature:=preload("res://art/oryn.png").get_size()
 	var fin:=preload("res://art/starfins.png").get_size()
+	ink.set_shader_parameter("fox_page",preload("res://art/lumen.png").get_size())
 	ink.set_shader_parameter("flight_pages",Vector4(creature.x,creature.y,fin.x,fin.y))
 	ink.set_shader_parameter("spell_page",preload("res://art/spells.png").get_size())
 	ink.set_shader_parameter("relief_page",preload("res://art/relief.png").get_size())

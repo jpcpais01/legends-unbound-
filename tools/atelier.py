@@ -13,6 +13,7 @@ import json
 
 ART=Path(__file__).resolve().parents[1]/'art'
 ANCHOR=(224,240)
+DENSITY=1
 FORESHORTEN=.695
 INK='0d0a19'
 CHALK='fff8dc'
@@ -76,11 +77,11 @@ def tint(c):
 
 
 def xy(p):
-    return round(p[0])+ANCHOR[0],round(p[1])+ANCHOR[1]
+    return round(p[0]*DENSITY)+ANCHOR[0],round(p[1]*DENSITY)+ANCHOR[1]
 
 
 def line(c,*pts,w=1):
-    pen.line(list(map(xy,pts)),tint(c),width=int(w),joint='curve')
+    pen.line(list(map(xy,pts)),tint(c),width=int(w)*DENSITY if w>1 else int(w),joint='curve')
 
 
 def dot(c,p,r=0,h=None,edge=None,l=1):
@@ -88,7 +89,8 @@ def dot(c,p,r=0,h=None,edge=None,l=1):
     if r<.46:
         pen.point((x,y),tint(c))
         return
-    h=h if h is not None else r
+    h=(h if h is not None else r)*DENSITY
+    r*=DENSITY
     pen.ellipse((round(x-r),round(y-h),round(x+r),round(y+h)),
                 tint(c),outline=tint(edge) if edge else None,width=l)
 

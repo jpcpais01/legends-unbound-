@@ -13,7 +13,7 @@ const SHORT=preload("res://rites.gd").CHIMES+preload("res://chimes.gd").NOTES+[
 	"boot0","boot1","boot2","boot3","boot4","perish","collapse","spark",
 	"first_cut","cross_cut","last_cut","rend","shatter","parry","counter",
 	"leather","timber","carapace","steel","roots","hammer","spit",
-	"fan_draw","sun_draw","unfold","leaf","clasp","pin","bottle","diadem","reversal"]
+	"fan_draw","sun_draw","unfold","leaf","clasp","pin","bottle","diadem","reversal","stir","nuzzle"]
 const ALERTS=["jaw","hex","bramble","weaver","warden","keeper","crown","silk","guard"]
 const IMPACT=["leather","leather","timber","carapace","steel","carapace","steel","carapace","steel"]
 const CUTS=["first_cut","cross_cut","last_cut"]

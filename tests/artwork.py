@@ -9,7 +9,7 @@ from math import pi
 import json
 import sys
 import numpy as np
-from PIL import Image
+from PIL import Image,ImageFilter
 
 ROOT=Path(__file__).resolve().parents[1]
 ART=ROOT/'art'
@@ -87,7 +87,32 @@ def materials():
     return sheet
 
 
+def gallery():
+    """Every visible costume pixel must clear every pet pose, at any yaw."""
+    occupancy=np.zeros((600,660),dtype=np.bool_)
+    hero=Image.open(ART/'portrait.png')
+    frames=json.loads((ART/'portrait.json').read_text())
+    for item in frames:
+        strips=item[-1]
+        for j in range(0,len(strips),7):
+            x,y,w,h,dx,dy,index=strips[j:j+7]
+            assert index==0
+            occupancy[360+dy:360+dy+h,330+dx:330+dx+w]|=np.array(hero.crop((x,y,x+w,y+h)))>0
+    animal=np.zeros((120,220),dtype=np.bool_)
+    hides=Image.open(ART/'lumen.png')
+    pages=json.loads((ART/'lumen.json').read_text())
+    for x,y,w,h,dx,dy,_,_ in pages['evening']:
+        animal[80+dy:80+dy+h,110+dx:110+dx+w]|=np.array(hides.crop((x,y,x+w,y+h)))>0
+
+    margin=np.asarray(Image.fromarray(occupancy).filter(ImageFilter.MaxFilter(7)))
+    dx,dy=-139,25
+    assert not np.any(animal & margin[360+dy-80:360+dy+40,330+dx-110:330+dx+110])
+    assert len(pages['evening'])==44
+    print(len(frames)*len(pages['evening']),'gallery pairs clear of one another',flush=True)
+
+
 def run():
+    gallery()
     names=['hero','hero1','hero2','portrait']
     pages=[Image.open(ART/(n+'.png')) for n in names]
     assert all(im.mode=='L' for im in pages)

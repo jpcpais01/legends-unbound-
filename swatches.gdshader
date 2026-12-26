@@ -15,6 +15,7 @@ uniform vec4 ensemble_a;
 uniform vec4 ensemble_b;
 uniform sampler2D swatches : source_color, filter_nearest, repeat_disable;
 uniform int costume;
+uniform vec2 fox_page;
 uniform vec2 first_page;
 uniform vec2 second_page;
 uniform vec2 third_page;
@@ -58,6 +59,7 @@ void vertex() {
 	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.xy)) { lookup = 10.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(512., 2912.))) { lookup = 11.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152., 1392.))) { lookup = 12.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, fox_page)) { lookup = 13.0; }
 	// Pack four moving relief masks in the same order as catchlight.py.
 	bevel_uv = vec2(0.);
 	basis = vec4(1.,0.,0.,1.);

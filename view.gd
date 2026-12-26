@@ -131,6 +131,7 @@ func _draw():
 	visible_scenery=[hero]
 	music_box.inlay(view)
 	music_box.singer.queue(stack,view)
+	lumen.queue(stack,view)
 	place_props(stack,view)
 	crossings.queue(stack,view)
 	finds.queue(view,stack)
@@ -177,6 +178,7 @@ func _draw():
 		elif s.has("rail"):
 			draw_texture_rect_region(crossings.SCREENS,s.at,s.rail,crossings.STONE)
 		elif s.has("singer"):music_box.singer.paint()
+		elif s.has("fox"):lumen.paint()
 		elif s.has("jewel"):finds.paint(s.jewel)
 		elif s.has("omen"):vows.art.paint(s)
 		elif s.has("chain"): waygates.paint(s)

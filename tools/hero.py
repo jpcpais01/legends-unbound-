@@ -695,7 +695,7 @@ def overstep(t,run,travel,stagger,spread,side,s,c):
 
 
 
-def paint(angle,state,phase,shade=None):
+def paint(angle,state,phase,shade=None,glove=None):
     global im,d
     if isinstance(state,str) and state.startswith("link"):
         # Use the exact same contact frames at the ends of the bridge.
@@ -740,6 +740,7 @@ def paint(angle,state,phase,shade=None):
     transfer=isinstance(state,str) and state.startswith('link')
     run=float(state[-1])/7 if transition else float(state=='run')
     travel=float(state[-1])/3 if getting else float(transition or bool(run) or state=='walk')
+    greeting=state=='kindle'
     dash=state=='dash'
     swing=isinstance(state,int)
     spell=state in ('fan','nova','recoil')
@@ -870,6 +871,27 @@ def paint(angle,state,phase,shade=None):
                 (0,6.7,-16,48),(.164,21,-24,37),(.33,36.,-18,47.),
                 (.493,41.,-12,54.),(.67,32,-14,47),
                 (.78,22.,-18.,31.),(.93,8,-17.,43.),(1,6.7,-16,48)],phase)
+    if greeting:
+        # The right hand takes the edge away from the animal. Shift
+        # weight onto the lead foot first, then offer the empty hand.
+        lower=smooth((phase-.279)/.349)
+        caress=smooth((phase-.65)/.35)
+        reach_out=smooth((phase-.271)/.387)
+        yield_arm=smooth(phase/.286)
+        brace=0.
+        hf+=(-11.-hf)*yield_arm
+        hr+=(16.-hr)*yield_arm+15.*sin(yield_arm*pi)
+        yaw+=(2.89-yaw)*yield_arm
+        up+=(-.34-up)*yield_arm
+        lift+=(40.-lift)*yield_arm-11.*lower
+        twist+=(.24-twist)*yield_arm+.27*lower+.09*caress
+        nod=.23*yield_arm+.24*lower+.086*caress
+        drive=2.75*lower-3.1*pulse(phase,.238,.335,.455)+1.2*caress
+        sway+=1.36*lower
+        free=6.7+40.5*reach_out+4.75*caress
+        side=-16.+7.75*reach_out+1.4*caress
+        height2=48.+4.4*sin(pi*reach_out)+.4*reach_out-1.6*caress
+        beat*=.83
     if blend:
         form=travel_grip(runner,1.,s,c)
         ty,tu=slant(form[3],form[4],a,1.,1.,1.)
@@ -899,6 +921,12 @@ def paint(angle,state,phase,shade=None):
     elif state=='recoil':lean-=11.*wind
     elif dash:lean+=4.5*lunge+3.*wind
     rise=43.6+1.74*travel-4.5*strain-12.4*dip+breath*.56
+    if greeting:
+        # Rest on the trailing knee. The final eight cels are a small
+        # returnable caress from just above the nose to the near ear.
+        lean+=9.9*lower+2.25*caress
+        rise-=21.45*lower+.6*caress
+        dip=.35*lower
     if dash:rise+=4.*lunge-2.63*dip
     if state=='nova':
         rise+=14.4*wind
@@ -1015,6 +1043,12 @@ def paint(angle,state,phase,shade=None):
                         slanting=lane*max(.0,(20.-((36.+19.)*abs(c)-28.*abs(s)))*.54)
                         lateral+=j*lunge*slanting*.59
                         step-=j*lunge*slanting*.81
+        if greeting:
+            plant=smooth((phase-.243)/.223) if j==1 else lower
+            step+=((22.2 if j==1 else -18.)-step)*plant
+            lateral+=(j*10.4-lateral)*plant
+            height=7.*sin(pi*plant) if j==1 else 4.1*plant
+            pitch=(.22*sin(pi*plant) if j==1 else .82*plant)
         if blend:
             before=overstep(runner,1.,1.,stagger,spread,j,s,c)
             after=step,lateral,height,pitch
@@ -1024,6 +1058,9 @@ def paint(angle,state,phase,shade=None):
         posture=.41 if j==1 else 1.05-.49*lunge
         posture+=(.23-posture)*(travel+blend)
         knee=joint(base,(step,lateral,height+6),(1,posture*j,.10),22.45)
+        if greeting and j<0:
+            rest=(3.66,-11.75,5.25)
+            knee=tuple(k+lower*(p-k) for p,k in zip(rest,knee))
         k=proj(*knee)
         if shade:shade.leg(base,knee,(step,lateral,height),pitch)
         legs.append((h,k,foot,pitch,.5*depth(knee)+.5*depth((step,lateral,0))))
@@ -1066,7 +1103,11 @@ def paint(angle,state,phase,shade=None):
                     axis=tuple(v/max(1.,hypot(*stroke_axis)) for v in stroke_axis)
                 target=tuple(t+(k-8.6*d-t)*brace for t,k,d in zip(target,fist,axis))
             grip=reach(upper,target)
-        elbow=joint(upper,grip,(-1,.52*j,-.85),18.6)
+            if greeting and glove is not None:
+                # Palm centre as drawn on screen plus the actual height.
+                glove.append(list(map(round,(*proj(*grip),grip[2]))))
+        pole=(-1.,-.77,-.32) if greeting and j<0 else (-1.,.52*j,-.85)
+        elbow=joint(upper,grip,pole,18.6)
         if shade:shade.arm(upper,elbow,grip)
         weight=depth(upper)*.33+depth(elbow)*.3+depth(grip)*.37-depth(neck)
         arms.append((j,proj(*upper),proj(*elbow),proj(*grip),weight))
@@ -1091,6 +1132,14 @@ def paint(angle,state,phase,shade=None):
                 line(11,f(x,-2),f(x,1))
                 point(f(x,2),8)
             line(12,f(0,-3),f(3,-2),f(3,0))
+        elif greeting:
+            g=lambda x,y:v(h,x*c-y*s,(x*s+y*c)*elevation+.19*x)
+            poly(8,g(-3,-4),g(3,-3),g(8,-2),g(7,3),g(2,4),g(-3,3),b=0)
+            for x in [2,4,6]:
+                line(10,g(x,-2.62),g(x+.6,-.6),g(x,2.4))
+                point(g(x,1),12)
+            line(12,g(-2,-2.57),g(1,-2.85))
+            point(g(1,-.5),27)
     coattails(hip,c,s,stream,beat,twist,run,False)
     for h,k,p,pitch,z in sorted(legs,key=lambda l:l[-1]):
         segment(h,k,7.3,5.6)
@@ -1132,7 +1181,7 @@ STATES=([('idle',40),('walk',28),('run',28),(0,26),(1,26),(2,26),(3,26),
         +[('carry'+str(i),12) for i in range(1,7)]
         +[('step1',12),('step2',12),('link0',9),('link1',9),('recoil',9)]
         +[((action,foot),count) for foot in range(2) for action,count in enumerate(STEPS)]
-        +[('through',5)])
+        +[('through',5),('kindle',33)])
 
 
 def at_time(state,n,j):
@@ -1148,18 +1197,20 @@ def atlas():
     from penumbra import Shade
     from catchlight import stitch
     shade=Shade()
+    glove=[]
     atlas=Sheets(ROOT/'art/hero.png',width=4032,pal=pal,strip=21)
     for i in range(16):
         for state,n in STATES:
             for j in range(n):
                 t=at_time(state,n,j)
-                image,tip,grip,knot,h_ground,t_ground=paint(i*pi/8,state,t,shade)
+                image,tip,grip,knot,h_ground,t_ground=paint(i*pi/8,state,t,shade,glove)
                 shade.crop()
                 atlas.append(stitch(im,pal),ORIGIN,list(map(round,tip+grip+knot+h_ground+t_ground)))
     poses=atlas.store()
     shadows=shade.store(ROOT/'art/footfall.png')
     for pose,box in zip(poses,shadows,strict=True):
         pose[-1:-1]=box
+    (ROOT/'art/glove.json').write_text(json.dumps(glove,separators=(',',':')))
     (ROOT/'art/hero.json').write_text(json.dumps(poses,separators=(',',':')))
 
 

@@ -67,6 +67,7 @@ func lighting_pass():
 	bounce_materials.clear()
 	companions.light()
 	music_box.lighting()
+	lumen.lighting()
 	storm.light()
 	threshold.light()
 	if vows.active:vows.art.light(vows.active)
@@ -389,6 +390,7 @@ func project_lights():
 		if m.room==WRECK or m.hp<=0 or not view.has_point(m.p):continue
 		if m.has("paint"):bestiary.shadow(paper,m)
 		pool(m.p,INK,90 if m.boss else 64,.94)
+	lumen.contact(view)
 	if threshold.age<.0:pool(hero,INK,67.,.86)
 	if swing>=0:pool(hero+face*58,wardrobe.SHEEN[costume][stroke()],141.,.28*sin(swing*PI))
 	# Project the warning rims last. A shadow cast by another enemy

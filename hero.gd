@@ -32,7 +32,9 @@ const DRIVE = RECOIL + FLINCH
 const LEADS = [0,4,9,14,19,22,26,31]
 const THROUGH = DRIVE + LEADS[7]*2
 const FOLLOW = 5
-const STRIDE = THROUGH + FOLLOW
+const GREETING = THROUGH + FOLLOW
+const KNEEL = 33
+const STRIDE = GREETING + KNEEL
 const CONTACT = .38
 const SEGMENTS = 24
 var book
@@ -95,6 +97,9 @@ func edge(dir: Vector2, phase: float, combo: int) -> Vector2:
 func ground(dir: Vector2, phase: float, combo:int) -> Rect2:
 	var key:PackedInt32Array=frames[_row(dir)+_hit(phase,combo)]
 	return Rect2(Vector2(key[6],key[7]),Vector2(key[8],key[9])-Vector2(key[6],key[7]))
+
+func kindle(dir:Vector2,t:float)->int:
+	return _row(dir)+GREETING+roundi(clampf(t,.0,1.)*(KNEEL-1))
 
 func recoil(dir:Vector2,age:float)->int:
 	return _row(dir)+RECOIL+roundi(clampf(age,.0,1.)*(FLINCH-1))
