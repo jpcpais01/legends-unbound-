@@ -8,6 +8,7 @@ const STREAMS=[
 	"shard","heal","level","gate","victory","death","boss"]
 const SHORT=preload("res://rites.gd").CHIMES+preload("res://chimes.gd").NOTES+[
 	"song","wade","wade2","wade3",
+	"skycall","unfurl","dive","unfasten","strained","fling","static","strike",
 	"boot0","boot1","boot2","boot3","boot4","perish","collapse","spark",
 	"first_cut","cross_cut","last_cut","rend","shatter","parry","counter",
 	"leather","timber","carapace","steel","roots","hammer","spit",
@@ -15,9 +16,9 @@ const SHORT=preload("res://rites.gd").CHIMES+preload("res://chimes.gd").NOTES+[
 const ALERTS=["jaw","hex","bramble","weaver","warden","keeper","crown","silk","guard"]
 const IMPACT=["leather","leather","timber","carapace","steel","carapace","steel","carapace","steel"]
 const CUTS=["first_cut","cross_cut","last_cut"]
-const INTERVAL={"spark":.097,"shard":.135,"parry":.119,"perish":.147,
+const INTERVAL={"strike":.115,"spark":.097,"shard":.135,"parry":.119,"perish":.147,
 	"leaf":.057,"pin":.097,"level":.3,"shatter":.24,"heal":.27}
-const STRONG=["parry","shatter","counter","level","victory","death","hurt","hammer","burst","gate"]
+const STRONG=["parry","shatter","counter","level","victory","death","hurt","hammer","burst","gate","unfasten","skycall"]
 var a
 var sounds={}
 var direct=[]
@@ -171,6 +172,8 @@ func play(key,volume=-4.,pitch=1.,point=Vector2.INF,priority=1):
 	p.play()
 
 static func species(m):
+	# The Courier is striking the steel yoke on the ray.
+	if m.boss and m.room==7:return 8
 	return 2+m.room if m.boss else [0,1,2,7,8][m.kind]
 
 func warning(m):

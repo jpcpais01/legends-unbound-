@@ -69,7 +69,9 @@ func restore():
 func checkpoint():
 	if cfg.has_section("run"):cfg.erase_section("run")
 	if a.cleared[0] or a.ascension>0:
-		for i in 5:
+		for i in [0,1,2,3,4,a.WRECK]:
+			# An older survey has no encounter roster for the ship.
+			if i>=a.cleared.size():continue
 			if a.cleared[i]:
 				a.survivors.erase(i)
 				continue

@@ -60,11 +60,11 @@ func takeoff(m,pose:int,target,duration:float):
 
 func greet(m):
 	var slot=m.slot
-	var host=a.WORLD.PARENTS[slot]
+	var host=a.navigator.host(slot)
 	if not a.cleared[host]:
 		if not unmet:
 			unmet=true
-			a.note("First restore "+a.TITLES[host].trim_prefix("The "))
+			a.note("Free Oryn at the wreck" if host==a.WRECK else "Play the Bellwater chimes" if host==a.BELLWATER else "First restore "+a.TITLES[host].trim_prefix("The "))
 		return
 	unmet=false
 	a.rescued[slot]=true
@@ -209,7 +209,7 @@ func draw_roost(i):
 		a.halo(p,base,43.,.53)
 		a.flare(p,a.IVORY,29.,a.time*.26,.83)
 		return
-	var awake=a.cleared[a.WORLD.PARENTS[i]]
+	var awake=a.cleared[a.navigator.host(i)]
 	var gain=1. if awake else .53
 	a.threads(p,base,a.time*.34,55.,92.,19,gain)
 	a.pool(p,base,108.,.52*gain)

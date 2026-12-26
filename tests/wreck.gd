@@ -1,0 +1,209 @@
+extends SceneTree
+
+var a
+var raid
+var center:Vector2
+var m
+var runs=0
+var cells=0
+var flights=0
+
+func _initialize():
+	if OS.get_environment("STARFALL_TEST")!="1":
+		quit(1)
+		return
+	run.call_deferred()
+
+func setup(tier:int):
+	a.cleared.fill(false)
+	a.cleared[0]=true
+	a.cleared[1]=true
+	a.survivors.clear()
+	a.remains.clear()
+	a.roost=-1
+	a.checkpoint=1
+	a.ascension=tier
+	a.restart()
+	assert(raid.m==null)
+	a.started=true
+	a.hero=center+Vector2(-19.,126.)
+	raid.watch(.01)
+	a.check_rooms()
+	assert(a.active[a.WRECK] and a.region==a.WRECK)
+	m=raid.m
+	assert(m and m.hp==m.max and m.loose==0)
+	assert(m.room==a.WRECK and a.enemies.has(m) and a.arena.space(m)>85.)
+	for point in raid.pins:
+		assert(point.distance_to(center)<490. and point.distance_to(center)>138.)
+	m.p=center-Vector2(0,51.)
+	a.hero=center+Vector2(0,83.)
+	a.shots.clear()
+
+func rig():
+	var ink=raid.ink
+	for i in 32:
+		m.dir=Vector2.from_angle(i*TAU/32.)*raid.FLAT
+		m.stroke_power=1.28
+		m.altitude=33.
+		m.bank=.295*sin(i*1.14)
+		for j in 17:
+			m.stroke=j*TAU/17.
+			m.loose=j%4
+			ink.pose(m)
+			assert(ink.index==i and ink.socket==raid.lock_point())
+			assert(m.head_box.has_point(m.muzzle))
+			for k in range(0,ink.point.size(),5):
+				var gap=ink.below[k]-ink.point[k]
+				assert(gap.x>2.76 and gap.y>7.72)
+				assert(absf(gap.x*1.31-gap.y*.48)<.0012,"shadow must land along the same ray")
+				assert(gap.length()<446.)
+				cells+=1
+
+func grid():
+	var r=RandomNumberGenerator.new()
+	r.seed=714
+	var count=0
+	for i in 1513:
+		m.loose=i%3
+		var point=center+Vector2(r.randf_range(-486.,486.),r.randf_range(-230.,230.))
+		m.p=raid.leash(point)
+		a.hero=a.arena.footing(a.WRECK,center+Vector2(r.randf_range(-418.,418.),r.randf_range(-288.,288.)))
+		a.shots.clear()
+		raid.prepare_attack(i%3)
+		match m.verb:
+			raid.SWOOP:
+				assert(a.ground_distance(a.hero,m.landing)>=111.89)
+				for k in 21:
+					var v=m.start.lerp(m.landing,k/20.)
+					assert(a.arena.footing(a.WRECK,v).distance_to(v)<.022)
+				count+=1
+			raid.SALVO:
+				for ray in m.rays:
+					var end=m.p+ray[0]*ray[1]
+					assert(a.arena.footing(a.WRECK,end).distance_to(end)<.022)
+			raid.SQUALL:
+				assert(m.marks.size()>=2)
+				for q in m.marks:assert(a.arena.footing(a.WRECK,q.p).distance_to(q.p)<.022)
+		runs+=1
+	assert(count>71)
+
+func signs(hz:int,verb:int):
+	setup(hz%2)
+	var dt=1./hz
+	m.loose=2
+	raid.prepare_attack(verb)
+	assert(m.verb==verb and m.phase==.0)
+	var max_health=a.hero_hp
+	var before=m.p
+	var change=-1.
+	for j in ceili(3.1*hz):
+		raid.watch(dt)
+		a.arena.tick(dt)
+		a.arena.missiles(dt)
+		if a.hero_hp<max_health and change<.0:change=m.action_time
+		if m.action_time<m.delay:
+			assert(a.hero_hp==max_health and a.shots.is_empty() and not raid.shocks)
+			assert(m.p.distance_to(before)<.03)
+		if m.phase<.0:break
+		if verb==raid.SWOOP:
+			assert(m.start.distance_to(m.p)+m.p.distance_to(m.landing)-m.start.distance_to(m.landing)<.3)
+	assert(change>=m.delay)
+	assert(a.hero_hp<max_health and m.phase<.0)
+	assert(m.verb==-1)
+	if verb==raid.SQUALL:
+		for mark in m.marks:assert(mark.spent)
+	if verb==raid.SWOOP:assert(a.ground_distance(m.p,a.hero)>111.)
+	if verb==raid.SALVO:
+		assert(m.rays.size()>=3)
+	flights+=1
+
+func saving():
+	setup(0)
+	var kills=a.kills
+	a.strike(m,roundf(m.max*.352),Vector2.RIGHT,a.GOLD)
+	assert(m.loose==1 and m.verb==-1 and raid.dropped.size()==1)
+	a.save()
+	assert(a.survivors.has(a.WRECK))
+	var original=m.hp
+	a.retry()
+	assert(raid.m==null)
+	a.started=true
+	a.hero=center
+	raid.watch(.016)
+	a.check_rooms()
+	m=raid.m
+	assert(m.hp==original and m.loose==1 and m.enraged)
+	a.strike(m,m.max*.34,Vector2.RIGHT,a.GOLD)
+	assert(m.loose==2)
+	# Exercise a real reflected projectile as the last blow. The other
+	# harpoons must dissolve without changing the array under the iterator.
+	m.hp=7.
+	a.hero=center+Vector2(0,97.)
+	var q=m.p-Vector2(0,62.)
+	for j in 7:
+		a.arena.bolt(m,q,raid.lock_point(),Vector2.DOWN,243.,.93)
+		a.shots[-1].harpoon=true
+	a.shots[3].returned=true
+	a.shots[3].foe=false
+	a.shots[3].p=m.p
+	a.shots[3].damage=326.
+	a.arena.missiles(.016)
+	assert(raid.ending>=.0 and m.loose==3 and m.hp==.0)
+	a.arena.missiles(.016)
+	assert(a.shots.is_empty() and a.cleared[a.WRECK] and a.records.wreck)
+	assert(a.kills==kills and a.hero_hp==a.maximum())
+	assert(not a.survivors.has(a.WRECK))
+	var count=a.items.size()
+	raid.free_ray()
+	assert(count==a.items.size())
+	for i in 264:raid.watch(1./60.)
+	assert(raid.m==null)
+	a.retry()
+	assert(a.cleared[a.WRECK] and a.region==a.WRECK and a.hero==center)
+	assert(a.items.size()==count and raid.ending<.0)
+	raid.watch(.01)
+	assert(raid.m==null)
+
+func mistime():
+	setup(0)
+	m.loose=2
+	raid.prepare_attack(raid.SWOOP)
+	var eta=m.delay
+	a.dash=.166
+	a.takeoff=a.hero
+	a.hero+=Vector2(173.,0)
+	var h=a.hero_hp
+	for j in ceili(120*(eta+m.span+.15)):raid.attack_tick(1./120.)
+	assert(a.dodged and a.counter>1. and a.hero_hp==h)
+	setup(0)
+	raid.prepare_attack(raid.SALVO)
+	# A broken lock is vulnerable. It must not finish firing the volley.
+	m.crack=.99
+	a.arena.stagger(m,214.,true,true,true)
+	assert(m.broken>0. and m.phase<.0)
+	for j in 54:a.arena.tick(1./60.)
+	assert(m.verb==-1 and a.shots.is_empty())
+	a.strike(m,99999.,Vector2.LEFT,a.GOLD)
+	assert(raid.dropped.size()==3 and a.cleared[a.WRECK])
+
+func run():
+	seed(84910)
+	a=load("res://Starfall.tscn").instantiate()
+	root.add_child(a)
+	a.set_process(false)
+	a.muted=true
+	raid=a.storm
+	center=a.centers[a.WRECK]
+	setup(0)
+	rig()
+	grid()
+	await process_frame
+	for hz in [24,30,45,60,75,90,120,144]:
+		for verb in 3:signs(hz,verb)
+		await process_frame
+	mistime()
+	saving()
+	a.queue_free()
+	await create_timer(.4).timeout
+	print("Wreck ",runs," attack placements, ",flights," timed responses, ",cells," wing and shadow projections, interruption, reflection and rescue passed.")
+	quit()

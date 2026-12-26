@@ -57,6 +57,7 @@ func paths():
 		a.hero=a.centers[4]
 		assert(nav.waypoints()[1]==a.exit_point())
 	a.region=0
+	a.started=true
 	a.hero=a.centers[0]
 	for k in 3:
 		var parent=a.WORLD.PARENTS[k]
@@ -65,7 +66,20 @@ func paths():
 		assert(nav.destination()==parent)
 		a.cleared[parent]=true
 		assert(nav.destination()==k+a.WORLD.FIRST_AERIE)
-		a.rescued[k]=true
+		# Enter from the far end of each loop before the original
+		# sanctuary is restored. The compass and the moth must agree.
+		var other=a.WRECK if k==0 else a.BELLWATER
+		a.cleared[parent]=false
+		a.cleared[other]=true
+		a.region=other
+		a.hero=a.aeries[k]
+		assert(nav.host(k)==other and nav.destination()==k+a.WORLD.FIRST_AERIE)
+		a.companions.tick(.016)
+		assert(a.rescued[k] and a.roost==k and a.checkpoint==other)
+		a.cleared[other]=false
+		a.cleared[parent]=true
+		a.region=0
+		a.hero=a.centers[0]
 		nav.check()
 		assert(nav.pin==-1)
 	a.fresh(false)

@@ -17,8 +17,8 @@ const CONTACT:=.62
 const THORN_RADIUS:=74.
 const FLAT:=Vector2(1.,.695)
 const DIRECT:=Vector2(1.,1./.695)
-const CHIEF_HEALTH=[2760,9650,11200,15200,28990]
-const CHIEF_DMG=[79.,112.,126.,137.,159.]
+const CHIEF_HEALTH=[2760,9650,11200,15200,28990,0,0,17940]
+const CHIEF_DMG=[79.,112.,126.,137.,159.,0.,0.,132.]
 const CHIEF_SEQUENCES=[
 	[BITE,THORNS,BITE,VOLLEY],
 	[THORNS,VOLLEY,DIVE,VOLLEY],
@@ -26,11 +26,11 @@ const CHIEF_SEQUENCES=[
 	[DIVE,VOLLEY,THORNS,BITE],
 	[THORNS,BITE,VOLLEY,SLAM,BITE],
 ]
-const FRACTURE=[2260.,3980.,4380.,5560.,6980.]
+const FRACTURE=[2260.,3980.,4380.,5560.,6980.,0.,0.,4930.]
 const WALK=[164.,91.,89.,179.,129.]
 const BODY=[49.,34.,64.,33.,36.]
-const DUEL=[91.,92.,102.,110.,100.]
-const COLOR=[3,3,0,4,0]
+const DUEL=[91.,92.,102.,110.,100.,.0,.0,94.]
+const COLOR=[3,3,0,4,0,0,0,1]
 var a
 var serial:=0
 var pacing=RandomNumberGenerator.new()
@@ -44,8 +44,7 @@ func new_run(game):
 	next_windup=.0
 
 func create(i:int,kind:int,delta:Vector2,chief:bool):
-	var h=[545.,704.,0.,496.,1020.][kind]*(1.+[.0,.29,.31,.49,.73,.0][i])
-	if chief:h=CHIEF_HEALTH[i]
+	var h=CHIEF_HEALTH[i] if chief else [545.,704.,0.,496.,1020.][kind]*(1.+[.0,.29,.31,.49,.73,.0][i])
 	h*=1.+a.ascension*.55
 	var p:Vector2=a.centers[i]+delta
 	var dir=p.direction_to(a.centers[i]) if delta!=Vector2.ZERO else Vector2.LEFT
@@ -91,7 +90,7 @@ func populate():
 	# A route can visit several courts before completing any one of
 	# them. Restore living rosters alongside rewards to avoid duplicate loot.
 	for room in a.survivors:
-		if a.cleared[room]:continue
+		if a.cleared[room] or room==a.WRECK:continue
 		for i in range(a.enemies.size()-1,-1,-1):
 			if a.enemies[i].room==room:a.enemies.remove_at(i)
 		for state in a.survivors[room]:
@@ -463,7 +462,10 @@ func approach(p:Vector2,v:Vector2)->Vector2:
 	var shift=v*DIRECT
 	for m in a.enemies:
 		if m.room!=a.region or m.hp<=0. or m.arrival>.0:continue
-		if m.pattern==DIVE and m.phase>=.41 and m.phase<.667:continue
+		if m.pattern==DIVE:
+			if m.room==a.WRECK:
+				if m.verb==a.storm.SWOOP and m.action_time>=m.delay and m.action_time<m.delay+m.span:continue
+			elif m.phase>=.41 and m.phase<.667:continue
 		var to=(m.p-p)*DIRECT
 		var gap=space(m)
 		if to.length_squared()>(gap+34.)*(gap+34.):continue
@@ -589,7 +591,7 @@ func tick(dt:float):
 	var preparing=0
 	next_windup=maxf(.0,next_windup-dt)
 	for m in a.enemies:
-		if m.hp>0. and m.phase>=.0 and m.phase<CONTACT:preparing+=1
+		if m.room!=a.WRECK and m.hp>0. and m.phase>=.0 and m.phase<CONTACT:preparing+=1
 	var reinforcements=[]
 	for m in a.enemies:
 		if m.hp<=0.:continue
@@ -601,6 +603,10 @@ func tick(dt:float):
 		m.stun-=dt
 		m.recovery-=dt
 		m.wait-=dt
+		if m.room==a.WRECK:
+			a.storm.flight(dt)
+			if a.panel!="":break
+			continue
 		if m.arrival>0.:
 			m.arrival=maxf(.0,m.arrival-dt)
 			continue
@@ -674,10 +680,13 @@ func deflect(hand:Vector2,point:Vector2,previous:Vector2):
 func missiles(dt:float):
 	for i in range(a.shots.size()-1,-1,-1):
 		var s=a.shots[i]
+		if s.get("spent",false):
+			a.shots.remove_at(i)
+			continue
 		var before=s.get("from",s.p)
 		s.erase("from")
 		s.age=s.get("age",.0)+dt
-		s.p+=s.v*dt
+		s.p+=s.v*minf(s.len,dt)
 		s.len-=dt
 		if s.foe:
 			if crosses(before,s.p,29.):

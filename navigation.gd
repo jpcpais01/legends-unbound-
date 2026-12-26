@@ -94,9 +94,20 @@ func story():
 	if not a.cleared[3]:return 3
 	return 4
 
+func host(slot:int)->int:
+	# A moth can be reached from either of its neighboring courts.
+	# Prefer the unlocked path we came from when both sides are lit.
+	var first=W.PARENTS[slot]
+	var second=a.WRECK if slot==0 else a.BELLWATER
+	if a.cleared[first]!=a.cleared[second]:return first if a.cleared[first] else second
+	if a.region in [first,second]:return a.region
+	return second if path_to(second).size()<path_to(first).size() else first
+
 func destination():
 	if pin<0:return story()
-	if pin>=W.FIRST_AERIE and not a.cleared[W.PARENTS[pin-W.FIRST_AERIE]]:return W.PARENTS[pin-W.FIRST_AERIE]
+	if pin>=W.FIRST_AERIE:
+		var parent=host(pin-W.FIRST_AERIE)
+		if not a.cleared[parent]:return parent
 	return pin
 
 func path_to(id):
@@ -111,10 +122,14 @@ func step():
 	return path[1] if path.size()>=2 else path[0]
 
 func objective():
+	if a.region==a.WRECK and not complete(a.WRECK) and pin in [-1,a.WRECK]:return "Break the chains"
 	if a.music_box.nearby and not a.cleared[a.BELLWATER] and pin in [-1,a.BELLWATER]:return a.music_box.goal()
 	if pin<0:return a.quest()
 	var dest=destination()
-	if dest!=pin:return ("Find the Star Lotus" if dest==5 else "Clear "+SHORT[dest])
+	if dest!=pin:
+		if dest==a.WRECK:return "Free the storm ray"
+		if dest==a.BELLWATER:return "Play the bells"
+		return ("Find the Star Lotus" if dest==5 else "Clear "+SHORT[dest])
 	if dest>=W.FIRST_AERIE and not complete(dest):return "Find "+SHORT[dest]
 	if dest==5 and not complete(dest):return "Find the Star Lotus"
 	if dest==a.BELLWATER and not complete(dest):return "Play the bells"
@@ -126,7 +141,7 @@ func waypoints():
 	# Only light an outgoing road in the quiet between encounters.
 	if not a.cleared[0]:return []
 	if not a.hints and pin<0:return []
-	if a.region<5 and a.active[a.region] and not complete(a.region):return []
+	if (a.region<5 or a.region==a.WRECK) and a.active[a.region] and not complete(a.region):return []
 	if a.region==5 and not complete(5):return []
 	if a.music_box.nearby and not complete(a.BELLWATER) and pin in [-1,a.BELLWATER]:return []
 	if path.size()==1:

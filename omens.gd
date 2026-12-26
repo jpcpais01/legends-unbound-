@@ -39,10 +39,13 @@ func line(from:Vector2,to:Vector2,width:float,delay:float,length:float):
 		"axis":direction,"side":Vector2(-direction.y,direction.x),"span":course.length()}
 
 func segment(q:Vector2,d:Vector2,reach:float)->Vector2:
+	return fence(active.room,q,d,reach)
+
+func fence(room:int,q:Vector2,d:Vector2,reach:float)->Vector2:
 	# Solve the first intersection in floor coordinates, then against
 	# the actual ellipses under the scenery. A fine point can skim a
 	# plinth between two samples, even if both endpoints are clear.
-	var bounds:Rect2=a.floors[active.room]
+	var bounds:Rect2=a.floors[room]
 	var origin:Vector2=a.grid(q)
 	var v:Vector2=a.grid(d)
 	for j in 2:

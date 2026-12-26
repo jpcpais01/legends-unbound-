@@ -25,7 +25,7 @@ func safe(p:Vector2,w:float,ascent:=.0)->Vector2:
 	var top=41.
 	var ui=a.overlay
 	if ui.chief:
-		var tall=134. if ui.chief.broken>0. or ui.chief.get("vow",false) else 106.
+		var tall=134. if ui.chief.broken>0. or ui.chief.get("vow",false) or ui.chief.get("room",-1)==a.WRECK else 106.
 		top=lerpf(tall,top,smoothstep(211.,263.,absf(p.x-a.center.x)-w))
 	var chart=ui.map_box
 	if chart.has_area():

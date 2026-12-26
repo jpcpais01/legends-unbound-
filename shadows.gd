@@ -68,8 +68,9 @@ func _draw():
 	if game==null:return
 	if game.threshold.age<.0:courier()
 	var view=Rect2(game.focus-game.center,game.bounds).grow(246.)
+	game.storm.shadow(self,view)
 	for m in game.enemies:
-		if m.hp<=0. or not view.has_point(m.p):continue
+		if m.room==game.WRECK or m.hp<=0. or not view.has_point(m.p):continue
 		var form=m.kind if m.kind<=1 else (m.room+2 if m.kind==2 else m.kind+4)
 		var facing=CASTER.facing(m.dir)
 		var base=(form*16+facing)*stride

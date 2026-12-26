@@ -22,7 +22,7 @@ const MAUVE = Color("d192ff")
 const IVORY = Color("fff5d8")
 const INK = Color("0d0b1a")
 const BAR_HEIGHT = [103.,113.,186.,125.,161.]
-const CROWN_HEIGHT = [179.,184.,205.,209.,225.]
+const CROWN_HEIGHT = [179.,184.,205.,209.,225.,0.,0.,194.]
 const BOONS = [["Sunsteel","Your sword deals 32% more damage."],["Moonwell","Hits restore 3 health and 4 extra energy."],["Comet Heart","A dash carves a path of falling stars."]]
 const TRACK = "user://spire.dat"
 var floors=[]
@@ -40,6 +40,7 @@ var items=[]
 var finds=preload("res://treasure.gd").new(self)
 var pond=preload("res://estuary.gd").new()
 var music_box=preload("res://chimes.gd").new(self)
+var storm=preload("res://storm.gd").new(self)
 var remains=[]
 var bursts=[]
 var portal_time=0.
@@ -402,6 +403,7 @@ func restart():
 	vows.reset()
 	arena.new_run(self)
 	arena.populate()
+	storm.reset()
 	companions.start()
 	for it in remains:
 		finds.place(it[0],it[1],false,null,int(it[2]) if it.size()>2 else 0)
@@ -458,6 +460,9 @@ func drop(p,k,thrown=true,origin=null):
 	finds.place(p,k,thrown,origin)
 
 func kill(m):
+	if m.room==WRECK:
+		storm.free_ray()
+		return
 	kills+=1
 	sound("collapse" if m.boss else "perish",-8. if m.boss else -12.,.99-.026*m.kind,m.p)
 	var release=m.p-Vector2(0,51 if m.boss else 33)
@@ -484,6 +489,9 @@ func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,bo
 	m.push+=dir*force*(57. if m.boss else 185.)
 	if m.phase<0. and not m.boss:m.stun=.135
 	var p=m.p-Vector2(0,65 if m.boss else 39)
+	if m.room==WRECK:
+		p=storm.lock_point()
+		storm.crack()
 	var impact=p
 	var tangent=dir
 	if blade:
@@ -1021,6 +1029,7 @@ func play_tick(dt):
 		run_time+=dt
 		if cleared[4]:portal_time+=dt
 		update_bursts(dt)
+		storm.watch(dt)
 		check_rooms()
 		music_box.tick(dt)
 		if panel!="": return
@@ -1030,7 +1039,7 @@ func play_tick(dt):
 		if hero_hp>0: pickup(dt)
 		navigator.check()
 	var extra=.0
-	if not cleared[region] and region<5:
+	if not cleared[region] and (region<5 or region==WRECK):
 		for m in enemies:
 			if not m.boss or m.hp<=0. or m.room!=region:continue
 			# Preserve upper-body space under the fixed boss gauge. This

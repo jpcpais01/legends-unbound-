@@ -63,6 +63,7 @@ func lighting_pass():
 	bounce_materials.clear()
 	companions.light()
 	music_box.lighting()
+	storm.light()
 	threshold.light()
 	if vows.active:vows.art.light(vows.active)
 	for item in items:
@@ -85,7 +86,7 @@ func lighting_pass():
 	for shot in shots:
 		bounce(shot.p,FX_COLORS[shot.get("ink",3)],132.,.21)
 	for m in enemies:
-		if m.phase<=.0 or m.phase>=.69 or m.vow:continue
+		if m.room==WRECK or m.phase<=.0 or m.phase>=.69 or m.vow:continue
 		var strength=smoothstep(.04,.33,m.phase)*(1.-smoothstep(.565,.69,m.phase))
 		bounce(m.p,RED,140. if m.boss else 97.,.36*strength)
 		if m.pattern==TACTICS.THORNS:
@@ -260,6 +261,7 @@ func shot_view(s):
 	pool(s.p,tint,67.,.34*opacity)
 	halo(q,tint,45.,.71*opacity)
 	rune(MISSES[id],p,Vector2(192,96)*v,a,Color(1.17,1.14,1.2,opacity),Vector2(.984375,.5))
+	if s.get("harpoon",false):storm.harpoon(s,p,a,opacity)
 	if s.get("needle",false):
 		vows.art.glyph("needle",0,p,Vector2(.94,.94),Color(1.23,1.12,1.38,opacity),a)
 	flare(q,IVORY,17.,a,opacity*.72)
@@ -315,7 +317,7 @@ func floor_reflections():
 	# polished stone. Their larger vertical reflections are prepainted.
 	var fringe=Rect2(-position,bounds).grow(180.)
 	for s in scenery:
-		if not fringe.has_point(s.p) or s.key not in ["lamp","reactor","choir","brazier","orrery","moon","shroom","spill","kiln"]:continue
+		if not fringe.has_point(s.p) or s.key not in ["lamp","reactor","choir","brazier","orrery","moon","shroom","spill","kiln","mainsail","stern","foredeck","cargo"]:continue
 		var z=s.s
 		var lamp=s.lamps[0]
 		var u=.41+.28*sin(s.phase+time*2.35)
@@ -341,7 +343,7 @@ func project_lights():
 		if f.type=="cut":impacts.floor_view(f)
 		if f.type in ["thorn","arrival","rift"]:tells.floor_impact(f)
 	for m in enemies:
-		if m.hp<=0 or not view.has_point(m.p):continue
+		if m.room==WRECK or m.hp<=0 or not view.has_point(m.p):continue
 		if m.has("paint"):bestiary.shadow(paper,m)
 		pool(m.p,INK,90 if m.boss else 64,.94)
 	if threshold.age<.0:pool(hero,INK,67.,.86)
@@ -349,7 +351,8 @@ func project_lights():
 	# Project the warning rims last. A shadow cast by another enemy
 	# should never punch a hole in the safe/unsafe boundary.
 	for m in enemies:
-		if m.hp>0 and m.phase>=.0 and not m.vow and view.has_point(m.p):tells.warn_ground(m)
+		if m.room!=WRECK and m.hp>0 and m.phase>=.0 and not m.vow and view.has_point(m.p):tells.warn_ground(m)
+	storm.warning()
 	if vows.active:vows.art.danger(vows.active)
 	paper=self
 

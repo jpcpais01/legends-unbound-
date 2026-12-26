@@ -15,9 +15,9 @@ const PROSE=[
 	["Find the Star Lotus under the lanterns.","It grants a blessing and fills every flask."],
 	["The water holds the last bell song.","Follow its notes across the pools."],
 	["A storm ray is bound to the old ship.","Break the chains of lightning."],
-	["Vesper echoes the last cut of your combo.","Restore the Moon Seal to set her free."],
-	["Sol attacks whenever you cast a spell.","Restore the Sun Seal to set him free."],
-	["Rill fetches shards and each heals 9 HP.","Take the Star Lotus to set her free."]
+	["Vesper echoes the last cut of your combo.","Restore the Moon Seal or free Oryn."],
+	["Sol attacks whenever you cast a spell.","Light the Sun Seal or play the bells."],
+	["Rill fetches shards and each heals 9 HP.","Take the Star Lotus or play the bells."]
 ]
 const RESTORED=[
 	["The thorn host has fallen.","The bridges are clear."],
@@ -274,7 +274,7 @@ func detail():
 		if i in a.WORLD.PARENTS:
 			var slot=a.WORLD.PARENTS.find(i)
 			if a.rescued[slot]:body[1]=a.companions.NAMES[slot]+" now travels with you."
-	elif i>=a.WORLD.FIRST_AERIE and a.cleared[a.WORLD.PARENTS[i-a.WORLD.FIRST_AERIE]]:
+	elif i>=a.WORLD.FIRST_AERIE and a.cleared[a.navigator.host(i-a.WORLD.FIRST_AERIE)]:
 		body=body.duplicate()
 		body[1]="Approach the shrine to make a friend."
 	for k in 2:

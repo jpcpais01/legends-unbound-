@@ -84,5 +84,5 @@ func run():
 	mix.clear()
 	a.queue_free()
 	await create_timer(.39).timeout
-	print("Two synchronized stems, six islands, stereo locations, collision materials and independent volume controls passed.")
+	print("Two synchronized stems, eight islands, stereo locations, collision materials and independent volume controls passed.")
 	quit()

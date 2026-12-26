@@ -212,17 +212,28 @@ func boss_bar():
 	sprite("boss",p+Vector2(0,7))
 	var x=p-Vector2(178,7)
 	engraved_bar(x,chief.hp/chief.max,chief_tail,356.,14.,0)
-	for j in [1,2,3]:
-		draw_line(x+Vector2(89*j,0),x+Vector2(89*j,5),Color("2a0812d0"),2.)
+	var yoke=chief.room==a.WRECK
+	if yoke:
+		for j in [1,2]:
+			var q=x+Vector2(roundf(356.*j/3.),7.)
+			draw_line(q-Vector2(0,7),q+Vector2(0,7),a.INK,4.)
+			gem(q,6.,a.INK)
+			gem(q,3.,TEAL if chief.loose<3-j else Color("4b3b58"))
+	else:
+		for j in [1,2,3]:
+			draw_line(x+Vector2(89*j,0),x+Vector2(89*j,5),Color("2a0812d0"),2.)
 	var width=roundf((chief.broken/1.16 if broken else chief.crack)*356.)
 	if width>0:
 		var pts=Rect2(p+Vector2(-178,11),Vector2(width,5))
 		draw_rect(pts,TEAL if broken else Color("348c99"))
 		draw_line(pts.position,pts.position+Vector2(width,0),Color("a7fffb"),1.)
-	var title=BOSS[chief.room]
+	var title="Oryn’s Storm Yoke" if yoke else BOSS[chief.room]
 	label(p-Vector2(0,16),title,22,c)
 	if broken:
-		label(p+Vector2(0,41),"Guard broken",21,TEAL)
+		label(p+Vector2(0,41),"Yoke exposed" if yoke else "Guard broken",21,TEAL)
+	elif yoke:
+		var action=a.storm.NAMES[chief.verb] if chief.verb>=0 else "%d / 3 chains broken"%chief.loose
+		label(p+Vector2(0,41),action,20,TEAL if chief.verb<0 else Color("ffbf86"))
 	elif chief.vow and a.vows.active:
 		incantation(p+Vector2(0,34))
 	elif chief.enraged:

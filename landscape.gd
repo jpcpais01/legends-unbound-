@@ -117,6 +117,7 @@ func dress():
 		scenery.append({"z":foot,"p":p,"s":z,"size":size,"flip":flip,"tex":tex,"key":key,
 			"rect":rect,"lamps":lights,"room":n,"phase":fposmod(p.x*.101+p.y*.23,TAU)})
 		if key.begins_with("carillon"):music_box.bind(scenery[-1])
+		if n==WRECK:storm.attach(scenery[-1])
 		if key.begins_with("perch"):companions.bind_pose(scenery[-1])
 		if key in rites.TOTEMS:rites.mount(scenery[-1])
 		if key in ["foxglove","shroom","spill","bells","waterlily","rose","sanctuary","wisteria","coral","candle"]:

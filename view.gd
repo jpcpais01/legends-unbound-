@@ -66,7 +66,8 @@ func _process(dt):
 	surface_light()
 	var visible_box=Rect2(focus-center,bounds).grow(298)
 	for m in enemies:
-		if m.hp>0. and visible_box.has_point(m.p):bestiary.pose(m,time)
+		if m.room!=WRECK and m.hp>0. and visible_box.has_point(m.p):bestiary.pose(m,time)
+	if storm.m and visible_box.grow(208.).has_point(storm.m.p):storm.ink.pose(storm.m)
 	for ink in [floor_ink,shadow_layer.material,mirror_layer.material]:
 		ink.set_shader_parameter("span",bounds/PAVING.get_size())
 		ink.set_shader_parameter("offset",(WORLD.ORIGIN-position)/PAVING.get_size())
@@ -132,8 +133,9 @@ func _draw():
 	place_props(stack,view)
 	finds.queue(view,stack)
 	if vows.active:vows.art.queue(vows.active,stack)
+	storm.gather(stack,view)
 	for m in enemies:
-		if m.hp<=0 or not view.grow(190).has_point(m.p): continue
+		if m.hp<=0 or not view.grow(506 if m.room==WRECK else 190).has_point(m.p): continue
 		visible_scenery.append(m.p)
 		stack.append({"z":m.p.y,"m":m})
 	for f in effects:
@@ -162,7 +164,7 @@ func _draw():
 		var m=s.get("m") if not s.has("fall") else s.fall.m
 		if m==null:continue
 		var span=m.p-hero
-		if absf(span.x)>(181. if m.boss else 116.):continue
+		if absf(span.x)>(278. if m.room==WRECK else 181. if m.boss else 116.):continue
 		if span.y>m.get("top",195.)+26.:continue
 		near_actor=s
 		break
@@ -174,6 +176,9 @@ func _draw():
 		elif s.has("jewel"):finds.paint(s.jewel)
 		elif s.has("omen"):vows.art.paint(s)
 		elif s.has("chain"): waygates.paint(s)
+		elif s.has("tether"):storm.tether()
+		elif s.has("rescue"):storm.body()
+		elif s.has("m") and s.m.room==WRECK:storm.body()
 		elif s.has("fall"):departing(s.fall)
 		elif s.has("thorn"):tells.thorn(s.thorn)
 		elif s.has("m"):
@@ -192,12 +197,14 @@ func _draw():
 			if face.y<-.45:
 				var key=painter.frames[hero_pose]
 				painter.scarf(self,hero+Vector2(key[4],key[5]),Color(skin,.81))
+	storm.stormlight()
 	music_box.singer.trace()
 	rites.traces(view)
 	garden_air(view)
 	if threshold.age<.0:companions.draw_flock()
 	else:threshold.walk()
-	for s in shots:shot_view(s)
+	for s in shots:
+		if not s.get("spent",false):shot_view(s)
 	energy_view()
 	if threshold.age<.0:finish_ribbon()
 	foe_bars()
