@@ -218,6 +218,12 @@ func leash(point:Vector2)->Vector2:
 	var target=origin+((point-origin)*DIRECT).limit_length(LIMIT[mini(m.loose,2)])*FLAT
 	return a.arena.footing(a.WRECK,target)
 
+static func cadence(body,verb:int):
+	var pace:float=SPEED[body.loose]
+	body.delay=[.85,.915,.9][verb]/pace
+	body.span=[.355,.248,.91][verb]/pace
+	body.duration=body.delay+body.span+.465
+
 func prepare_attack(verb:int):
 	var heading=((a.hero-m.p)*DIRECT).normalized()
 	if heading==Vector2.ZERO:heading=(m.dir*DIRECT).normalized()
@@ -245,10 +251,7 @@ func prepare_attack(verb:int):
 	m.pattern=[a.arena.DIVE,a.arena.VOLLEY,a.arena.THORNS][verb]
 	m.clockwise=-1.*m.clockwise
 	m.cycle+=1
-	var pace:float=SPEED[m.loose]
-	m.delay=[.85,.915,.9][verb]/pace
-	m.span=[.355,.248,.91][verb]/pace
-	m.duration=m.delay+m.span+.465
+	cadence(m,verb)
 	match verb:
 		SWOOP:
 			m.target=m.landing
@@ -290,6 +293,12 @@ func impact():
 	m.connected=true
 	a.damage(a.arena.power(m),m.p.direction_to(a.hero))
 
+static func dive(body,u:float,age:float):
+	var glide=smoothstep(.0,body.span,age-body.delay)
+	body.pitch=.167*sin(u*PI)-.18*sin(glide*PI)
+	body.altitude=53.+41.*sin(u*PI)+23.*sin(glide*PI)
+	body.p=body.start.lerp(body.landing,glide)
+
 func attack_tick(dt:float):
 	var prev=m.action_time
 	m.action_time+=dt
@@ -299,11 +308,8 @@ func attack_tick(dt:float):
 	m.charge=smoothstep(.0,.83,u)*(1.-smoothstep(m.delay,m.delay+.271,age))
 	steer(m.aim,dt,4.83)
 	if m.verb==SWOOP:
-		var glide=smoothstep(.0,m.span,age-m.delay)
-		m.pitch=.167*sin(u*PI)-.18*sin(glide*PI)
-		m.altitude=53.+41.*sin(u*PI)+23.*sin(glide*PI)
 		var was:Vector2=m.p
-		m.p=m.start.lerp(m.landing,glide)
+		dive(m,u,age)
 		if age>=m.delay and prev<=m.delay+m.span:
 			if not m.launched:
 				m.launched=true

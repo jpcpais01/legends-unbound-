@@ -22,11 +22,14 @@ func _init(world):
 static func chosen(m,range_to:float)->bool:
 	return m.room==2 and (m.cycle+m.id)%2==1 and range_to>143.
 
-func loose(m,s):
+static func fledge(m,s):
 	var span=clampf(m.perch,36.,365.)
 	s.falcon=clampf((span-68.)/SPEED,.17,.71)
 	s.rise=smoothstep(83.,278.,span)*74.
-	s.wings=m.seed+m.duration*a.TACTICS.CONTACT
+	s.wings=m.seed+m.duration*preload("res://encounters.gd").CONTACT
+
+func loose(m,s):
+	fledge(m,s)
 	a.sparks(s.source,ASH,5,.44,m.aim)
 
 static func height(s,age:float)->float:

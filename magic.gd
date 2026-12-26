@@ -1,8 +1,6 @@
 extends "res://landscape.gd"
 
 const ZEPHYR = preload("res://art/zephyr.png")
-const RUNES = preload("res://art/spells.png")
-const ARCS = preload("res://art/arcs.png")
 const BLADES=[ARCS,preload("res://art/arcs1.png"),preload("res://art/arcs2.png"),
 	preload("res://art/arcs3.png"),preload("res://art/arcs4.png")]
 const STROKE=preload("res://steel.gd")
@@ -11,7 +9,6 @@ const FLETCHING = preload("res://art/fletching.png")
 const GLASS = [Color("8cf0ff"), Color("fca5ff"), Color("8ba3fc")]
 const IMPACTS = ["clash0","clash1","clash2","clash3","clash4"]
 var tells=preload("res://tells.gd").new(self)
-var etchings={}
 var sky_layer:=Node2D.new()
 var paint_layer:=Node2D.new()
 var mirror_layer:=Node2D.new()
@@ -106,37 +103,6 @@ func lighting_pass():
 			for q in m.thorns:bounce(q,RED,132.,.23*strength)
 		elif m.pattern!=TACTICS.VOLLEY:bounce(m.target,RED,172.,.28*strength)
 
-func rune(key:String,at:Vector2,size:Vector2,angle:float=0.,tint:Color=Color.WHITE,pivot:=Vector2(.5,.5)):
-	draw_set_transform(at,angle)
-	draw_texture_rect_region(RUNES,Rect2(-pivot*size,size),etchings[key],tint)
-	draw_set_transform(Vector2.ZERO)
-
-func seal(key:String,at:Vector2,radius:float,angle:float,gain:float):
-	if radius<1. or gain<.012:return
-	var x=Vector2.from_angle(angle)
-	var y=Vector2(-x.y,x.x)
-	var axis=Vector2(1.,FLOOR_Y)*radius/220.
-	paper.draw_set_transform_matrix(Transform2D(x*axis,y*axis,at))
-	paper.draw_texture_rect_region(RUNES,Rect2(-240,-240,480,480),etchings[key],Color(1.13,1.11,1.12,gain))
-	paper.draw_set_transform(Vector2.ZERO)
-
-func edge_wave(at:Vector2,radius:float,hue:Color,width:float):
-	if radius<1. or hue.a<.02:return
-	paper.draw_set_transform(at,0.,Vector2(1.,FLOOR_Y))
-	paper.draw_arc(Vector2.ZERO,radius,0.,TAU,80,hue,width,true)
-	paper.draw_set_transform(Vector2.ZERO)
-
-func threads(at:Vector2,hue:Color,age:float,radius:float,height:float,count:int,gain:float):
-	for j in count:
-		var u=fposmod(age*1.3+.712*j,1.)
-		var t=j*2.39+u*1.7
-		var point=at+Vector2(cos(t)*radius*(.54+.45*sin(j*9.67)),sin(t)*radius*.37-u*height)
-		var pulse=gain*sin(u*PI)
-		if j%4==0:flare(point,hue,14.+6.*sin(j),t,pulse)
-		else:
-			paper.draw_line(point,point+Vector2(0,2.+3.*pulse),Color(hue,pulse),1.6)
-			if j%3==0:halo(point,hue,11.,.4*pulse)
-
 func name_plate(at:Vector2,label:String,hue:Color,opacity:float):
 	var half=BODY.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x*.5+8.
 	var color=hue.lightened(.38)
@@ -172,19 +138,6 @@ func finish_ribbon():
 	if blade_trail.path_front.is_empty():return
 	blade_trail.draw(self,blade_trail.path_front)
 	edge_flash()
-
-func warn_ground(p:Vector2,radius:float,u:float,many:=false):
-	var light=RED.lerp(Color("ff7a47"),u)
-	pool(p,light,radius*1.52,.19+.21*u)
-	seal("field" if many else "glyph",p,radius,.16+.49*u,.88)
-	edge_wave(p,radius,Color(RED,.87),2.)
-	edge_wave(p,radius*(.13+.87*sqrt(u)),Color(GOLD,.96),1.6+u*.85)
-	if u>.74:
-		var burn=smoothstep(.74,1.,u)
-		for j in 4:
-			var a=j*PI*.5+u*.49+.16
-			flare(p+Vector2(cos(a),FLOOR_Y*sin(a))*radius,GOLD,27.,a,burn)
-		threads(p,RED,u,radius,56.,7,burn)
 
 func shot_tip(s,lead=.0)->Vector2:
 	if s.has("falcon"):return firebird.point(s,s.age+lead)

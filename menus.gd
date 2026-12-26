@@ -34,6 +34,9 @@ func _init(canvas):
 	ui=canvas
 
 func refresh(dt):
+	if ui.a.panel=="field":
+		ui.field.refresh(dt)
+		return
 	if ui.a.panel=="armory":
 		ui.a.armory.refresh(dt)
 		return
@@ -67,11 +70,17 @@ func grab(id,p):
 	turn_from=angle
 
 func turn(to):
+	if ui.field.seeking:
+		ui.field.seek(to)
+		return
 	var x=to.x-turn_at
 	if absf(x)>9:turn_drag=true
 	if turn_drag:angle=posmod(turn_from+roundi(x/22.),16)
 
 func let_go():
+	if ui.field.seeking:
+		ui.field.cancel()
+		return
 	if not turn_drag:angle=posmod(angle+1,16)
 	turn_id=-99
 
@@ -183,7 +192,8 @@ func side():
 		else:
 			var spot=a.roost+a.WORLD.FIRST_AERIE if a.roost>=0 else a.checkpoint
 			ui.centered(m+Vector2(0,105),"Return to "+ui.chart.name_of(spot).replace("The ","the "),23,ui.TEAL)
-			ui.button(m+Vector2(0,181),340,"Rise again",0,"primary")
+			ui.button(m+Vector2(0,165),340,"Rise again",0,"primary")
+			ui.button(m+Vector2(0,230),340,"Field guide",15)
 
 func table(p,rows,w,h):
 	for j in rows.size():
@@ -206,7 +216,8 @@ func records(p):
 		["Companions",str(a.rescued.count(true))+" / 3"],["Journeys completed",a.records.wins],
 		["Fastest time",fastest],["All moths rescued",a.records.full]]
 	table(p-Vector2(0,39),rows,339,33)
-	ui.button(p+Vector2(0,232),315,"Back",0)
+	ui.button(p+Vector2(89,232),163,"Back",0)
+	ui.button(p+Vector2(-87,232),174,"Field guide",15,"primary",21)
 
 func promise(i:int,rank:int)->Array:
 	var b=ui.a.blessings
@@ -331,11 +342,13 @@ func guide():
 	for i in 5:
 		var q=l+Vector2(22,-149+i*80)
 		ui.sprite("rim"+str(i),q,72.)
-		ui.sprite("glass"+str(i),q,56.)
+		var blade=a.painter.weapon
+		ui.sprite(a.armory.GLASS[blade] if i==0 else "glass"+str(i),q,56.)
 		var key=["Hold sword","Swipe or tap the bird","Tap the violet shards","Tap the sun","Tap the bottle"][i] if a.touch else ["J or left click","Space or right click","K","L","Q"][i]
 		if a.controller.active:key=["X or RT","A or LT","RB","Y","LB"][i]
 		var add="   ·   %d energy"%int(a.COST[i]) if a.COST[i]>0 else ""
-		ui.centered(q+Vector2(53,-15),COMBAT[i][0]+"   ·   "+key+add,21,ui.GOLD,-1)
+		var caption=a.armory.NAMES[blade] if i==0 else COMBAT[i][0]
+		ui.centered(q+Vector2(53,-15),caption+"   ·   "+key+add,21,ui.GOLD,-1)
 		ui.centered(q+Vector2(53,14),COMBAT[i][1],21,ui.PEARL,-1)
 	var x=p.x+23
 	ui.draw_line(Vector2(x,p.y-183),Vector2(x,p.y+196),Color("634731"),1.)
@@ -355,7 +368,8 @@ func guide():
 		for j in range(1,row.size()):
 			ui.centered(Vector2(x+35,y+j*25),row[j],21,ui.PEARL,-1)
 		y+=71+(row.size()-2)*26
-	ui.button(p+Vector2(0,249),270,"Back",0,"primary")
+	ui.button(p+Vector2(137,249),260,"Back",0)
+	ui.button(p+Vector2(-137,249),260,"Field guide",15,"primary")
 
 func reset_dialog():
 	var p=ui.a.center
@@ -373,4 +387,5 @@ func paint():
 		"boon":choices()
 		"map":ui.chart.detail()
 		"help":guide()
+		"field":ui.field.paint()
 		"reset":reset_dialog()

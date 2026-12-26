@@ -39,7 +39,6 @@ static func source(m,clock:float)->Vector3:
 func spool(m):
 	m.skein=a.ground_distance(m.start,m.landing)>88.
 	if not m.skein:return
-	m.duration=1.13
 	a.sound("filament",-11.,1.+.04*sin(m.seed),m.p,1)
 
 static func ready(m)->bool:

@@ -359,6 +359,21 @@ func roots(m):
 		var point=m.target+Vector2.from_angle(phi)*radius_ring*FLAT
 		if point.distance_to(footing(m.room,point))<5.:m.thorns.append(point)
 
+static func cadence(m)->float:
+	# The exhibit and the fight use one set of time signatures.
+	var seconds=[.89,1.12,1.36,.96,1.05][m.kind]
+	match m.pattern:
+		THORNS:seconds=1.48 if m.room!=0 else 1.59
+		VOLLEY:seconds=1.13 if m.boss else 1.31 if m.get("falcon",false) else 1.08
+		LANCE,DIVE:
+			if m.boss:seconds=1.24
+			elif m.kind==SPINDLE and m.get("skein",false):seconds=1.13
+		SLAM:seconds=1.54
+		BITE:
+			if m.kind==JAW:seconds=.89+.267*m.pounce
+			elif is_sweep(m):seconds=1.33
+	return seconds*.873 if m.enraged else seconds
+
 func commit(m):
 	m.pattern=kind_of(m)
 	m.bypass=.0
@@ -374,26 +389,20 @@ func commit(m):
 	if a.hero!=m.p:m.dir=m.p.direction_to(a.hero)
 	m.aim=facing(m.dir)
 	m.target=m.p+m.aim*94.
-	m.duration=[.89,1.12,1.36,.96,1.05][m.kind]
 	match m.pattern:
 		THORNS:
 			roots(m)
-			m.duration=1.48 if m.room!=0 else 1.59
 		VOLLEY:
 			if m.kind==CASTER:m.falcon=a.firebird.chosen(m,a.ground_distance(m.p,a.hero))
 			aim_at(m)
-			m.duration=1.13 if m.boss else 1.31 if m.falcon else 1.08
 		LANCE,DIVE:
 			lock_lane(m)
 			if m.kind==SPINDLE:a.silk.spool(m)
-			if m.boss:m.duration=1.24
 		SLAM:
-			m.duration=1.54
 			m.target=m.p+m.aim*184. if m.room==4 else footing(m.room,m.p+m.aim*108.)
 		BITE:
 			if m.kind==JAW:HUNT.aim(a,m)
 			elif is_sweep(m):
-				m.duration=1.33
 				m.target=m.p
 			elif m.boss and m.room==2:m.target=footing(m.room,m.p+m.aim*108.)
 			else:
@@ -402,7 +411,7 @@ func commit(m):
 				var axis=ray(m.target-m.p)
 				m.landing=a.vows.fence(m.room,m.p,axis,maxf(.0,length-(72. if m.boss else 56.)))
 				m.target=m.p+axis*a.prop_distance(m.p,axis,length)
-	if m.enraged:m.duration*=.873
+	m.duration=cadence(m)
 	m.speed_vec=Vector2.ZERO
 	m.push=Vector2.ZERO
 	next_windup=.347 if m.boss else .263

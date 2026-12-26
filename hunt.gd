@@ -38,7 +38,6 @@ static func aim(a,m):
 	m.landing=a.vows.fence(m.room,m.start,axis*FLAT,dist)
 	var stride=a.ground_distance(m.landing,m.start)
 	m.pounce=smoothstep(12.,143.,stride)
-	m.duration=.89+.267*m.pounce
 	m.target=m.landing+m.aim*a.prop_distance(m.landing,m.aim,snout)
 	m.bite_from=m.start.lerp(m.landing,travel(OPEN))+m.aim*extension(OPEN)
 

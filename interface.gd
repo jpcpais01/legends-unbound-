@@ -9,6 +9,7 @@ const HP=Color("df4140")
 const MAP=preload("res://chart.gd")
 var chart=MAP.new(self)
 var book=preload("res://menus.gd").new(self)
+var field=preload("res://fieldbook.gd").new(self)
 var depressed=[.0,.0,.0,.0,.0]
 var glass_opacity=[1.,1.,1.,1.,1.]
 var lit=[.0,.0,.0,.0,.0]
@@ -29,7 +30,7 @@ func panel_changed():
 	was_ready.fill(true)
 
 func cancel_gestures():
-	book.turn_id=-99
+	field.cancel()
 	if drag_field!="":end_slide()
 	mouse=Vector2(-1,-1)
 	aim_id=-99
@@ -87,6 +88,7 @@ func refresh(dt):
 			key_focus=40+a.navigator.selected if a.panel=="map" else (60 if a.panel=="settings" else 0)
 			if a.panel=="wardrobe":key_focus=a.wardrobe.FIRST+a.wardrobe.preview
 			if a.panel=="armory":key_focus=a.armory.FIRST+a.armory.selector
+			if a.panel=="field":key_focus=field.FIRST+field.page
 		book.refresh(dt)
 		return
 	help_time=help_time+dt if not a.started and a.dispatch.age<.0 else .0
@@ -391,6 +393,7 @@ func press(p,id,mobile):
 	key_focus=-1
 	if a.panel!="":
 		if a.click_lock>0 or drag_field!="" or book.turn_id!=-99:return
+		if a.panel=="field" and field.grab(id,p):return
 		if a.panel in ["pause","victory","death","records","wardrobe","armory"] and book.turn_area().has_point(p):
 			book.grab(id,p)
 			return
@@ -507,7 +510,10 @@ func navigate(key,reverse=false):
 		if entry[1] not in ids:ids.append(entry[1])
 	var ix=ids.find(key_focus)
 	var horizontal=key in [KEY_LEFT,KEY_RIGHT]
-	if a.panel in ["wardrobe","armory"] and key in [KEY_A,KEY_D]:
+	if a.panel=="field" and key in [KEY_SPACE,KEY_X]:
+		a.choose(field.PLAY)
+		return
+	if a.panel in ["wardrobe","armory","field"] and key in [KEY_A,KEY_D]:
 		book.angle=posmod(book.angle+(1 if key==KEY_D else -1),16)
 		return
 	if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
@@ -538,6 +544,8 @@ func navigate(key,reverse=false):
 				return
 		if ix<0:ix=-1 if diff>0 else 0
 		key_focus=node if node>=0 else ids[posmod(ix+diff,ids.size())]
+		if a.panel=="field" and key_focus>=field.FIRST and key_focus<field.PLAY:
+			field.choose(key_focus)
 		if a.panel=="map" and key_focus>=40:a.navigator.selected=key_focus-40
 		if a.panel=="wardrobe" and key_focus>=a.wardrobe.FIRST and key_focus<a.wardrobe.WEAR:
 			a.wardrobe.choose(key_focus)

@@ -17,6 +17,8 @@ Inspect and equip blades in the Armory and change mantles in the Wardrobe. You k
 
 ## Combat
 
+Open the **Field guide** from Journey, How to play, or the defeat screen. Turn any of ten creatures with a drag, A and D, or the controller bumpers. Drag along the timeline to study a strike. The amber mark shows when the attack lands or the projectile leaves the hand. Space or the controller’s X button freezes the pose.
+
 Hold your sword button for a three-hit chain. The third cut is critical. Starcut sweeps across groups, Glassreed makes quick thrusts with a second strike, and Stormkeel breaks guards and calls lightning. Ruin Shards raise attack power. Land hits to restore energy.
 
 Watch the floor when an enemy commits to an attack. Step out of the mark or dodge just before contact to recharge Veil Step, regain energy and ready a counterstrike. Face an incoming shot and meet it with the middle of your swing to return it to its caster. A glancing block shatters it. Cut the silken thread of a diving Spindle before it springs to interrupt its dive. In the Ember Choir, watch the firebird’s shadow and cut as the bird dives. A critical hit or a flank can break a spear guard’s buckler. Break a boss’s teal gauge to interrupt the attack and deal extra damage.
@@ -46,6 +48,7 @@ The original artwork and audio are included. Rebuilding them is optional. The ge
 
 - `tools/folio.py` projects the courier rig into 22,896 combat and movement poses across three blades and sixteen directions. Every pose records the sword point and grip. Runtime attacks sweep the moving edge and the trail uses the same points.
 - `tools/beasts.py` paints directional creature parts. The live skeleton supplies the ink, the projected shadows, the weapon grips and the spell origins.
+- `tools/fieldbook.py` binds the six stages and ten enamel portraits. The interactive field guide renders the combat rigs with a separate clock.
 - `tools/plan.py` defines the shared ground plane for navigation, paving and the chart. The scenery, lighting and water layers share this projection.
 - `tools/music.py` and `tools/resonance.py` generate the score and its synchronized combat accompaniment. The game mixes them with spatial effects and local ambience.
 

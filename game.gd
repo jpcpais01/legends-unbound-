@@ -1,7 +1,6 @@
-extends Node2D
+extends "res://pen.gd"
 # All ground contacts use the same two coordinates as the hand-built masonry.
 const CUT=preload("res://swordplay.gd")
-const TACTICS = preload("res://encounters.gd")
 const GATE=preload("res://procession.gd")
 var gates=GATE.new(self)
 const PARRY=preload("res://parry.gd")
@@ -15,17 +14,12 @@ const ROADS = WORLD.ROADS
 const BELLWATER=6
 const WRECK=7
 const TITLES = ["The Broken Stair","Orchid Vault","The Ember Choir","The Crossing","The Shattered Spire","The Quiet Garden","Bellwater","The Wreck of Dawn"]
-const HUES = [Color("81ffff"),Color("c57cff"),Color("ffbb57"),Color("a7f3ff"),Color("ff7cce"),Color("7bffe2"),Color("ffb29c"),Color("a7baff")]
 const DUR = [.35,.36,1.65,5.,1.24]
 const COST = [0.,12.,23.,45.,0.]
 # World distances are measured on the paving, with the same vertical
 # foreshortening for the damage test, warning and aftershock.
-const FLOOR_Y := .695
 const SUN_RADIUS := 310.
 const SUN_RISE := .197
-const RED = Color("ff505d")
-const GOLD = Color("ffcc78")
-const AQUA = Color("67f9ff")
 const MAUVE = Color("d192ff")
 const IVORY = Color("fff5d8")
 const INK = Color("0d0b1a")
@@ -127,7 +121,6 @@ var hurt=0.
 var recoil=Vector2.ZERO
 var shake=0.
 var stop=0.
-var time=0.
 var run_time=0.
 var kills=0
 var hero_hp=480.
@@ -523,11 +516,6 @@ func maximum(): return 480.+(level-1)*renown.HEALTH
 func note(s):
 	notice=s
 	message_time=2.1
-func ground_distance(a:Vector2,b:Vector2)->float:
-	var offset=a-b
-	offset.y/=FLOOR_Y
-	return offset.length()
-
 func score_position(m,crit):
 	# A number above the helm floats away from the face and the fixed
 	# life gauge. At the top edge it comes off the exposed shoulder.
@@ -1377,6 +1365,8 @@ func reset_input():
 func set_panel(name):
 	if panel!=name:mix.menu(name)
 	reset_input()
+	if panel=="field" and name!="field":overlay.field.leave()
+	if name=="field" and panel!="field":overlay.field.begin(panel)
 	if panel=="armory" and name!="armory":armory.leave()
 	if name=="armory":armory.begin()
 	if name=="map":map_parent="pause" if panel=="pause" else ""
@@ -1394,6 +1384,7 @@ func toggle():
 		"pause":set_panel("")
 		"settings","records","help","reset","wardrobe","armory":set_panel("pause")
 		"map":set_panel(map_parent)
+		"field":set_panel(overlay.field.parent)
 
 func choose(index):
 	match panel:
@@ -1428,7 +1419,8 @@ func choose(index):
 			else:fresh(false)
 		"wardrobe":wardrobe.choose(index)
 		"armory":armory.choose(index)
-		"help","records":set_panel("pause")
+		"field":overlay.field.choose(index)
+		"help","records":set_panel("field" if index==15 else "pause")
 		"map":
 			if index>=40 and index<40+WORLD.SITE_COUNT:
 				navigator.selected=index-40
@@ -1438,7 +1430,9 @@ func choose(index):
 				navigator.track(chosen if chosen!=navigator.pin and chosen!=navigator.nearest() else -1)
 				set_panel("")
 			else:toggle()
-		"death": retry()
+		"death":
+			if index==15:set_panel("field")
+			else:retry()
 		"victory": fresh(index==0)
 		"boon":
 			if index<0 or index>2: return

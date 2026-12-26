@@ -3,8 +3,6 @@ const RELIEF=preload("res://art/relief.png")
 const PAVING=preload("res://art/paving.png")
 const VOID=preload("res://art/sea.png")
 const HAZE=preload("res://art/vapor.png")
-const SOFT=preload("res://art/bloom.png")
-const FLARE=preload("res://art/lightning.png")
 const BODY=preload("res://fonts/barlowcondensed.ttf")
 const SERIF=preload("res://fonts/cinzel.ttf")
 const DISTANT = [preload("res://art/deep0.png"),preload("res://art/deep1.png"),preload("res://art/deep2.png")]
@@ -36,7 +34,6 @@ var free_stair=0.
 var free_bridge=0.
 var illuminated=[0.,0.,0.,0.,0.,0.,0.,0.]
 
-var paper:Node2D
 var bounce_points: Array[Vector2]=[]
 var bounce_materials: Array[Color]=[]
 var bounce_radii: Array[float]=[]
@@ -58,15 +55,6 @@ func reflected(p:Vector2,tint:Color)->Color:
 	return tint+contribution/(1.+maximum*1.35)
 
 
-func halo(p,c,r,gain=.45):
-	paper.draw_texture_rect(SOFT,Rect2(p-Vector2.ONE*r,Vector2.ONE*2.*r),false,Color(c,gain))
-func pool(p,c,r,gain=.45):
-	var size=Vector2(r,r*.43)
-	paper.draw_texture_rect(SOFT,Rect2(p-size,size*2.),false,Color(c,gain))
-func flare(p,c,r,angle=0.,gain=1.):
-	paper.draw_set_transform(p,angle)
-	paper.draw_texture_rect(FLARE,Rect2(-r,-r,2*r,2*r),false,Color(c,gain))
-	paper.draw_set_transform(Vector2.ZERO)
 func txt(p,s,size,c,font=BODY):
 	var x=p.x-font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x*.5
 	var at=Vector2(x,p.y).round()
@@ -144,7 +132,6 @@ func breathe(dt):
 	for i in ISLES.size():
 		illuminated[i]=move_toward(illuminated[i],float(cleared[i]),dt*.71)
 
-var eye_line=Vector2.ZERO
 
 func surface_light():
 	var cel=hero_key()
@@ -505,22 +492,6 @@ func petals(s):
 		var c=Color(pal,sin(u*PI)*.92)
 		var angle=time*(4.+g.y)+g.x*TAU
 		draw_line(point,point+Vector2(5*cos(angle),1.+3*sin(angle)),c,1.87)
-
-const HEARTH=preload("res://art/hearth.png")
-
-func flame(at:Vector2,size:float,seed_value:float,gain:float):
-	# A scalar flipbook with two differently fed bowls. The same
-	# heat-to-ink ramp also lights the Choir guardian's sweeping flame.
-	var q=fposmod(time*(21.34+2.6*cos(seed_value))+seed_value*11.37,32.)
-	var side=posmod(floori(seed_value*9.),2)
-	var z=Vector2(size*(.966+.03*cos(time*4.+seed_value)),size)
-	var rect=Rect2((at-z*Vector2(64,113)).round(),(Vector2(128,128)*z).round())
-	var source=Rect2(side*128,floorf(q)*128,128,128)
-	var head=eye_line.distance_to(at-Vector2(0,39*size))
-	var heat=(.85+.108*clampf(gain,.0,1.))*(.05+.95*smoothstep(23.,71.,head))
-	draw_texture_rect_region(HEARTH,rect,source,Color(fposmod(q,1.),1.,1.,heat))
-	var flutter=.82+.095*cos(q*PI/8.)+.085*sin(q*PI/4.)
-	halo(at-Vector2(0,size*23.),Color("ff8326"),size*105.,gain*heat*flutter*.36)
 
 func gateway(s):
 	var z=s.s
