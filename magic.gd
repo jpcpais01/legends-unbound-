@@ -325,9 +325,7 @@ func project_lights():
 		if m.has("paint"):bestiary.shadow(paper,m)
 		pool(m.p,INK,90 if m.boss else 64,.94)
 		tells.warn_ground(m)
-	var pose=painter.pose(face,time,gait,locomotion,swing,combo,dash/.173,cast,cast_progress,linking)
-	painter.book.shadow(paper,pose,hero,.54)
-	pool(hero,INK,63.,.89)
+	pool(hero,INK,67.,.86)
 	if swing>=0:pool(hero+face*58,AQUA,141.,.28*sin(swing*PI))
 	paper=self
 

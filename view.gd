@@ -110,7 +110,7 @@ func _draw():
 		if f.type=="echo":ground_fx(f)
 		if f.type=="thorn":stack.append({"z":f.p.y-12.,"thorn":f})
 		if f.type=="fall":stack.append({"z":f.p.y,"fall":f})
-	var hero_pose=painter.pose(face,time,gait,locomotion,swing,combo,dash/.173,cast,cast_progress,linking)
+	var hero_pose=hero_key()
 	if counter>0.:
 		halo(hero-Vector2(0,65),AQUA,109.,.51)
 		for j in 3:

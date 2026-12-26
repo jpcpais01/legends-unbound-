@@ -1,5 +1,5 @@
 """Draw the Night Courier in the plane of the ruins. No imported artwork."""
-from math import sin, cos, atan2, hypot, pi, tau, sqrt
+from math import sin, cos, atan2, asin, hypot, pi, tau, sqrt
 from random import Random
 from PIL import Image, ImageDraw
 from pathlib import Path
@@ -86,6 +86,27 @@ def shoe(p,angle,c,s):
     line(12,f(4,-4),f(7,-4))
     point(f(-3,-6),12)
     line(5,f(-5,-5),f(-5,-1))
+    # Heel spur and burnished toe cap. Near-polar views expose the toe
+    # or the underside of the heel instead of shortening a side profile.
+    if abs(c)<.43:
+        side=1 if c>0 else -1
+        g=frame(p,angle*.39*side)
+        if s>0:
+            poly(8,g(-5,-6),g(4,-6),g(5,1),g(3,4),g(-4,4),g(-5,2),b=0)
+            line(10,g(-4,-2),g(0,-3),g(4,-2))
+            line(14,g(-4,0),g(-2,-2),g(2,-2),g(4,0))
+            line(11,g(-4,0),g(0,1),g(4,0))
+            point(g(-2,-2),16)
+        else:
+            poly(8,g(-5,-7),g(5,-7),g(4,1),g(-4,1),b=0)
+            line(1,g(-4,-1),g(4,-1))
+            line(10,g(-3,-6),g(0,-4),g(3,-6))
+            point(g(0,-4),12)
+    else:
+        line(6,f(7,-3),f(9,-3),f(9,-2))
+        line(9,f(-4,-1),f(4,-1))
+        line(11,f(-5,-4),f(-2,-4))
+        point(f(-4,-4),12)
 def cuirass(waist,neck,heading):
     """Faced leather lames wrap the torso. Seams, trim and glints travel around
     the ellipse rather than staying pinned to the same part of the shirt.
@@ -98,7 +119,7 @@ def cuirass(waist,neck,heading):
     front=cos(heading)
     rim=-1 if front>=0 else 1
     bias=abs(front)
-    width=12.4-3*bias
+    width=13.1-2.15*bias
     side=front*.63
     # Indigotin quilt under oxidised steel, seen between the articulated plates.
     poly(2,F(-8,4),F(-width,-h+6),F(-width+1,-h-2),F(width-3,-h-3),
@@ -153,17 +174,23 @@ def hood(p,a,tilt,focus):
     f=frame(p,tilt)
     c=cos(a);s=sin(a)
     bias=1 if c>=0 else -1
-    tip=-6*c
-    point0=f(tip-4*c,-13)
+    tip=-7*c
+    point0=f(tip-4.8*c,-14.5)
     poly(2,f(-12,5),f(-12,-2),f(-8,-9),point0,f(2,-13),f(8,-10),f(12,-5),
          f(13,5),f(9,11),f(-6,13),b=0)
     poly(18,f(-11,3),f(-11,-1),f(-7,-8),point0,f(3,-12),f(10,-7),f(11,-1),
          f(5,1),f(1,6))
     poly(20,f(-10,-4),f(-5,-10),f(tip,-12),f(3,-12),f(9,-7),f(6,-6),f(-2,-8))
     # Long folded peak lying over the back of the hood.
-    q=f(-14*c,-9+s*2)
+    q=f(-15*c,-9+s*2)
     poly(18,q,f(-10*c,-4),f(-5*c,-1),f(0,-12),f(-9*c,-12),b=1)
     line(22,q,f(-8*c,-11),f(2,-12),f(7,-9))
+    # The outer fold catches a rim of violet, the turn-under is indigo.
+    if abs(c)>.34:
+        poly(18,q,f(-10*c,-3),f(-9*c,-8),f(-4*c,-11),b=1)
+        line(6,q,f(-9*c,-12),f(-5*c,-13),f(-2*c,-13))
+        line(20,f(-9*c,-6),f(-3*c,-10),f(2*c,-11))
+        line(21,f(-9*c,-5),f(-6*c,-8),f(-3*c,-9))
     line(21,f(-11,-4),f(-6,-9),f(0,-10))
     line(6,f(-9,-8),f(-5,-10),f(0,-11))
     line(23,f(-7,-10),f(-4,-11))
@@ -172,6 +199,13 @@ def hood(p,a,tilt,focus):
         off=c*8.9
         g=lambda x,y:f(off+x*(1-abs(c)*.54),y+abs(c)*.6)
         poly(0,g(-10,0),g(-5,-4),g(1,-6),g(9,-2),g(10,5),g(3,12),g(-6,9))
+        # Fold the edge of the brocade over the dark eye socket.
+        for k in (-1,1):
+            line(20,g(k*9,2),g(k*9,6),g(k*6,10))
+            line(6,g(k*9,-3),g(k*10,3))
+            if k*c<.5:
+                line(11,g(k*10,0),g(k*7,4),g(k*6,8))
+                point(g(k*10,1),12)
         poly(34,g(-7,1),g(8,1),g(6,7),g(0,11),g(-6,7))
         for side in (-1,1):
             if side*c>.81:continue
@@ -190,15 +224,23 @@ def hood(p,a,tilt,focus):
         line(12,g(-10,0),g(-4,-3),g(0,-5),g(9,-1))
         line(13,g(0,-5),g(-4,-3))
         jewel(g(0,-5),3)
-        line(11,f(-9,-4),g(-10,0),g(-8,7))
-        point(g(-8,3),13)
+        if abs(c)>.34:
+            line(11,f(-10*c,-4),g(-10*bias,0),g(-8*bias,7))
+            point(g(-8*bias,3),13)
+        line(21,g(-5,-6),g(0,-9),g(5,-6))
+        point(g(-1,-8),22)
     else:
         for i in range(-1,2):
             line(19,f(-10+5*i,-1),f(-6+5*i,2),f(-5+4*i,6))
         line(21,f(-10,-4),f(-3,-8),f(3,-8),f(8,-5))
         line(22,f(-10,1),f(-11,6),f(-7,10))
         line(10,f(-10,4),f(2,7),f(11,3))
-        jewel(f(-3*c,4),4)
+        x=-3*c
+        line(4,f(x-6,-6),f(x-4,-3),f(x,0),f(x+7,-6))
+        line(11,f(x-3,-3),f(x,1),f(x+3,-3))
+        point(f(x,-3),26)
+        line(12,f(x,1),f(x,8))
+        jewel(f(x,4),4)
     # Near-side wing clasp.
     if abs(c)>.34:
         b=f(-4*c,1)
@@ -213,6 +255,9 @@ def hood(p,a,tilt,focus):
     line(26,f(-11,8),f(-6,11))
     line(22,f(2,13),f(9,11))
     jewel(f(round(-8*c),8))
+    if abs(c)>.34:
+        line(25,f(-11*c,7),f(-8*c,10),f(-6*c,10))
+        point(f(-10*c,8),27)
     if DENSITY>1:
         # A pearl seam along the fold, and punched holes in the cheek iron.
         for j in range(5):
@@ -253,7 +298,12 @@ def steel(p,q,roll,lit):
     if l>35:
         line(4,b(20,0),b(mid,0))
         line(23 if not lit else 17,b(24,-.26),b(mid,-.24))
-        for z in [22,26,30]:point(b(z,-.18),28)
+        line(11,b(15,.16),b(20,-.41),b(33,0),b(20,.44),b(15,.16))
+        line(13,b(19,-.45),b(25,-.27))
+        line(26,b(17,0),b(28,0))
+        for z in [20,29,34]:point(b(z,-.08),28)
+        line(27 if lit else 29,b(14,-.4),b(17,-.9),b(24,-.76))
+        point(b(21,.03),17)
         if DENSITY>1:
             for n in range(3):
                 x=20+n*6
@@ -286,7 +336,7 @@ def ease_keys(keys,t):
 # The knuckles arrive slightly before the blade. Each cut passes through the
 # locked heading at frame CONTACT, and leaves room on the other side to brake.
 CONTACT=.38
-READY=(16,18,42,.49,.21,-.06,0.)
+READY=(23,18,50,.51,.28,-.35,0.)
 ATTACK=[
  [(0,*READY),(.095,4,22,47,1.31,.10,.34,-3),(.19,-7,26,39,2.25,-.28,.88,-6),
   (.245,5,32,34,1.86,-.30,.72,-5),(.30,26,25,36,1.20,-.26,.15,1),
@@ -296,13 +346,13 @@ ATTACK=[
   (.84,22,7,48,-.31,.93,-.62,1.6),(.94,18,15,42,.36,.46,-.20,.2),(1,*READY)],
  [(0,*READY),(.1,22,-4,63,-.52,1.10,-.58,-1),(.2,8,-17,69,-1.94,.84,-1.36,-4),
   (.255,15,-18,64,-1.91,.54,-1.40,-4),(.302,28,-19,59,-1.27,.39,-1.29,-1),
-  (.345,41,-10,54,-.58,.15,-1.01,5),(.38,46,3,49,0,0,-.65,8),
+  (.345,41,-10,61,-.58,.15,-1.01,5),(.38,45,2,57,0,0,-.63,7),
   (.45,30,26,42,1.02,-.26,.16,10),(.518,6,34,39,1.93,-.31,.74,8),
   (.62,-8,27,42,2.32,-.22,.96,6),(.78,-1,22,42,1.89,.1,.79,3),
   (.92,14,18,44,.68,.39,.11,.5),(1,*READY)],
- [(0,*READY),(.10,6,27,51,1.47,.37,.57,-3),(.205,-10,30,54,2.66,.14,1.46,-7),
-  (.268,5,35,54,2.46,.06,1.23,-4),(.316,28,30,50,1.42,.022,.42,3),
-  (.38,48,2,47,0,0,-.76,12),(.446,26,-29,46,-1.54,-.012,-1.61,14),
+ [(0,*READY),(.10,6,27,51,1.47,.37,.57,-3),(.205,-2,25,55,2.66,.14,1.50,-7),
+  (.268,5,35,54,2.46,.06,1.23,-4),(.316,26,26,40,1.42,.022,.42,3),
+  (.38,46,2,39,0,0,-.76,14),(.446,26,-26,39,-1.54,-.012,-1.61,15),
   (.53,-8,-26,49,-2.72,.24,-2.09,12),(.64,0,-22,59,-2.75,.72,-1.83,9),
   (.76,16,-14,57,-1.72,.92,-1.12,6),(.88,24,7,49,-.1,.69,-.38,2),(1,*READY)]
 ]
@@ -320,6 +370,85 @@ DODGE=[
  (0,*READY),(.16,3,24,34,1.28,-.13,.37,4),
  (.34,-19,22,42,2.87,.08,.54,8),(.65,-21,23,47,2.98,.11,.43,9),
  (.84,-4,22,31,2.18,-.21,.43,6),(1,*READY)]
+
+
+def stroke(n,t):
+    """Body choreography of the three strikes. The two hand positions,
+    torso coil, weight transfer and support-foot pivot change together.
+    t is shared with the collision sweep and the trail at export time.
+    """
+    wind=pulse(t,.0,.20,.37)
+    load=pulse(t,.22,.46,.985)
+    strike=pulse(t,.23,.38,.77)
+    plant=smooth((t-.14)/.237)*(1-smooth((t-.67)/.33))
+    toe=pulse(t,.10,.264,.378)
+    leave=pulse(t,.65,.79,.99)
+    sling=.18*wind+.95*pulse(t,.20,.53,1.)
+    brace=0.
+    if n==0:
+        # Draw from the outside hip, rolled forward onto the right foot.
+        fall=.31*wind+.23*load
+        pitch=.46*load
+        step=33.
+        landing=7*toe+4*leave
+        off=8.*wind
+        height=3.5*wind
+        hip=.19*wind-.17*load
+        free=6.7+23*wind-26*load
+        out=-16-7*wind-12*load
+        elbow=48+2*wind+2*load
+        twist=-.27*load
+        head=.05*wind-.07*load
+    elif n==1:
+        # A tight rising pivot, left hand guarding the ribs, leading into
+        # a backhand cut with a dipped shoulder and a compact recovery.
+        heave=pulse(t,.05,.335,.60)
+        fall=-.38*heave+.39*pulse(t,.38,.57,.99)
+        pitch=.64*load
+        step=25.
+        landing=3*toe+5*leave
+        off=7*wind+8*load
+        height=5*wind+8*pulse(t,.31,.492,.635)
+        hip=-.49*wind+.52*load
+        free=6.7+8*wind-19*load
+        out=-16-5*wind-16*load
+        elbow=48+12*wind+3*load
+        twist=.31*heave
+        head=-.19*heave+.1*load
+    else:
+        # Coil into a deep, two-handed finishing cut. Unweight the
+        # back heel and turn through the strike before coming upright.
+        fall=.47*wind+.76*pulse(t,.22,.43,.915)
+        pitch=.78*load
+        step=40.
+        landing=10*toe+7*leave
+        off=4*wind+3*load
+        height=4*wind+4*pulse(t,.38,.57,.78)
+        hip=.71*wind-.82*load
+        free=6.7+5*wind-15*load
+        out=-16-9*wind-14*load
+        elbow=48+8*wind+8*load
+        twist=-.29*strike
+        head=.17*wind+.04*load
+        brace=smooth((t-.01)/.135)*(1.-smooth((t-.42)/.24))
+    # Keep every component in the hand-off. Re-evaluating the stance
+    # on the following stroke causes a visible one-frame foot switch.
+    return (*ease_keys(ATTACK[n],t),wind,load,sling,fall,pitch,step,plant,
+            landing,off,height,hip,free,out,elbow,twist,head,brace,
+            pulse(t,.14,.36,.78),1.-smooth(t/.20)+smooth((t-.78)/.22))
+
+
+def segue(n,t):
+    # The outgoing wrist keeps its velocity for the first few frames.
+    # A gentle extension of the grip prevents the blade from folding
+    # through the shoulder during the change of direction.
+    a=stroke(n,CONTACT+(1.-CONTACT)/3.+t*.056)
+    b=stroke(n+1,.19-(1.-t)*.048)
+    mix=smooth(t)
+    path=[v+(u-v)*mix for v,u in zip(a,b)]
+    path[2]+=sin(t*pi)*(3.6 if n==0 else .7)
+    path[13]+=sin(t*pi)*2.1
+    return path
 
 
 def joint(start,end,axis,length):
@@ -340,25 +469,28 @@ def reach(shoulder,grip):
     return tuple(a+extension*b/size for a,b in zip(shoulder,v))
 
 
-def foot_cycle(t,run):
+def foot_cycle(t,amount):
     # The contact segment is linear. Heel strike, toe off, recovery and reach
     # are not evenly spaced. A run has two flight intervals, a walk has none.
-    contact=.354 if run else .572
-    extent=21.5 if run else 18.5
+    extent=18.5+3.*amount
+    contact=2.*extent/(64.69+(121.47-64.69)*amount)
     if t<contact:
         u=t/contact
         return extent*(1-2*u),0,.41*smooth((u-.69)/.31)-.18*(1-smooth(u/.15))
     u=(t-contact)/(1-contact)
-    return ease_keys([(0,-extent,0,.41),(.135,-extent-5,10 if run else 4,.83 if run else .53),
-        (.31,-19 if run else -12,22 if run else 9,.98 if run else .6),
-        (.51,-1,22 if run else 10,.56),(.73,17 if run else 12,13 if run else 7,-.02),
+    return ease_keys([(0,-extent,0,.41),(.135,-extent-5,4+6*amount,.53+.3*amount),
+        (.31,-12-7*amount,9+13*amount,.6+.38*amount),
+        (.51,-1,10+12*amount,.56),(.73,12+5*amount,7+6*amount,-.02),
         (.906,extent+2,3,-.24),(1,extent,0,-.18)],u)
 
 
-def gait(t,amount):
-    if amount==0. or amount==1.:return foot_cycle(t,amount==1.)
-    a,b=foot_cycle(t,False),foot_cycle(t,True)
-    return tuple(i+(j-i)*amount for i,j in zip(a,b))
+def gait(t,amount,c,s):
+    step,height,pitch=foot_cycle(t,amount)
+    projected=hypot(c,.685*s)
+    # Match the stride distance used to advance the live animation. A
+    # rising foot can swing sideways. A planted foot must stay in its lane.
+    length=1.-.17*(.685*s/projected)**2
+    return step*(length/projected),height,pitch
 
 
 def coattails(hip,c,s,wind,beat,twist,run,front):
@@ -367,9 +499,11 @@ def coattails(hip,c,s,wind,beat,twist,run,front):
         if (side*c>.08)!=front:continue
         origin=v(hip,-side*s*7,side*c*4)
         width=9+2*abs(s)
-        drag=14+12*run+19*wind+side*2*cos(beat)
+        drag=17+13*run+19*wind+side*2*cos(beat)
         dx=-drag*c-s*side*6+5*twist+sin(beat-side)*2
-        dy=20-side*3-5*run-9*wind+3*sin(beat+side)-drag*s*.45
+        dy=22-side*3-5*run-9*wind+2.35*sin(beat+side)-drag*s*.46
+        # A long step lifts the split over the advancing knee.
+        dy-=max(0,-s)*wind*14
         f=frame(origin,twist*.18)
         t=f(dx,dy)
         a,b=f(-width,-3),f(width*.71,-1)
@@ -380,7 +514,14 @@ def coattails(hip,c,s,wind,beat,twist,run,front):
         line(6,a,f(dx*.63-width*.82,dy*.53),v(t,-1,-3))
         line(10,u,t,q)
         line(12,v(u,1,-1),v(t,0,-2),v(q,-1,-1))
-        line(4,f(0,0),f(dx*.6+3,dy*.56))
+        # A warm lining curls out at the split. The dark inlay is
+        # deliberately broad enough to survive a small phone display.
+        poly(4,f(-2,1),q,v(t,0,-2),v(q,-3,0))
+        line(19,f(0,0),f(dx*.6+3,dy*.56))
+        line(30,v(u,1,-2),v(t,0,-4),v(q,-1,-2))
+        line(11,v(u,1,-1),v(t,0,-2),v(q,-1,-1))
+        line(6,f(-4,1),f(dx*.34-3,dy*.41))
+        point(f(dx*.42-2,dy*.56),12)
         point(v(t,0,-2),13)
         if DENSITY>1:
             line(18,f(-width+1,1),v(u,2,-1),v(t,0,-5),v(q,-1,-1))
@@ -393,6 +534,11 @@ def coattails(hip,c,s,wind,beat,twist,run,front):
 def pauldron(p,j,bearing,angle):
     f=frame(p,.27*angle+.08*bearing)
     w=8 if j==1 else 7
+    # Scalloped second lame behind the rim. A copper arc on the sword
+    # shoulder houses a star sapphire, the left arm has a leather tie.
+    poly(34,f(-w+1,2),f(-w+2,7),f(0,10),f(w,7),f(w-1,2),b=0)
+    line(6,f(-w+2,5),f(0,8),f(w-1,5))
+    line(11,f(-w+2,6),f(0,9))
     poly(34,f(-w-1,2),f(-w+1,-4),f(-4,-7),f(3,-7),f(w,-3),f(w+1,3),f(1,8),b=0)
     poly(36,f(-w+1,0),f(-w+2,-4),f(-3,-6),f(3,-5),f(w-1,-1),f(-1,3))
     line(7,f(-w+1,-3),f(-3,-6),f(2,-6))
@@ -400,8 +546,18 @@ def pauldron(p,j,bearing,angle):
     line(12,f(-w+1,1),f(0,5))
     line(6,f(1,4),f(w,-1))
     if j==1:
+        poly(35,f(-8,-2),f(-5,-6),f(3,-7),f(w-2,-3),f(0,4))
+        line(11,f(-7,-3),f(-4,-6),f(3,-6),f(6,-3))
+        line(6,f(0,3),f(4,-2),f(6,-2))
+        line(12,f(-7,-2),f(-2,2),f(5,-3))
         jewel(f(-2,-1),4)
-        point(f(-3,-2),13)
+        line(26,f(-3,-1),f(-2,-3),f(-1,-1))
+        point(f(-2,-1),28)
+        point(f(-5,-4),13)
+    else:
+        line(4,f(-5,-2),f(0,2),f(5,-2))
+        line(11,f(-4,-3),f(0,1),f(4,-3))
+        point(f(0,1),12)
     if DENSITY>1:
         for i in (-1,1):
             line(15,f(i*5,-3),f(i*7,1),f(0,5))
@@ -412,8 +568,12 @@ def pauldron(p,j,bearing,angle):
         if j==-1:line(13,f(-3,-2),f(0,1),f(3,-2))
 
 
-def paint(angle,state,phase):
+def paint(angle,state,phase,shade=None):
     global im,d
+    if isinstance(state,str) and state.startswith("link"):
+        # Use the exact same contact frames at the ends of the bridge.
+        if phase<=0.:return paint(angle,int(state[-1]),CONTACT+(1.-CONTACT)/3.,shade)
+        if phase>=1.:return paint(angle,int(state[-1])+1,CONTACT*.5,shade)
     im=Image.new("P",(320*DENSITY,352*DENSITY),0)
     d=ImageDraw.Draw(im)
     # This inverse projection keeps the ray at contact parallel to the
@@ -421,10 +581,10 @@ def paint(angle,state,phase):
     elevation=.685
     a=atan2(sin(angle)/elevation,cos(angle))
     s,c=sin(a),cos(a)
+    if shade:shade.begin(c,s,elevation)
     def proj(f,y,z):return f*c-y*s,(f*s+y*c)*elevation-z
     def depth(p):return p[0]*s+p[1]*c
     def plus(p,q):return v(p,*q)
-    def P(p,f,y,z):return plus(p,proj(f,y,z))
 
     transition=isinstance(state,str) and state.startswith('carry')
     transfer=isinstance(state,str) and state.startswith('link')
@@ -439,140 +599,197 @@ def paint(angle,state,phase):
     stride=cos(beat+.06) if travel else 0
     hf,hr,lift,yaw,up,twist,drive=READY
     wind=lunge=stream=dip=0.
-    sway=1.08*breath
+    sway=-.5+1.12*breath
+    cut=swing or transfer
+    turn=hip_turn=nod=brace=0.
+    guard=1.-smooth(phase/.20)+smooth((phase-.78)/.22) if pose else 1.
     if pose:
-        if transfer:
-            # Match both the ending and starting angles of the two strokes.
-            # The weight first settles on the lead leg, then rebounds.
-            turn=int(state[-1])
-            q=smooth(phase)
-            a0=ease_keys(ATTACK[turn],.57+phase*.065)
-            a1=ease_keys(ATTACK[turn+1],.21-(1-phase)*.034)
-            hf,hr,lift,yaw,up,twist,drive=[b+(e-b)*q for b,e in zip(a0,a1)]
-            phase=.57+q*.17
+        if cut:
+            action=stroke(state,phase) if swing else segue(int(state[-1]),phase)
+            (hf,hr,lift,yaw,up,twist,drive,wind,lunge,stream,dip,heel_angle,
+             lead,plant,foot_z,heel,heel_z,hip_turn,free,side,height2,turn,
+             nod,brace,velocity,guard)=action
+            if transfer:beat=(.57+.62*phase)*tau
+            up+=.07*cos(a)*sin(yaw)*velocity
         else:
-            track=ATTACK[state] if swing else (DODGE if dash else FAN if state=='fan' else NOVA)
+            track=DODGE if dash else FAN if state=='fan' else NOVA
             hf,hr,lift,yaw,up,twist,drive=ease_keys(track,phase)
-        wind=pulse(phase,.0,.20,.37)
-        lunge=pulse(phase,.22,.46,.985)
-        stream=.18*wind+.95*pulse(phase,.20,.53,1.)
-        if transfer:
-            wind=q
-            lunge=(1.-q)*.85
-            stream=.89-.63*q
-        if dash:dip=pulse(phase,.0,.43,1.)
-        if state=='nova':
-            dip=.92*pulse(phase,.28,.5,1.)
-            lift+=7*wind
-        # The overhead sweep stays on the visible side of the silhouette.
-        if swing:
-            up+=.07*cos(a)*sin(yaw)*pulse(phase,.14,.36,.78)
+            wind=pulse(phase,.0,.20,.37)
+            lunge=pulse(phase,.22,.46,.985)
+            stream=.18*wind+.95*pulse(phase,.20,.53,1.)
+            if dash:dip=pulse(phase,.0,.43,1.)
+            if state=='nova':
+                dip=.92*pulse(phase,.28,.5,1.)
+                lift+=7*wind
+                brace=pulse(phase,.01,.37,.98)
         sway+=1.84*twist+2.35*wind-2.85*lunge
     elif travel:
-        lag=cos(beat-.55)
-        lift=39+3.1*lag+run*(2.5-2.5*stride)+1.55*sin(2*beat)
-        hf=(10-11.5*stride)*(1.-run)+(-6-10.*stride)*run
-        hr=16.5+1.6*sin(beat-.5)+run*3.
-        yaw=(.61+.24*lag)*(1.-run)+(2.98+.11*cos(beat-.45))*run
-        up=(.04-.16*lag)*(1.-run)+(-.08+.13*sin(beat-.65))*run-.24*sin(run*pi)
-        twist=(.33+.14*run)*stride+.09*run
-        sway=1.87*sin(beat+.67)
+        # Lead with the elbow. The point has greater inertia than the fist.
+        lag=cos(beat-.53)
+        lift=40+3.4*lag+run*(2.5-2.95*stride)+1.55*sin(2*beat)
+        hf=(12-11.7*stride)*(1.-run)+(-6-9.*stride)*run
+        hr=17.4+1.4*sin(beat-.5)+run*3.
+        yaw=(.62+.23*lag)*(1.-run)+(2.99+.12*cos(beat-.45))*run
+        up=(.087-.16*lag)*(1.-run)+(-.09+.13*sin(beat-.65))*run-.24*sin(run*pi)
+        twist=(.32+.17*run)*stride+.09*run
+        sway=2.05*sin(beat+.67)
     else:
         hf+=1.46*cos(beat-.15)
-        lift+=1.69*breath
+        lift+=1.34*breath+.66*sin(beat*2-.5)
         yaw+=.066*cos(beat-.42)
-        up+=.079*sin(beat-.8)
-        twist+=.058*sin(beat-.47)
-    guard=1.-smooth(phase/.20)+smooth((phase-.78)/.22) if pose else 1.
+        up+=.082*sin(beat-.8)
+        twist+=.061*sin(beat-.47)
     if not dash:
         # Keep the foil in the open on the forward and rear diagonals.
         narrow=max(0,2*s*c)**2
-        yaw+=guard*(1.-run)*(.33*s*s-.29*c*s-narrow*(.59 if travel else .51))
-        up+=guard*(1.-run)*(.14*sin(a+yaw)-.12*narrow)
-        yaw+=run*(.12*s*s-.4*s*c-.36*max(0,s)**6)
-        up-=run*.23*s*s
+        yaw+=guard*(1.-run)*(.3*s*s-.29*c*s-narrow*(.59 if travel else .49))
+        up+=guard*(1.-run)*(.11*sin(a+yaw)-.11*narrow)
+        # When running towards the viewer keep the trailing point low
+        # and outside the right knee, clear of the mask.
+        toward=smooth((s-.14)/.72)
+        across=smooth((c+.54)/.25)
+        yaw+=run*(.15*s*s-.36*s*c-toward*across*(.69-1.42*min(0,c)))
+        up-=run*(.21*s*s+toward*(.11+.12*max(0,-c))+.19*(1-across)*max(s,0))
     strain=lunge+wind*.62
-    lean=2.4+travel*2.35+run*7.7+dip*13.8+9*lunge-4.3*wind
-    rise=45.4-5.7*strain-13.2*dip+breath*.56
+    lean=4.35+travel*1.15+run*7.4+dip*13.8+8*lunge-5.*wind
+    if cut:lean-=dip*6.8
+    rise=43.6+1.74*travel-4.5*strain-12.4*dip+breath*.56
     if travel:rise+=(-1.35-1.42*run)*cos(2*beat-1.43)
     hip=proj(drive,sway,rise)
     neck=(drive+lean,sway*.48,rise+26.2-3.5*strain-7*dip+breath*.75-run*2.5)
     shoulder=proj(*neck)
-    head=P(shoulder,1.3+strain*4+run*2.75,0,13.8+(.67*cos(2*beat-1.5) if travel else 0))
+    skull=(neck[0]+1.3+strain*4+run*2.75,neck[1],
+           neck[2]+13.8+(.67*cos(2*beat-1.5) if travel else 0))
+    head=proj(*skull)
+    if shade:shade.body((drive,sway,rise),neck,skull,stream,beat,run)
     legs=[]
     arms=[]
-    leg_angle=.52*twist if pose else -.17*stride
+    leg_angle=-.17*stride if travel else .47*twist+hip_turn
+    # Open a fencer's stagger into a wider lateral plant as the near leg
+    # turns between the camera and its partner. Commit that lead leg to
+    # the lunge and let the off foot roll onto its toes.
+    side_on=smooth((abs(s)-.53)/.30) if c*s>=0 else 0
+    stagger=17.4-13.0*side_on
+    spread=10.+5.35*side_on+2.25*abs(s)**8
+    if c*s<0:stagger-=3.66*abs(s)
+    else:
+        near=smooth(abs(s)/.5)*(1.-side_on)
+        spread-=near*1.65
+        stagger+=near*4.62
+    # In a three-quarter thrust the lead boot would land directly in
+    # line with the support knee. Displace both foot targets in the
+    # plane of the deck, then solve the bent legs in their new planes.
+    opening=0.
+    if cut:
+        sign=1 if stagger*c-spread*s>=0 else -1
+        fx=2.*stagger+(lead-stagger)*plant-heel+(17.-stagger)*lunge
+        fy=2.*spread+4.*(lunge+wind)+hip_turn*13.
+        width=sign*(fx*c-fy*s)
+        oblique=smooth((s*c-.23)/.17)*smooth((abs(s)-.52)/.25)
+        away=oblique if s<0 else 0.
+        opening=sign*max(0.,19.+(9.+8.*oblique)*lunge-width)
     for j in [1,-1]:
         base=(drive-sin(leg_angle)*j*5.2,sway+5.25*j*cos(leg_angle),rise)
         h=proj(*base)
-        lateral=(5.65 if travel else 9.5)*j
+        lateral=(6.15 if travel else spread)*j
         if travel:
-            step,height,pitch=gait((phase+(.5 if j<0 else 0))%1,run)
-            lateral+=1.4*stride
+            step,height,pitch=gait((phase+(.5 if j<0 else 0))%1,run,c,s)
+            lateral+=1.4*stride*min(1.,height*.1)
         else:
             height=0
-            step=12*j
+            step=stagger*j
             pitch=0
             if pose:
-                frontfoot=1 if state!=1 else -1
-                if dash:
-                    step=j*(12.+17*dip)
+                if cut:
+                    if j==1:
+                        step+=(lead-stagger)*plant
+                        height=foot_z
+                        pitch=-.05*foot_z
+                        lateral+=4.*lunge+hip_turn*7
+                    else:
+                        pitch=heel_angle
+                        step+=heel-(17.-stagger)*lunge
+                        lateral-=4*wind+hip_turn*6.
+                        height=heel_z
+                    offset=opening*(.66 if j==1 else -.34)
+                    step+=c*offset
+                    lateral-=s*offset
+                    if j==1:
+                        tuck=away*lunge*21.
+                        step+=s*tuck
+                        lateral+=c*tuck
+                    elif s>0:
+                        step+=s*oblique*3*lunge
+                        lateral+=c*oblique*3*lunge
+                elif dash:
+                    step=j*(stagger+(29.-stagger)*dip)
                     height=dip*(10.-j*5)
                     pitch=(.83 if j<0 else -.24)*dip
                 elif j==1:
-                    step+=(18 if frontfoot==1 else 9)*smooth((phase-.14)/.237)*(1-smooth((phase-.67)/.33))
+                    step+=(30-stagger)*smooth((phase-.14)/.237)*(1-smooth((phase-.67)/.33))
                     height=6*pulse(phase,.10,.264,.378)+3.6*pulse(phase,.65,.79,.99)
-                    if transfer:
-                        step=12+15.2*(1.-q)
-                        height=5.*sin(pi*q)
                     lateral+=3.8*lunge
                 else:
                     pitch=.39*lunge
-                    step+=12*wind-4*lunge
+                    step+=9*wind-(17.-stagger)*lunge
                     lateral-=4*wind
                     height=4.*wind
-        if not travel and not dash:
-            # At the two narrow three-quarter views an exact profile hides
-            # one boot under the other. Open the stance through the hips.
-            crouch=max(0.,1.-abs(12*c-9.5*s)/5.5)*(1.-.72*lunge)
-            step-=j*7.1*crouch
-            lateral+=j*3.55*crouch
         foot=proj(step,lateral,height)
-        knee=joint(base,(step,lateral,height+6),(1,.19*j,.06),22.65)
+        posture=(.23 if travel else (.41 if j==1 else 1.05-.49*lunge))
+        knee=joint(base,(step,lateral,height+6),(1,posture*j,.10),22.45)
         k=proj(*knee)
+        if shade:shade.leg(base,knee,(step,lateral,height),pitch)
         legs.append((h,k,foot,pitch,.5*depth(knee)+.5*depth((step,lateral,0))))
-        upper=(neck[0]-sin(twist)*j*10.65,neck[1]+cos(twist)*j*10.65,neck[2]+j*twist*1.63)
+        upper=(neck[0]-sin(twist)*j*10.65,neck[1]+cos(twist)*j*10.65,neck[2]+j*(twist*1.63+turn*11.))
         if j==1:
             grip=(drive+hf,hr,lift)
             grip=reach(upper,grip)
             length=79.
-            # The point meets the ground on the Sunburst plunge.
+            # Keep the actual tip out of the deck. The Sunburst plunge
+            # sinks the blade progressively to its rune, then draws it out.
             if state=="nova" and up<-.1:
                 length=min(length,grip[2]/-sin(up))
-            blade=proj(cos(yaw)*cos(up)*length,sin(yaw)*cos(up)*length,length*sin(up))
+            else:
+                up=max(up,-asin(clamp((grip[2]-2.75)/length)))
+            stroke_axis=(cos(yaw)*cos(up)*length,sin(yaw)*cos(up)*length,length*sin(up))
+            blade=proj(*stroke_axis)
+            whole_tip=tuple(g+l for g,l in zip(grip,stroke_axis))
+            if shade:shade.blade(grip,whole_tip)
             if hypot(*blade)<24.:
                 k=24./max(.01,hypot(*blade))
                 blade=blade[0]*k,blade[1]*k
             tip=plus(proj(*grip),blade)
             sword_hand=proj(*grip)
+            fist=grip
             h_ground=v(sword_hand,0,grip[2])
-            t_ground=v(tip,0,grip[2]+length*sin(up))
+            # Foreshortening the glint cannot extend gameplay reach.
+            t_ground=proj(whole_tip[0],whole_tip[1],0)
         else:
-            free=9-27*lunge+stride*(15+6*run)+wind*9
-            if dash:free=-16*dip+10*(1-dip)
-            aux=(-15-7*strain,42+6*strain+max(0,stride)*travel*(10+6*run)+breath*1.07)
-            if state=='nova':
-                # Guide the butt of the hilt on the plunge.
-                clasp=pulse(phase,.01,.37,.98)
-                free=free*(1-clasp)+(hf-6*cos(yaw)*cos(up))*clasp
-                aux=(aux[0]*(1-clasp)+(hr-5)*clasp,aux[1]*(1-clasp)+(lift-6*sin(up))*clasp)
-            grip=reach(upper,(drive+free,*aux))
+            if not cut:
+                free=(10 if travel else 6.7)-24*lunge+stride*(14+6*run)+wind*11
+                if dash:free=-16*dip+10*(1-dip)
+                side=-16-6*strain
+                height2=(44 if travel else 48)+6*strain+max(0,stride)*travel*(9+6*run)+breath*1.07
+            target=(drive+free,side,height2)
+            if brace>0.:
+                axis=(cos(yaw)*cos(up),sin(yaw)*cos(up),sin(up))
+                target=tuple(t+(k-8.6*d-t)*brace for t,k,d in zip(target,fist,axis))
+            grip=reach(upper,target)
         elbow=joint(upper,grip,(-1,.52*j,-.85),18.6)
+        if shade:shade.arm(upper,elbow,grip)
         weight=depth(upper)*.33+depth(elbow)*.3+depth(grip)*.37-depth(neck)
         arms.append((j,proj(*upper),proj(*elbow),proj(*grip),weight))
     def arm(j,p,e,h,weight):
-        segment(p,e,5.6,4.6)
+        segment(p,e,5.7,4.75)
         limb(e,h,5)
+        elbow_wrap=frame(e,atan2(h[1]-e[1],h[0]-e[0]))
+        if hypot(e[0]-h[0],e[1]-h[1])>9:
+            g=elbow_wrap
+            poly(8,g(0,-4),g(4,-5),g(9,0),g(4,5),g(0,4),b=1)
+            line(10,g(1,-4),g(5,0),g(1,4))
+            line(11,g(3,-4),g(7,0),g(3,4))
+            point(g(5,0),12)
+            if j==1:point(g(4,0),26)
         pauldron(p,j,s,twist)
         if j==1:
             roll=.29+1.03*sin(a+yaw)*.49+.54*twist+.82*wind-.4*lunge
@@ -586,9 +803,16 @@ def paint(angle,state,phase):
     coattails(hip,c,s,stream,beat,twist,run,False)
     for h,k,p,pitch,z in sorted(legs,key=lambda l:l[-1]):
         segment(h,k,7.3,5.6)
+        g=frame(h,atan2(k[1]-h[1],k[0]-h[0]))
+        line(4,g(3,4),g(10,4),g(13,2))
+        line(1,g(8,-5),g(12,5))
+        line(9,g(9,-4),g(13,5))
+        point(g(11,2),11)
         segment(k,v(p,0,-6),5.7,4.3,True,True)
         shoe(p,pitch,c,s)
         circ(k,5,34,0)
+        line(35,v(k,-3,1),v(k,0,3),v(k,3,1))
+        line(10,v(k,-3,0),v(k,0,2),v(k,3,0))
         line(15,v(k,-3,-1),v(k,2,-3),v(k,4,0))
         line(16,v(k,1,-3),v(k,3,-2))
         point(v(k,3,1),11)
@@ -602,7 +826,7 @@ def paint(angle,state,phase):
     cuirass(hip,shoulder,a+twist)
     for a0 in arms:
         if a0[-1]>=0:arm(*a0)
-    hood(head,a+.09*twist,c*(.13*run+.24*dip+.18*lunge-.1*wind-.035*breath),strain)
+    hood(head,a+.09*twist,c*(.038+.13*run+.21*dip+.13*lunge-.1*wind-.035*breath+nod),strain)
     knot=v(head,-9*c,8-s*5)
     return rgba(im),tip,sword_hand,knot,h_ground,t_ground
 
@@ -617,6 +841,8 @@ STATES=[('idle',24),('walk',28),('run',28),(0,26),(1,26),(2,26),('dash',12),('fa
 def atlas():
     import json
     from sheets import Sheets
+    from penumbra import Shade
+    shade=Shade()
     atlas=Sheets(ROOT/'art/hero.png',width=4032,pal=pal,strip=21)
     for i in range(16):
         for state,n in STATES:
@@ -624,9 +850,13 @@ def atlas():
                 t=j/n if state in ('idle','walk','run') or str(state).startswith('carry') else j/(n-1)
                 if isinstance(state,int):
                     t=CONTACT*j/10 if j<=10 else CONTACT+(1-CONTACT)*(j-10)/(n-11)
-                image,tip,grip,knot,h_ground,t_ground=paint(i*pi/8,state,t)
+                image,tip,grip,knot,h_ground,t_ground=paint(i*pi/8,state,t,shade)
+                shade.crop()
                 atlas.append(im,ORIGIN,list(map(round,tip+grip+knot+h_ground+t_ground)))
     poses=atlas.store()
+    shadows=shade.store(ROOT/'art/footfall.png')
+    for pose,box in zip(poses,shadows,strict=True):
+        pose[-1:-1]=box
     (ROOT/'art/hero.json').write_text(json.dumps(poses,separators=(',',':')))
 
 

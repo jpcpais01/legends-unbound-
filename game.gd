@@ -74,6 +74,7 @@ const TEMPO=[.414,.40,.537]
 const CAST_TIME=[0.,0.,.297,.525]
 const CAST_RELEASE=[0.,0.,.40,.48]
 var linking=false
+var settle=0.
 var echo_cooldown=0.
 var carry=0.
 var length_sec=.32
@@ -332,6 +333,7 @@ func restart():
 	cast_progress=0.
 	painter.initialized=false
 	linking=false
+	settle=0.
 	carry=0.
 	gait=0.
 	locomotion=0
@@ -574,8 +576,16 @@ func trigger(k):
 	pending=k
 	swipe_direction=Vector2.ZERO
 
+# When a hold ends during a transfer there is still momentum in the
+# weapon. Fold out of the next windup while returning control immediately.
+func hero_key():
+	if settle>0. and combo<2 and swing<0. and not cast and dash<=0.:
+		return painter.pose(face,time,gait,0,settle,combo+1,.0)
+	return painter.pose(face,time,gait,locomotion,swing,combo,dash/.173,cast,cast_progress,linking)
+
 func launch_cut():
-	var transition=linking and combo<2
+	var transition=.19 if linking and combo<2 else settle
+	settle=0.
 	var momentum=carry
 	carry=0.
 	linking=false
@@ -586,7 +596,7 @@ func launch_cut():
 	elif active_mouse and pointer.distance_to(center)>10.:
 		face=(pointer-center).normalized()
 	elif walk.length()>.1:face=walk.normalized()
-	swing=.176 if transition else (.15*momentum if combo==0 else .0)
+	swing=.15*momentum if combo==0 else transition
 	length_sec=TEMPO[combo]
 	cooldown[0]=length_sec*(1.-swing)
 	chain=cooldown[0]+.39
@@ -596,6 +606,7 @@ func launch_cut():
 	advance=clampf(hero.distance_to(target.p)-103.,0.,55.) if target else 22.
 	if empowered:advance+=16.
 	if swing>.1:record_edge(swing,hero)
+	if swing>=.19:sound(mix.CUTS[combo],-6.,1.,Vector2.INF,2)
 
 func record_edge(phase,at):
 	var key=painter._hit(phase,combo)
@@ -621,6 +632,7 @@ func action(k):
 		if active_mouse and walk.length()<.12 and pointer.distance_to(center)>5.:dodge=(pointer-center).normalized()
 		if swipe_direction!=Vector2.ZERO:dodge=swipe_direction
 		swipe_direction=Vector2.ZERO
+		settle=0.
 		dash=.173
 		echo_cooldown=0.
 		dodged=false
@@ -639,6 +651,7 @@ func action(k):
 		sound("dash")
 		for m in enemies:m["burned"]=false
 	elif k in [2,3]:
+		settle=0.
 		face=aim(620. if k==2 else 390.)
 		swing=-1.
 		cast=k
@@ -726,13 +739,19 @@ func update_hero(dt):
 	counter=maxf(0.,counter-dt)
 	hurt=maxf(0.,hurt-dt)
 	invul=maxf(0.,invul-dt)
-	if swing>=1.:swing=-1.
+	if swing>=1.:
+		if linking:settle=.19
+		linking=false
+		swing=-1.
 	if cast_progress>=1.:cast=0
 	if swing<0 and dash<=0 and not cast:
 		var desired_dir=face
-		if walk.length()>.08:desired_dir=walk.normalized()
+		if walk.length()>.08:
+			desired_dir=walk.normalized()
+			if velocity.length_squared()>4900. and desired_dir.dot(velocity)>0.:
+				desired_dir=velocity.normalized().lerp(desired_dir,.79).normalized()
 		elif active_mouse and (pointer-center).length()>12:desired_dir=(pointer-center).normalized()
-		var turn=clampf(face.angle_to(desired_dir),-dt*32.,dt*32.)
+		var turn=clampf(face.angle_to(desired_dir),-dt*25.,dt*25.)
 		face=face.rotated(turn).normalized()
 	var issued=false
 	if buffer>0. and pending>=0:
@@ -759,7 +778,9 @@ func update_hero(dt):
 		return
 	var speed=134. if Input.is_key_pressed(KEY_SHIFT) else 262.
 	var desired=walk*speed if walk.length()>.08 else Vector2.ZERO
-	velocity=velocity.move_toward(desired,dt*(2010. if desired!=Vector2.ZERO else 2540.))
+	var traction=2010. if desired!=Vector2.ZERO else 2540.
+	if desired.dot(velocity)<0.:traction=3870.
+	velocity=velocity.move_toward(desired,dt*traction)
 	var before=hero
 	if cast:
 		var prev=cast_progress
@@ -784,8 +805,8 @@ func update_hero(dt):
 		if swing>.245 and prev<.55:slash(prev,swing,before)
 		if combo<2 and prev<.57 and swing>=.57:
 			linking=attack_held() or (pending==0 and buffer>0.)
-		if linking and not attack_held() and (pending!=0 or buffer<=0.):linking=false
 	else:
+		settle=maxf(.0,settle-dt*1.81)
 		hero=move(hero,velocity*dt)
 		var dist=hero.distance_to(before)
 		var rate=dist/maxf(dt,.00001)

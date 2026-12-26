@@ -36,6 +36,10 @@ func run():
 	assert(body.frames.size()==16*body.STRIDE)
 	for i in body.frames.size():
 		var frame=body.frames[i]
+		assert(frame.size()==16)
+		var umbra=a.shadow_layer.COURIER
+		assert(frame[10]>=1 and frame[11]>=1 and frame[12]>0 and frame[13]>0)
+		assert(frame[10]+frame[12]<umbra.get_width() and frame[11]+frame[13]<umbra.get_height())
 		var span=Vector2(frame[0]-frame[2],frame[1]-frame[3]).length()
 		assert(span>=22. and span<98.)
 		assert(not body.book.regions[i].is_empty())
