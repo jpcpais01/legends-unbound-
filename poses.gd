@@ -26,6 +26,7 @@ func set_ink(node:Node2D):
 	ink.shader=preload("res://swatches.gdshader")
 	ink.set_shader_parameter("first_page",pages[0].get_size())
 	ink.set_shader_parameter("second_page",pages[-1].get_size())
+	ink.set_shader_parameter("relief_page",preload("res://art/relief.png").get_size())
 	ink.set_shader_parameter("swatches",preload("res://art/swatches.png"))
 	node.material=ink
 

@@ -1,6 +1,7 @@
 extends "res://magic.gd"
 const UI=preload("res://interface.gd")
 var frozen_scene=false
+var glaze=preload("res://glaze.gd").new()
 var figures=preload("res://readouts.gd").new(self)
 
 func _ready():
@@ -15,6 +16,8 @@ func _ready():
 	overlay.book.likeness.set_ink(overlay)
 	hud=overlay.dock
 	dress()
+	glaze.bind(self)
+	add_child(glaze)
 	get_viewport().size_changed.connect(resized)
 	resized()
 func resized():
@@ -45,6 +48,7 @@ func _process(dt):
 	if not calm and shake>0: focus+=Vector2(sin(time*164.),cos(time*215.))*shake
 	position=(center-focus).round()
 	lighting_pass()
+	surface_light()
 	var visible_box=Rect2(focus-center,bounds).grow(298)
 	for m in enemies:
 		if m.hp>0. and visible_box.has_point(m.p):bestiary.pose(m,time)
@@ -54,6 +58,7 @@ func _process(dt):
 	sky_layer.queue_redraw()
 	shadow_layer.queue_redraw()
 	paint_layer.queue_redraw()
+	glaze.queue_redraw()
 	queue_redraw()
 	overlay.queue_redraw()
 

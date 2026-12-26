@@ -1,4 +1,5 @@
 extends "res://game.gd"
+const RELIEF=preload("res://art/relief.png")
 const PAVING=preload("res://art/paving.png")
 const VOID=preload("res://art/sea.png")
 const HAZE=preload("res://art/vapor.png")
@@ -10,9 +11,6 @@ const DISTANT = [preload("res://art/deep0.png"),preload("res://art/deep1.png"),p
 const EDGES = preload("res://art/frame.png")
 const WINGS = preload("res://art/wings.png")
 const AMBIENT = preload("res://art/lightmap.png")
-const BINDING = preload("res://art/decor_binding.png")
-const DOOR = preload("res://art/decor_door.png")
-const VEIL = preload("res://art/decor_veil.png")
 const SKYLINES = [
 	Vector4(-572,-365,.65,.27),Vector4(590,-260,.56,.27),
 	Vector4(34,-640,.57,.23),Vector4(29,397,.64,.27),
@@ -80,6 +78,13 @@ func restart():
 
 func dress():
 	lightmap=AMBIENT.get_image()
+	var regions=JSON.parse_string(FileAccess.get_file_as_string("res://art/relief.json"))
+	for key in regions:
+		var b=regions[key]
+		var material_face=AtlasTexture.new()
+		material_face.atlas=RELIEF
+		material_face.region=Rect2(b[0],b[1],b[2],b[3])
+		timbers[key]=material_face
 	var scene=JSON.parse_string(FileAccess.get_file_as_string("res://art/scenery.json"))
 	for entry in scene.props:
 		var key=entry[3]
@@ -87,7 +92,6 @@ func dress():
 		var z=entry[4]
 		var flip=entry[5]
 		var n=int(entry[0])
-		if not timbers.has(key): timbers[key]=load("res://art/decor_"+key+".png")
 		var tex=timbers[key]
 		var size=tex.get_size()*z
 		var lights=[]
@@ -125,6 +129,26 @@ func breathe(dt):
 	opening=move_toward(opening,float(cleared[4]),dt*.62)
 	for i in 6:
 		illuminated[i]=move_toward(illuminated[i],float(cleared[i]),dt*.71)
+
+func surface_light():
+	var burst=Vector4.ZERO
+	var color=Vector3.ZERO
+	var weight=.0
+	for i in bounce_points.size():
+		var ink=bounce_materials[i]
+		var power=maxf(ink.r,maxf(ink.g,ink.b))
+		if power<=weight or not Rect2(-position,bounds).grow(149.).has_point(bounce_points[i]):continue
+		weight=power
+		var point=bounce_points[i]-Vector2(0,30)
+		burst=Vector4(point.x,point.y,bounce_radii[i]*.78,power)
+		color=Vector3(ink.r,ink.g,ink.b)/power
+	var pos=hero-Vector2(0,65)
+	material.set_shader_parameter("view_span",Vector4(bounds.x,bounds.y,-position.x,-position.y))
+	material.set_shader_parameter("lantern",Vector4(pos.x,pos.y,1./45796.,.52+.08*sin(time*2.7)))
+	material.set_shader_parameter("strike",burst)
+	material.set_shader_parameter("strike_color",color)
+	material.set_shader_parameter("observatory",illuminated[4])
+
 
 func light_at(p:Vector2)->Color:
 	# Two linear steps in each direction keep the radiance smooth even
@@ -220,7 +244,7 @@ func hedge(s):
 	pool(pos,col,118*w,c*.46)
 	var h=maxf(1.-u*.41,.01)
 	draw_set_transform(pos,0.,Vector2(-w if s.chain==0 else w,w*h))
-	draw_texture(BINDING,Vector2(-124,-165),Color(1.+.7*u,.87+.4*u,1.,opacity))
+	draw_texture(timbers.binding,Vector2(-124,-165),Color(1.+.7*u,.87+.4*u,1.,opacity))
 	draw_set_transform(Vector2.ZERO)
 	var core=pos-Vector2(0,51*w*h)
 	halo(core,col,54.,opacity*(.41+.26*sin(time*3.)))
@@ -252,7 +276,17 @@ func cutaway(s,tint,actors,wind):
 	var moving=not actors.is_empty()
 	var w=s.size.x
 	var h=s.size.y
-	var atlas=reveal_grid(ceili(w/25) if moving else 6,ceili(h/26) if moving else 10)
+	var key=Vector2i(ceili(w/25),ceili(h/26)) if moving else Vector2i(6,10)
+	var atlas=reveal_grid(key.x,key.y)
+	# Points in a cutaway use the same material texels as an uncut
+	# painting. The wind moves the positions, never the texture lookup.
+	if not s.has("uvs"):s.uvs={}
+	if not s.uvs.has(key):
+		var uv_map=PackedVector2Array()
+		var rect=s.tex.region
+		for xy in atlas[1]:
+			uv_map.append((rect.position+xy*rect.size)/RELIEF.get_size())
+		s.uvs[key]=uv_map
 	var vs=PackedVector2Array()
 	var cs=PackedColorArray()
 	vs.resize(atlas[1].size())
@@ -279,7 +313,7 @@ func cutaway(s,tint,actors,wind):
 		vs[i]=pt
 		cs[i]=Color(tint,opacity*tint.a)
 		i+=1
-	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),atlas[0],vs,cs,atlas[1],PackedInt32Array(),PackedFloat32Array(),s.tex.get_rid())
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),atlas[0],vs,cs,s.uvs[key],PackedInt32Array(),PackedFloat32Array(),RELIEF.get_rid())
 
 
 func escapement(s,actors):
@@ -364,7 +398,7 @@ func set_piece(s):
 		var strength=lamp[3]*intensity*(.85+.11*sin(s.phase+time*2.35)+.04*wind)
 		for point in actors: strength*=.19+.81*smoothstep(29.,95.,point.distance_to(source))
 		var radius=lamp[2]
-		halo(source,c,radius*.92,strength*.46)
+		halo(source,c,radius*.92,strength*.119)
 		if s.key in ["lamp","reactor","mint","moon","choir","orrery","crown","sanctuary"]:
 			flare(source,c,radius*.29,time*.28,strength*.83)
 		if s.key=="kiln":
@@ -434,7 +468,7 @@ func gateway(s):
 	var base=s.p-Vector2(0,50*z)
 	var at=base-Vector2(0,127*z)
 	# Behind the doors, the portal exactly follows the arch silhouette.
-	draw_texture_rect(VEIL,Rect2(base-Vector2(96,275)*z,Vector2(192,275)*z),false)
+	draw_texture_rect(timbers.veil,Rect2(base-Vector2(96,275)*z,Vector2(192,275)*z),false)
 	var u=smoothstep(.04,1.,opening)
 	var span=1.-u*.98
 	for j in [-1,1]:
@@ -442,7 +476,7 @@ func gateway(s):
 		var axis=Vector2(-j*span,-.23*u)*z
 		var tm=Transform2D(axis,Vector2.DOWN*z,origin)
 		draw_set_transform_matrix(tm)
-		draw_texture(DOOR,Vector2.ZERO,Color(.91,.91,.95,1.-smoothstep(.76,1.,u)))
+		draw_texture(timbers.door,Vector2.ZERO,Color(.91,.91,.95,1.-smoothstep(.76,1.,u)))
 	draw_set_transform(Vector2.ZERO)
 	if u<.94:
 		halo(base-Vector2(0,139*z),RED,70*z,(1.-u)*(.46+.09*sin(time*3.3)))

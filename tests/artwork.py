@@ -8,6 +8,7 @@ from pathlib import Path
 from math import pi
 import json
 import sys
+import numpy as np
 from PIL import Image
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -39,6 +40,29 @@ def verify(name,pages,poses,table):
     print(len(entries),name,'poses matched exactly',flush=True)
 
 
+def materials():
+    sheet=Image.open(ART/'relief.png')
+    items=json.loads((ART/'relief.json').read_text())
+    light=Image.open(ART/'lit.png')
+    patches=json.loads((ART/'lit.json').read_text())
+    masks=np.zeros(sheet.size[::-1],bool)
+    scene=json.loads((ART/'scenery.json').read_text())
+    assert {s[3] for s in scene['props']} | {'binding','door','veil'} == set(items)
+    for name,(x,y,w,h) in items.items():
+        assert x>1 and y>1 and x+w<sheet.width and y+h<sheet.height
+        assert not masks[y-1:y+h+1,x-1:x+w+1].any()
+        masks[y:y+h,x:x+w]=True
+        a=np.array(Image.open(ART/('decor_'+name+'.png')))
+        b=np.array(sheet.crop((x,y,x+w,y+h)))
+        assert np.array_equal(a[:,:,:3],b[:,:,:3])
+        assert np.array_equal(a[:,:,3]!=0,b[:,:,3]!=0)
+        assert b[:,:,3].max()<=225
+    for name,(x,y,w,h,dx,dy) in patches.items():
+        assert name in items and x>0 and y>0 and x+w<light.width and y+h<light.height
+    print(len(items),'relief paintings, full ink and silhouette,',len(patches),'sources',flush=True)
+    return sheet
+
+
 def run():
     names=['hero','hero1','portrait']
     pages=[Image.open(ART/(n+'.png')) for n in names]
@@ -46,10 +70,11 @@ def run():
     lut=Image.open(ART/'swatches.png')
     table=[lut.getpixel((x,0)) for x in range(lut.width)]
     assert table==hero.pal
+    relief=materials()
     for other in ART.glob("*.png"):
         if other.stem in names:continue
         with Image.open(other) as tex:
-            for im in pages:
+            for im in pages+([relief] if other.stem!='relief' else []):
                 assert max(abs(1.-im.width/tex.width),abs(1.-im.height/tex.height))>.004,other
     size=sum(p.width*p.height for p in pages)
     print('Indexed %.2f MiB, expanded %.2f MiB'%(size/1048576,size/262144),flush=True)
