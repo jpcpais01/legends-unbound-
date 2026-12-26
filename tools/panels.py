@@ -141,6 +141,74 @@ def embellish():
     stash('ornament')
 
 
+def medals():
+    # A strip of indigo damask, cut at a slant. Light only catches
+    # the gold thread at the two stitched edges.
+    y,x=np.ogrid[:84,:353]
+    q=np.abs(y-42)
+    weave=(np.cos(x*.17+y*.31)+np.cos(x*.17-y*.31))**3
+    grain=np.cos(x*pi*.78+y*.97)*1.3
+    ink=np.empty((84,353,4),np.uint8)
+    shade=(.48+np.sin(x*.027)*.34)*(1.-q/32.)
+    for j,(dark,lit) in enumerate(((8,21),(8,12),(21,26))):
+        ink[:,:,j]=np.clip(dark+lit*shade+weave*.31+grain,0,255)
+    ink[:,:,3]=(np.clip((33.-q)*.32,0.,1.)*np.clip((x-19.)*.049,0.,1.)*
+                np.clip((351.-x-q*.46)*.034,0.,1.)*236)
+    cloth=Image.fromarray(ink)
+    fresh(353,84)
+    for s in (-1,1):
+        a,b=(GILT[2],PALE[4]) if s<0 else (STEEL[3],GILT[3])
+        def flank(x,y):return x,42+s*y
+        trail=[flank(x,y) for x,y in [(47,32),(69,32),(78,29),(290,29),(305,26),(328,26)]]
+        line(trail,DARK,3.8)
+        line(trail,a,1.9)
+        line(trail[:4],b,.86)
+        tip=[flank(x,y) for x,y in [(282,29),(294,29),(310,32),(317,32)]]
+        line(tip,a,.9)
+        for k,r in [(70,3.7),(295,2.1),(321,2.3)]:
+            diamond(k,42+s*(31 if k<317 else 26),r,r*.71,GILT)
+    cloth.alpha_composite(baked())
+    stash('rising',cloth)
+    # A courier's compass. Leave a dark centre for its faceted star.
+    fresh(86,86)
+    for j in range(8):
+        a=j*tau/8
+        def spoke(u,q):
+            return 43+u*cos(a)-q*sin(a),43+u*sin(a)+q*cos(a)
+        length=40 if j%2==0 else 34
+        poly([spoke(21,-8),spoke(length-9,-3),spoke(length,0),spoke(length-11,4),spoke(21,8)],GILT[2],DARK,3)
+        poly([spoke(23,-5),spoke(length,0),spoke(29,0)],GILT[4])
+        line([spoke(26,3),spoke(length,0)],GILT[3])
+    ring(43,43,21)
+    for i,c in enumerate(('221429','29162a','351b2a','41212b','612a24','793824')):
+        ellipse(43,43,19-i*2.7,19-i*2.7,c)
+    for i in range(8):
+        d=tau*(i+.5)/8.
+        dot_col=MINT if i%2==0 else AMBER
+        diamond_glass(43+26*cos(d),43+26*sin(d),2.6,dot_col)
+    stash('compass')
+    fresh(46,46)
+    for j in range(8):
+        angle=tau*j/8
+        def ray(u,t):
+            return 23+cos(angle)*u-sin(angle)*t,23+sin(angle)*u+cos(angle)*t
+        r=21 if j%2==0 else 11
+        poly([ray(0,0),ray(5,4),ray(r,0),ray(5,-4)],AMBER[3],AMBER[2],1.2)
+        poly([ray(0,0),ray(5,-4),ray(r,0)],'fff7c0')
+    diamond(23,23,6.,7.,GILT)
+    diamond(23,23,4.,5.,MINT)
+    stash("northstar")
+    fresh(64,29)
+    p=[(4,4),(60,4),(63,12),(53,25),(11,25),(1,12)]
+    poly(p,(9,7,23,208))
+    line(p[2:],STEEL[2],2.)
+    line(p[2:],GILT[3],.66)
+    line([p[0],p[1]],GILT[1],1.)
+    for i in [3,61]:diamond(i,12,2.1,3.7,AMBER)
+    stash('timer')
+
+
+
 def health():
     fresh(360,124)
     for x,y,z in [(92,43,229),(92,66,199),(92,89,159)]:
@@ -248,6 +316,7 @@ def make():
     embellish()
     health()
     leader()
+    medals()
     pack()
 
 

@@ -201,6 +201,7 @@ func _draw():
 	else:threshold.walk()
 	for s in shots:
 		if not s.get("spent",false):shot_view(s)
+	renown.orbit()
 	energy_view(hero_pose)
 	if threshold.age<.0:finish_ribbon()
 	foe_bars()

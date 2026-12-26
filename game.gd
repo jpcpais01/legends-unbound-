@@ -119,6 +119,7 @@ var hero_hp=480.
 var energy=100.
 var potions=3
 var started=false
+var renown=preload("res://renown.gd").new(self)
 var level=1
 var xp=0
 var region=0
@@ -438,6 +439,7 @@ func restart():
 	stop=0.
 	shake=0.
 	message_time=0.
+	renown.reset()
 	combo=0
 	velocity=Vector2.ZERO
 	hero=centers[checkpoint] if roost<0 else aeries[roost]+Vector2(0,42)
@@ -475,7 +477,7 @@ func restart():
 	if cleared[4] and checkpoint==4: note("The Spire   ·   Checkpoint")
 	if unspent_blessings>0:set_panel("boon")
 
-func maximum(): return 480.+(level-1)*60.
+func maximum(): return 480.+(level-1)*renown.HEALTH
 func note(s):
 	notice=s
 	message_time=2.1
@@ -529,19 +531,12 @@ func kill(m):
 	kills+=1
 	aftermath.begin(m)
 	finds.scatter(m,m.boss or kills%5==0)
-	xp+=32 if m.boss else 18
-	if xp>=75:
-		xp-=75
-		level+=1
-		hero_hp=minf(maximum(),hero_hp+82.)
-		pop(hero-Vector2(0,110),GOLD,"LEVEL "+str(level))
-		ring_fx(hero,GOLD,155.)
-		sound("level")
+	renown.earn(32 if m.boss else 18)
 
 func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,body=hero):
 	if m.hp<=0.:return
 	var exposed=1.27 if m.get("broken",.0)>.0 else 1.
-	var dmg=roundi(amount*exposed*(1.+.11*(level-1)+loot_count*.021)*(1.65 if crit else 1.))
+	var dmg=roundi(amount*exposed*(1.+renown.POWER*.01*(level-1)+loot_count*.021)*(1.65 if crit else 1.))
 	m.previous=m.get("previous",m.hp/m.max)
 	m.hp-=dmg
 	arena.stagger(m,dmg,crit,blade,blade and empowered)
@@ -1197,6 +1192,7 @@ func fx_tick(dt):
 func play_tick(dt):
 	if panel!="": return
 	time+=dt
+	renown.tick(dt)
 	message_time=maxf(0.,message_time-dt)
 	shake=maxf(0.,shake-dt*42.)
 	fx_tick(dt)

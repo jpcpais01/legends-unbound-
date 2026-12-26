@@ -82,6 +82,7 @@ func prepare():
 	lanes.clear()
 	faces.clear()
 	masks.clear()
+	if a.renown.age()<=a.renown.LIFE:masks.append(a.renown.box().grow(5.))
 	masks.append(Rect2(a.position+a.hero-Vector2(29,125),Vector2(58,74)))
 	faces.append(Rect2(a.position+a.hero-Vector2(34.,122.),Vector2(68.,108.)))
 	for m in a.enemies:

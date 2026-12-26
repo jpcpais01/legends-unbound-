@@ -122,13 +122,14 @@ func touch_health():
 	sprite("health",pos+Vector2(180,62))
 	engraved_bar(pos+Vector2(107,46),fraction,damage_tail,211.,14.,0)
 	engraved_bar(pos+Vector2(107,69),a.energy*.01,.0,181.,14.,1)
-	engraved_bar(pos+Vector2(107,90),a.xp/75.,.0,141.,6.,2)
+	engraved_bar(pos+Vector2(107,90),a.renown.fraction(),.0,141.,6.,2)
 	var ratio=.925
 	draw_set_transform(pos+Vector2(66,57)-Vector2(113,70)*ratio,0.,Vector2.ONE*ratio)
 	dock.orb(self,0,a.time,fraction)
 	draw_set_transform(Vector2.ZERO)
 	sprite("briar",pos+Vector2(69,61))
-	centered(pos+Vector2(67,100),str(a.level),17,PEARL)
+	a.renown.glint(self,pos+Vector2(107,93),141.,pos+Vector2(67,100))
+	centered(pos+Vector2(67,100),str(a.renown.displayed),17,PEARL)
 	var hp_color=PEARL if fraction>.34 else Color("ff9b8a")
 	label(pos+Vector2(128,36),"%d / %d"%[ceili(maxf(a.hero_hp,.0)),a.maximum()],20,hp_color,-1)
 	if a.loot_count>0:
@@ -142,12 +143,12 @@ func veil(p,r,remaining,opacity):
 	var steps=ceili(40*remaining)
 	if steps<=0:return
 	if remaining>=.9999:
-		draw_circle(p,r,Color("080815",.68*opacity))
+		draw_circle(p,r,Color("080815",.408*opacity))
 		return
 	var pts=PackedVector2Array([p])
 	for i in range(steps+1):
 		pts.append(p+Vector2.from_angle(1.5*PI-TAU*remaining*i/steps)*r)
-	draw_colored_polygon(pts,Color("080815",.68*opacity))
+	draw_colored_polygon(pts,Color("080815",.408*opacity))
 
 func button_face(k):
 	var p=button_center(k)
@@ -161,17 +162,26 @@ func button_face(k):
 	glow(p,r*3.49,r*3.49,col,((.44 if ready else .11)+.24*strength+.27*flare)*opacity)
 	var hue=Color.WHITE if ready else Color("a6a2b3")
 	sprite(READY[k],p,size*2.17,Color(hue,.56+.44*opacity))
-	var glass_color=Color(1.05,1.05,1.05) if ready else Color("71697e")
+	var glass_color=Color(1.05,1.05,1.05) if ready else Color("b4a6c1")
 	if k==4 and a.hero_hp>=a.maximum() and ready:glass_color=Color("dbcedd")
 	sprite(GLASS[k],p,size*1.7,Color(glass_color,opacity))
 	if k>0 and cd[k]>0.:
 		veil(p,size*.85,cd[k],opacity)
-		if cd[k]<.99:draw_arc(p,size*.85,-PI*.5,TAU*(1.-cd[k])-.5*PI,60,col.lightened(.46),2.6,true)
+		var end=1.5*PI-TAU*cd[k]
+		if cd[k]<.99:
+			draw_arc(p,size*.861,-PI*.5,end,52,Color(ACCENTS[k],.65+.35*opacity),2.6,true)
+			var pin=p+Vector2.from_angle(end)*size*.861
+			glow(pin,18.,18.,ACCENTS[k],.61)
+			gem(pin,3.8,PEARL)
 		if k in [2,3] and cd[k]*a.DUR[k]>=.05:
-			glow(p,97.,84.,Color("090718"),.97)
-			centered(p,"%.1f"%(cd[k]*a.DUR[k]),26)
+			var base=p+Vector2(0,size*.448)
+			sprite("timer",base,size*1.41,Color(Color.WHITE,.8+.2*opacity))
+			centered(base,"%.1f"%(cd[k]*a.DUR[k]),roundi(size*.467),PEARL)
 	elif not ready and k in [1,2,3]:
-		gem(p+Vector2(0,size*.62),8.,Color("e498ff"))
+		var lack=p+Vector2(0,size*.452)
+		sprite("timer",lack,size*1.32)
+		gem(lack-Vector2(13.,0.),6.,Color("d285ff"))
+		centered(lack+Vector2(4.,0.),str(int(a.COST[k])),19,Color("f7caff"))
 	if k==4:
 		var number=p+Vector2(1,1)*roundf(r*.66)
 		draw_circle(number,16,Color("0c0a18"),true,-1.,true)
@@ -273,7 +283,7 @@ func announcement(p:Vector2,text:String,hue:Color,fraction:=-1.,opacity:=1.):
 			gem(tip,3.,Color(PEARL,opacity))
 
 func desktop_hud():
-	dock.draw(self,dock_pos,a.time,a.hero_hp/a.maximum(),a.energy*.01,a.xp/75.,cd,a.potions,a.controller.active)
+	dock.draw(self,dock_pos,a.time,a.hero_hp/a.maximum(),a.energy*.01,a.renown.fraction(),cd,a.potions,a.controller.active)
 	var p=dock_pos-dock.OFFSET
 	var hp=clampi(ceili(a.hero_hp),0,int(a.maximum()))
 	if a.controller.active:
@@ -284,7 +294,8 @@ func desktop_hud():
 			centered(at,a.controller.LABELS[i],16)
 	centered(p+Vector2(278,50),"%d / %d"%[hp,int(a.maximum())],16)
 	centered(p+Vector2(581,50),"%d / 100"%floori(a.energy),16)
-	centered(p+Vector2(113,121),str(a.level),14)
+	a.renown.glint(self,p+Vector2(170,125),520.,p+Vector2(113,121))
+	centered(p+Vector2(113,121),str(a.renown.displayed),14)
 	if a.loot_count>0:centered(p+Vector2(747,121),str(a.loot_count),14,Color("f6caff"))
 	for k in range(1,4):
 		if cd[k]<=.0 and a.energy<a.COST[k]:
@@ -344,6 +355,7 @@ func _draw():
 		for k in 5:button_face(k)
 	else:desktop_hud()
 	boss_bar()
+	a.renown.banner(self)
 	a.music_box.concert(self)
 	chart.miniature()
 	lower()

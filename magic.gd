@@ -65,6 +65,7 @@ func lighting_pass():
 	bounce_points.clear()
 	bounce_radii.clear()
 	bounce_materials.clear()
+	renown.light()
 	companions.light()
 	music_box.lighting()
 	lumen.lighting()
