@@ -319,7 +319,7 @@ func floor_reflections():
 	# polished stone. Their larger vertical reflections are prepainted.
 	var fringe=Rect2(-position,bounds).grow(180.)
 	for s in scenery:
-		if not fringe.has_point(s.p) or s.key not in ["lamp","reactor","choir","brazier","orrery","moon","shroom","spill","kiln","mainsail","stern","foredeck","cargo"]:continue
+		if not fringe.has_point(s.p) or s.key not in ["glasshouse","stoker","meridian","herald","lamp","reactor","choir","brazier","orrery","moon","shroom","spill","kiln","mainsail","stern","foredeck","cargo"]:continue
 		var z=s.s
 		var lamp=s.lamps[0]
 		var u=.41+.28*sin(s.phase+time*2.35)

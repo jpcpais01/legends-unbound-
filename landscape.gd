@@ -410,6 +410,33 @@ func set_piece(s):
 		halo(source,c,radius*.92,strength*.119)
 		if s.key in ["lamp","reactor","mint","moon","choir","orrery","crown","sanctuary"]:
 			flare(source,c,radius*.29,time*.28,strength*.83)
+		if s.key=="meridian":
+			# One point of phosphor runs along the inclined brass equator.
+			var theta=time*.68+s.phase
+			var track=Vector2(37.*cos(theta),14.43*sin(theta)).rotated(.27)
+			if s.flip:track.x=-track.x
+			var bead=source+track*s.s
+			var power=strength*(.69+.51*sin(theta-.17))
+			halo(bead,AQUA,33.*s.s,power)
+			flare(bead,IVORY,24.*s.s,theta,power)
+		elif s.key=="herald":
+			var ember=(.5+.5*sin(time*1.82+s.phase))
+			if illuminated[4]>.0:c=c.lerp(GOLD,illuminated[4])
+			var brow=source-Vector2(0,36*s.s)
+			for i in [-1,1]:
+				halo(brow+Vector2(8*i*s.s,0),c,14.*s.s,strength*ember*1.67)
+			flare(source,c,radius*.46,time*.34,strength)
+		elif s.key=="stoker" and lamp==s.lamps[-1]:
+			for i in [-1,1]:
+				var vent=s.p+Vector2(23*i,-207+7*i)*s.s
+				var pulse=.76+.65*sin(time*3.1+i*2.7)
+				smoke(vent,s.phase+i*2.1,s.s*.71,strength*pulse)
+				halo(vent,Color("ff682e"),s.s*29.,strength*pulse)
+		elif s.key=="glasshouse":
+			var turn=time*1.34+s.phase
+			var lit=source+Vector2(5.*sin(turn),32.*cos(turn))*s.s
+			halo(lit,MAUVE,radius*.45,strength*1.34)
+			flare(lit,IVORY,22.,turn,strength)
 		if s.key=="kiln":
 			if lamp!=s.lamps[0]:
 				var side=lamp==s.lamps[1]
@@ -454,24 +481,21 @@ func petals(s):
 		var angle=time*(4.+g.y)+g.x*TAU
 		draw_line(point,point+Vector2(5*cos(angle),1.+3*sin(angle)),c,1.87)
 
+const HEARTH=preload("res://art/hearth.png")
+
 func flame(at:Vector2,size:float,seed_value:float,gain:float):
-	var phase=time*8.+seed_value
-	var wind=4.*cos(phase*.36)
-	for n in range(4):
-		var offset=Vector2((n%3-1)*13,1)*size
-		var w=[12.,15.,11.,7.][n]*size
-		var h=[36,67,44,37][n]*size*(.92+.19*sin(phase*1.5+n))
-		var p=at+offset
-		if n==3:p=at
-		var v=Vector2(7.*sin(phase+n)+wind,-h*.5)
-		var t=Vector2(-9*cos(phase*.9+n)+wind,-h)
-		var path=PackedVector2Array([p+Vector2(-w,1),p+v*.49-Vector2(w*.94,0),p+v-Vector2(w*.59,1),p+t,p+v+Vector2(w*.71,-h*.13),p+Vector2(w,-h*.11),p+Vector2(w*.47,2)])
-		var color=[Color("fa481c"),Color("ff7c23"),Color("f9a52a"),Color("fffaad")][n]
-		var indices=PackedInt32Array([0,1,6,6,1,5,5,1,2,2,4,5,2,3,4])
-		var cs=PackedColorArray()
-		for value in [.91,.98,.89,.23,.68,.94,.89]:cs.append(Color(color,value*gain))
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,path,cs)
-	halo(at-Vector2(0,size*17.),GOLD,size*42,gain*.78)
+	# A scalar flipbook with two differently fed bowls. The same
+	# heat-to-ink ramp also lights the Choir guardian's sweeping flame.
+	var q=fposmod(time*(21.34+2.6*cos(seed_value))+seed_value*11.37,32.)
+	var side=posmod(floori(seed_value*9.),2)
+	var z=Vector2(size*(.966+.03*cos(time*4.+seed_value)),size)
+	var rect=Rect2((at-z*Vector2(64,113)).round(),(Vector2(128,128)*z).round())
+	var source=Rect2(side*128,floorf(q)*128,128,128)
+	var head=eye_line.distance_to(at-Vector2(0,39*size))
+	var heat=(.85+.108*clampf(gain,.0,1.))*(.05+.95*smoothstep(23.,71.,head))
+	draw_texture_rect_region(HEARTH,rect,source,Color(fposmod(q,1.),1.,1.,heat))
+	var flutter=.82+.095*cos(q*PI/8.)+.085*sin(q*PI/4.)
+	halo(at-Vector2(0,size*23.),Color("ff8326"),size*105.,gain*heat*flutter*.36)
 
 func gateway(s):
 	var z=s.s

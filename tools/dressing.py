@@ -13,6 +13,7 @@ ART=ROOT/'art'
 # Width and depth of the solid foot in screen pixels. Offset from bitmap bottom
 # accounts for the grass, steps or loose roots reaching past the actual base.
 BASES={
+    'glasshouse':(39,20,19),'stoker':(39,20,19),'meridian':(39,20,19),'herald':(39,20,19),
     'compass':(53,21,34),'grapnel':(52,17,51),
     'foredeck':(119,42,55),'mainsail':(102,34,69),'stern':(141,48,66),'cargo':(54,22,44),
     'coral':(66,31,44),
@@ -27,6 +28,10 @@ BASES={
 # Emissive features measured from the front of the sprite. Some are animated
 # independently in landscape.gd. Radius, strength and tint describe the spill.
 LIGHTS={
+    'glasshouse':[(0,-184,'c05efb',97,.48)],
+    'stoker':[(0,-136,'ff8438',92,.56),(0,-197,'ff7527',61,.32)],
+    'meridian':[(0,-199,'53fbff',83,.62)],
+    'herald':[(0,-176,'ff5969',78,.38)],
     'foredeck':[(92,-87,'38baff',118,.79),(-92,-228,'ff9538',128,.65),(-200,-241,'ffaa58',66,.47),
                 (57,-141,'ff8750',83,.29),(-159,-327,'47caff',55,.36)],
     'stern':[(-77,-131,'38baff',116,.74),(-74,-262,'ff9039',161,.72),(88,-284,'ff9746',150,.66),
@@ -161,7 +166,10 @@ def layout():
             flip=fl[0] if fl else 0
             sign=1 if not flip else -1
             X,Y=x+dx,y+dy
-            prop(i,X,Y,name,scale,flip)
+            design=name
+            if name=='pillar' and 1<=i<=4:
+                design=['glasshouse','stoker','meridian','herald'][i-1]
+            prop(i,X,Y,design,scale,flip)
             if name in ('reactor','shroom','spill','pillar'):
                 prop(i,X-11*sign*scale,Y+13*scale,'roots',scale*.63,flip)
             if name=='reactor':

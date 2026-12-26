@@ -38,6 +38,7 @@ void vertex() {
 				   matches_page(TEXTURE_PIXEL_SIZE, third_page));
 	if (matches_page(TEXTURE_PIXEL_SIZE, relief_page)) { lookup = 2.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, fire_page)) { lookup = 3.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(256.0, 4096.0))) { lookup = 3.25; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(384.0)) ||
 		matches_page(TEXTURE_PIXEL_SIZE, vec2(256.0)) ||
 		matches_page(TEXTURE_PIXEL_SIZE, spell_page)) { lookup = 4.0; }
@@ -90,7 +91,8 @@ void fragment() {
 	} else if (lookup > 2.5) {
 		// Red is the phase between two consecutive cels on the fire
 		// strip. Mix heat before looking up the color of the flame.
-		vec2 next_uv = vec2(UV.x, fract(UV.y + 1.0 / 21.0));
+		float step_y = lookup > 3.1 ? 1.0/32.0 : 1.0/21.0;
+		vec2 next_uv = vec2(UV.x, fract(UV.y + step_y));
 		float heat = mix(texture(TEXTURE, UV).r, texture(TEXTURE, next_uv).r, tint.r);
 		int slot = clamp(int(heat * 255.0 + 0.5), 0, 13);
 		vec4 ember = texelFetch(fire_ink, ivec2(slot, 0), 0);

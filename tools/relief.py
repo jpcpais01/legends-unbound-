@@ -79,11 +79,11 @@ def radiant(name, image):
     pool *= .72*gain.get(name, 1.)*(1.-.84*occupied[..., None])
     if name in ['shroom','spill','kopje','cap','carpet']:
         pool *= [1., 1.18, .52]
-    elif name in ['purple','bud','geode','moon','foxglove','perch']:
+    elif name in ['purple','bud','geode','moon','foxglove','perch','glasshouse']:
         pool *= [.64, .46, .97]
-    elif name in ['lamp','mint','orrery','perch_tide','bells','fan','waterlily']:
+    elif name in ['lamp','mint','orrery','perch_tide','bells','fan','waterlily','meridian']:
         pool *= [.41, .83, 1.]
-    elif name in ['kiln','choir','flint','spinel','reactor','candle','amber','perch_sun']:
+    elif name in ['kiln','choir','flint','spinel','reactor','candle','amber','perch_sun','stoker']:
         pool *= [.99, .87, .39]
     img = Image.fromarray(np.uint8(np.clip(pool, 0, 255)))
     # Trim to emitting texels, leaving a black gutter for linear sampling.

@@ -371,6 +371,34 @@ def pillar():
         block(54,47-i*8,38+i*5,9,36+i*5,'424650')
     block(56,31,21,10,21,'424850')
     block(78,26,10,14,14,'535358')
+    # Broken end of a blue-stone arcade. One arch rib and a narrow
+    # gilt inlay survive on the sunward face, the other is almost lost
+    # under the roots. Put the dark bedding into the exposed cap first.
+    for i in [-1,1]:
+        def face(u,v):return 54+i*u,47-abs(u)*.404+v
+        for pad,color in [(0,'161629'),(1.7,'887555'),(3.2,'202633')]:
+            poly([face(4+pad,89),face(4+pad,24),face(14,9+pad),
+                  face(25-pad,24),face(25-pad,89)],color,ink if not pad else None)
+        line([face(9,53),face(14,62),face(21,53)],'786445')
+        for n in range(5):
+            dot(*face(7+3*n,30+2*(n%2)),'625741')
+        for n in (71,79):
+            line([face(0,n),face(26,n)],'0b1021')
+            line([face(1,n-1),face(26,n-1)],'7d7a6a')
+        line([face(3,95),face(17,92),face(26,96)],'636676')
+        gem(*face(14,35),4,8,'a68654','17121f')
+        gem(*face(14,35),2,5,'31514a',None)
+        for t in (3,10,20,27):
+            dot(*face(t,6),'d5b67c')
+        for j in (0,-3):
+            line([face(0,j),face(31,j)],'826649' if j else 'b5925e')
+    line([(52,19),(45,23),(42,20),(35,20),(32,13)],'1c2026',2)
+    line([(50,18),(45,22),(42,19)],'929089')
+    for n in range(13):
+        px=R.randrange(39,77)
+        py=R.randrange(7,20)
+        oval(px,py,R.randrange(2,5),R.choice(('3c4842','415550','1b2620')),R.randrange(1,3))
+        dot(px-1,py-1,'688063')
     for j in range(3):
         tube([(36+j*7,22),(49+j*18,53),(79-j*9,99),(36+j*18,147),(8+j*44,179)],(R.randint(3,6),1))
     tube([(80,44),(79,95),(20,79),(19,144),(95,151)],(6,1))
@@ -746,24 +774,8 @@ def accents():
         ivy(x,y,11)
     glow(50,34,32,'ff7e33',.08)
     finish()
-    start(72,134,'lamp')
-    for i in range(3):
-        block(35,132-i*6,33-i*4,7,32-i*4,'363a41')
-    block(35,113,19,50,18,'424242')
-    for i in range(3):
-        block(35,72-i*5,28-i,5,26-i,'544e41')
-    disc(25,84,11,.16,.75,True)
-    gem(35,33,18,32,'296451','151d25')
-    gem(35,33,13,28,'09ae94',None)
-    gem(35,33,8,25,'78f6df',None)
-    for j in (-1,1):
-        line([(35,58),(35+j*13,57),(35+j*23,36),(35+j*15,14)],'181421',6)
-        line([(35,58),(35+j*13,57),(35+j*23,36),(35+j*15,14)],'907349',3)
-        gem(35+j*15,14,4,7,'e0b469')
-    glow(35,34,26,'24ffbf',.62)
-    ivy(49,58,38)
-    ivy(18,109,14)
-    finish()
+    from metalwork import lamp
+    lamp()
 
 if __name__=='__main__':
     moon()
@@ -771,6 +783,8 @@ if __name__=='__main__':
     purple()
     mushrooms()
     pillar()
+    from metalwork import columns
+    columns()
     gate()
     reactor()
     accents()

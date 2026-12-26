@@ -303,21 +303,8 @@ def gable():
 
 
 def anvil():
-    s.start(116,142,'brazier')
-    pillar(58,118,36,65)
-    for z,r,h in [(59,17,9),(54,26,13),(45,32,14),(37,39,13),(34,43,9)]:
-        oval(58,z,r,BRASS[3],h,BRASS[0],2)
-        oval(58,z-3,r,BRASS[5],h,BRASS[1])
-        oval(58,z-4,r-4,'361724',h-3,ink)
-    for i in range(5):
-        a=pi*(i+.33)/5
-        gem(58+34*cos(a),43+sin(a)*11,4,11,'c58943')
-    for z,r,col in [(31,35,'a93d31'),(32,31,'de552d'),(33,24,'ffad51'),(33,16,'ffea8b')]:
-        oval(58,z,r,col,r*.16)
-    glow(58,34,32,'ff9c21',.65)
-    for j in range(4):
-        s.sprout(58+s.R.randint(-40,42),123-s.R.randint(0,7),.56)
-    s.finish(2)
+    from metalwork import brazier
+    brazier()
 
 
 def standard():

@@ -90,6 +90,16 @@ def run():
     spell=Image.open(ART/'spells.png')
     front=Image.open(ART/'embers.png')
     ink=Image.open(ART/'fire_ink.png')
+    hearth=Image.open(ART/'hearth.png')
+    assert hearth.mode=='L' and hearth.size==(256,4096)
+    assert hearth.getextrema()==(0,13)
+    # Both active columns of fire roll from the last row back to the
+    # first. The outer texels of every frame must be fully extinguished.
+    for j in range(32):
+        for i in range(2):
+            s=hearth.crop((128*i,128*j,128*(i+1),128*(j+1)))
+            x,y,r,b=s.getbbox()
+            assert min(x,y,128-r,128-b)>0
     assert front.mode=='L' and front.size==(1440,82*21)
     assert ink.size==(14,1) and ink.getpixel((0,0))[3]==0
     assert front.getextrema()==(0,13)
@@ -100,7 +110,7 @@ def run():
                 assert other.stem in ("arcs","arcs1","arcs2","arcs3","arcs4"),other
             if max(abs(1.-256/tex.width),abs(1.-256/tex.height))<.004:
                 assert other.stem in ("bloom","lightning","sunlace"),other
-            for im in pages+flight+[relief,front,spell]:
+            for im in pages+flight+[relief,front,spell,hearth]:
                 if Path(im.filename)==other:continue
                 assert max(abs(1.-im.width/tex.width),abs(1.-im.height/tex.height))>.004,other
     size=sum(p.width*p.height for p in pages)
