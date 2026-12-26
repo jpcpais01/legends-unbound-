@@ -377,6 +377,9 @@ func wings(m,front:=false):
 		var cool=smoothstep(.0,.31,m.broken)
 		pigment=Color(pigment.lerp(Color(.82,.83,1.13),cool),life)
 		if m.p.y>=a.hero.y and absf(m.p.x-a.hero.x)<358.:pigment.r+=6.
+		var yields=a.tells.sheltered and h.fall==.0
+		var feathers=pigment
+		if yields:pigment.g+=6.
 		for j in range(7,-1,-1):
 			var part=h.leaves[j]
 			var sc=part.size
@@ -399,7 +402,8 @@ func wings(m,front:=false):
 				sc*=1.-.52*u
 			var tip=at+Vector2.from_angle(angle)*LEAF*sc.x
 			var brightness=.5+.5*sin(j*.823-a.time*5.)
-			var c=pigment*Color(1.,.854+.227*brightness,.912+.154*brightness,dim(at.lerp(tip,.68)))
+			var c=feathers*Color(1.,.854+.227*brightness,.912+.154*brightness,dim(at.lerp(tip,.68)))
+			if yields:c.g+=6.
 			art.glyph("plume",shape,at,sc,c,angle)
 			if brightness>.72:
 				var glint=clampf((brightness-.72)/.28,.0,1.)*life*x*smoothstep(.15,.73,sc.x)
@@ -433,6 +437,7 @@ func wings(m,front:=false):
 		if breadth<.04:return
 		var color=Color(1.13,1.04,1.06,life)
 		if m.p.y>=a.hero.y and absf(m.p.x-a.hero.x)<358.:color.r+=6.
+		if a.tells.sheltered and not m.has("fallen"):color.g+=6.
 		var size=Vector2(.86*breadth,.87)*h.spread
 		art.glyph("rose",0,h.start,size,color,.076*sin(a.time*3.1))
 		a.flare(h.start,GLASS,31.,a.time*.96,life*h.spread*breadth*.64)

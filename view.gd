@@ -86,6 +86,12 @@ func _process(dt):
 	queue_redraw()
 	overlay.queue_redraw()
 
+static func depth_before(x,y):
+	if x.z!=y.z:return x.z<y.z
+	var left=x.has("m") and x.m.boss
+	var right=y.has("m") and y.m.boss
+	return left and not right
+
 func foe_bars():
 	# Feet are stable anchors. Raised spears, unfurling wings and tall
 	# antennas should never make a gauge bounce up and down mid-swing.
@@ -133,9 +139,11 @@ func _draw():
 	blessings.queue(stack)
 	swords.queue(stack)
 	var pressure=.0
+	var master=null
 	for m in enemies:
 		if m.hp<=0 or not view.grow(506 if m.room==WRECK else 190).has_point(m.p): continue
 		visible_scenery.append(m.p)
+		if m.boss and m.room==region and m.room!=WRECK:master=m
 		var d=m.p-hero
 		# A broad wing can cross over the hood long before its joint.
 		d.y=clampf(d.y,-444.,.0)+maxf(.0,d.y-m.get("top",105.)+45.)
@@ -150,6 +158,7 @@ func _draw():
 		if f.type=="thorn":stack.append({"z":f.p.y-12.,"thorn":f})
 		if f.type=="regrowth" and f.t>.0 and view.grow(140.).has_point(f.p):stack.append({"z":f.p.y-8.,"bud":f})
 		if f.type=="fall" and view.grow(275.).has_point(f.p):stack.append({"z":f.p.y,"fall":f})
+	tells.sightlines(master)
 	material.set_shader_parameter("overlap",pressure)
 	var hero_pose=hero_key()
 	if counter>0.:
@@ -158,7 +167,9 @@ func _draw():
 			var u=time*6.+j*TAU/3.
 			flare(hero+Vector2(62*cos(u),23*sin(u)-39),AQUA,28.,u,.87)
 	if threshold.age<.0:stack.append({"z":hero.y})
-	stack.sort_custom(func(x,y): return x.z<y.z)
+	# On a shared foot line, keep the smaller actor on the nearer
+	# side. Do not rely on the sort implementation preserving spawn order.
+	stack.sort_custom(depth_before)
 	var skin=light_at(hero)
 	# Each foreground limb now yields locally to the live pose. Draw the
 	# Courier once in foot order, leaving the feet on their own ground.

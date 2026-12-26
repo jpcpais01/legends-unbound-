@@ -40,6 +40,46 @@ func labels():
 			a.fx_tick(.017)
 	print(count," staged numbers avoided the helm, crown and adjacent labels.")
 
+func coverage():
+	a.fresh(false)
+	a.active[4]=true
+	a.region=4
+	a.enemies.clear()
+	var king=a.spawn(4,2,Vector2.ZERO,true)
+	king.mantle=1.5
+	a.bestiary.pose(king,3.)
+	var guard=a.spawn(4,4,Vector2(131,-41))
+	var shade=a.spawn(4,4,Vector2(-203,-73))
+	for m in [guard,shade]:
+		m.dir=Vector2.LEFT
+		a.bestiary.pose(m,3.)
+	a.tells.sightlines(king)
+	assert(a.tells.sheltered)
+	var targets=a.tells.watchers
+	assert(targets[0].x>king.p.x and targets[1].x<king.p.x)
+	var weight=targets[0].w
+	shade.phase=.23
+	a.tells.sightlines(king)
+	assert(targets[0].x<king.p.x and targets[0].w>weight)
+	shade.p.y=king.p.y+4.
+	guard.p=king.p+king.head_box.get_center()-guard.head_box.get_center().lerp(Vector2.ZERO,.215)
+	a.tells.sightlines(king)
+	assert(not a.tells.sheltered)
+	for i in 16:
+		king.dir=Vector2.from_angle(PI*i/8.)
+		a.bestiary.pose(king,4.)
+		shade.p=king.p+Vector2(-203.,-49.)
+		guard.hp=.0
+		a.tells.sightlines(king)
+		assert(a.tells.sheltered and targets[0].x<king.p.x and targets[1]==Vector4.ZERO)
+		a.tells.sightlines(null)
+		assert(not a.tells.sheltered)
+	var bear={"z":.0,"m":king}
+	var pawn={"z":.0,"m":guard}
+	assert(a.depth_before(bear,pawn) and not a.depth_before(pawn,bear))
+	assert(not a.depth_before(bear,bear) and not a.depth_before(pawn,pawn))
+	print("Both royal guards, interrupted telegraphs and all sixteen masks left the crown visible.")
+
 func volley():
 	a.fresh(false)
 	a.started=true
@@ -162,6 +202,7 @@ func run():
 	a.resized()
 	volley()
 	labels()
+	coverage()
 	print(hits," impact signatures, 16 cancellable reactions, precise hit pause at five display rates and ",mapped," HUD clearance probes.")
 	a.queue_free()
 	await create_timer(.39).timeout

@@ -32,6 +32,9 @@ uniform vec4 clips[12];
 uniform vec2 origin[12];
 uniform float first_band;
 varying flat float foreground;
+varying flat float shelter;
+uniform vec4 bystander_a;
+uniform vec4 bystander_b;
 uniform vec4 lantern;
 uniform vec4 strike;
 uniform vec3 strike_color;
@@ -84,6 +87,8 @@ void vertex() {
 	// Mark only the parts that actually sort in front of the Courier.
 	foreground = float((lookup == 6. || lookup == 7.) && tint.r > 5.);
 	tint.r -= foreground * 6.;
+	shelter = float((lookup == 6. || lookup == 7.) && tint.g > 5.);
+	tint.g -= shelter * 6.;
 }
 
 // Estimate a wrapped edge and a tight specular line from the same
@@ -190,6 +195,11 @@ float fold_away(vec2 p) {
 	return 1.-smoothstep(.13,2.1,cut);
 }
 
+float window_at(vec2 p, vec4 watch) {
+	vec2 d = (p-watch.xy)*vec2(.94,.69);
+	return watch.w*(1.-smoothstep(.18,1.96,dot(d,d)*watch.z));
+}
+
 void fragment() {
 	if (lookup > 4.5) {
 		if (lookup > 5.5) {
@@ -206,13 +216,19 @@ void fragment() {
 				COLOR.rgb = relight(COLOR.rgb,n,.95,SCREEN_UV);
 			}
 		}
-		if (foreground > .5) {
+		if (shelter>.5 && COLOR.a>.01) {
+			vec2 pt = SCREEN_UV * view_span.xy + view_span.zw;
+			float room = max(window_at(pt,bystander_a), window_at(pt,bystander_b));
+			COLOR.a *= 1.-room;
+			COLOR.rgb *= 1.-.33*room;
+		}
+		if (foreground > .5 && COLOR.a>.01) {
 			vec2 world = SCREEN_UV * view_span.xy + view_span.zw;
 			float feather=fold_away(world);
 			float body=in_front(world);
 			vec2 foot=(world-actor_pins.zw)*vec2(.8,1.31);
 			float ground=1.-smoothstep(80.,1600.,dot(foot,foot));
-			COLOR.a *= mix(1.-max(.49*feather,.84*ground),.063-.055*feather,body);
+			COLOR.a *= mix(1.-max(.724*feather,.9*ground),.098-.066*feather,body);
 			COLOR.rgb *= 1.-.35*feather;
 		} else if (overlap>0. && (lookup==6. || lookup==7.)) {
 			vec2 d=SCREEN_UV*view_span.xy + view_span.zw - mix(actor_pins.zw,eye_line,.63);

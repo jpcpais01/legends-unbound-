@@ -155,6 +155,53 @@ func draw_cut(m):
 	a.halo(end,SCARLET,60.,.42*fade)
 	a.flare(end,IVORY,58.,.36,fade)
 
+# A heavy robe or wing can hide a second enemy's entire wind-up. Keep
+# up to two faces and raised shoulders legible in the boss silhouette.
+# Each elliptical window stays with the head, not the health bar.
+var sheltered=false
+var watchers=[Vector4.ZERO,Vector4.ZERO]
+
+func sightlines(master):
+	var old=sheltered
+	sheltered=false
+	if master!=null and a.active[master.room]:
+		var best=Vector2(-1.,-1.)
+		var span=343. if master.has("mantle") else 182.
+		watchers[0]=Vector4.ZERO
+		watchers[1]=Vector4.ZERO
+		for m in a.enemies:
+			if m.boss or m.hp<=.0 or m.room!=master.room or m.p.y>master.p.y+1.:continue
+			var d=master.p-m.p
+			if absf(d.x)>span or d.y>span+27.:continue
+			var head:Rect2=m.get("head_box",Rect2())
+			if not head.has_area():continue
+			var action=smoothstep(.0,.13,m.phase)*(1.-smoothstep(.72,.93,m.phase))
+			var urgency=.66*action+1.-clampf(d.length()/(span*1.73),.0,1.)
+			if urgency<=best.y:continue
+			var target=m.p+head.get_center().lerp(Vector2.ZERO,.215)
+			var radius=clampf(head.size.x*.53+8.,29.,47.)
+			# Preserve the guardian's own face when the two line up.
+			var face:Rect2=master.get("head_box",Rect2())
+			var margin=INF
+			if face.has_area():
+				var local=target-master.p
+				margin=local.distance_to(local.clamp(face.position,face.end))
+			var weight=(.826+action*.15)*smoothstep(.0,radius*1.16,margin)
+			if weight<.01:continue
+			var mask=Vector4(target.x,target.y,1./(radius*radius),weight)
+			if urgency>best.x:
+				best.y=best.x
+				watchers[1]=watchers[0]
+				best.x=urgency
+				watchers[0]=mask
+			else:
+				best.y=urgency
+				watchers[1]=mask
+			sheltered=true
+	if sheltered or old:
+		a.material.set_shader_parameter("bystander_a",watchers[0] if sheltered else Vector4.ZERO)
+		a.material.set_shader_parameter("bystander_b",watchers[1] if sheltered else Vector4.ZERO)
+
 func draw_body(m):
 	var tint=a.light_at(m.p)
 	if m.arrival>.0:
