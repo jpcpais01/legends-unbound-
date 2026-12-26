@@ -19,6 +19,7 @@ BASES={
     'coral':(66,31,44),
     'carillon0':(105,37,43),'carillon1':(99,37,43),'carillon2':(92,36,43),
     'kiln':(113,52,48),'spill':(30,14,15),'kopje':(21,14,14),
+    'lanternvine':(30,14,15),'tinder':(21,14,14),
     'perch':(68,31,34),'perch_sun':(68,31,34),'perch_tide':(68,31,34),
     'reactor':(118,53,49),'moon':(90,36,39),'pillar':(39,20,19),
     'choir':(143,56,60),'chapel':(93,39,48),'orrery':(132,34,56),
@@ -45,6 +46,8 @@ LIGHTS={
     'carillon2':[(0,-212,'6bffdf',78,.56),(0,-57,'52ffd5',133,.6)],
     'kiln':[(-18,-92,'ff5e1b',162,.83),(12,-308,'ff6d25',107,.62),(78,-276,'fa6b23',85,.59)],
     'spill':[(-24,-151,'ff8f5a',141,.74),(41,-112,'ff9451',103,.59)],
+    'lanternvine':[(-30,-151,'ffae48',139,.71),(40,-120,'ffad45',101,.6)],
+    'tinder':[(-9,-97,'ff8051',112,.67)],'trumpets':[(6,-95,'ff7543',91,.72)],
     'kopje':[(-9,-87,'ff8b55',124,.76)],'carpet':[(-5,-33,'ffa25d',83,.58)],
     'bud':[(0,-64,'c64dff',107,.72)],'geode':[(1,-54,'b45cff',109,.69)],
     'flint':[(0,-51,'ff9718',107,.72)],'spinel':[(7,-61,'ffb226',117,.74)],
@@ -65,10 +68,10 @@ LIGHTS={
     'mint':[(0,-26,'20ffdb',103,.77)],
     'amber':[(0,-64,'ffae27',115,.76)],
     'brazier':[(0,-127,'ff8027',176,.95)],
-    'waterlily':[(10,-61,'00eada',94,.41)],
+    'waterlily':[(-4,-77,'00eada',94,.41)],
     'candle':[(6,-61,'ff7137',75,.56)],
-    'rose':[(5,-51,'ff4968',62,.35)],
-    'foxglove':[(7,-61,'d360ff',72,.45)],
+    'rose':[(15,-77,'ff4968',62,.35)],
+    'foxglove':[(9,-71,'d360ff',72,.45)],
     'sanctuary':[(-162,-146,'ff9746',104,.53),(-84,-211,'ff9746',125,.49),
                  (84,-178,'ff9746',132,.55),(165,-161,'ff9746',114,.59)],
     'wisteria':[(0,-322,'ad54fa',170,.28)],
@@ -118,11 +121,11 @@ SETS=[
       (-143,298,'lamp',1.01),(143,300,'lamp',.97),(0,362,'rose',.84),
       (-373,-127,'rose',1.13),(378,-133,'rose',1.1),(-412,157,'bud',.71),(387,165,'geode',.74),
     ],[
-      (-149,-94,'sanctuary',.93),(61,-147,'spill',.96),(157,-123,'carpet',.77),
-      (-51,-141,'waterlily',1.03),(-192,-34,'fern',.88),(-308,42,'kopje',.79),
-      (-340,29,'bud',.74),(-240,83,'bells',.79),(-172,101,'waterlily',.81),
-      (359,4,'spill',1.06,1),(317,32,'waterlily',1.),(231,49,'fern',.92),
-      (-64,158,'fan',.91),(5,206,'cap',1.05),(79,161,'rose',.84),(138,131,'bracken',.88),
+      (-149,-94,'sanctuary',.93),(157,-135,'lanternvine',.96),(253,-93,'carpet',.73),
+      (-48,-124,'waterlily',1.01),(-192,-34,'fern',.88),(-308,42,'tinder',.86),
+      (-380,37,'bud',.74),(-240,83,'bells',.79),(-172,101,'waterlily',.81),
+      (359,4,'spill',1.06,1),(252,-12,'bells',.87),(228,53,'fern',.92),
+      (-64,158,'fan',.91),(5,206,'trumpets',1.05),(79,161,'rose',.84),(138,131,'bracken',.88),
     ],
     [(0,-30,'perch',.92),(-149,-7,'geode',.79),(-115,-47,'lamp',.71),(107,-49,'foxglove',.76),
      (-86,56,'fern',.84),(45,64,'rose',.72)],
@@ -170,12 +173,12 @@ def layout():
             if name=='pillar' and 1<=i<=4:
                 design=['glasshouse','stoker','meridian','herald'][i-1]
             prop(i,X,Y,design,scale,flip)
-            if name in ('reactor','shroom','spill','pillar'):
+            if name in ('reactor','shroom','spill','lanternvine','pillar'):
                 prop(i,X-11*sign*scale,Y+13*scale,'roots',scale*.63,flip)
             if name=='reactor':
                 prop(i,X+86*sign*scale,Y+8*scale,'mint',scale*.92,flip)
                 prop(i,X-113*sign*scale,Y-4*scale,'bracken' if i==0 else 'candle',scale*.68,flip)
-            if name in ('shroom','spill'):
+            if name in ('shroom','spill','lanternvine'):
                 prop(i,X+47*sign*scale,Y+9*scale,'purple' if i==0 else 'waterlily',scale*.65,flip)
                 prop(i,X-36*sign*scale,Y+23*scale,'mint',scale*.65,flip)
     for i,(l,t,r,b) in enumerate(BRIDGES):

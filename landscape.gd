@@ -116,12 +116,12 @@ func dress():
 		if n==WRECK:storm.attach(scenery[-1])
 		if key.begins_with("perch"):companions.bind_pose(scenery[-1])
 		if key in rites.TOTEMS:rites.mount(scenery[-1])
-		if key in ["foxglove","shroom","spill","bells","waterlily","rose","sanctuary","wisteria","coral","candle"]:
+		if key in ["foxglove","shroom","spill","lanternvine","bells","waterlily","rose","sanctuary","wisteria","coral","candle"]:
 			var n_moths=3 if key in ["sanctuary","wisteria","coral"] else 1
 			for i in n_moths:
 				var clock=fposmod(p.x*3.1+i*14.21,TAU)
 				var place=p-Vector2(0,minf(175.,size.y*.67))+Vector2(sin(clock)*size.x*.27,0)
-				var species=0 if key in ["shroom","spill","rose","candle"] else (1 if n==1 else 2)
+				var species=0 if key in ["shroom","spill","lanternvine","rose","candle"] else (1 if n==1 else 2)
 				night_moths.append([place,clock,species,1. if n_moths>1 else .67])
 	build_index()
 	finds.index_scenery()
@@ -407,7 +407,7 @@ func set_piece(s):
 		if s.rect.grow(47.).has_point(point):actors.append(point)
 	var tint=Color(.86,.87,.94)
 	if s.key=="roots": tint=Color(.77,.8,.69)
-	elif s.key in ["shroom","spill","kopje","fan","carpet","bells","mint","waterlily","cap"]:tint=Color(.92,.9,.98)
+	elif s.key in ["shroom","spill","lanternvine","tinder","trumpets","kopje","fan","carpet","bells","mint","waterlily","cap"]:tint=Color(.92,.9,.98)
 	elif s.key=="crown":
 		gateway(s)
 		tint=Color(.87,.86,.97)
@@ -501,7 +501,7 @@ func set_piece(s):
 				var q=source+Vector2(97*cos(a),31*sin(a)+45*cos(a))*s.s
 				halo(q,AQUA,23.,strength)
 				flare(q,IVORY,24.,.15,strength)
-		if s.key in ["shroom","purple","mint","choir","crown","cap","brazier","reactor","spill","bells","bud","geode","spinel","kiln"]:
+		if s.key in ["shroom","purple","mint","choir","crown","cap","brazier","reactor","spill","lanternvine","trumpets","bells","bud","geode","spinel","kiln"]:
 			var n=6 if radius>94. else 4
 			for i in n:
 				var u=fposmod(i*.618+s.phase+time*(.21+.047*(i%3)),1.)

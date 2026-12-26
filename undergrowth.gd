@@ -6,7 +6,8 @@ const SEEDS=preload("res://art/seedlings.png")
 const PLANE=Vector2(1.,.695)
 const FAMILY={
 	"bracken":0,"fern":1,"rose":2,"foxglove":3,"waterlily":4,"candle":5,
-	"shroom":6,"cap":6,"carpet":6,"spill":6,"kopje":6,"mint":7,"fan":7,"bells":7,
+	"shroom":6,"cap":6,"carpet":6,"spill":6,"kopje":6,
+	"lanternvine":6,"trumpets":6,"tinder":6,"mint":7,"fan":7,"bells":7,
 	"purple":8,"flint":8,"geode":8,"bud":8,"amber":8,"spinel":8}
 const CRYSTAL=8
 const WAVE_REACH=336.
@@ -82,7 +83,7 @@ func plant(piece):
 	s.seedling=piece.phase
 	s.size=piece.s
 	s.softness=[1.11,1.08,.97,.97,.85,.98,.44,.74,.0][s.kind]
-	s.fixed=piece.key in ["shroom","spill","kopje"]
+	s.fixed=piece.key in ["shroom","spill","kopje","tinder","lanternvine"]
 	s.root=piece.p-Vector2(0,14.*piece.s if s.fixed else .09*s.height)
 	s.p=s.root/PLANE
 	s.peak=piece.p-Vector2(0,s.height*.64) if piece.lamps.is_empty() else piece.lamps[0][0]

@@ -82,7 +82,7 @@ def bind(terrain,noise):
         region=(x-pw//2,y,x-pw//2+pw,y+ph)
         c=np.array(terrain.crop(region))
         mask=np.asarray(coat.crop(region)).astype("f")/255.
-        power=.53 if k in ('shroom','spill','lamp','brazier') else .41
+        power=.53 if k in ('shroom','spill','lanternvine','lamp','brazier') else .41
         c[:,:,:3]=np.uint8(np.clip(c[:,:,:3]+wash*mask[...,None]*power,0,255))
         terrain.paste(Image.fromarray(c),region)
     return coat.resize((w//4,h//4), Image.Resampling.BOX)

@@ -32,7 +32,7 @@ const RESTORED=[
 const STATIONS=[
 	["shroom","reactor","mint"],["wisteria","moon","purple"],
 	["brazier","choir","kiln"],["pillar","orrery","lamp"],
-	["chapel","crown","chapel"],["kopje","sanctuary","spill"],
+	["chapel","crown","chapel"],["tinder","sanctuary","lanternvine"],
 	["carillon0","carillon1","carillon2"],["foredeck","mainsail","stern"],
 	["foxglove","perch","purple"],["candle","perch_sun","amber"],["bells","perch_tide","waterlily"]]
 const OFFSETS=[Vector2(0,50),Vector2(-2,46),Vector2(2,44),Vector2(0,43),Vector2(0,42),Vector2(-4,39),Vector2(2,48),Vector2(-1,46),Vector2(-13,-50),Vector2(25,38),Vector2(0,42)]

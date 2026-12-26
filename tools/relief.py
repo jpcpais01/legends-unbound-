@@ -71,13 +71,14 @@ def radiant(name, image):
     occupied = gaussian_filter(occupied, .68)
     pool = sum(gaussian_filter(low, (radius, radius, 0), mode='constant') * v
                for radius, v in [(1.3, .48), (3.4, .58), (8.3, .79)])
-    gain = dict(shroom=1.6, spill=1.5, kopje=1.45, cap=1.5, carpet=1.2,
+    gain = dict(lanternvine=1.22, tinder=1.2, trumpets=1.29,
+                shroom=1.6, spill=1.5, kopje=1.45, cap=1.5, carpet=1.2,
                 reactor=.47, moon=.76, choir=.77, orrery=.62, kiln=.91,
                 rose=.78, candle=.9, waterlily=.78, amber=.57, flint=.56, spinel=.47)
     # Retain enamel, the tips of the gills and the lines between glass
     # panes. Light spills mostly *beside* an already bright surface.
     pool *= .72*gain.get(name, 1.)*(1.-.84*occupied[..., None])
-    if name in ['shroom','spill','kopje','cap','carpet']:
+    if name in ['shroom','spill','lanternvine','tinder','trumpets','kopje','cap','carpet']:
         pool *= [1., 1.18, .52]
     elif name in ['purple','bud','geode','moon','foxglove','perch','glasshouse']:
         pool *= [.64, .46, .97]

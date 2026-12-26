@@ -101,27 +101,8 @@ def lily(x,y,r,pal,lean=0,shine=.32):
 
 
 def flowers():
-    for name,pal,green in [('foxglove',ORCHID,JADE),('candle',FLAME,BERRY),
-                            ('waterlily',TIDE,JADE),('rose',BERRY,FERN)]:
-        begin(128,101,name)
-        for i in range(12):
-            x=R(28,94)
-            y=R(80,92)
-            oval(x,y,R(5,16),green[1],R(2,6),'10131c')
-            fan(x,y,U(.3,.9),green)
-        for x,y,size,dx in [(71,86,17,10),(40,82,11,-8),(94,83,9,13),(57,88,11,-3)]:
-            h=size*U(2.6,3.54)
-            tube([(x,y),(x-dx,y-h*.31),(x+dx,y-h)],(1.9,.8),green)
-            for i in range(3):
-                leaf(x,y-5*i,(-1)**i*size,-size*U(1,2),size*.23,green,5-i)
-            lily(x+dx,y-h,size,pal,dx*.026,.41)
-            for j in range(3):
-                p=R(-17,11)
-                dy=R(9,24)
-                gem(x+p,y-h-dy,1,1.9,pal[5],None)
-        for i in range(5):
-            frond(59+i*3,87+R(-1,4),(-1)**i*U(16,54),U(-16,1),U(3,6),green)
-        s.finish(1)
+    from hothouse import court_blossoms
+    court_blossoms()
     for name,pal in [('bracken',FERN),('fern',JADE)]:
         begin(124,79,name)
         for i in range(4): fan(56+R(-9,9),72,.66,pal)
