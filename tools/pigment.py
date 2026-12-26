@@ -1,8 +1,8 @@
-"""Store the five large hand-painted atlases as exact eight-bit indices.
+"""Store the hand-painted atlases as exact eight-bit indices.
 
 No quantization. The generator fails if a drawing uses a 257th RGBA
 value. Each source PNG carries its own ink in a text chunk. The shared
-five-row texture is the only table needed by the running game.
+ink texture is the only table needed by the running game.
 """
 from pathlib import Path
 import zlib
@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, PngImagePlugin
 
 ART=Path(__file__).resolve().parents[1]/'art'
-PAGES=('beasts','omens','guides','iona','oryn')
+PAGES=('beasts','omens','guides','iona','oryn','zephyr')
 COLORS='StarfallPalette'
 CHECK='StarfallDrawingCRC'
 

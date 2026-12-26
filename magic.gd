@@ -1,5 +1,6 @@
 extends "res://landscape.gd"
 
+const ZEPHYR = preload("res://art/zephyr.png")
 const RUNES = preload("res://art/spells.png")
 const ARCS = preload("res://art/arcs.png")
 const BLADES=[ARCS,preload("res://art/arcs1.png"),preload("res://art/arcs2.png"),
@@ -74,6 +75,9 @@ func lighting_pass():
 	rites.bounce()
 	for f in effects:
 		match f.type:
+			"wake":
+				var mid=f.p.lerp(f.end,.56)
+				bounce(mid,GOLD if f.fire else AQUA,128.,.23*sin(PI*f.t/f.len))
 			"nova":bounce(f.p,GOLD,438.,.73*(1.-f.t/f.len))
 			"flash":bounce(f.p,f.c,184.,.62*(1.-f.t/f.len))
 			"cut":
@@ -360,17 +364,66 @@ func project_lights():
 	if vows.active:vows.art.danger(vows.active)
 	paper=self
 
+func wind_path(f,chord:Vector2,lift:float,width:float,gain:float,ink:Color,cel:int):
+	# A slide along a parapet can turn mid-step. Keep each cross section
+	# parallel to the last, so transparent pixels never overlap at a bend.
+	var axis=chord.normalized()
+	var r=chord.length()
+	var across=axis.orthogonal()*(56.*(.44+.56*gain))
+	var raise=Vector2(0,lift)
+	var points=PackedVector2Array()
+	var uv=PackedVector2Array()
+	var colors=PackedColorArray()
+	var indices=PackedInt32Array()
+	var cursor=-INF
+	var v=cel/26.
+	var base=.5 if f.fire else .0
+	for k in range(-1,f.steps.size()+2):
+		var pt:Vector2
+		if k<0:pt=f.p-axis*(27.5*width)
+		elif k==f.steps.size():pt=f.end
+		elif k>f.steps.size():pt=f.end+axis*(24.5*width)
+		else:pt=f.steps[k]
+		var at=(pt-f.p).dot(axis)
+		if at<=cursor+.25 or (k<f.steps.size() and at>r-2.):continue
+		cursor=at
+		var b=points.size()
+		points.append(pt-raise-across)
+		points.append(pt-raise+across)
+		colors.append(ink)
+		colors.append(ink)
+		var u=base+(28.+at/width)/512.
+		uv.append(Vector2(u,v))
+		uv.append(Vector2(u,v+1./26.))
+		if b:
+			indices.append_array(PackedInt32Array([b-2,b-1,b,b,b-1,b+1]))
+	if not indices.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,points,colors,uv,
+			PackedInt32Array(),PackedFloat32Array(),ZEPHYR.get_rid())
+
 func ground_fx(f):
 	var u=f.t/f.len
 	var v=1.-u
 	match f.type:
+		"wake":
+			var chord=f.end-f.p
+			var reach=chord.length()
+			if reach<9.:return
+			var gain=smoothstep(9.,71.,reach)
+			var width=reach/203.
+			var lift=49.-7.*sin(minf(PI,f.t/DASH_TIME*PI))
+			var image=clampi(roundi(25.*u),0,25)
+			var ink=Color(1.09,1.08,1.08,gain*(.57 if soft_light else .86))
+			if f.bent:
+				wind_path(f,chord,lift,width,gain,ink,image)
+				return
+			draw_set_transform(f.p-Vector2(0,lift),chord.angle(),Vector2(width,.44+.56*gain))
+			draw_texture_rect_region(ZEPHYR,Rect2(-28.,-56.,256.,112.),
+				Rect2(256*int(f.fire),image*112,256,112),ink)
+			draw_set_transform(Vector2.ZERO)
 		"echo":
-			var q=f.p-Vector2(0,48)
-			halo(q,MAUVE,73.,.45*v)
-			painter.book.draw(self,f.key,f.p,Color(.81,1.43,2.1,.61*v))
-			var c=GOLD if skills[2] else AQUA
-			draw_line(q-f.dir*53,q,Color(c,v*.57),v*3.)
-			flare(q-Vector2(0,21),c,39.,f.dir.angle()+1.,v*.67)
+			var opacity=v*(.138 if soft_light else .237)
+			painter.book.draw(self,f.key,f.p,Color(.89,1.46,2.1,opacity))
 		"ring":
 			var r=f.val*(1.-v*v*v)
 			pool(f.p,f.c,r*1.43,v*.26)

@@ -43,12 +43,13 @@ void vertex() {
 		matches_page(TEXTURE_PIXEL_SIZE, vec2(256.0)) ||
 		matches_page(TEXTURE_PIXEL_SIZE, spell_page)) { lookup = 4.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.zw)) { lookup = 5.0; }
-	// Exact order of the five ink rows in tools/pigment.py.
+	// Exact order of the ink rows in tools/pigment.py.
 	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_a.xy)) { lookup = 6.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_a.zw)) { lookup = 7.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_b.xy)) { lookup = 8.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_b.zw)) { lookup = 9.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.xy)) { lookup = 10.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(512., 2912.))) { lookup = 11.0; }
 	tint = COLOR;
 }
 
@@ -71,7 +72,7 @@ void fragment() {
 		// In a flyover the near wing remains in front of the boots.
 		// Ease the membrane open around the hands and face, leaving
 		// the deck and the cast shadow behind the Courier visible.
-		if (aerial > 0.0 && (lookup < 5.5 || lookup > 9.5)) {
+		if (aerial > 0.0 && (lookup < 5.5 || lookup == 10.0)) {
 			vec2 world = SCREEN_UV * view_span.xy + view_span.zw;
 			vec2 torso = lantern.xy + vec2(0., 40.);
 			vec2 body = eye_line - torso;

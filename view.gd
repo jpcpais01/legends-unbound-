@@ -143,7 +143,7 @@ func _draw():
 	for f in effects:
 		# The rising light is behind the caster. An enemy silhouette
 		# stays legible even when several pillars hit at once.
-		if f.type=="echo":ground_fx(f)
+		if f.type=="echo" or f.type=="wake":ground_fx(f)
 		if f.type=="nova" or f.type=="pillar":effect(f)
 		if f.type=="thorn":stack.append({"z":f.p.y-12.,"thorn":f})
 		if f.type=="fall":stack.append({"z":f.p.y,"fall":f})

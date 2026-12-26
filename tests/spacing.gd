@@ -95,6 +95,49 @@ func follow(d:Vector2,hz:float,keep_running:bool):
 	else:
 		assert(a.locomotion==0 and a.velocity==Vector2.ZERO)
 
+func short_steps():
+	var slides=0
+	var blocked=0
+	a.cleared.fill(true)
+	a.cleared[4]=false
+	a.restart()
+	a.enemies.clear()
+	a.started=true
+	a.stick_id=-1
+	a.walk=Vector2.ZERO
+	for stone in a.obstacles:
+		for d in [Vector2.UP,Vector2.DOWN,Vector2.RIGHT,Vector2.LEFT]:
+			var r:Vector2=stone[1]
+			var edge=stone[0]-d*(absf(d.dot(r))+67.)
+			for slip in [Vector2.ZERO,Vector2(.44,-.62)]:
+				var p=edge+slip*r
+				if not a.supported(p):continue
+				a.hero=p
+				a.cooldown[1]=0.
+				a.energy=100.
+				a.face=d
+				a.effects.clear()
+				assert(a.action(1))
+				var trace=a.zephyr
+				var range_left=a.DASH_DISTANCE
+				for tick in 11:
+					a.update_hero(1./60.)
+					assert(a.supported(a.hero))
+					assert(a.hero.is_equal_approx(trace.end))
+				assert(a.zephyr.is_empty() and not trace.travel)
+				assert(is_equal_approx(trace.t,a.DASH_TIME))
+				assert(trace.steps[0]==p and trace.steps[-1].distance_to(a.hero)<5.01)
+				for j in range(1,trace.steps.size()):
+					assert(a.supported(trace.steps[j]))
+					range_left-=trace.steps[j].distance_to(trace.steps[j-1])
+				assert(range_left>-.012)
+				if trace.bent:slides+=1
+				if trace.end.distance_to(p)<100.:blocked+=1
+				a.fx_tick(trace.len)
+				assert(not a.effects.has(trace))
+	print(slides," curved trails and ",blocked," shortened dodges along masonry.")
+	assert(slides>75 and blocked>75)
+
 func summons():
 	for room in range(1,5):
 		a.region=room
@@ -130,6 +173,7 @@ func run():
 		for hz in [24.,30.,60.,90.,120.,144.]:
 			follow(d,hz,true)
 			follow(d,hz,false)
+	short_steps()
 	summons()
 	print(trials," approaches and landings retained strafe speed. 16 free dodges, 192 directional exits and 128 clear summons.")
 	a.queue_free()

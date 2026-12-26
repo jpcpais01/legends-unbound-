@@ -90,7 +90,7 @@ const CAST_TIME=[0.,0.,.297,.525]
 const CAST_RELEASE=[0.,0.,.40,.48]
 var linking=false
 var settle=0.
-var echo_cooldown=0.
+var zephyr={}
 var carry=0.
 var pace=.0
 var drive_foot=-1
@@ -440,6 +440,7 @@ func restart():
 	enemies.clear()
 	items.clear()
 	shots.clear()
+	zephyr={}
 	effects.clear()
 	bursts.clear()
 	portal_time=2. if cleared[4] else 0.
@@ -787,7 +788,9 @@ func action(k):
 		through=false
 		takeoff=hero
 		empowered=false
-		echo_cooldown=0.
+		zephyr={"type":"wake","p":hero,"end":hero,"t":.0,"len":.374,"travel":true,
+			"fire":skills[2]>0,"last":hero,"bent":false,"steps":PackedVector2Array([hero])}
+		effects.append(zephyr)
 		dodged=false
 		invul=.272
 		swing=-1.
@@ -938,7 +941,11 @@ func update_hero(dt):
 		var phase=1.-dash/DASH_TIME
 		var length=DASH_DISTANCE*(dash_progress(phase)-dash_progress(before_dash))
 		var n=maxi(1,ceili(length/16.))
-		for j in n:hero=move(hero,dodge*(length/n))
+		for j in n:
+			hero=move(hero,dodge*(length/n))
+			if not zephyr.is_empty() and hero.distance_squared_to(zephyr.steps[-1])>25.:
+				zephyr.steps.append(hero)
+				if absf((hero-takeoff).cross(dodge))>1.3:zephyr.bent=true
 		if before_dash<.568 and phase>=.568:
 			through=walk.dot(dodge)>.67 and hero.distance_squared_to(takeoff)>4900.
 		velocity=dodge*245.
@@ -959,11 +966,16 @@ func update_hero(dt):
 				if contact.distance_squared_to(m.p)<10000.:
 					m.burned=true
 					strike(m,288.*skills[2],dodge,MAUVE)
-		echo_cooldown-=dt
-		if echo_cooldown<=0.:
-			effects.append({"type":"echo","p":hero,"dir":face,"t":0.,"len":.17,"c":AQUA,
-				"key":painter.leap(face,dash/DASH_TIME,drive_foot,through)})
-			echo_cooldown+=.033
+		if not zephyr.is_empty():
+			zephyr.t=DASH_TIME-dash
+			zephyr.end=hero
+			if hero.distance_squared_to(zephyr.last)>39.*39. and phase<.87:
+				var prior=painter.leap(face,1.-before_dash,drive_foot,through)
+				effects.append({"type":"echo","p":from,"t":.0,"len":.119,"key":prior})
+				zephyr.last=hero
+			if dash<=0.:
+				zephyr.travel=false
+				zephyr={}
 		return
 	var speed=134. if Input.is_key_pressed(KEY_SHIFT) else 262.
 	var desired=walk*speed if walk.length()>.08 else Vector2.ZERO
@@ -1123,6 +1135,7 @@ func win():
 func fx_tick(dt):
 	for i in range(effects.size()-1,-1,-1):
 		var f=effects[i]
+		if f.type=="wake" and f.travel:continue
 		f.t+=dt
 		if f.t>=f.len:
 			effects.remove_at(i)
