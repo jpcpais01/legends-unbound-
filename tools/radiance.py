@@ -9,6 +9,7 @@ from math import sin,cos,pi,tau,atan2,hypot,sqrt
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 import scenery as s
+import impact
 import portents
 import spines
 from scenery import gem,crystal,poly,oval,line,dot,glow,ink
@@ -69,6 +70,29 @@ def slash():
             q=np.minimum(1,np.maximum(.0,1.3-abs(v-p)*82))
             col=col*(1-q[:,:,None])+q[:,:,None]*grad(cols)[k]
             a=np.maximum(a,q*.85*np.minimum(1,u*7)*np.minimum(1,(1-u)*7))
+        if j<3:
+            # Fray the back of the cut into streams. The front stays
+            # solid and narrow, so the steel reads through the flare.
+            wake=(1.-u)**1.39
+            comb=.24+.76*np.clip(.7+np.sin(73.*v+3.1*u+4*j)*.6+
+                np.cos(41.*v+u*5.7+j)*.5+np.sin(144.*v+2.*u)*.5,.0,1.)
+            a*=1.-wake+comb*wake
+            pocket=np.clip(.87-np.abs(wave-.425)*13.,.0,1.)*np.clip(1.-u*1.6,.0,1.)
+            a*=1.-pocket*.87
+            for line_index in range(10):
+                inner=line_index%2==0
+                t0=rng.uniform(.012,.206)
+                t1=rng.uniform(.51,.98)
+                phase=(u-t0)/(t1-t0)
+                gate=(np.maximum(.0,np.sin(phase*pi))*((phase>=0.)&(phase<=1.)))**.68
+                reach=(.46 if inner else -.278)*rng.uniform(.62,1.11)
+                peak=.394+reach*(1.-u*.7)+.033*np.sin(7.7*u+line_index)*wake
+                d=np.maximum(.0,rng.uniform(1.25,2.38)*gate-np.abs(v-peak)*89.)
+                ramp=np.minimum(1.,d)
+                index=[3,8,2,7,9,3,7,8,3,4][line_index]
+                accent=grad(cols)[index]
+                col=col*(1.-ramp[:,:,None])+ramp[:,:,None]*accent
+                a=np.maximum(a,ramp*gate*.93)
         col+=rng.uniform(-1.3,1.3,(h,w))[:,:,None]
         rgba=np.dstack((col,255*np.clip(a,0,1)))
         ribbons.paste(Image.fromarray(np.uint8(rgba.clip(0,255))),(0,h*j))
@@ -281,4 +305,5 @@ if __name__=="__main__":
     plunder()
     portents.paint(sprites)
     spines.paint(sprites)
+    impact.paint(sprites)
     pack()

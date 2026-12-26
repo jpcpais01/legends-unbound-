@@ -232,7 +232,7 @@ func power(m):
 func impact(m):
 	if m.connected:return
 	m.connected=true
-	a.damage(power(m))
+	a.damage(power(m),m.p.direction_to(a.hero))
 
 func bolt(m,origin:Vector2,release:Vector2,d:Vector2,speed:float,lifetime:float):
 	var color_id=COLOR[m.room] if m.boss else 0
@@ -462,7 +462,7 @@ func stagger(m,amount:float,crit:bool,blade:bool,answer:bool):
 	m.connected=true
 	m.speed_vec=Vector2.ZERO
 	m.crack=.0
-	a.pop(m.p-Vector2(0,151),a.AQUA,"GUARD BREAK")
+	a.pop(a.score_position(m,true)-Vector2(0,18),a.AQUA,"GUARD BREAK")
 	a.effects.append({"type":"shatter","p":m.p-Vector2(0,71),"c":a.AQUA,"t":.0,"len":.67})
 	a.sparks(m.p-Vector2(0,66),a.AQUA,20,1.05,Vector2.UP)
 	a.sound("shatter",-5.,1.,m.p)
@@ -555,7 +555,7 @@ func missiles(dt:float):
 		if s.foe:
 			var q=Geometry2D.get_closest_point_to_segment(a.hero*DIRECT,before*DIRECT,s.p*DIRECT)
 			if (a.hero*DIRECT).distance_to(q)<29.:
-				a.damage(s.damage)
+				a.damage(s.damage,s.v)
 				a.sparks(s.p-Vector2(0,42),a.RED,6,.58)
 				s.len=.0
 		else:

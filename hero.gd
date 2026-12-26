@@ -16,7 +16,9 @@ const EVADE = FIGHT + STRIKE*3
 const BLEND = EVADE + DASH + FAN + NOVA
 const CARRY = 14
 const LINK = 9
-const STRIDE = BLEND + CARRY*4 + LINK*2
+const FLINCH = 9
+const RECOIL = BLEND + CARRY*4 + LINK*2
+const STRIDE = RECOIL + FLINCH
 const CONTACT = .38
 const SEGMENTS = 24
 var book
@@ -65,6 +67,9 @@ func edge(dir: Vector2, phase: float, combo: int) -> Vector2:
 func ground(dir: Vector2, phase: float, combo:int) -> Rect2:
 	var key:PackedInt32Array=frames[_row(dir)+_hit(phase,combo)]
 	return Rect2(Vector2(key[6],key[7]),Vector2(key[8],key[9])-Vector2(key[6],key[7]))
+
+func recoil(dir:Vector2,age:float)->int:
+	return _row(dir)+RECOIL+roundi(clampf(age,.0,1.)*(FLINCH-1))
 
 func cast_tip(dir:Vector2,kind:int,phase:float)->Vector2:
 	var key=frames[cast_pose(dir,kind,phase)]

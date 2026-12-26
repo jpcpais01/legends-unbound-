@@ -76,7 +76,7 @@ func foe_bars():
 		if m.hp<=0 or not active[m.room] or m.boss:continue
 		var distance=m.p.distance_to(hero)
 		if distance>=587.:continue
-		var center_pt=m.p-Vector2(0,[103.,113.,186.,125.,161.][m.kind])
+		var center_pt=m.p-Vector2(0,BAR_HEIGHT[m.kind])
 		var near=absf(center_pt.x-hero.x)
 		var room=1.-smoothstep(451.,587.,distance)
 		if center_pt.y>hero.y-125 and center_pt.y<hero.y+10:room*=smoothstep(36.,76.,near)

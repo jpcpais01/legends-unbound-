@@ -41,6 +41,7 @@ var raw_muzzle:Vector2
 var screen_dir:Vector2
 var scale:float=1.
 var shift:=Vector2.ZERO
+var recoil:=Vector2.ZERO
 
 func _init():
 	var book=JSON.parse_string(FileAccess.get_file_as_string("res://art/beasts.json"))
@@ -65,7 +66,9 @@ func view(n:int):
 
 func p(f:float,r:=.0,z:=.0)->Vector2:
 	if projecting:return Vector2(c*f-s*r+.48*z,(s*f+c*r)*FLOOR_RATIO+.31*z)
-	return Vector2(c*f-s*r,(s*f+c*r)*FLOOR_RATIO-z)
+	var at:=Vector2(c*f-s*r,(s*f+c*r)*FLOOR_RATIO-z)
+	if recoil!=Vector2.ZERO:at+=recoil*clampf(z*.0104,.0,1.37)
+	return at
 
 func plane(v:Vector3)->Vector2:
 	return p(v.x,v.y,v.z)
@@ -173,6 +176,12 @@ func begin(m,clock:float):
 	height=0.
 	scale=1.
 	shift=Vector2.ZERO
+	# Feet stay in place as the spine takes the blow. Never move a
+	# committed weapon off the line used to test a hit.
+	recoil=Vector2.ZERO
+	if m.hit>.0 and m.phase<.0 and m.has("recoil"):
+		var age=clampf(1.-m.hit/.15,.0,1.)
+		recoil=m.recoil*(sin(age*PI)*(1.-age)*1.61)
 	priority=0
 	screen_dir=m.dir if m.dir!=Vector2.ZERO else Vector2.RIGHT
 	view(facing(screen_dir))

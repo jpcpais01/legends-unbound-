@@ -58,6 +58,8 @@ func lighting_pass():
 		match f.type:
 			"nova":bounce(f.p,GOLD,438.,.73*(1.-f.t/f.len))
 			"flash":bounce(f.p,f.c,184.,.62*(1.-f.t/f.len))
+			"cut":
+				if f.t<.235:bounce(f.p,f.c.lerp(f.accent,.35),202.,.74*(1.-f.t/.235))
 			"ring":
 				if f.val>=85.:bounce(f.p,f.c,f.val*1.38,.21*(1.-f.t/f.len))
 	if swing>.235 and swing<.66:
@@ -243,7 +245,8 @@ func ribbon():
 		var tip:Vector2=p[0].cubic_interpolate(q[0],prev[0],next[0],f-i)
 		var grip:Vector2=p[1].cubic_interpolate(q[1],prev[1],next[1],f-i)
 		var blade=tip-grip
-		var width=pow(maxf(.0,sin(u*2.91)),.68)*(.91 if band==2 else .735)
+		var width=pow(maxf(.0,sin(u*2.98)),.62)*[.88,.75,1.02][band]
+		width*=1.+.097*sin(u*8.14+swing*5.2+band)
 		var across=blade.normalized()*(maxf(48.,blade.length())*width)
 		# Two bevels follow either side of the tip. End in a pinpoint at
 		# the leading edge, keeping the drawn weapon visible.
@@ -319,6 +322,7 @@ func project_lights():
 		if view.has_point(item.p):pickup_shadow(item)
 	for f in effects:
 		if f.type=="ring" or f.type=="nova":ground_fx(f)
+		if f.type=="cut":impacts.floor_view(f)
 		if f.type in ["thorn","arrival","rift"]:tells.floor_impact(f)
 	for m in enemies:
 		if m.hp<=0 or not view.has_point(m.p):continue
@@ -375,6 +379,7 @@ func effect(f):
 	var v=1.-u
 	match f.type:
 		"shatter","arrival":tells.shards(f)
+		"cut":impacts.draw(f)
 		"spark":
 			var q=f.p-f.v*(.032+f.val*.009)*v
 			draw_line(q,f.p,Color(f.c,minf(v*2.,1.)),maxf(1.,f.val*v))

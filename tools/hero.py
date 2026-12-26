@@ -366,6 +366,11 @@ NOVA=[
  (.45,34,1,49,.0,-.83,-.74,9),(.535,27,2,46,.0,-.83,-.63,9),
  (.66,26,5,49,.12,-.63,-.6,6),(.865,21,15,46,.38,.38,-.2,2),(1,*READY)]
 # Raise the blade from its hanging run carry into a ready stance and back.
+# Recoil is a free reaction. World simulation may leave this clip for any
+# action without waiting for the sword to come back down.
+RECOIL=[
+ (0,*READY),(.12,14,16,56,.41,.69,-.19,-3),(.28,9,13,57,-.06,1.24,.04,-6),
+ (.43,13,11,52,-.19,1.10,-.01,-5),(.74,19,16,46,.39,.59,-.24,-1),(1,*READY)]
 DODGE=[
  (0,*READY),(.16,3,24,34,1.28,-.13,.37,4),
  (.34,-19,22,42,2.87,.08,.54,8),(.65,-21,23,47,2.98,.11,.43,9),
@@ -592,7 +597,7 @@ def paint(angle,state,phase,shade=None):
     travel=transition or bool(run) or state=='walk'
     dash=state=='dash'
     swing=isinstance(state,int)
-    spell=state in ('fan','nova')
+    spell=state in ('fan','nova','recoil')
     pose=swing or spell or dash or transfer
     beat=phase*tau
     breath=sin(beat) if state=='idle' else 0
@@ -612,12 +617,19 @@ def paint(angle,state,phase,shade=None):
             if transfer:beat=(.57+.62*phase)*tau
             up+=.07*cos(a)*sin(yaw)*velocity
         else:
-            track=DODGE if dash else FAN if state=='fan' else NOVA
+            track=DODGE if dash else FAN if state=='fan' else RECOIL if state=='recoil' else NOVA
             hf,hr,lift,yaw,up,twist,drive=ease_keys(track,phase)
             wind=pulse(phase,.0,.20,.37)
             lunge=pulse(phase,.22,.46,.985)
             stream=.18*wind+.95*pulse(phase,.20,.53,1.)
             if dash:dip=pulse(phase,.0,.43,1.)
+            if state=='recoil':
+                wind=pulse(phase,.0,.25,.93)
+                lunge=0.
+                stream=.36*wind
+                dip=.37*wind
+                nod=-.23*wind
+                brace=.61*wind
             if state=='nova':
                 dip=.92*pulse(phase,.28,.5,1.)
                 lift+=7*wind
@@ -653,6 +665,7 @@ def paint(angle,state,phase,shade=None):
     strain=lunge+wind*.62
     lean=4.35+travel*1.15+run*7.4+dip*13.8+8*lunge-5.*wind
     if cut:lean-=dip*6.8
+    elif state=='recoil':lean-=11.*wind
     rise=43.6+1.74*travel-4.5*strain-12.4*dip+breath*.56
     if travel:rise+=(-1.35-1.42*run)*cos(2*beat-1.43)
     hip=proj(drive,sway,rise)
@@ -721,6 +734,11 @@ def paint(angle,state,phase,shade=None):
                     elif s>0:
                         step+=s*oblique*3*lunge
                         lateral+=c*oblique*3*lunge
+                elif state=='recoil':
+                    step-=4.*wind
+                    if j==1:
+                        pitch=-.34*wind
+                        height=2.5*wind
                 elif dash:
                     step=j*(stagger+(29.-stagger)*dip)
                     height=dip*(10.-j*5)
@@ -836,7 +854,7 @@ def rgba(image):
     return image.convert('RGBA')
 # Store only the visible strips. The scarf is a separate strip of sky attached
 # to the collar at runtime. It can keep its own momentum across animation cuts.
-STATES=[('idle',24),('walk',28),('run',28),(0,26),(1,26),(2,26),('dash',12),('fan',16),('nova',26)]+[('carry'+str(i),14) for i in range(1,5)]+[('link0',9),('link1',9)]
+STATES=[('idle',24),('walk',28),('run',28),(0,26),(1,26),(2,26),('dash',12),('fan',16),('nova',26)]+[('carry'+str(i),14) for i in range(1,5)]+[('link0',9),('link1',9),('recoil',9)]
 
 def atlas():
     import json

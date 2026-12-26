@@ -19,6 +19,8 @@ const AQUA = Color("67f9ff")
 const MAUVE = Color("d192ff")
 const IVORY = Color("fff5d8")
 const INK = Color("0d0b1a")
+const BAR_HEIGHT = [103.,113.,186.,125.,161.]
+const CROWN_HEIGHT = [179.,184.,205.,209.,225.]
 const BOONS = [["Sunsteel","Your sword deals 32% more damage."],["Moonwell","Hits restore 3 health and 4 extra energy."],["Comet Heart","A dash carves a path of falling stars."]]
 const TRACK = "user://spire.dat"
 var floors=[]
@@ -85,6 +87,7 @@ var counter=0.
 var dodged=false
 var invul=0.
 var hurt=0.
+var recoil=Vector2.ZERO
 var shake=0.
 var stop=0.
 var time=0.
@@ -126,6 +129,7 @@ var hud
 var arena=TACTICS.new()
 var bestiary=preload("res://beasts.gd").new()
 var painter=preload("res://hero.gd").new()
+var impacts=preload("res://impacts.gd").new(self)
 var overlay
 var center=Vector2(640,360)
 var bounds=Vector2(1280,720)
@@ -348,6 +352,7 @@ func restart():
 	dodged=false
 	invul=0.
 	hurt=0.
+	recoil=Vector2.ZERO
 	stop=0.
 	shake=0.
 	message_time=0.
@@ -383,17 +388,30 @@ func ground_distance(a:Vector2,b:Vector2)->float:
 	offset.y/=FLOOR_Y
 	return offset.length()
 
+func score_position(m,crit):
+	# A number above the helm floats away from the face and the fixed
+	# life gauge. At the top edge it comes off the exposed shoulder.
+	var high=CROWN_HEIGHT[m.room] if m.boss else BAR_HEIGHT[m.kind]+18.
+	var dx=1. if m.p.x>=hero.x else -1.
+	var anchor=m.p+Vector2(dx*(29. if m.boss else 5.),-high)
+	if anchor.y+position.y<139.:
+		var w=108. if crit else 79.
+		if dx*(m.p.x+position.x-center.x)>center.x-w-98.:dx=-dx
+		anchor=m.p+Vector2(dx*(w+float(m.boss)*23.),-high*.59)
+		if anchor.y+position.y<118.:anchor.y=118.-position.y
+	return anchor
+
 func pop(p,c,n):
 	# Send new numbers across the shoulder of an older one without
 	# moving a message already being read.
 	var side=-1. if p.x<hero.x else 1.
-	var width=clampf(n.length()*5.,21.,75.)
+	var width=clampf(n.length()*(7.3 if n.begins_with("CRIT") else 6.3),23.,93.)
 	for i in 4:
 		var collision=false
 		for e in effects:
 			if e.type!="text" or e.t>e.len-.16:continue
-			if absf(e.p.x-p.x)>width+e.width or absf(e.p.y-p.y)>23.:continue
-			p+=Vector2(side*(width+6.),-19.)
+			if absf(e.p.x-p.x)>width+e.width or absf(e.p.y-p.y)>31.:continue
+			p+=Vector2(side*(width+9.),-22. if p.y+position.y>159. else 22.)
 			collision=true
 			break
 		if not collision:break
@@ -442,7 +460,7 @@ func kill(m):
 		ring_fx(hero,GOLD,155.)
 		sound("level")
 
-func strike(m,amount,dir,c,force=1.,crit=false,blade=false):
+func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,body=hero):
 	if m.hp<=0.:return
 	var exposed=1.27 if m.get("broken",.0)>.0 else 1.
 	var dmg=roundi(amount*exposed*(1.+.11*(level-1)+loot_count*.021)*(1.65 if crit else 1.))
@@ -454,14 +472,15 @@ func strike(m,amount,dir,c,force=1.,crit=false,blade=false):
 	if m.phase<0. and not m.boss:m.stun=.135
 	var p=m.p-Vector2(0,65 if m.boss else 39)
 	var impact=p
-	var tangent=dir.orthogonal()
+	var tangent=dir
 	if blade:
-		var hand=hero+painter.edge(face,swing,combo)
-		var point=hero+painter.tip(face,swing,combo)
+		var hand=body+painter.edge(face,stroke_phase,combo)
+		var point=body+painter.tip(face,stroke_phase,combo)
 		var contact=Geometry2D.get_closest_point_to_segment(p,hand,point)
 		impact=p+(contact-p).limit_length(48. if m.boss else 26.)
-		var vector=point-hero-painter.tip(face,maxf(.0,swing-.039),combo)
+		var vector=point-body-painter.tip(face,maxf(.0,stroke_phase-.039),combo)
 		if vector.length_squared()>4.:tangent=vector.normalized()
+	m.recoil=(dir*.81+tangent*.39)*minf(force,1.52)*(8.3 if m.boss else 13.7)
 	var last=m.get("last_number",null)
 	var combine=not blade and last and last.t<.133 and last.c==c and not crit
 	if combine:
@@ -469,13 +488,12 @@ func strike(m,amount,dir,c,force=1.,crit=false,blade=false):
 		last.val=str(last.damage)
 		if m.hp<=0:kill(m)
 		return
-	var angle=tangent.angle()
-	sparks(impact,GOLD if blade else c,17 if crit else 11,1.22 if crit else 1.,tangent)
-	var value=pop(p-Vector2(0,65 if m.boss else 58),GOLD if crit else (IVORY if blade else c),("CRIT " if crit else "")+str(dmg))
+	impacts.release(m,impact,tangent,c,crit,blade)
+	sparks(impact,GOLD if blade else c,13 if crit else 8,1.16 if crit else .94,tangent)
+	var value=pop(score_position(m,crit),GOLD if crit else (IVORY if blade else c),("CRIT " if crit else "")+str(dmg))
 	value.damage=dmg
 	m.last_number=value
 	m.last_impact=impact
-	effects.append({"type":"flash","p":impact,"t":0.,"len":.162,"c":c,"val":1.31 if crit else .94,"angle":angle})
 	if m.hp<=0:kill(m)
 
 func nearest(reach):
@@ -530,11 +548,12 @@ func slash(prev,phase,origin=hero):
 	if a1<a0:return
 	var n=maxi(1,ceili((a1-a0)*55.))
 	var plane0=painter.ground(face,a0,combo)
-	var p0=origin+plane0.end
+	var time_span=maxf(.00001,phase-prev)
+	var p0=origin.lerp(hero,(a0-prev)/time_span)+plane0.end
 	for j in range(1,n+1):
-		var u=float(j)/n
-		var blade=painter.ground(face,lerpf(a0,a1,u),combo)
-		var p=origin.lerp(hero,u)
+		var instant=lerpf(a0,a1,float(j)/n)
+		var blade=painter.ground(face,instant,combo)
+		var p=origin.lerp(hero,(instant-prev)/time_span)
 		var hand=p+blade.position
 		var point=p+blade.end
 		if shots:arena.deflect(hand,point,p0)
@@ -555,7 +574,7 @@ func slash(prev,phase,origin=hero):
 			cut_hits.append(m)
 			var critical=combo==2 or empowered
 			var power=[166.,188.,255.][combo]*(1.75 if empowered else 1.)*(1.+skills[0]*.32)
-			strike(m,power,dir,GOLD if critical else AQUA,1.+combo*.34,critical,true)
+			strike(m,power,dir,GOLD if critical else AQUA,1.+combo*.34,critical,true,instant,p)
 			hero_hp=minf(maximum(),hero_hp+skills[1]*3.)
 			energy=minf(100.,energy+8.+4.*skills[1])
 		p0=point
@@ -579,6 +598,8 @@ func trigger(k):
 # When a hold ends during a transfer there is still momentum in the
 # weapon. Fold out of the next windup while returning control immediately.
 func hero_key():
+	if hurt>.062 and swing<0. and not cast and dash<=0. and not locomotion and settle<=0.:
+		return painter.recoil(face,(.27-hurt)/.208)
 	if settle>0. and combo<2 and swing<0. and not cast and dash<=0.:
 		return painter.pose(face,time,gait,0,settle,combo+1,.0)
 	return painter.pose(face,time,gait,locomotion,swing,combo,dash/.173,cast,cast_progress,linking)
@@ -633,6 +654,7 @@ func action(k):
 		if swipe_direction!=Vector2.ZERO:dodge=swipe_direction
 		swipe_direction=Vector2.ZERO
 		settle=0.
+		recoil=Vector2.ZERO
 		dash=.173
 		echo_cooldown=0.
 		dodged=false
@@ -704,7 +726,7 @@ func update_bursts(dt):
 			strike(m,495.,pulse.p.direction_to(m.p),GOLD,2.1,true)
 		if pulse.t>=SUN_RISE:bursts.remove_at(i)
 
-func damage(amount):
+func damage(amount,direction=Vector2.ZERO):
 	if hero_hp<=0: return
 	if dash>0. and not dodged:
 		dodged=true
@@ -719,7 +741,12 @@ func damage(amount):
 	if invul>0.: return
 	invul=.51
 	hurt=.27
-	shake=5.
+	var push=direction.normalized() if direction!=Vector2.ZERO else -face
+	recoil=push*minf(158.,47.+amount*.72)
+	shake=4.2
+	var contact=hero-Vector2(0,57)-push*16.
+	effects.append({"type":"flash","p":contact,"t":.0,"len":.139,"c":RED,
+		"angle":push.angle(),"val":.59})
 	feats.damage+=roundi(minf(hero_hp,amount))
 	hero_hp=maxf(0.,hero_hp-amount)
 	sound("hurt")
@@ -738,6 +765,11 @@ func update_hero(dt):
 	chain-=dt
 	counter=maxf(0.,counter-dt)
 	hurt=maxf(0.,hurt-dt)
+	if recoil!=Vector2.ZERO:
+		var fade=exp(-19.*dt)
+		hero=move(hero,recoil*((1.-fade)/19.))
+		recoil*=fade
+		if recoil.length_squared()<1.:recoil=Vector2.ZERO
 	invul=maxf(0.,invul-dt)
 	if swing>=1.:
 		if linking:settle=.19
@@ -921,9 +953,13 @@ func play_tick(dt):
 	shake=maxf(0.,shake-dt*42.)
 	fx_tick(dt)
 	companions.tick(dt)
-	if stop>0:
-		stop-=dt
-		return
+	# Keep the time left in this slice. An impact must not cost an
+	# extra frame on a slower display or an extra turn of input latency.
+	if stop>0.:
+		var pause=minf(stop,dt)
+		stop-=pause
+		dt-=pause
+		if dt<=.000001:return
 	update_hero(dt)
 	if started:
 		run_time+=dt
