@@ -141,6 +141,9 @@ func touch_health():
 func veil(p,r,remaining,opacity):
 	var steps=ceili(40*remaining)
 	if steps<=0:return
+	if remaining>=.9999:
+		draw_circle(p,r,Color("080815",.68*opacity))
+		return
 	var pts=PackedVector2Array([p])
 	for i in range(steps+1):
 		pts.append(p+Vector2.from_angle(1.5*PI-TAU*remaining*i/steps)*r)
@@ -208,7 +211,7 @@ func boss_bar():
 	var p=Vector2(a.center.x,55. if a.touch else 46.).round()
 	var broken=chief.broken>0.
 	var c=TEAL if broken else Color("ffa677") if chief.enraged else Color("f6dcab")
-	glow(p-Vector2(0,20),528.,94.,Color("070413"),.95)
+	sprite("heading",p-Vector2(0,23))
 	sprite("boss",p+Vector2(0,7))
 	var x=p-Vector2(178,7)
 	engraved_bar(x,chief.hp/chief.max,chief_tail,356.,14.,0)
@@ -222,44 +225,52 @@ func boss_bar():
 	else:
 		for j in [1,2,3]:
 			draw_line(x+Vector2(89*j,0),x+Vector2(89*j,5),Color("2a0812d0"),2.)
-	var width=roundf((chief.broken/1.16 if broken else chief.crack)*356.)
+	var length=a.storm.REEL_TIME if yoke and chief.reel>.0 else 1.16
+	var width=roundf(clampf(chief.broken/length if broken else chief.crack,.0,1.)*356.)
 	if width>0:
 		var pts=Rect2(p+Vector2(-178,11),Vector2(width,5))
 		draw_rect(pts,TEAL if broken else Color("348c99"))
 		draw_line(pts.position,pts.position+Vector2(width,0),Color("a7fffb"),1.)
 	var title="Oryn’s Storm Yoke" if yoke else BOSS[chief.room]
 	label(p-Vector2(0,16),title,22,c)
+	var cue=p+Vector2(0,34)
 	if broken:
-		label(p+Vector2(0,41),"Yoke exposed" if yoke else "Guard broken",21,TEAL)
+		var reveal="Chain severed" if yoke and chief.reel>.0 else "Yoke exposed" if yoke else "Guard broken"
+		announcement(cue,reveal,TEAL)
 	elif yoke:
-		var action=a.storm.NAMES[chief.verb] if chief.verb>=0 else "%d / 3 chains broken"%chief.loose
-		label(p+Vector2(0,41),action,20,TEAL if chief.verb<0 else Color("ffbf86"))
+		if chief.verb<0:
+			announcement(cue,"1 chain remains" if chief.loose==2 else "%d chains remain"%(3-chief.loose),TEAL)
+		else:
+			var progress=clampf(chief.action_time/chief.delay,.0,1.)
+			announcement(cue,a.storm.NAMES[chief.verb],Color("ffbf86"),progress)
 	elif chief.vow and a.vows.active:
-		incantation(p+Vector2(0,34))
+		var s=a.vows.active
+		var opacity=smoothstep(.0,.116,s.age)*(1.-smoothstep(.096,.331,s.age-s.delay))
+		announcement(cue,a.vows.NAMES[s.room],s.hue.lightened(.31),clampf(s.age/s.delay,.0,1.),opacity)
 	elif chief.enraged:
-		for s in [-1,1]:
-			var mark=p+Vector2(s*(.5*size_of(title,22)+17.),-24)
+		for signum in [-1,1]:
+			var mark=p+Vector2(signum*(.5*size_of(title,22)+17.),-24)
 			gem(mark,8.,Color("7e262e"))
 			gem(mark,4.,Color("ffb53d"))
-func incantation(p):
-	var s=a.vows.active
-	var opacity=smoothstep(.0,.116,s.age)*(1.-smoothstep(.096,.331,s.age-s.delay))
+
+func announcement(p:Vector2,text:String,hue:Color,fraction:=-1.,opacity:=1.):
 	if opacity<.01:return
-	var text=a.vows.NAMES[s.room]
-	var hue=s.hue.lightened(.31)
-	var fraction=clampf(s.age/s.delay,.0,1.)
-	var pad=ceil(size_of(text,19)*.5)+14.
-	glow(p,400.,71.,Color("080416"),.9*opacity)
-	centered(p,text,19,Color(hue.lightened(.55*fraction),opacity))
+	var pad=ceil(size_of(text,20)*.5)+15.
+	var pulse=smoothstep(.73,1.,fraction)
+	sprite("canticle",p,.0,Color(1.,1.,1.,opacity))
+	centered(p,text,20,Color(hue.lightened(.47*pulse),opacity))
 	for side in [-1,1]:
 		var pen=p+Vector2(side*pad,0)
-		var end=p+Vector2(side*154.,0)
-		var tip=end.lerp(pen,fraction)
-		draw_line(pen,end,Color("10061a",opacity),4.)
-		draw_line(pen,end,Color(hue,.36*opacity),1.)
-		draw_line(end,tip,Color(hue,opacity),2.)
-		gem(tip,6.,Color(hue,opacity))
-		gem(tip,3.,Color(PEARL,opacity))
+		var end=p+Vector2(side*150.,0)
+		draw_line(pen,end,Color(hue,.37*opacity),1.)
+		if fraction<.0:
+			gem(pen,4.,Color(hue,.83*opacity))
+		else:
+			var tip=end.lerp(pen,fraction)
+			if fraction>.01:draw_line(end,tip,Color(hue,opacity),2.)
+			glow(tip,34.+pulse*15.,21.,hue,opacity*(.33+.27*pulse))
+			gem(tip,6.,Color(hue,opacity))
+			gem(tip,3.,Color(PEARL,opacity))
 
 func desktop_hud():
 	dock.draw(self,dock_pos,a.time,a.hero_hp/a.maximum(),a.energy*.01,a.xp/75.,cd,a.potions,a.controller.active)

@@ -186,6 +186,36 @@ def leader():
         for x,y,r in [(28,19,8),(11,19,3.8),(42,35,3.6)]:
             diamond_glass(*q([(x,y)])[0],r,WINE)
     stash('boss')
+    # A tapered fall of blue-black silk under the chisel work. Strong enough
+    # to read the next move in front of white fire and a glowing mooring.
+    # Feather both ends, keeping the center and the character behind it
+    # visible. The little brass stops hold a pair of moving timing needles.
+    fresh(342,34)
+    for sign in (-1,1):
+        def tip(x,y):return 171+x*sign,y
+        line([tip(162,4),tip(162,12),tip(156,17),tip(141,17)],DARK,3.8)
+        line([tip(162,5),tip(162,13),tip(156,17),tip(145,17)],GILT[2],1.65)
+        line([tip(161,9),tip(161,12),tip(156,16),tip(145,16)],GILT[4],.75)
+        diamond_glass(*tip(155,17),4.8,STEEL)
+    ink=baked()
+    y,x=np.ogrid[:34,:342]
+    flank=np.clip((162-abs(x-171))*.023,0,1)
+    center=np.clip((17.3-abs(y-15.))*0.147,0,1)
+    cloth=np.empty((34,342,4),np.uint8)
+    cloth[:,:,:3]=(9,7,23)
+    cloth[:,:,3]=np.rint(flank*center*(205+12*np.cos(x*.023)))
+    plate=Image.fromarray(cloth)
+    plate.alpha_composite(ink)
+    stash('canticle',plate)
+    # The long dark wash behind the name is just a raised strip of ink.
+    # It goes nearly transparent at the sides of the metalwork.
+    y,x=np.ogrid[:44,:422]
+    length=np.clip((204-abs(x-211))*.018,0,1)
+    shade=np.clip((22-abs(y-23))*.068,0,1)
+    cloth=np.empty((44,422,4),np.uint8)
+    cloth[:,:,:3]=(5,5,17)
+    cloth[:,:,3]=np.rint(length*shade*156)
+    stash('heading',Image.fromarray(cloth))
     fresh(74,74)
     ellipse(37,37,33,33,DARK)
     for rad,c,th in [(31,STEEL[3],2.),(29,SHALE[2],3.),(26,GILT[3],1.),(24,SHALE[2],1.)]:
