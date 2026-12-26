@@ -49,6 +49,7 @@ func create(i:int,kind:int,delta:Vector2,chief:bool):
 	var p:Vector2=a.centers[i]+delta
 	var dir=p.direction_to(a.centers[i]) if delta!=Vector2.ZERO else Vector2.LEFT
 	var m={"room":i,"kind":kind,"p":p,"home":p,"hp":h,"max":h,"boss":chief,"dir":dir,
+		"waypoint":p,"routing":.0,"glance":.0,
 		"id":serial,"phase":-1.,"target":p,"wait":.52+fposmod(serial*.31,.86),
 		"hit":0.,"speed":0.,"seed":serial*1.732,"push":Vector2.ZERO,"cycle":0,
 		"stun":0.,"pattern":0,"stride":fposmod(serial*.367,1.),"motion":.0,
@@ -178,9 +179,61 @@ func aim_at(m):
 	var aim=a.hero+a.velocity.limit_length(182.)*(.142 if m.boss else .087)
 	var dir=m.p.direction_to(aim)
 	if dir!=Vector2.ZERO:m.dir=dir
-	m.aim=ray(m.dir)
-	m.socket=m.p+m.aim*minf(43. if m.boss else 37.,a.ground_distance(aim,m.p)*.55)
+	var axis=ray(m.dir)
+	var start=m.p+axis*a.prop_distance(m.p,axis,minf(43. if m.boss else 37.,a.ground_distance(aim,m.p)*.55))
+	if m.has("spans") and m.socket.is_equal_approx(start) and m.aim.is_equal_approx(axis) and m.pattern==VOLLEY and m.phase>0.:return
+	m.aim=axis
+	m.socket=start
 	m.rays=fan(m)
+	m.spans=[]
+	# The warning stops at the same piece of masonry that will catch
+	# this projectile. Avoid recomputing a stationary fan every tick.
+	var flight=(356. if m.boss else 391.)*1.83
+	for course in m.rays:
+		m.spans.append(a.prop_distance(m.socket,course,flight))
+
+# A blocked approach is a reason to take a step around the pedestal.
+# Search for one visible waypoint with a second clear line to the player.
+# Recheck only during pursuit, never after showing an attack warning.
+func route(m,dt:float,distance:float,pattern:int)->bool:
+	m.glance-=dt
+	if m.routing>.0:
+		m.routing-=dt
+		if m.p.distance_squared_to(m.waypoint)<144.:m.routing=.0
+		if m.routing<=.0:m.glance=.0
+	if m.glance>.0 and m.wait>.0:return m.routing>.0
+	m.glance=.139
+	var heading=(a.hero-m.p)
+	if heading.length_squared()<1.:return false
+	if pattern==THORNS or a.prop_distance(m.p,heading,1.)>=.9999:
+		m.routing=.0
+		return false
+	if m.routing>0.:
+		m.wait=maxf(.082,m.wait)
+		return true
+	var direction=(heading*DIRECT).normalized()
+	var best=-INF
+	var point:Vector2=m.p
+	var side=1. if m.id%2 else -1.
+	var width=clampf(distance*.65,106.,224.)
+	for i in [3,-3,1,-1,2,-2,4,-4,5,-5,6,-6,7,-7,8]:
+		var aim=direction.rotated(i*side*PI/8.)
+		var mark=a.vows.fence(m.room,m.p,aim*FLAT,width)
+		var walk=a.ground_distance(mark,m.p)
+		if walk<27.:continue
+		var second=a.ground_distance(a.hero,mark)
+		var clear=a.prop_distance(mark,a.hero-mark,1.)>.999
+		var score=-second-walk*.43+(.0 if clear else -462.)
+		if score>best:
+			point=mark
+			best=score
+	if best==-INF:
+		m.glance=.22
+		m.wait=maxf(.21,m.wait)
+		return false
+	m.waypoint=point
+	m.routing=minf(.93,.14+m.p.distance_to(point)/118.)
+	return true
 
 func lock_lane(m):
 	var d=a.ground_distance(m.p,a.hero)
@@ -189,13 +242,32 @@ func lock_lane(m):
 	var lunge:float
 	if m.pattern==LANCE:
 		lunge=clampf(d-110.,.0,66.)
-		m.landing=footing(m.room,m.p+m.aim*lunge)
-		m.target=m.landing+m.aim*140.
+		m.landing=a.vows.fence(m.room,m.p,m.aim,lunge)
+		m.target=m.landing+m.aim*a.prop_distance(m.landing,m.aim,140.)
 	else:
 		lunge=minf(d+(162. if m.boss else 105.),475. if m.boss else 287.)
-		m.landing=footing(m.room,m.p+m.aim*lunge)
-		m.aim=ray(m.landing-m.p) if m.landing!=m.p else ray(m.dir)
+		# A glancing line can carry the wingtip past a pier where a
+		# direct dive would stop on top of the player. Keep the player's
+		# position inside the marked lane for any change of bearing.
+		var head=m.aim*DIRECT
+		var allowance=asin(clampf((radius(m)-2.)/maxf(d,1.),.0,.62))
+		var best=-INF
+		for fraction in [.0,.41,-.41,.84,-.84]:
+			var course=head.rotated(allowance*fraction)*FLAT
+			var goal=a.vows.fence(m.room,m.p,course,lunge)
+			var travel=a.ground_distance(m.p,goal)
+			var room=a.ground_distance(goal,a.hero)
+			var near=Geometry2D.get_closest_point_to_segment(a.hero*DIRECT,m.start*DIRECT,goal*DIRECT)
+			var contact=near.distance_to(a.hero*DIRECT)<radius(m)
+			var weight=travel+(.0 if contact else -183.)+(.0 if room>=space(m) else -69.)-absf(fraction)*7.
+			if weight>best:
+				best=weight
+				m.aim=course
+				m.landing=goal
+			if contact and room>=space(m) and travel>=d:break
+		m.dir=m.aim.normalized()
 		m.target=m.landing
+		m.retrace=a.ground_distance(m.target,a.hero)<space(m) and d>space(m)*.65
 
 func roots(m):
 	# A gap the width of the duelist is always kept between outer thorns.
@@ -210,6 +282,9 @@ func roots(m):
 
 func commit(m):
 	m.pattern=kind_of(m)
+	m.routing=.0
+	m.glance=.0
+	m.retrace=false
 	m.cycle+=1
 	m.phase=.0
 	m.connected=false
@@ -240,8 +315,10 @@ func commit(m):
 			elif m.boss and m.room==2:m.target=footing(m.room,m.p+m.aim*108.)
 			else:
 				m.target=along(m.p,a.hero,156. if m.boss else 138.)
-				m.landing=footing(m.room,along(m.p,m.target,
-					maxf(.0,a.ground_distance(m.p,m.target)-(72. if m.boss else 56.))))
+				var length=a.ground_distance(m.p,m.target)
+				var axis=ray(m.target-m.p)
+				m.landing=a.vows.fence(m.room,m.p,axis,maxf(.0,length-(72. if m.boss else 56.)))
+				m.target=m.p+axis*a.prop_distance(m.p,axis,length)
 	if m.enraged:m.duration*=.873
 	m.speed_vec=Vector2.ZERO
 	m.push=Vector2.ZERO
@@ -388,6 +465,10 @@ func attack(m,dt:float):
 			if excess>.0 and a.dash<=.0:
 				next=m.p+(shift-excess*axis)*FLAT
 			m.p=footing(m.room,next)
+	if m.pattern==DIVE and m.get("retrace",false) and m.phase>=.667:
+		# An edge too narrow to fly through leaves a brief opening as
+		# the attacker banks back over the already cleared approach.
+		m.p=m.landing.lerp(m.start,smoothstep(.668,.977,m.phase))
 	if uses_blade(m):test_blade(m,before,old)
 	if m.pattern==DIVE and not m.connected and m.phase>=.445 and before<=.65:
 		if crosses(old,m.p,radius(m)):impact(m)
@@ -431,10 +512,15 @@ func footwork(m,distance:float,pattern:int,dt:float):
 	elif distance<minf(120.,zone*.58):
 		flow=heading.orthogonal()*side*(.35+.15*angle)
 		if distance<63.:flow-=heading*.32
+	if m.routing>0.:
+		flow=m.p.direction_to(m.waypoint)
+		speed=maxf(speed,144.)
+		heading=flow.lerp(heading,.29).normalized()
 	if m.stun>.0 or m.recovery>.0:flow=Vector2.ZERO
 	turn(m,heading,dt,7.36 if m.boss else 10.1)
 	m.speed_vec=m.speed_vec.move_toward(flow.limit_length(1.)*speed,dt*719.)
-	m.p+=dt*m.speed_vec
+	var step=dt*m.speed_vec
+	m.p+=a.glide(m.p,step,a.solids(m.p))
 
 func patrol(m,dt):
 	# A court seen from a bridge should already be inhabited. The opening
@@ -622,11 +708,12 @@ func tick(dt:float):
 			if not m.entered:enter(m)
 			var pattern=kind_of(m)
 			var ready=m.wait<=.0 and m.stun<=.0 and next_windup<=.0 and preparing<2
-			if ready and distance<=375. and a.vows.eligible(m):
+			var circling=route(m,dt,distance,pattern)
+			if not circling and ready and distance<=375. and a.vows.eligible(m):
 				a.vows.begin(m)
 				next_windup=.624
 				preparing+=1
-			elif ready and distance<=reach(m,pattern):
+			elif not circling and ready and m.wait<=.0 and distance<=reach(m,pattern):
 				commit(m)
 				preparing+=1
 			else:
@@ -637,7 +724,8 @@ func tick(dt:float):
 			m.push*=exp(-dt*12.)
 			if m.p!=old:m.p=footing(m.room,m.p)
 		else:m.push=Vector2.ZERO
-		if a.active[m.room] and m.room==a.region and (m.phase<.0 or m.phase>=.69):
+		var withdrawing=m.phase>=.69 and m.pattern==DIVE and m.get("retrace",false)
+		if a.active[m.room] and m.room==a.region and (m.phase<.0 or m.phase>=.69) and not withdrawing:
 			if m.phase>=.69:
 				avoid(m,dt)
 				m.p=footing(m.room,m.p)
@@ -686,7 +774,9 @@ func missiles(dt:float):
 		var before=s.get("from",s.p)
 		s.erase("from")
 		s.age=s.get("age",.0)+dt
-		s.p+=s.v*minf(s.len,dt)
+		var shift=s.p+s.v*minf(s.len,dt)-before
+		var percent=a.prop_distance(before,shift,1.) if shift.length_squared()>.000001 else 1.
+		s.p=before+shift*percent
 		s.len-=dt
 		if s.foe:
 			if crosses(before,s.p,29.):
@@ -711,7 +801,7 @@ func missiles(dt:float):
 				s.len=.0
 		# Collision and the visible fragment both end at the foot of solid
 		# masonry. A flying spell may cross empty sky between two bridges.
-		if s.len>.0 and a.clear_bases(s.p).distance_squared_to(s.p)>4.:
+		if percent<.99999 and s.len>.0:
 			a.sound("spark",-14.,.69,s.p)
 			a.sparks(s.p-Vector2(0,40),a.GOLD,4,.48)
 			s.len=.0

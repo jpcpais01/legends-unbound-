@@ -188,6 +188,46 @@ func gate_edge(p:Vector2)->Vector2:
 	p.y=maxf(p.y,edge)
 	return p
 
+func prop_distance(q:Vector2,d:Vector2,reach:float)->float:
+	# Return the first contact with a column along the whole maneuver.
+	# d is a velocity (or a projected unit direction), never renormalized.
+	# A per-frame projectile step only needs the starting cell's margin.
+	if reach<=.0 or d.length_squared()<.00000001:return .0
+	var end=q+d*reach
+	var low=q.min(end)
+	var high=q.max(end)
+	var local=solids(q) if end.distance_squared_to(q)<24.*24. else obstacles
+	for base in local:
+		var r:Vector2=base[1]
+		var c:Vector2=base[0]
+		if c.x+r.x<low.x or c.x-r.x>high.x or c.y+r.y<low.y or c.y-r.y>high.y:continue
+		var point=(q-c)/r
+		var axis=d/r
+		var b=-point.dot(axis)
+		if b<=.0:continue
+		var offset=maxf(.0,point.length_squared()-1.)
+		var h=b*b-axis.length_squared()*offset
+		if h<=.0:continue
+		reach=minf(reach,offset/(b+sqrt(h)))
+	# The three faces of the chancel meet behind the crown. Each clips
+	# one side of the interval inside the wall, including oblique paths
+	# whose two endpoints both lie outside.
+	var foot:Vector2=centers[4]
+	if low.y<=foot.y-242. and high.x>foot.x-400. and low.x<foot.x+400. and (not cleared[4] or portal_time<.71):
+		var here=q-foot
+		var enter=.0
+		var leave=reach
+		for flank in [-1.16,.0,1.16]:
+			var slope=d.y+flank*d.x
+			var edge=here.y+242.+flank*here.x-absf(flank)*174.
+			if absf(slope)<.000001:
+				if edge>=.0:return reach
+				continue
+			if slope<.0:enter=maxf(enter,-edge/slope)
+			else:leave=minf(leave,-edge/slope)
+		if leave>enter+.00001:reach=enter
+	return reach
+
 func clear_bases(p:Vector2)->Vector2:
 	# Projection on the normal of an ellipse. A radial push out of a wide,
 	# shallow plinth can turn a northward step into an accidental strafe.

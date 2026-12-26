@@ -75,11 +75,14 @@ func warn_ground(m):
 		AI.THORNS:
 			for q in m.thorns:a.warn_ground(q,AI.THORN_RADIUS,u,true)
 		AI.VOLLEY:
-			for ray in m.rays:
+			for j in m.rays.size():
+				var ray=m.rays[j]
+				var dim=m.spans[j]
+				if dim<8.:continue
 				var dir=ray*AI.DIRECT
-				ground_stamp("salvo",m.socket,dir*416.,Vector2(-dir.y,dir.x)*42.,
+				ground_stamp("salvo",m.socket,dir*dim,Vector2(-dir.y,dir.x)*42.,
 					Vector2(.0,.5),Color(1.,1.,1.,.51+u*.44))
-				var p=m.socket+ray*(29.+fposmod(u*371.,346.))
+				var p=m.socket+ray*dim*smoothstep(.0,1.,u)
 				a.flare(p,HOT,21.,dir.angle(),.86*u)
 			a.pool(m.socket,VERMILION,94.,.55*u)
 		AI.DIVE,AI.LANCE:warn_lane(m,u)

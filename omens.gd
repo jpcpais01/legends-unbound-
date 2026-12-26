@@ -52,22 +52,7 @@ func fence(room:int,q:Vector2,d:Vector2,reach:float)->Vector2:
 		if v[j]>.0000001:reach=minf(reach,(bounds.end[j]-origin[j])/v[j])
 		elif v[j]<-.0000001:reach=minf(reach,(bounds.position[j]-origin[j])/v[j])
 	if reach<=.1:return q
-	var end=q+d*reach
-	var low=q.min(end)
-	var high=q.max(end)
-	for base in a.obstacles:
-		var r:Vector2=base[1]
-		var c:Vector2=base[0]
-		if c.x+r.x<low.x or c.x-r.x>high.x or c.y+r.y<low.y or c.y-r.y>high.y:continue
-		var point=(q-c)/r
-		var axis=d/r
-		var b=-point.dot(axis)
-		if b<=.0:continue
-		var offset=maxf(.0,point.length_squared()-1.)
-		var h=b*b-axis.length_squared()*offset
-		if h<=.0:continue
-		reach=minf(reach,offset/(b+sqrt(h)))
-	return q+d*maxf(.0,reach-.055)
+	return q+d*maxf(.0,a.prop_distance(q,d,reach)-.055)
 
 func open_end(p:Vector2,heading:Vector2,reach:float)->Vector2:
 	var choice=p
