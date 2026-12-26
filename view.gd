@@ -104,7 +104,11 @@ func foe_bars():
 		var near=absf(center_pt.x-hero.x)
 		var room=1.-smoothstep(451.,587.,distance)
 		if m.arrival>.0:room*=GATE.reveal(m)
-		if center_pt.y>hero.y-125 and center_pt.y<hero.y+10:room*=smoothstep(36.,76.,near)
+		# Ease away from the helm and the strike warnings at the feet.
+		# A leaping hound can cross both boundaries in a few frames.
+		var dy=center_pt.y-hero.y
+		var across_hero=(1.-smoothstep(36.,76.,near))*smoothstep(-162.,-122.,dy)
+		room*=1.-across_hero*(1.-smoothstep(26.,59.,dy))
 		if room<=.02:continue
 		for other in enemies:
 			if is_same(other,m) or other.room!=m.room or not can_hit(other):continue

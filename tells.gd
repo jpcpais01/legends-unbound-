@@ -60,14 +60,39 @@ func sweep(m,u:float):
 	a.halo(marked,HOT,58.,.41)
 	a.pool(m.p+m.aim*113.,VERMILION,185.,.22*u)
 
+func jaws(m,u:float):
+	# A fixed danger mark on the stone. The red inlay stays at full
+	# size while two points converge, leaving the feet visible.
+	var r=AI.HUNT.RADIUS
+	var aim=m.aim*AI.DIRECT
+	var cross=Vector2(-aim.y,aim.x)
+	var alpha=.61+.37*u
+	var from=m.bite_from
+	a.pool(m.target,VERMILION,r*2.35,.27+.17*u)
+	compass("maw",m.target,r*76./64.,m.aim,alpha)
+	if from.distance_squared_to(m.target)>49.:
+		a.paper.draw_line(from-cross*AI.FLAT*r,m.target-cross*AI.FLAT*r,Color("ff785a",alpha),1.6)
+		a.paper.draw_line(from+cross*AI.FLAT*r,m.target+cross*AI.FLAT*r,Color("ff785a",alpha),1.6)
+		a.edge_wave(from,r,Color(VERMILION,.61*alpha),1.2)
+	for side in [-1,1]:
+		var inward=cross*-side
+		var place=m.target-inward*AI.FLAT*(r+15.*(1.-u))
+		var depth=10.+18.*u
+		ground_stamp("fanglit",place,inward*depth,aim*(.54*depth)*side,Vector2(.16,.54),Color(1.17,1.08,1.03,alpha))
+		a.flare(place,IVORY,17.,inward.angle(),.83*u)
+	a.edge_wave(m.target,(r-4.)*(1.-u),Color(HOT,.66*u),1.7)
+
 func warn_ground(m):
 	if m.phase<.0:return
-	var stop=AI.CONTACT
+	var stop=AI.HUNT.OPEN if m.kind==AI.JAW else AI.CONTACT
 	if m.pattern==AI.DIVE:stop=.506
 	if AI.is_sweep(m):stop=.538
 	if m.pattern==AI.LANCE:stop=.568
 	var u=clampf(m.phase/stop,.0,1.)
 	if m.phase>=stop:return
+	if m.kind==AI.JAW:
+		jaws(m,u)
+		return
 	if AI.is_sweep(m):
 		sweep(m,u)
 		return
@@ -105,6 +130,18 @@ func flash(m):
 		a.flare(focus,IVORY,58.*gain,a.time*1.6,gain*.81)
 		a.halo(focus,color,62.,gain*.66)
 		a.threads(focus,color,m.phase,35.,47.,8,.77*gain)
+	elif m.kind==AI.JAW:
+		var fang=m.p+m.muzzle
+		var bite=smoothstep(.285,.5,m.phase)*(1.-smoothstep(.611,.735,m.phase))
+		var open=smoothstep(.293,.456,m.phase)*(1.-smoothstep(.529,.625,m.phase))
+		if bite>.01:
+			a.halo(fang,VERMILION,31.,.32*bite)
+			for side in [-1,1]:
+				var angle=m.aim.angle()+side*.49*open
+				var direction=Vector2.from_angle(angle)
+				var pivot=fang+Vector2(-direction.y,direction.x)*side*(1.+8.*open)
+				a.rune("fanglit",pivot,Vector2(12.+18.*open,8.-open*2.),angle,Color(1.3,1.21,1.,.87*bite),Vector2(.96,.5))
+			a.flare(fang,HOT,19.,m.aim.angle(),bite*.68)
 	elif m.kind==AI.LANCER:
 		a.halo(m.p+m.edge,SCARLET,53.,gain*.51)
 		a.flare(m.p+m.edge,IVORY,41.,m.edge.angle()*.71,gain)

@@ -2,6 +2,7 @@ extends RefCounted
 
 # Every intention is expressed in floor coordinates. The renderer reads the
 # locked footprint directly. It never advances an attack or chooses a target.
+const HUNT=preload("res://hunt.gd")
 const JAW:=0
 const CASTER:=1
 const CHIEF:=2
@@ -149,6 +150,7 @@ static func kind_of(m)->int:
 	return BITE
 
 static func reach(m,pattern:int)->float:
+	if m.kind==JAW:return HUNT.reach(m)
 	match pattern:
 		THORNS:return 427.
 		VOLLEY:return 472. if m.boss else 345.
@@ -158,6 +160,7 @@ static func reach(m,pattern:int)->float:
 		_:return 218. if m.room==4 and m.boss else 173. if m.boss else 139.
 
 static func radius(m)->float:
+	if m.kind==JAW:return HUNT.RADIUS
 	match m.pattern:
 		THORNS:return THORN_RADIUS
 		SLAM:return 143. if m.room==4 else 163.
@@ -385,7 +388,8 @@ func commit(m):
 			m.duration=1.54
 			m.target=m.p+m.aim*184. if m.room==4 else footing(m.room,m.p+m.aim*108.)
 		BITE:
-			if is_sweep(m):
+			if m.kind==JAW:HUNT.aim(a,m)
+			elif is_sweep(m):
 				m.duration=1.33
 				m.target=m.p
 			elif m.boss and m.room==2:m.target=footing(m.room,m.p+m.aim*108.)
@@ -453,6 +457,7 @@ func fire(m):
 	a.sound("spit",-9.,.91 if m.boss else 1.08,m.p)
 
 func release(m):
+	if m.kind==JAW:return # Contact and landing have separate marks in HUNT.
 	if m.pattern==VOLLEY:
 		fire(m)
 		return
@@ -527,7 +532,7 @@ func attack(m,dt:float):
 	if m.start!=m.landing and before<.667:
 		var spring=.445 if m.pattern==DIVE else .362
 		var land=.647 if m.pattern==DIVE else .615
-		var progress=smoothstep(spring,land,m.phase)
+		var progress=HUNT.travel(m.phase) if m.kind==JAW else smoothstep(spring,land,m.phase)
 		var next=m.start.lerp(m.landing,progress)
 		if m.pattern==DIVE:
 			m.p=next
@@ -545,6 +550,7 @@ func attack(m,dt:float):
 		# An edge too narrow to fly through leaves a brief opening as
 		# the attacker banks back over the already cleared approach.
 		m.p=m.landing.lerp(m.start,smoothstep(.668,.977,m.phase))
+	if m.kind==JAW:HUNT.attack(a,m,before,old)
 	if uses_blade(m):test_blade(m,before,old)
 	if m.pattern==DIVE and not m.connected and m.phase>=.445 and before<=.65:
 		if crosses(old,m.p,radius(m)):impact(m)

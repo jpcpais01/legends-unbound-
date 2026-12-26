@@ -27,7 +27,7 @@ const INK = Color("0d0b1a")
 # A wing can point straight up, but is a poor place to aim. Keep the
 # gauge clear of it and select the creature at its torso as before.
 const BODY_HEIGHT = [93.,103.,176.,115.,151.]
-const BAR_HEIGHT = [110.,113.,186.,166.,189.]
+const BAR_HEIGHT = [131.,113.,186.,166.,189.]
 const CROWN_HEIGHT = [179.,184.,205.,209.,225.,0.,0.,194.]
 var swords=CUT.new(self)
 var blessings=preload("res://blessings.gd").new(self)

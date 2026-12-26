@@ -184,7 +184,7 @@ func run():
 	var rng=RandomNumberGenerator.new()
 	rng.seed=712678
 	for choice in [[1,AI.CHIEF,2],[3,AI.CHIEF,0],[4,AI.CHIEF,1],[3,AI.SPINDLE,0],
-			[4,AI.LANCER,0],[0,AI.CHIEF,0],[0,AI.JAW,0]]:
+			[4,AI.LANCER,0],[0,AI.CHIEF,0],[0,AI.JAW,0],[3,AI.JAW,0],[1,AI.JAW,0]]:
 		charges(rng,choice[0],choice[1],choice[2])
 		await process_frame
 	projectiles()

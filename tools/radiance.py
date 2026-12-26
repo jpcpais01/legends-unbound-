@@ -13,6 +13,7 @@ import impact
 import portents
 import spines
 import summons
+import hunt
 from scenery import gem,crystal,poly,oval,line,dot,glow,ink
 from sanctum import SEA,SUN
 from botany import begin,lily,TIDE
@@ -377,5 +378,6 @@ if __name__=="__main__":
     portents.paint(sprites)
     spines.paint(sprites)
     summons.paint(sprites)
+    hunt.paint(sprites)
     impact.paint(sprites)
     pack()

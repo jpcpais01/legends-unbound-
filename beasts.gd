@@ -1,9 +1,11 @@
 extends "res://anatomy.gd"
 
+const HUNT=preload("res://hunt.gd")
+
 func pose(m,clock:float):
 	begin(m,clock)
 	match m.kind:
-		0:nightjaw()
+		0:nightjaw(m)
 		1:firecaster()
 		2:
 			match m.room:
@@ -16,14 +18,20 @@ func pose(m,clock:float):
 		4:royal_guard(m,false)
 	finish(m)
 
-func nightjaw():
+func nightjaw(m):
 	var leg=step*TAU
 	var trot=drift*sin(leg*2.-.63)
 	var bound=drift*absf(sin(leg))
-	var crouch=load_up*8.-4.*strike+11.*land-9.*entering
-	var thrust=12.*strike-8.*load_up-6.*hurt
+	var force=m.get("pounce",.0)*action
+	var arc=clampf((phase-.332)/.343,.0,1.)
+	var lift_off=4.*arc*(1.-arc)*force
+	var settle_down=pulse(phase,.618,.71,.731,.927)*force
+	m.clearance=lift_off
+	var crouch=load_up*(8.+4.*force)-4.*strike+11.*land-9.*entering-25.*lift_off+8.*settle_down
+	var thrust=HUNT.head(load_up,strike,hurt)-41.-5.*strike
 	var shoulder_z=41.+2.*breath+3.4*trot-crouch+7.*flinch_back-26.*collapse
 	var hip_z=35.+breath-2.8*trot+2.6*bound-2.7*load_up-19.*settle+7.*entering-4.*land
+	hip_z+=27.*lift_off-6.*pulse(phase,.687,.779,.796,.952)*force-6.*force*load_up
 	thrust+=5.*collapse-6.*flinch_back
 	var neck=p(25.+thrust,.0,shoulder_z+3.)
 	var hip=p(-26.+thrust*.47,.0,hip_z)
@@ -33,11 +41,12 @@ func nightjaw():
 		frame+roundi(sin(t*2.7+1)*.83))
 	sprite("hound",.0,middle,incline,Vector2(1.05+.19*absf(s),1.))
 	var bob=sin(leg-.36)*drift*2.+3.7*hurt-.92*breath+5.*flinch_back+2.7*collapse
-	var head=p(41.+thrust+5.*strike,1.2*sin(t*2.3),shoulder_z-4.1+bob-4.*strike)
+	var side_turn=(1.-pulse(phase,.0,.27,.745,.99))*1.2*sin(t*2.3)
+	var head=p(41.+thrust+5.*strike,side_turn,shoulder_z-4.1+bob-4.*strike-8.*lift_off)
 	var turn=0 if phase>=0. or drift>.4 else roundi(.65*sin(t*1.17))
 	var lift=(.14+.073*breath-.24*load_up+.19*strike-.22*hurt-.31*flinch_back+.23*settle)*c
 	var z_head=2. if s>=-.56 else -2.
-	var bite=pulse(phase,.12,.43,.48,.635)*action+.71*flinch_back
+	var bite=pulse(phase,.12,.417,.542,.627)*action+.71*flinch_back
 	var spread=sin(t*5.)*.50+4.*bite
 	if s>=-.59:
 		sprite("jaw",z_head-.04,head+p(6.,0.,-7.-spread),lift+c*(.01+.54*bite))
@@ -46,7 +55,8 @@ func nightjaw():
 	if s>=-.48:
 		glow(head+p(10.,0.,1.4),FIRE,23.,.29+.52*flare_up)
 	glow(middle+p(-1.,1.,38.),ORCHID,41.,.17+.08*sin(t*3.2))
-	raw_muzzle=head+p(19,0,-3.)
+	raw_muzzle=head+p(HUNT.FANG,0,-6.)
+	m.fang=screen(raw_muzzle)+Vector2(0,raw_muzzle.z)
 	for side in [-1,1]:
 		var stance=.5 if side>0 else .0
 		var fore=foot(step+stance,35.5,15.)
@@ -59,23 +69,29 @@ func nightjaw():
 		var start=neck+p(-4.,head_side,0.)
 		var spring=maxf(.0,sin((phase-.36)*PI/.34))*action if phase>.36 and phase<.7 else .0
 		spring=maxf(spring,entering)
-		var hand=p(25.+side*10.+strike*14.-5.*load_up+22.*collapse+6.*land,head_side*(1.25+.23*collapse),fore.y+spring*17.)+track*fore.x
+		var point=25.+side*10.+strike*14.-5.*load_up+22.*collapse+6.*land
+		var lead=pulse(phase,.38,.564,.639,.847)*force
+		var fore_z=fore.y+spring*17.+lift_off*26.
+		point+=14.*lead-9.*lift_off+4.*settle_down
+		var hand=p(point,head_side*(1.25+.23*collapse),fore_z)+track*fore.x
 		var elbow=start.lerp(hand,.51)+p(-6.-4.*spring,1.8*side,-1.)
 		line_part("shoulder",z,start,elbow,20.,color,1.21)
 		line_part("hock",z+.07,elbow,hand-p(2.,0.,-4.),20.,color)
-		planted(hand+p(4.),fore.y+spring*17.,14.)
-		sprite("paw",z+.14,hand,fore.y*-.02*c,Vector2.ONE,color)
+		planted(hand+p(4.),fore_z,14.)
+		sprite("paw",z+.14,hand,(-.02*fore.y+.45*lift_off-.18*lead)*c,Vector2.ONE,color)
 		color=Color.WHITE if rear_near else FAR
 		z=1. if rear_near and s<.67 else -3.
 		start=hip+p(1.,side*11.,.0)
-		hand=p(-27.-side*7.-7.*strike-8.*settle,side*(14.+7.*settle),rear.y+strike*4.)+track*rear.x
+		var rear_z=rear.y+strike*4.+pulse(phase,.352,.497,.524,.761)*force*26.
+		var kick=18.*lift_off-12.*settle_down
+		hand=p(-27.-side*7.-7.*strike-8.*settle-kick,side*(14.+7.*settle),rear_z)+track*rear.x
 		var bend=start.lerp(hand,.42)+p(10.,side*2.,1.5)
 		var ankle=start.lerp(hand,.76)+p(-4.,side,.0)
 		line_part("haunch",z,start,bend,18.,color)
 		line_part("hock",z+.02,bend,ankle,20.,color)
 		line_part("hock",z+.048,ankle,hand,20.,color,.74)
-		planted(hand+p(4.),rear.y+strike*4.,14.)
-		sprite("paw",z+.068,hand,-.017*c*rear.y,Vector2.ONE,color)
+		planted(hand+p(4.),rear_z,14.)
+		sprite("paw",z+.068,hand,(-.017*rear.y+.72*lift_off)*c,Vector2.ONE,color)
 
 func firecaster():
 	var gait=step*TAU
