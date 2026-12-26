@@ -26,6 +26,8 @@ var visible_scenery=[]
 var glimmers=[]
 var timbers={}
 var focus=Vector2.ZERO
+var fight=.0
+var emphasis=.0
 var lightmap: Image
 var reveal_grids={}
 var night_moths=[]
@@ -64,6 +66,8 @@ func txt(p,s,size,c,font=BODY):
 func restart():
 	super()
 	threshold.age=-1.
+	fight=.0
+	emphasis=.0
 	shoal.reset()
 	opening=float(cleared[4])
 	free_stair=float(cleared[0])
@@ -126,6 +130,11 @@ func dress():
 	for i in 182: glimmers.append(Vector3(rng.randf(),rng.randf(),rng.randf()))
 
 func breathe(dt):
+	# Ease the eye toward the action. Hold the level from one attack
+	# to the next so light sources never pump with individual hits.
+	var contest=started and active[region] and not cleared[region] and region not in [5,BELLWATER]
+	fight=move_toward(fight,1. if contest else .0,minf(dt,.086)*(1.47 if contest else .76))
+	emphasis=smoothstep(.0,1.,fight)*(.58 if soft_light else 1.)
 	shoal.tick()
 	free_stair=move_toward(free_stair,float(cleared[0]),dt*1.38)
 	free_bridge=move_toward(free_bridge,float(cleared[3] and cleared[1] and cleared[2]),dt*1.05)
@@ -175,6 +184,7 @@ func surface_light():
 	material.set_shader_parameter("strike",burst)
 	material.set_shader_parameter("strike_color",color)
 	material.set_shader_parameter("observatory",illuminated[4])
+	material.set_shader_parameter("emphasis",emphasis)
 
 
 func light_at(p:Vector2)->Color:
@@ -196,6 +206,7 @@ func backdrop(layer:Node2D):
 	var drift=((focus-Vector2(160,-600))*.074).clamp((bounds-span)*.5,(span-bounds)*.5)
 	var dawn=illuminated[4]
 	var shade=Color(.95,.90,1.).lerp(Color(1.71,1.26,1.33),dawn)
+	shade*=Color.WHITE.lerp(Color(.88,.9,.953),emphasis)
 	paper.draw_texture_rect(VOID,Rect2((focus-drift-span*.5).round(),span.ceil()),false,shade)
 	for i in 112:
 		var g=glimmers[i]
@@ -233,6 +244,7 @@ func backdrop(layer:Node2D):
 		paper.draw_texture_rect(HAZE,Rect2(corner-Vector2(321,161),Vector2(642,322)),false,Color(mist,.31*sin(u*PI)))
 
 	var exposure=Color(.953,.971,.993).lerp(Color(.761,.79,.959),vows.crown.dusk)
+	exposure*=Color.WHITE.lerp(Color(.921,.922,.982),emphasis)
 	paper.draw_texture(PAVING,-WORLD.ORIGIN,exposure)
 	crossings.draw(layer,view)
 	paper=self
@@ -422,6 +434,7 @@ func set_piece(s):
 	if s.key in rites.TOTEMS:rites.landmark(s,actors)
 	if s.lamps.is_empty():return
 	var intensity=1. if s.room>=ISLES.size() else .87+.2*illuminated[s.room]
+	intensity*=1.-.33*emphasis
 	if s.room==4:intensity*=1.-vows.crown.dusk*.61
 	for lamp in s.lamps:
 		var source=lamp[0]

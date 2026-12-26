@@ -39,6 +39,7 @@ uniform vec4 lantern;
 uniform vec4 strike;
 uniform vec3 strike_color;
 uniform float observatory;
+uniform float emphasis;
 varying flat float lookup;
 varying vec4 tint;
 
@@ -288,6 +289,12 @@ void fragment() {
 			// Leave creases dark and let polished edges pick up the sky.
 			dye += (0.15 + 0.46 * light) * smoothstep(0.025, 0.15, light) * bounce;
 			dye += (dye + vec3(0.22)) * emit * 0.105;
+			// Leave room in the brightest inks for live strikes. The
+			// permanent lamps keep their color and the deep cuts stay black.
+			float bright = smoothstep(.34,.95,light);
+			float amber = smoothstep(.08,.38, min(dye.r,dye.g)-dye.b);
+			vec3 tint_loss = vec3(.068,.063,.036) + .113*bright;
+			dye *= vec3(1.) - emphasis * (tint_loss - vec3(.094,.048,.0)*amber);
 		}
 		COLOR = vec4(dye, tint.a * step(0.002, surface.a));
 	} else if (lookup > 0.5) {
@@ -304,6 +311,8 @@ void fragment() {
 			float value = max(COLOR.r,max(COLOR.g,COLOR.b));
 			float seam_light = smoothstep(.079,.21,value)*(1.-smoothstep(.59,.91,value));
 			COLOR.rgb += vec3(.129,.247,.321)*overlap*seam_light*(.19+plane*plane);
+			// Soft silver over a raised shoulder and along the coif.
+			COLOR.rgb += vec3(.13,.21,.23)*seam_light*(.17+.28*emphasis)*(.29+plane*plane);
 		}
 	}
 }

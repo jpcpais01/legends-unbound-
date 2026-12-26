@@ -31,7 +31,7 @@ func bind(world):
 func _draw():
 	if not a:return
 	var view=Rect2(-a.position,a.bounds)
-	var soft=.72 if a.soft_light else 1.
+	var soft=(.72 if a.soft_light else 1.)*(1.-.383*a.emphasis)
 	for data in lamps:
 		if not view.intersects(data[3]):continue
 		var s=data[0]
