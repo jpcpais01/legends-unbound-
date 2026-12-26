@@ -78,8 +78,8 @@ def finish(grain=4):
     a[:,:,:3]=rgb*(a[:,:,3:]>0)
     Image.fromarray(a).save('art/decor_'+F+'.png',optimize=True)
 
-AMBER=['261522','5e2e22','8b3c18','c86421','e58b26','ffc145','ffda6d','fff197','fffbd4']
-AMETHYST=['160e28','261746','422162','5c2a94','8132b2','b449dd','e26df6','ffabff','ffeafd']
+AMBER=['201426','351d24','592729','913c19','bf641a','e5952d','ffbe44','ffe378','fff9d6']
+AMETHYST=['120f23','1d1037','2c174a','482466','6b2b98','9537bf','d765ec','ffabff','ffebff']
 def crystal(x,y,tx,ty,w,colors=AMBER,bias=0):
     # A hexagonal shaft with a chisel crown, four visible planes and a
     # handful of embedded inclusions. The axis follows the actual shaft.
@@ -101,6 +101,20 @@ def crystal(x,y,tx,ty,w,colors=AMBER,bias=0):
     for i in range(round(w*.69)):
         u,v=R.uniform(.15,.55),R.uniform(-.6,.6)
         line([p(u,v),p(u+R.uniform(.004,.06),v)],c(R.choice((3,4,5))))
+    # Twin growth lines, refracted highlights and a plane of smoky
+    # inclusions climbing up through the core. Keep alternate sides dark.
+    if w>=9:
+        poly([morph(a,e,.33),e,morph(k,e,.48),morph(a,e,.13)],c(5),None)
+        poly([morph(k,top,.61),morph(l,top,.76),morph(k,l,.24),k],c(5),None)
+        poly([m,morph(l,m,.69),morph(m,g,.74)],c(2),None)
+        poly([morph(a,e,.57),morph(b,k,.59),morph(a,e,.51)],c(3),None)
+        for t in range(int(.7*w)):
+            u=.09+R.random()*.46
+            v=R.uniform(-.47,.76)
+            end=R.uniform(.012,.065)
+            line([p(u,v),p(u+end*.265,v+.127)],c(R.choice([2,4,5])))
+            if t%2==0:dot(*p(u+end,v+.07),c(5))
+        line([morph(b,k,.41),morph(b,k,.55)],c(7))
     line([a,e,top,m,l,k,e],c(6))
     line([b,k,top],c(7))
     line([morph(f,l,.2),l,top,e],c(8))
@@ -213,53 +227,112 @@ def purple():
         x,y=R.randint(12,82),R.randint(75,84)
         gem(x,y,3,4,'5e337e')
         dot(x,y-2,'ec8eff')
-    glow(45,28,30,'bf35ff',.24)
+    glow(45,28,30,'bf35ff',.123)
     finish()
 
-def fungus(x,y,r,h,lean=0,blue=False):
-    # A ribbed cap with a glowing inner membrane and raised flecks.
-    cx=x+lean;cy=y-h
-    p=['121722','233241','244449','35716e','4f9289','74bdac','91e3cc'] if blue else ['17121b','2b1d2b','442437','59354a','805050','b57158','edaf65']
-    tube([(x,y),(x+lean*.55+5,y-h*.28),(cx-lean*.55,cy+h*.21),(cx,cy)],(max(1.9,r*.21),r*.106),p)
-    oval(cx,cy+r*.35,r*.91,p[1],r*.30,ink,2)
-    for k in range(18):
-        t=k*pi/17
-        line([(cx,cy+r*.21),(cx+r*.85*cos(t),cy+r*(.29+.26*sin(t)))],p[3],2)
-    shade1=['171d32','155260','1a9e97','29c4b8','57eaca','8effde','bcfff9'] if blue else ['27162b','552444','793656','a14052','cd625b','ee985d','ffce79']
-    def fill(scale,k,top):
+def fungus(x,y,r,h,lean=0,blue=False,top=.75,tilt=None):
+    """A drooping bell with a pleated inner veil and a scatter of luminous pores."""
+    cx=x+lean
+    cy=y-h
+    p=['101323','192138','203b49','246166','439488','85cfc2','a4eee4'] if blue else [
+        '120f1c','271827','402434','613347','984753','c07559','f5ae69']
+    shade=['0a1626','0d2837','114151','116360','0e8270','26b89d','68f9d1','bdfff5','f5fffd'] if blue else [
+        '1b1022','30142e','55203b','7b2848','9f3253','be514a','ee8352','ffcc68','fffad1']
+    angle=(R.uniform(-.135,.035) if lean<0 else R.uniform(-.03,.185)) if tilt is None else tilt
+    def move(u,v):
+        return cx+r*u,cy+r*(v+angle*u)
+    def ripple(u):
+        return cos(6.51*u)*.022+sin(11.*u+.9)*.017+.018*sin(u*15)
+    stipe=[(x,y),(x+lean*.73+5,y-h*.28),(cx-lean*.93,cy+h*.21),(cx,cy)]
+    tube(stipe,(max(1.7,r*.196),max(1.,r*.107)),p)
+    if r>=18:
+        # Peeling skin near the crown and two loose threads that catch light.
+        collar=[curve(stipe,.53+i*.06) for i in range(5)]
+        for side in (-1,1):
+            line([(u+side*r*.105,v) for u,v in collar],p[3 if side==1 else 4])
+            ax,ay=collar[1]
+            poly([(ax,ay-8),(ax+r*.19*side,ay-2),(ax+r*.17*side,ay+3),
+                  (ax+r*.071*side,ay+7)],p[3 if side==1 else 5],p[1])
+            line([(ax+r*.14*side,ay+2),(ax+r*.095*side,ay+4)],p[5])
+        for i in range(5):
+            ax,ay=curve(stipe,R.uniform(.12,.48))
+            dot(ax+R.randint(-3,2),ay,R.choice(p[2:5]))
+        for side in (-1,1):
+            tube([(x,y-9),(x+side*r*.11,y-1),(x+side*r*.41,y+1),(x+side*r*.43,y+4)],
+                 (r*.071,.49),p)
+    # The visible underside is wider on one side, receding towards the stalk.
+    def belly(a,b=1.):
+        return move(.975*b*cos(a),.105+.32*b*sin(a)+ripple(cos(a))*.74)
+    pts=[belly(i*tau/44) for i in range(44)]
+    poly(pts,p[1],ink,2 if r>15 else 1)
+    n=max(8,int(r*.68))
+    for j in range(n):
+        a,b=j*pi/n,(j+.51)*pi/n
+        q=.12+R.uniform(-.06,.08)
+        poly([belly(a,q),belly(a,.95),belly(b,.93),belly(b,q)],R.choice(p[2:5]),None)
+    if r>=16:
+        line([belly(j*pi/37,.91) for j in range(38)],shade[2],2)
+        line([belly(j*pi/37,.99) for j in range(38)],ink,2)
+    def hem(u):
+        return .101+.151*sqrt(max(0,1.-u*u))+ripple(u)
+    def dome(u):
+        return .107-(.106+top)*max(0.,1.-u*u)**.627 + .017*sin(7.*u+1.15)
+    # Irregular colour planes formed by successive inward sweeps. Preserve
+    # a mulberry rim around the lightest surfaces, including in bloom.
+    def coat(k, bias, left, right, upper, lower):
         pts=[]
-        for i in range(32):
-            a=pi+pi*i/31
-            pts.append((cx+cos(a)*r*scale,cy+r*(.22+.88*sin(a)+top)))
-        for i in range(20):
-            a=pi*i/19
-            pts.append((cx+r*cos(a)*scale,cy+r*(.22+.2*sin(a)+.045*sin(a*5)+top)))
-        poly(pts,shade1[k],ink if not k else None,2)
-    fill(1,0,0.)
-    for j in range(1,7):
-        a=j/7
-        pts=[]
-        for i in range(32):
-            t=pi+pi*i/31
-            pts.append((cx+r*(cos(t)*(1-a*.57)-.18*a),cy+r*(.22-a*.44+(.88-a*.51)*sin(t))))
-        for i in range(20):
-            t=pi*i/19
-            pts.append((cx+r*(cos(t)*(1-a*.57)-.18*a),cy+r*(.22-a*.44+(.2-a*.14)*sin(t)+.046*sin(t*5))))
-        poly(pts,shade1[j],None)
-    for j in range(3):
-        m=[4,6,7][j] if blue else [5,6,8][j]
-        for k in range(m):
-            u=(k+.5+R.uniform(-.21,.21))/m*1.83-.915
-            v=R.uniform(-.062,.062)+[-.46,-.20,.085][j]+.15*cos(1.8*u)*(j*.5)
-            px,py=cx+r*u*[.62,.84,.93][j],cy+r*v
-            sz=max(1,r*R.uniform(.046,.089)*(1.-abs(u)*.5))
-            oval(px,py,sz*1.55,'30d7c6' if blue else 'ffa64d',sz*1.55)
-            oval(px,py,sz,'b6fffa' if blue else 'fff396',sz*1.2)
-            oval(px,py-1,sz*.65,'fffde9',sz*.69)
-    for j in range(22):
-        dx=R.uniform(-.73,.73)
-        dot(cx+dx*r,cy+R.uniform(-.32,.2)*r,'87ffff' if blue else 'ffb757')
-    glow(cx-r*.13,cy-r*.15,r*.83,'00a382' if blue else 'ff9d42',.35,r*.47)
+        for i in range(47):
+            a=left+(right-left)*i/46
+            delta=ripple(a+k)*.68
+            yy=dome(a)*(1.-upper)+hem(a)*upper
+            pts.append(move(a,yy+delta+bias))
+        for i in range(46,-1,-1):
+            a=left+(right-left)*i/46
+            yy=dome(a)*lower+hem(a)*(1.-lower)
+            pts.append(move(a,yy+.67*ripple(a+k)+bias))
+        poly(pts,shade[k],ink if k==1 else None,2 if r>16 else 1)
+    coat(1,0.,-1.,1.,0.,0.)
+    coat(2,0.,-.977,.965,.024,.044)
+    coat(3,0.,-.969,.833,.047,.138)
+    coat(4,0.,-.927,.596,.07,.309)
+    coat(5,0.,-.812,.286,.083,.599)
+    if r>=13:
+        for i in range(int(r*1.72)):
+            a=R.uniform(-.92,.94)
+            q=R.uniform(.02,.94)
+            b=dome(a)*q+hem(a)*(1.-q)
+            gain=2+int(2.42*q+.45-.89*a)
+            dot(*move(a,b),shade[max(1,min(5,gain+R.randint(-1,1)))])
+        # A thin cool skylight, broken before the deep side.
+        line([move(a,dome(a)+.021) for a in np.linspace(-.90,-.196,22)],'81d7cb' if blue else 'eb9267')
+        line([move(a,dome(a)+.043) for a in np.linspace(-.79,-.56,13)],shade[7])
+        line([move(a,hem(a)-.041) for a in np.linspace(-.92,.94,34)],shade[4],2)
+        for side in (-1,1):
+            line([move(a,hem(a)-.047) for a in np.linspace(side*.22,side*.77,13)],shade[5])
+    # Each row follows the curvature of the cap. A few dark pore rings keep
+    # a broad, luminous top from reading as a featureless flat yellow patch.
+    rows=[(3,.72,.54),(5,.464,.83),(7,.214,.945)] if r>21 else [(3,.63,.77),(5,.26,.88)]
+    for j,(count,level,spread) in enumerate(rows):
+        for k in range(count):
+            u=((k+.5+R.uniform(-.17,.17))*2/count-1.)*spread
+            v=level+R.uniform(-.048,.053)
+            px,py=move(u,hem(u)*(1.-v)+dome(u)*v)
+            size=max(1.,r*R.uniform(.043,.079)*(1.-abs(u)*.37))
+            w=max(.95,size*(1.-.54*abs(u)))
+            height=max(.98,size*(.81+.42*(1.-v)))
+            if r>18:
+                oval(px,py,w*1.82,shade[3],height*1.79)
+                oval(px,py-.2,w*1.45,shade[5],height*1.43)
+            oval(px,py,w*1.16,shade[6],height*1.22)
+            oval(px,py,w,shade[7],height)
+            oval(px,py-height*.14,w*.57,shade[8],height*.63)
+    if r>=24:
+        for j in range(18):
+            u=R.uniform(-.89,.9)
+            shift=R.uniform(.061,.19)
+            dot(*move(u,hem(u)-shift),R.choice(shade[4:7]))
+    glow(cx-r*.13,cy-r*.15,r*.63,'00ba91' if blue else 'ff8031',.114,r*.34)
+
 
 def mushrooms():
     start(130,165,'shroom')
@@ -275,13 +348,13 @@ def mushrooms():
         oval(x,y,r,'592744',r+2,ink)
         oval(x-2,y-2,r*.46,'ad3b64')
         oval(x-3,y-3,1,'fed784')
-    glow(66,72,48,'f59053',.26)
+    glow(66,72,48,'f59053',.082)
     finish()
     start(65,55,'mint')
     for i in range(9):oval(R.uniform(9,53),R.uniform(42,49),R.randint(5,9),'153634',3,ink)
     for x,y,r,h,l in [(35,47,14,34,-8),(49,47,9,23,4),(12,47,9,17,0),(27,50,5,10,1),(40,49,6,13,-2)]:
         fungus(x,y,r,h,l,True)
-    glow(28,25,31,'2cdccc',.32)
+    glow(28,25,31,'2cdccc',.24)
     finish(3)
 
 def pillar():
@@ -421,6 +494,56 @@ def pipe(points,r,palette=COPPER):
         def p(u,v):return x+r*(u*cos(a)-v*sin(a)),y+r*(u*sin(a)+v*cos(a))
         stone([p(-.44,-1.23),p(.44,-1.23),p(.44,1.23),p(-.44,1.23)],palette[3],w=1)
         line([p(-.17,-1.),p(-.17,.82)],palette[5])
+def wheel(x,y,r,slant=-.17,ratio=.84,warm=True):
+    """Gem-lined bearing and the deep seat for the moving ratchet."""
+    def p(i,v):
+        c=cos(i)
+        return x+r*ratio*v*c,y+r*v*(sin(i)+slant*c)
+    def hoop(size,color,stroke=1):
+        line([p(i*pi/40,size) for i in range(81)],color,stroke)
+    poly([p(i*pi/38,1.) for i in range(76)],'14131c',ink,2)
+    for k,c in [(1.,'211620'),(.97,'785039'),(.932,'d4aa63'),(.904,'49342e'),
+                (.733,'6e4436'),(.69,'8c6b46'),(.66,'221722')]:
+        hoop(k,c)
+    for i in range(20):
+        a=tau*i/20
+        line([p(a,.81),p(a,.923)],'341b20',2)
+        line([p(a+.05,.824),p(a+.05,.88)],'db9650' if warm else '4d806a')
+        if i%5==0:
+            poly([p(a,.67),p(a+.118,.814),p(a,1.),p(a-.12,.814)],'ddb664',ink)
+            dot(*p(a,.851),'fff1ac')
+    for k,c in [(.53,'1c171f'),(.474,'52352d'),(.391,'a2754b'),(.29,'382629'),
+                (.23,'e07824' if warm else '197059'),(.15,'ffc05a' if warm else '4de7b4')]:
+        poly([p(i*pi/25,k) for i in range(50)],c,None)
+    dot(x-1,y-2,'fffde1')
+    glow(x,y,r*.54,'e88321' if warm else '1ceec0',.26)
+
+
+def links(a,b,sag,n):
+    def p(u):
+        x,y=morph(a,b,u)
+        return x,y+sin(pi*u)*sag
+    line([p(i/n) for i in range(n+1)],'0b0c16',4)
+    for i in range(n+1):
+        x,y=p(i/n)
+        oval(x,y,2.4 if i%2 else 1.75,'9a6f41',1.8 if i%2 else 2.7,'211921')
+        oval(x,y,.75,ink)
+        dot(x-1,y-1,'f2d189' if i%3==0 else 'be975c')
+
+
+def runner(x,y,r,scale=1.):
+    """Lattice over the intake and three vanes over a central glass eye."""
+    disc(x,y,r,-.16,.83)
+    for i in range(-2,3):
+        at=y+i*r*.133
+        length=r*.36*cos(.37*i)
+        line([(x-length,at+length*.16),(x+length,at-length*.16)],'1b1522',3)
+        line([(x-length,at+length*.16-1),(x+length,at-length*.16-1)],'bd6430')
+    oval(x,y,2.7,'e5ab4d',3.3,ink)
+    dot(x-1,y-2,'ffee9f')
+
+
+
 def reactor():
     start(315,355,'reactor')
     # Plinth, rear stone casing and patinated coolant pipes.
@@ -505,8 +628,55 @@ def reactor():
         tube([(x,258),(122,300),(52,291),(36,346),(8+14*j,333)],(4.5,1.))
     for x,y in [(61,291),(38,311),(58,311),(168,315),(198,303),(248,278),(208,209)]:
         ivy(x,y,15)
-    glow(152,92,96,'ff9233',.11)
-    glow(119,205,64,'ffd047',.1)
+    # Bronze louvres on the flanks, cool verdigris spalling away to
+    # reveal small, irregular traces of the metal below.
+    runner(250,223,37)
+    runner(69,216,32)
+    for j in range(120):
+        a=R.random()*tau
+        x,y=band(a,R.uniform(45.,63.))
+        c=R.choice(['26463b','426453','76553a','986441','39382d','6b5630'])
+        line([(x,y),(x+R.uniform(-2,3),y+R.uniform(-2,2))],c)
+    for i in range(9):
+        x,y=band(i*tau/9,56)
+        oval(x,y,3,'321e23',3,ink)
+        dot(x,y,'906843')
+        line([(x-2,y-2),(x,y-2)],'eecc8f')
+    wheel(118,222,39)
+    links((32,244),(55,211),8,9)
+    links((215,232),(250,252),10,10)
+    for x,y in [(38,310),(141,343),(229,309)]:
+        for i in range(3):
+            u=x-6-6*i
+            v=y-4-i*2.39
+            line([(u,v-24),(u,v)],'10181e',4)
+            line([(u-2,v-24),(u-2,v)],'49473f')
+            line([(u,v-20),(u,v-4)],'263b37')
+        # A bolted tier of brass surrounds the feed shafts.
+        for j in range(2):
+            h=y-4-j*6
+            line([(x-21,h-9),(x,h),(x+23,h-9)],'1a1420',4)
+            line([(x-21,h-10),(x,h-1),(x+23,h-10)],'756349',2)
+            line([(x-15,h-8),(x-4,h-4)],'b2935a',1)
+        stone([(x-10,y-58),(x,y-62),(x+11,y-58),(x,y-53)],'635239',w=1)
+        gem(x,y-58,4,3,'245d4d',ink)
+        dot(x,y-59,'b3e8b6')
+    # The body has been here long enough for the roots to pull at the
+    # torsion bands. One taproot runs through the broken lower casing.
+    for path,width in [
+        ([(34,239),(54,255),(3,258),(24,291),(6,306)],5.4),
+        ([(214,197),(241,196),(195,268),(238,249),(198,309),(225,315)],5.6),
+        ([(243,240),(231,287),(285,259),(268,320),(303,332)],6.7),
+        ([(98,266),(70,255),(139,330),(77,317),(72,349)],5.1),
+        ([(257,253),(263,266),(240,263),(277,313),(244,310)],3.8)]:
+        tube(path,(width,.74))
+        for t in (.2,.43,.57,.72):
+            x,y=curve(path,t)
+            ivy(x,y,R.randint(9,18))
+            if R.random()>.61:sprout(x,y,R.uniform(.57,.74))
+
+    glow(152,92,96,'ff9233',.054)
+    glow(119,205,64,'ffd047',.063)
     glow(243,280,36,'00fff2',.11)
     finish()
 
@@ -566,15 +736,15 @@ def accents():
         crystal(x,y,tx,ty,w,AMBER,0)
     for x,y in [(15,77),(64,81),(47,94)]:
         ivy(x,y,10)
-    glow(46,45,38,'ff9644',.16)
+    glow(46,45,38,'ff9644',.08)
     finish()
     start(87,110,'cap')
     fungus(38,99,19,48,-17)
-    fungus(44,100,30,75,10)
+    fungus(44,100,30,75,10,top=.64,tilt=.136)
     fungus(20,103,10,18,-1)
     for x,y in [(9,97),(23,93),(55,91),(37,95)]:
         ivy(x,y,11)
-    glow(50,34,32,'ff7e33',.17)
+    glow(50,34,32,'ff7e33',.08)
     finish()
     start(72,134,'lamp')
     for i in range(3):

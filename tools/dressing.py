@@ -13,6 +13,7 @@ ART=ROOT/'art'
 # Width and depth of the solid foot in screen pixels. Offset from bitmap bottom
 # accounts for the grass, steps or loose roots reaching past the actual base.
 BASES={
+    'kiln':(113,52,48),'spill':(30,14,15),'kopje':(21,14,14),
     'perch':(68,31,34),'perch_sun':(68,31,34),'perch_tide':(68,31,34),
     'reactor':(118,53,49),'moon':(90,36,39),'pillar':(39,20,19),
     'choir':(143,56,60),'chapel':(93,39,48),'orrery':(132,34,56),
@@ -22,6 +23,12 @@ BASES={
 # Emissive features measured from the front of the sprite. Some are animated
 # independently in landscape.gd. Radius, strength and tint describe the spill.
 LIGHTS={
+    'kiln':[(-18,-92,'ff5e1b',162,.83),(12,-308,'ff6d25',107,.62),(78,-276,'fa6b23',85,.59)],
+    'spill':[(-24,-151,'ff8f5a',141,.74),(41,-112,'ff9451',103,.59)],
+    'kopje':[(-9,-87,'ff8b55',124,.76)],'carpet':[(-5,-33,'ffa25d',83,.58)],
+    'bud':[(0,-64,'c64dff',107,.72)],'geode':[(1,-54,'b45cff',109,.69)],
+    'flint':[(0,-51,'ff9718',107,.72)],'spinel':[(7,-61,'ffb226',117,.74)],
+    'fan':[(0,-41,'1deddd',103,.74)],'bells':[(0,-54,'1efede',108,.73)],
     'perch':[(0,-102,'b24aff',152,.78)],
     'perch_sun':[(0,-102,'ff9235',152,.78)],
     'perch_tide':[(0,-102,'39ffd5',152,.78)],
@@ -50,34 +57,34 @@ LIGHTS={
 # silhouettes so all entrances keep a sightline through the center of the court.
 SETS=[
     [
-      (406,-16,'reactor',1.04),(577,38,'lamp',.84),
-      (-467,-29,'shroom',1.21),(-382,-57,'cap',.89,1),(-469,36,'mint',1.14),
+      (396,0,'reactor',1.02),(577,38,'lamp',.84),
+      (-467,-29,'shroom',1.21),(-378,-58,'carpet',.91,1),(-469,43,'bells',.79),
       (-373,44,'bracken',.78),(-441,-1,'fern',.78),
-      (-148,-189,'pillar',1.18),(-87,-198,'foxglove',.82),(-36,-237,'purple',.88),
-      (27,-286,'mint',1.01),(112,-204,'candle',.75),(66,-226,'cap',.82),
-      (-105,209,'mint',.91),(-196,161,'purple',.79),(23,256,'pillar',.67,1),
-      (117,203,'cap',.76),(209,171,'fern',.74),(349,94,'bracken',.78),(405,74,'waterlily',.84),
-      (504,62,'cap',.64),(257,-113,'bracken',.74),
+      (-148,-189,'pillar',1.18),(-87,-198,'foxglove',.82),(-36,-237,'geode',.88),
+      (27,-286,'fan',.97),(112,-204,'candle',.75),(66,-226,'cap',.82),
+      (-105,209,'mint',.91),(-196,161,'bud',.79),(23,256,'pillar',.67,1),
+      (113,202,'kopje',.73),(209,171,'fern',.74),(349,94,'bracken',.78),(405,74,'waterlily',.84),
+      (504,69,'carpet',.76),(257,-113,'bracken',.74),
     ],[
-      (30,-188,'moon',1.09),(-157,-117,'purple',1.13),(-141,-127,'fern',.89),
+      (30,-188,'moon',1.09),(-157,-117,'bud',1.07),(-141,-127,'fern',.89),
       (158,-150,'foxglove',1.1),(202,-132,'bracken',.95),
       (-432,36,'wisteria',.95),(-359,64,'foxglove',1.08),(-425,76,'purple',.72),
-      (-514,46,'mint',.8),(-483,82,'fern',.92),(-330,27,'lamp',.74),
-      (464,15,'pillar',1.24),(396,41,'bracken',.99),(435,-37,'purple',1.08),
-      (386,74,'foxglove',.71),(-126,195,'rose',.92),(-51,233,'purple',1.12),
+      (-514,46,'bells',.8),(-483,82,'fern',.92),(-330,27,'lamp',.74),
+      (464,15,'pillar',1.24),(396,41,'bracken',.99),(448,-35,'geode',.96),
+      (386,74,'foxglove',.71),(-126,195,'rose',.92),(-51,233,'geode',.96,1),
       (24,213,'fern',1.),(122,201,'waterlily',.81),(-262,95,'rose',.72),
     ],[
-      (-15,-182,'choir',1.01),(-203,-153,'amber',1.01),(191,-141,'brazier',.89),
+      (-15,-182,'choir',1.01),(-203,-153,'spinel',.94),(191,-141,'brazier',.89),
       (11,-115,'candle',.84),(233,-122,'candle',.85),(-123,-154,'rose',.95),
-      (-502,1,'pillar',1.24),(-382,23,'brazier',.96),(-443,-12,'amber',1.2),
+      (-502,1,'pillar',1.24),(-382,23,'brazier',.96),(-443,-12,'flint',1.03),
       (-456,55,'candle',1.04),(-354,73,'rose',.88),
-      (490,-37,'reactor',.78,1),(504,7,'amber',.88),(359,-69,'candle',.99),
-      (396,8,'rose',.81),(-129,181,'candle',1.11),(-49,242,'amber',.93),
+      (483,-11,'kiln',.84),(522,13,'amber',.81),(359,-69,'candle',.99),
+      (396,8,'rose',.81),(-129,181,'candle',1.11),(-49,242,'spinel',.91,1),
       (115,193,'brazier',.78),(30,261,'bracken',.73),(-67,208,'rose',.74),
     ],[
       (-4,-222,'orrery',1.14),(-167,-175,'lamp',.87),(164,-201,'waterlily',.94),
-      (-40,-194,'mint',1.),(-543,14,'pillar',1.41),(-457,-22,'lamp',1.11),
-      (-535,84,'waterlily',.72),(-449,42,'fern',1.),(-369,42,'mint',.93),
+      (-40,-194,'fan',.97),(-543,14,'pillar',1.41),(-457,-22,'lamp',1.11),
+      (-535,84,'waterlily',.72),(-449,42,'fern',1.),(-369,42,'bells',.92),
       (514,-18,'pillar',1.35,1),(402,44,'lamp',1.04),(367,94,'waterlily',1.02),
       (528,41,'mint',.86),(-102,254,'lamp',.86),(109,252,'lamp',.86),
       (0,296,'waterlily',.96),(19,306,'fern',.76),
@@ -89,19 +96,19 @@ SETS=[
       (-631,43,'rose',1.17),(611,54,'rose',1.2),(-547,91,'standard',1.05,1),
       (546,109,'standard',1.06),(-392,122,'brazier',.94),(421,110,'brazier',.95),
       (-143,298,'lamp',1.01),(143,300,'lamp',.97),(0,362,'rose',.84),
-      (-373,-127,'rose',1.13),(378,-133,'rose',1.1),(-412,157,'purple',.71),(387,165,'purple',.74),
+      (-373,-127,'rose',1.13),(378,-133,'rose',1.1),(-412,157,'bud',.71),(387,165,'geode',.74),
     ],[
-      (-149,-94,'sanctuary',.93),(61,-147,'shroom',.96),(157,-123,'cap',.82),
-      (-51,-141,'waterlily',1.03),(-192,-34,'fern',.88),(-308,42,'shroom',.81),
-      (-340,29,'purple',.74),(-240,83,'mint',.97),(-172,101,'waterlily',.81),
-      (367,-4,'shroom',1.06,1),(317,32,'waterlily',1.),(231,49,'fern',.92),
-      (-64,158,'mint',1.),(5,206,'cap',1.05),(79,161,'rose',.84),(138,131,'bracken',.88),
+      (-149,-94,'sanctuary',.93),(61,-147,'spill',.96),(157,-123,'carpet',.77),
+      (-51,-141,'waterlily',1.03),(-192,-34,'fern',.88),(-308,42,'kopje',.79),
+      (-340,29,'bud',.74),(-240,83,'bells',.79),(-172,101,'waterlily',.81),
+      (359,4,'spill',1.06,1),(317,32,'waterlily',1.),(231,49,'fern',.92),
+      (-64,158,'fan',.91),(5,206,'cap',1.05),(79,161,'rose',.84),(138,131,'bracken',.88),
     ],
-    [(0,-30,'perch',.92),(-149,-7,'purple',.79),(-115,-47,'lamp',.71),(107,-49,'foxglove',.76),
+    [(0,-30,'perch',.92),(-149,-7,'geode',.79),(-115,-47,'lamp',.71),(107,-49,'foxglove',.76),
      (-86,56,'fern',.84),(45,64,'rose',.72)],
-    [(51,-22,'perch_sun',.92),(-44,68,'candle',.85),(164,4,'amber',.75),(115,39,'brazier',.57),
+    [(51,-22,'perch_sun',.92),(-44,68,'candle',.85),(164,4,'flint',.78),(115,39,'brazier',.57),
      (-18,-87,'rose',.82),(113,-33,'bracken',.66)],
-    [(53,-18,'perch_tide',.92),(-103,34,'mint',.7),(144,22,'cap',.82),(124,39,'waterlily',.68),
+    [(53,-18,'perch_tide',.92),(-103,34,'mint',.7),(144,22,'carpet',.96),(124,39,'waterlily',.68),
      (-16,-83,'fern',.82),(27,75,'bracken',.68)],
 ]
 
@@ -122,21 +129,23 @@ def layout():
             sign=1 if not flip else -1
             X,Y=x+dx,y+dy
             prop(i,X,Y,name,scale,flip)
-            if name in ('reactor','shroom','pillar'):
+            if name in ('reactor','shroom','spill','pillar'):
                 prop(i,X-11*sign*scale,Y+13*scale,'roots',scale*.63,flip)
             if name=='reactor':
                 prop(i,X+86*sign*scale,Y+8*scale,'mint',scale*.92,flip)
                 prop(i,X-87*sign*scale,Y-13*scale,'bracken' if i==0 else 'candle',scale*.68,flip)
-            if name=='shroom':
+            if name in ('shroom','spill'):
                 prop(i,X+47*sign*scale,Y+9*scale,'purple' if i==0 else 'waterlily',scale*.65,flip)
                 prop(i,X-36*sign*scale,Y+23*scale,'mint',scale*.65,flip)
     for i,(l,t,r,b) in enumerate(BRIDGES):
         normal=(r-l)<(b-t)
-        delta=min(r-l,b-t)/2-12
+        delta=min(r-l,b-t)/2-(38 if i in (1,4) else 25)
         for sign in (-1,1):
             x,y=project((l+r)*.5+delta*sign*normal,(t+b)*.5+delta*sign*(1-normal))
             if i>=6 and sign==1:continue
             name=['purple','lamp','mint','amber','lamp','cap','foxglove','candle','waterlily'][i]
+            if sign<0:
+                name=['bud','fan','bells','spinel','lamp','carpet','foxglove','candle','waterlily'][i]
             prop(9+i,x,y,name,.74 if i!=4 else .97,sign==1)
     return out
 

@@ -154,7 +154,8 @@ func pickup_view(item):
 		for pos in visible_scenery:
 			if absf(pos.x-q.x)<87. and q.y>pos.y-139. and q.y<pos.y+24.:
 				name_visibility*=smoothstep(52.,87.,absf(pos.x-q.x))
-		if name_visibility<.23:return
+		if name_visibility<.25:return
+		name_visibility=smoothstep(.13,.74,name_visibility)
 		for j in plates.size():
 			var overlap=false
 			for r in plates:
@@ -188,7 +189,7 @@ func pickup_pass(view:Rect2):
 
 func name_plate(at:Vector2,label:String,hue:Color,opacity:float):
 	var half=BODY.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x*.5+8.
-	var color=hue.lightened(.11)
+	var color=hue.lightened(.38)
 	var plinth=Color(INK,opacity*.92)
 	var light=Color(hue,opacity*.78)
 	draw_set_transform(at.round())

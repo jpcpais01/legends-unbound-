@@ -6,6 +6,28 @@ func _initialize():
 		return
 	run.call_deferred()
 
+func placements(a):
+	var deck=[]
+	for isle in a.ISLES+a.WORLD.NESTS:
+		deck.append(Rect2(Vector2(isle.x,isle.y)-Vector2.ONE*isle.z,Vector2.ONE*2.*isle.z))
+	deck.append_array(a.ROADS)
+	deck.append_array(a.WORLD.TERRACES)
+	var data=JSON.parse_string(FileAccess.get_file_as_string("res://art/scenery.json"))
+	for prop in a.scenery:
+		var shape=data.base.get(prop.key,[23,9,7])
+		if prop.key=="crown":shape=[180,25,55]
+		for i in 64:
+			var v=Vector2.from_angle(i*TAU/64.)
+			var world=prop.p+Vector2(v.x*shape[0],v.y*shape[1]-shape[2])*prop.s
+			var foot=a.grid(world)
+			var solid=false
+			for r in deck:
+				if r.grow(.2).has_point(foot):
+					solid=true
+					break
+			assert(solid,"Undersupported "+prop.key+" at "+str(world))
+	print("Checked 64 points around each of ",a.scenery.size()," scenery footprints.")
+
 func run():
 	var a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -74,6 +96,7 @@ func run():
 			var p=nodes[link[0]].lerp(nodes[link[1]],i/120.)
 			assert(a.snap_floor(p).distance_to(p)<.1)
 			assert(a.clear_bases(p).distance_to(p)<.1)
+	placements(a)
 	var gates=0
 	for prop in a.scenery:
 		if prop.key=="crown":

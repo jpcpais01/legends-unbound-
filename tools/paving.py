@@ -134,11 +134,47 @@ def slab(d,u,v,r,b,turn):
     face=[at(*p) for p in fac]
     tint=rng.choice([(94,90,98),(93,91,92),(86,86,94),(90,89,95),(99,95,93),(94,90,87)])
     c=rgb(tint,R(-7,6))
-    poly(d,face,rgb(c,-27))
+    # Broken natural planes under the pale top face. The exposed lip is
+    # a shade colder than the surface, even on a torchlit court.
+    poly(d,face,rgb(c,-38))
     poly(d,[(x,y-1) for x,y in face],c)
+    center=at((u+r)*.5,(v+b)*.5,1)
+    salt=(int(u)*5033+int(v)*2377+int(b)*313)&0xffff
+    def facet(side,offset,a,b,t):
+        k=face[side]
+        ll=face[(side+1)%8]
+        point=mix(k,ll,t)
+        ps=[add(k,0,-1),add(ll,0,-1),add(mix(ll,center,b),0,-1),
+            add(mix(point,center,.35*(a+b)),0,-1),add(mix(k,center,a),0,-1)]
+        poly(d,ps,rgb(c,offset))
+    facet(0,5 if not turn else 3,.27,.39,.52)
+    facet(2,-4 if turn else -3,.18,.27,.3)
+    facet(4,-8,.29,.21,.63)
+    if salt%5<=2:facet(6,5,.28,.3,.43)
+    # A missing flake along the outer joint, with a much smaller inner
+    # hairline. Keep a rest between groups of strongly marked stones.
+    if salt%5==1 or (salt&7)==7:
+        side=4 if salt&16 else 2
+        k,t=face[side],face[(side+1)%8]
+        mid=mix(k,t,.31+((salt>>4)&63)*.006)
+        a0=mix(mid,k,.31)
+        b0=mix(mid,t,.13)
+        m1=mix(mid,center,.29)
+        m2=mix(mix(mid,t,.14),center,.13)
+        poly(d,[a0,m1,m2,b0],rgb(c,-27))
+        line(d,[a0,m1,m2],rgb(c,-41))
+        line(d,[add(m1,1,-1),add(m2,1,-1)],rgb(c,12))
+        chip(d,*mix(mid,center,.14),rgb(c,-17))
+    if (salt>>3)%4==2:
+        mid=mix(face[6],center,.26)
+        line(d,[add(mid,-1,0),add(mid,3,-2)],rgb(c,-15))
+        line(d,[add(mid,-2,1),add(mid,1,1)],rgb(c,11))
+        for j in range(3):
+            a0=mix(center,face[(salt+j)%8],.85-j*.21)
+            line(d,[a0,add(a0,3,-1)],rgb(c,-9+j*9))
     pts=[(x,y-1) for x,y in face]
-    line(d,[pts[7],pts[0],pts[1]],rgb(c,18 if not turn else 6))
-    line(d,[pts[5],pts[6],pts[7]],rgb(c,6 if not turn else 18))
+    line(d,[pts[7],pts[0],pts[1]],rgb(c,22 if not turn else 5))
+    line(d,[pts[5],pts[6],pts[7]],rgb(c,8 if not turn else 21))
     if R(0,3):
         q=R(2,max(2,int(r-u)-6))
         line(d,[at(u+q,v,1),at(min(r-1,u+q+R(2,7)),v,1)],rgb(c,R(10,24)))
@@ -300,6 +336,48 @@ def ornaments(d):
         poly(d,[curve(a-.14,196),curve(a,157),curve(a+.14,196),curve(a,220)],brass)
         poly(d,[curve(a-.085,196),curve(a,169),curve(a+.085,196),curve(a,212)],enamel)
         chip(d,*curve(a,194),jade,5)
+    # The broken inlay of the west approach. In the fragment that has
+    # survived the roots, the same flying star found on the brass seal.
+    def compass(cx,cy,r):
+        def at(u,v):return pt(cx+u*r,cy+v*.5*r)
+        def path(rows,c,w=1):
+            line(d,[at(*p) for p in rows],c,w)
+        def tile(rows,c):
+            poly(d,[at(*p) for p in rows],c)
+        night=(39,42,59)
+        coals=(64,61,64)
+        pearl=(154,145,116)
+        for q,u,v in [(1.26,.3,1.9),(1.26,2.4,5.9),(1.18,.0,1.85),(1.18,2.14,6.17),
+                      (.88,3.8,7.23),(.88,1.32,3.51)]:
+            for n,c,w in [(0,night,5),(.02,brass,1),(-.02,bronze,1)]:
+                path([((q+n)*cos(u+(v-u)*t/93),(q+n)*sin(u+(v-u)*t/93)) for t in range(94)],c,w)
+        for j in range(36):
+            if j in [5,11,12,22,32,34]:continue
+            u=j*pi/18
+            path([(cos(u)*a,sin(u)*a) for a in [.94 if j%3 else .89,1.063 if j%3 else 1.15]],bronze,2)
+        for side in (-1,1):
+            a=[(0,1.21),(.13*side,.5),(.65*side,.145),(1.09*side,-.51),(.46*side,-.21),(.0,.18)]
+            tile(a,night)
+            path(a,brass,2)
+            tile([(0,.41),(.49*side,.04),(.89*side,-.325),(.43*side,-.117)],bronze)
+            path([(.064*side,.305),(.52*side,-.015),(.906*side,-.31)],pearl,2)
+        tile([(-.205,-.465),(0,-1.34),(.21,-.47),(0,.22)],night)
+        path([(-.205,-.465),(0,-1.34),(.21,-.47),(0,.22),(-.205,-.465)],brass,2)
+        tile([(-.126,-.47),(0,-1.11),(.112,-.47),(0,-.091)],jade)
+        path([(0,-1.13),(-.104,-.46),(0,-.1)],quartz,2)
+        tile([(0,.64),(-.21,.136),(0,-.247),(.21,.127)],brass)
+        tile([(0,.485),(-.127,.116),(0,-.153),(.14,.126)],coals)
+    compass(*iso(-107,134),74)
+    # Jewel mounts at the two broken ends lead into the clockworks.
+    for sign in (-1,1):
+        def pos(q,w):
+            return iso(q+w*sign,-q+w*sign+26)
+        for v1,tint,w in [(64,dark,5),(65,bronze,1),(70,brass,1)]:
+            line(d,[pos(u,v1) for u in (-69,-36)],tint,w)
+            line(d,[pos(u,v1) for u in (115,193)],tint,w)
+        for n in [-69,115,148,183]:
+            for scale,c in [(10,dark),(8,brass),(6,enamel),(3,quartz)]:
+                poly(d,[pos(n+t*scale,67+v*scale) for t,v in [(-1,0),(0,1.3),(1,0),(0,-1.3)]],c)
     # Distinct signs point across the longer periods of empty stone between arenas.
     for i,area in enumerate(BRIDGES):
         a,b,r,s=area
@@ -444,16 +522,16 @@ def deck():
         edge=np.clip((255-distance[a].astype('f'))/106.,0,1)
         grain=small[a]*.64+fine[a]*.36
         veins=(cover[a]-.5)*.49+(mid[a]-.5)*.25+(grain-.5)*.4
-        shade=(broad[a]-.5)*21+(mid[a]-.5)*12+(np.floor(grain*5)-2)*3
+        shade=(broad[a]-.5)*25+(mid[a]-.5)*11+(np.floor(grain*5)-2)*3.1
         shade+=np.maximum(0,(mid[a]-.72))*14
-        density=veins+edge*.28+joints*.067
+        density=veins+edge*.31+joints*.105
         luma=(shade+veins*19+fine[a]*5)-edge*6
         under=data+(shade-edge*14)[:,:,None]
         # Midnight blue to one side of the stones, rose and honey in the light.
         under+=np.array([-18,-19,-10],dtype='f')
         under+=(cover[a]-.5)[:,:,None]*np.array([17,11,-9],dtype='f')
         mossy=np.zeros_like(under)+np.array([39,56,35],np.float32)
-        floor_palettes=[(6,6,0), (1,-5,18),(22,7,-4),(-6,7,9),(-19,-20,-7),(-5,12,-2)]
+        floor_palettes=[(5,4,-1), (2,-6,16),(19,5,-4),(-8,6,9),(-19,-21,-8),(-7,12,-4)]
         plants=[(7,5,-4),(2,-14,20),(26,-5,-9),(-9,2,9),(20,-24,8),(-7,7,-4)]
         for i,(u,v,r) in enumerate(COURTS):
             dx=X-u+v
@@ -462,7 +540,13 @@ def deck():
             q=np.minimum(1,np.maximum(0,(3.27-dd/r)*.88))
             under+=q[:,:,None]*np.array(floor_palettes[i],dtype='f')
             mossy+=q[:,:,None]*np.array(plants[i],'f')
-            density+=q*[.002,-.026,-.058,-.04,-.099,.147][i]
+            density+=q*[.005,-.017,-.052,-.026,-.099,.171][i]
+            if i in (0,1,2,3):
+                # Feet polish the midline, plants intrude from the corners.
+                traffic=np.clip((1.-(.78*dx*dx+dy*dy)/(r*r))*.94,0,1)
+                density-=traffic*(.138 if i==0 else .092)
+                verge=(np.abs(dx)+np.abs(dy))/r
+                density+=np.maximum(.0,1.-np.abs(verge-1.68)*2.1)*(.057 if i!=2 else .035)
             # Shafts of light catch individual facets in the floor.
             if i==4:
                 carpet=np.clip((127.-np.abs(dx))*.19+veins,0,1)*np.clip((625.-np.abs(dy))*.05,0,1)
@@ -481,8 +565,15 @@ def deck():
         light=np.clip(light,-.97,.78)
         under+=light[:,:,None]*np.array([7.,5.2,2.1],dtype='f')
         moss=np.clip((density-.116)*12,0,1)
+        # Shadow under the leading edge, then tiny raised islands pick up
+        # light. The seam direction is tied to the same field on each slab.
+        lip=np.clip((density-.086)*34,0,1)*(1.-moss)
+        top=np.clip((density-.16)*32,0,1)*np.clip((.258-density)*17,0,1)
+        under-=lip[:,:,None]*[13,14,9]
+        mossy+=top[:,:,None]*[6,8,2]
         alpha=moss[:,:,None]
-        mossy+=luma[:,:,None]-joints[:,:,None]*11.
+        mossy+=luma[:,:,None]-joints[:,:,None]*9.
+        mossy+=np.floor((grain-.41)*7)[:,:,None]*[2,3,1]
         mossy+=np.clip((grain-.69)*7,0,1)[:,:,None]*np.array([11,9,0],dtype='f')
         design=np.asarray(marks.crop(region))
         wear=np.clip(mid[a]*.25+small[a]*.32+.34*fine[a]+.265,0,.91)
@@ -493,6 +584,8 @@ def deck():
         result-=edge[:,:,None]*np.array([8.,7.,6.],np.float32)
         surface.paste(Image.fromarray(np.uint8(result.clip(0,255))),region)
     surface.putalpha(mask)
+    from wear import paint
+    paint(surface)
     d=ImageDraw.Draw(surface)
     saved=rng.getstate()
     for edge in (Edge(area,spec,area in BRIDGES) for area in AREAS for spec in edges(area,AREAS)):

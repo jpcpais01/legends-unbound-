@@ -97,6 +97,7 @@ func dress():
 			foot-=base[2]*z*.45
 			obstacles.append([p-Vector2(0,base[2]*z),Vector2(base[0],base[1])*z])
 		if key=="crown":
+			foot=p.y-52.*z
 			for signum in [-1,1]:
 				obstacles.append([p+Vector2(signum*126,-64)*z,Vector2(45,28)*z])
 		for l in scene.lamps.get(key,[]):
@@ -106,13 +107,14 @@ func dress():
 		scenery.append({"z":foot,"p":p,"s":z,"size":size,"flip":flip,"tex":tex,"key":key,
 			"rect":rect,"lamps":lights,"room":n,"phase":fposmod(p.x*.101+p.y*.23,TAU)})
 		if key.begins_with("perch"):companions.bind_pose(scenery[-1])
-		if key in ["foxglove","shroom","waterlily","rose","sanctuary","wisteria","candle"]:
+		if key in ["foxglove","shroom","spill","bells","waterlily","rose","sanctuary","wisteria","candle"]:
 			var n_moths=3 if key in ["sanctuary","wisteria"] else 1
 			for i in n_moths:
 				var clock=fposmod(p.x*3.1+i*14.21,TAU)
 				var place=p-Vector2(0,minf(175.,size.y*.67))+Vector2(sin(clock)*size.x*.27,0)
-				var species=0 if key in ["shroom","rose","candle"] else (1 if n==1 else 2)
+				var species=0 if key in ["shroom","spill","rose","candle"] else (1 if n==1 else 2)
 				night_moths.append([place,clock,species,1. if n_moths>1 else .67])
+	build_index()
 	var rng=RandomNumberGenerator.new()
 	rng.seed=9412
 	for i in 182: glimmers.append(Vector3(rng.randf(),rng.randf(),rng.randf()))
@@ -280,6 +282,55 @@ func cutaway(s,tint,actors,wind):
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),atlas[0],vs,cs,atlas[1],PackedInt32Array(),PackedFloat32Array(),s.tex.get_rid())
 
 
+func escapement(s,actors):
+	var z=s.s
+	var hub=s.p-Vector2(39.5,133.)*z
+	var gain=.97
+	for pt in actors:
+		gain*=.15+.85*smoothstep(42.,116.,hub.distance_to(pt))
+	var power=illuminated[0]
+	var u=time*1.52
+	var theta=(floorf(u)+smoothstep(.0,.44,fposmod(u,1.)))*TAU/18.
+	theta+=.051*sin(time*3.1)
+	# The hands follow the foreshortened brass inset, including its slant.
+	draw_set_transform_matrix(Transform2D(Vector2(.84,-.17)*z,Vector2.DOWN*z,hub))
+	var light=Color("f7c374").lerp(AQUA,power)
+	for j in 3:
+		var t=theta+TAU*j/3.
+		var v=Vector2.from_angle(t)
+		var k=v.orthogonal()
+		var out=v*29.
+		draw_line(v*8.,out,Color(Color("25171c"),gain),4.)
+		draw_line(v*10.,out,Color(light,gain*.89),1.6)
+		draw_line(out-v*4.,out+k*5.,Color(Color("432a1f"),gain),4.)
+		draw_line(out-v*5.,out+k*4.,Color(light,gain),2.)
+	draw_set_transform(Vector2.ZERO)
+	halo(hub,light,z*37.,gain*(.23+power*.54))
+	flare(hub,IVORY,z*25.,-theta*.36,gain*.82)
+	for j in 2:
+		var start=s.p+Vector2(-89.+182*j,-137.+j*6)*z
+		var sil=.0
+		for pt in actors:sil=maxf(sil,1.-smoothstep(41.,98.,start.distance_to(pt)))
+		var breath=sin(time*2.7+j*PI)*.5+.5
+		halo(start,light,z*30.,(.11+.26*breath)*(1.-sil))
+		if power>.0:flare(start,AQUA,z*20.,time*.65+j,power*(1.-sil)*.73)
+
+func smoke(source:Vector2,seed_value:float,z:float,strength:float):
+	for j in 4:
+		var u=fposmod(time*.421+j*.25+seed_value,1.)
+		var rise=Vector2(36.*u*u+9.*sin(u*6.+seed_value),-166.*u)
+		var size=Vector2(159.*(.43+u),125.*(.73+u))*z
+		var c=Color("f49e5c").lerp(Color("877d90"),smoothstep(.0,.32,u))
+		paper.draw_texture_rect(HAZE,Rect2(source+rise*z-size*.5,size),false,Color(c,sin(PI*u)*.27*strength))
+	for j in 6:
+		var u=fposmod(time*(.28+.07*(j%3))+j*.169+seed_value,1.)
+		var rise=Vector2(33.*u*u+16.*cos(u*3.65+seed_value+j),-137.*u)
+		var q=(source+rise*z).round()
+		draw_line(q,q+Vector2(-1,4),Color(GOLD,sin(PI*u)*strength),1.74)
+		halo(q,RED,13.,.6*strength*sin(u*PI))
+
+
+
 func set_piece(s):
 	var actors=[]
 	var wind=sin(time*1.35+s.phase)
@@ -290,7 +341,7 @@ func set_piece(s):
 		if s.rect.grow(47.).has_point(point):actors.append(point)
 	var tint=Color(.86,.87,.94)
 	if s.key=="roots": tint=Color(.77,.8,.69)
-	elif s.key in ["shroom","mint","waterlily","cap"]:tint=Color(.92,.9,.98)
+	elif s.key in ["shroom","spill","kopje","fan","carpet","bells","mint","waterlily","cap"]:tint=Color(.92,.9,.98)
 	elif s.key=="crown":
 		gateway(s)
 		tint=Color(.87,.86,.97)
@@ -299,11 +350,12 @@ func set_piece(s):
 	if large or not actors.is_empty():
 		cutaway(s,tint,actors,wind)
 	else:
-		var tilt=.017*wind if s.key in ["shroom","cap","rose","candle","waterlily","foxglove"] else 0.
+		var tilt=.017*wind if s.key in ["shroom","cap","rose","candle","waterlily","foxglove","fan","bells","spill","carpet","kopje"] else 0.
 		draw_set_transform(p.round(),tilt,Vector2(-s.s if s.flip else s.s,s.s))
 		draw_texture(s.tex,Vector2(-s.tex.get_width()*.5,-s.tex.get_height()),tint)
 		draw_set_transform(Vector2.ZERO)
 	if large and s.key!="standard": petals(s)
+	if s.key=="reactor":escapement(s,actors)
 	if s.lamps.is_empty():return
 	var intensity=1. if s.room>5 else .87+.2*illuminated[s.room]
 	for lamp in s.lamps:
@@ -315,6 +367,16 @@ func set_piece(s):
 		halo(source,c,radius*.92,strength*.46)
 		if s.key in ["lamp","reactor","mint","moon","choir","orrery","crown","sanctuary"]:
 			flare(source,c,radius*.29,time*.28,strength*.83)
+		if s.key=="kiln":
+			if lamp!=s.lamps[0]:
+				var side=lamp==s.lamps[1]
+				var heat=strength*(.82+.17*sin(time*7.7+s.phase))
+				smoke(source,s.phase if side else s.phase+4.13,s.s,strength*1.45)
+				flame(source,s.s*(.73 if side else .54),s.phase+(0. if side else 1.94),heat)
+			else:
+				var heat=strength*(.86+.13*sin(time*9.51+s.phase))
+				halo(source,Color("ff682e"),s.s*72.,heat*.91)
+				flare(source,GOLD,s.s*51.,time*.54,heat*.47)
 		if s.key=="brazier":
 			flame(p-Vector2(0,111*s.s),s.s,s.phase,strength)
 		if s.key=="moon":
@@ -329,7 +391,7 @@ func set_piece(s):
 				var q=source+Vector2(97*cos(a),31*sin(a)+45*cos(a))*s.s
 				halo(q,AQUA,23.,strength)
 				flare(q,IVORY,24.,.15,strength)
-		if s.key in ["shroom","purple","mint","choir","crown","cap","brazier","reactor"]:
+		if s.key in ["shroom","purple","mint","choir","crown","cap","brazier","reactor","spill","bells","bud","geode","spinel","kiln"]:
 			var n=6 if radius>94. else 4
 			for i in n:
 				var u=fposmod(i*.618+s.phase+time*(.21+.047*(i%3)),1.)

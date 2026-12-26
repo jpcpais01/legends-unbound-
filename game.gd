@@ -23,6 +23,10 @@ const BOONS = [["Sunsteel","Your sword deals 32% more damage."],["Moonwell","Hit
 const TRACK = "user://spire.dat"
 var floors=[]
 var obstacles=[]
+var solid_cells={}
+var deck_cells={}
+const NONE=[]
+const CELL=128.
 var centers=[]
 var aeries=[]
 var enemies=[]
@@ -127,42 +131,155 @@ var bounds=Vector2(1280,720)
 
 static func plane(p): return Vector2(p.x-p.y,(p.x+p.y)*.5)
 static func grid(p): return Vector2(p.x*.5+p.y,p.y-p.x*.5)
-func clear_bases(p):
-	# A solid footprint follows the pedestal, never the decorative crown.
+static func bucket(p:Vector2)->Vector2i:
+	return Vector2i((p/CELL).floor())
+
+static func occupy(index:Dictionary,area:Rect2,value):
+	var first=bucket(area.position)
+	var last=bucket(area.end)
+	for y in range(first.y,last.y+1):
+		for x in range(first.x,last.x+1):
+			var k=Vector2i(x,y)
+			if not index.has(k):index[k]=[]
+			index[k].append(value)
+
+func build_index():
+	for area in floors:occupy(deck_cells,area.grow(34.),area)
 	for base in obstacles:
-		var v=p-base[0]
-		if absf(v.x)>=base[1].x or absf(v.y)>=base[1].y: continue
-		var local=v/base[1]
-		if local.length_squared()<1.:
-			p=base[0]+(local.normalized() if local!=Vector2.ZERO else Vector2.DOWN)*base[1]
+		# A dash travels at most 18 units in one simulation slice.
+		var size=base[1]+Vector2(24,24)
+		occupy(solid_cells,Rect2(base[0]-size,2.*size),base)
+
+func solids(p:Vector2)->Array:
+	return solid_cells.get(bucket(p),NONE)
+
+func gate_edge(p:Vector2)->Vector2:
+	# The arch backs onto a solid chancel. Bevel the two returns so an
+	# approaching runner slides around the jamb instead of jumping to it.
+	var foot:Vector2=centers[4]
+	var across=absf(p.x-foot.x)
+	if p.y>foot.y-192. or across>=400.:return p
+	var edge=foot.y-242.-maxf(.0,across-174.)*1.16
+	if cleared[4]:
+		var passable=smoothstep(.71,1.35,portal_time)*(1.-smoothstep(54.,104.,across))
+		edge-=35.*passable
+	p.y=maxf(p.y,edge)
 	return p
-func snap_floor(p):
+
+func clear_bases(p:Vector2)->Vector2:
+	# Projection on the normal of an ellipse. A radial push out of a wide,
+	# shallow plinth can turn a northward step into an accidental strafe.
+	for base in solids(p):
+		var r:Vector2=base[1]
+		var v:Vector2=p-base[0]
+		if absf(v.x)>=r.x or absf(v.y)>=r.y:continue
+		var cell=v/r
+		var size=cell.length()
+		if size>=1.:continue
+		if size<.001:
+			p=base[0]+Vector2(0.,r.y)
+			continue
+		var normal=cell/r
+		# Intersect the ray along the normal with the conic. The stable
+		# quadratic root avoids cancellation on a grazing contact.
+		var dir=normal/r
+		var b=cell.dot(dir)
+		var c=1.-cell.length_squared()
+		p+=normal*(c/(sqrt(b*b+dir.length_squared()*c)+b))
+	return gate_edge(p)
+
+static func closest_cell(cell:Vector2,lo:Vector2,hi:Vector2)->Vector2:
+	# Isometric coordinates are oblique. Along a fixed u axis the nearest
+	# v displacement is .6*du, from minimizing (du-dv)^2 + (du+dv)^2/4.
+	var edge=cell.clamp(lo,hi)
+	if edge==cell:return cell
+	var fixed_x=Vector2(edge.x,clampf(cell.y+.6*(edge.x-cell.x),lo.y,hi.y))
+	if edge.y==cell.y:return fixed_x
+	var fixed_y=Vector2(clampf(cell.x+.6*(edge.y-cell.y),lo.x,hi.x),edge.y)
+	if edge.x==cell.x:return fixed_y
+	return fixed_x if plane(fixed_x-cell).length_squared()<plane(fixed_y-cell).length_squared() else fixed_y
+
+func snap_floor(p:Vector2)->Vector2:
 	var cell=grid(p)
-	if not cleared[1] or not cleared[2] or not cleared[3]: cell.y=maxf(-1315,cell.y)
 	if not cleared[0]:
-		cell.x=maxf(-348,cell.x)
-		cell.y=clampf(cell.y,-348,348)
-	var best=INF
+		cell=closest_cell(cell,Vector2(-348.,-348.),Vector2(5000.,348.))
+	elif not cleared[1] or not cleared[2] or not cleared[3]:
+		cell=closest_cell(cell,Vector2(-5000.,-1315.),Vector2(5000.,5000.))
+	var near=deck_cells.get(bucket(cell),NONE)
+	for area in near:
+		if area.has_point(cell):return plane(cell)
+	# If no nearby surface is close enough to rule out the adjacent
+	# buckets, exhaustively project. This also handles arbitrary warps.
 	var closest=cell
-	for area in floors:
-		var q=cell.clamp(area.position,area.end)
-		var d=cell.distance_squared_to(q)
-		if d==0: return plane(cell)
-		if d<best:
-			best=d
-			closest=q
+	var best=INF
+	for test in 2:
+		for area in (near if test==0 else floors):
+			var low:Vector2=area.position
+			var high:Vector2=area.end
+			if not cleared[0]:
+				low=low.max(Vector2(-348.,-348.))
+				high.y=minf(high.y,348.)
+			elif not cleared[1] or not cleared[2] or not cleared[3]:
+				low.y=maxf(low.y,-1315.)
+			if low.x>high.x or low.y>high.y:continue
+			if cell.distance_squared_to(cell.clamp(low,high))*.5>=best:continue
+			var q=closest_cell(cell,low,high)
+			var d=plane(q-cell).length_squared()
+			if d<best:
+				best=d
+				closest=q
+		if best<578.:break
 	return plane(closest)
 
-func move(p,v):
-	var candidate=snap_floor(clear_bases(p+v))
-	# Project onto the nearest edge rather than losing speed on a diagonal.
-	if v.length_squared()>.01 and (candidate-p).length_squared()<v.length_squared()*.9:
-		var other=Vector2(signf(v.x),signf(v.y)*.5)
-		if v.y==0: other.y=.5*signf((candidate-p).y)
-		if v.x==0: other.x=signf((candidate-p).x)
-		var slide=snap_floor(clear_bases(p+other.normalized()*v.length()))
-		if (slide-p).dot(v)>(candidate-p).dot(v): candidate=slide
-	return candidate
+func glide(p:Vector2,v:Vector2,near:Array)->Vector2:
+	# Solve the earliest time of contact with each elliptical pedestal in
+	# unit-circle space. Project the remaining impulse onto the tangent in
+	# screen space. A fast dodge mustn't exit on the far side of the foot.
+	var earliest=1.
+	var normal=Vector2.ZERO
+	for base in near:
+		var r:Vector2=base[1]
+		var delta:Vector2=p-base[0]
+		if absf(delta.x)>r.x+absf(v.x) or absf(delta.y)>r.y+absf(v.y):continue
+		var point=delta/r
+		var dir=v/r
+		var b=-point.dot(dir)
+		if b<=.0:continue
+		var c=maxf(.0,point.length_squared()-1.)
+		var d=b*b-dir.length_squared()*c
+		if d<=.0:continue
+		var t=c/(b+sqrt(d))
+		if t>=earliest:continue
+		earliest=t
+		normal=((point+dir*t)/r).normalized()
+	if earliest==1.:return v
+	return v-normal*((1.-earliest)*v.dot(normal))
+
+func supported(p:Vector2)->bool:
+	return p.distance_squared_to(clear_bases(p))<.000025 and p.distance_squared_to(snap_floor(p))<.000025
+
+func move(p:Vector2,v:Vector2)->Vector2:
+	var speed=v.length_squared()
+	if speed<.0000001:return p
+	var near=solids(p)
+	var target=gate_edge(p+glide(p,v,near)) if near else gate_edge(p+v)
+	var q=snap_floor(target)
+	if not near and target==p+v and q.distance_squared_to(target)<.000001:return q
+	var d=q-p
+	if d.dot(v)<-.001:return p
+	if d.length_squared()>speed+.0001:q=p+d.limit_length(sqrt(speed))
+	# Projection on a corner of two intersecting floors can run back
+	# into a pillar. Keep the last clear fraction of that remaining step.
+	if supported(q):return q
+	var lo=.0
+	var hi=1.
+	for j in 9:
+		var t=(lo+hi)*.5
+		if supported(p.lerp(q,t)):lo=t
+		else:hi=t
+	return p.lerp(q,lo)
+
+
 
 func sound(key,vol=-4.,pitch=1.,source=Vector2.INF,priority=1):
 	mix.play(key,vol,pitch,source,priority)
@@ -235,9 +352,9 @@ func restart():
 	combo=0
 	velocity=Vector2.ZERO
 	hero=centers[checkpoint] if roost<0 else aeries[roost]+Vector2(0,42)
-	camera=hero+Vector2(0,-26)
+	camera=hero+camera_bias()
 	region=checkpoint
-	face=Vector2.RIGHT
+	face=Vector2.from_angle(PI/8.)
 	enemies.clear()
 	items.clear()
 	shots.clear()
@@ -327,6 +444,7 @@ func strike(m,amount,dir,c,force=1.,crit=false,blade=false):
 	if m.hp<=0.:return
 	var exposed=1.27 if m.get("broken",.0)>.0 else 1.
 	var dmg=roundi(amount*exposed*(1.+.11*(level-1)+loot_count*.021)*(1.65 if crit else 1.))
+	m.previous=m.get("previous",m.hp/m.max)
 	m.hp-=dmg
 	arena.stagger(m,dmg,crit,blade,blade and empowered)
 	m.hit=.15
@@ -797,7 +915,12 @@ func play_tick(dt):
 		arena.missiles(dt)
 		if hero_hp>0: pickup(dt)
 		navigator.check()
-	camera=camera.lerp(hero+velocity.limit_length(255.)*.075+Vector2(0,-26),1.-exp(-dt*12.))
+	camera=camera.lerp(hero+velocity.limit_length(255.)*.057+camera_bias(),1.-exp(-dt*11.4))
+
+func camera_bias():
+	# Favor the tall skyline and reserve space for the thumb cluster.
+	# Hold this bias steady across a turn, including diagonal dodges.
+	return Vector2((42. if touch else 21.) if region==0 else .0,-47. if touch else -24.)
 
 func reset_input():
 	touch_ids.clear()

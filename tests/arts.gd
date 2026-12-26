@@ -68,11 +68,20 @@ func run():
 		assert(wave.struck.size()==6)
 	# At the threshold the arch must have had time to part before victory.
 	a.cleared.fill(true)
-	a.hero=a.exit_point()
+	a.cleared[4]=false
+	for signum in [-1,0,1]:
+		var p=a.exit_point()+Vector2(74*signum,109.)
+		for i in 35:p=a.move(p,Vector2(0,-13))
+		assert(p.y>=a.exit_point().y+30.)
+	a.cleared[4]=true
 	a.portal_time=0.
+	var before=a.clear_bases(a.exit_point())
+	assert(before.y>a.exit_point().y+29.)
+	a.hero=a.exit_point()
 	a.check_rooms()
 	assert(a.panel=="")
 	a.portal_time=1.5
+	assert(a.clear_bases(a.exit_point())==a.exit_point())
 	a.check_rooms()
 	assert(a.panel=="victory")
 	print("Blade emission, cancelled spells, projected pulses and the open arch passed.")

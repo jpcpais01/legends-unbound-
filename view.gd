@@ -67,6 +67,35 @@ func departing(f):
 	threads(p,c,u*.47,53.,138.,18,.78*t)
 	halo(p-Vector2(0,46),c,78.+u*17.,.46*t)
 
+func foe_bars():
+	# Feet are stable anchors. Raised spears, unfurling wings and tall
+	# antennas should never make a gauge bounce up and down mid-swing.
+	for m in enemies:
+		if m.hp<=0 or not active[m.room] or m.boss:continue
+		var distance=m.p.distance_to(hero)
+		if distance>=587.:continue
+		var center_pt=m.p-Vector2(0,[103.,113.,186.,125.,161.][m.kind])
+		var near=absf(center_pt.x-hero.x)
+		var room=1.-smoothstep(451.,587.,distance)
+		if center_pt.y>hero.y-125 and center_pt.y<hero.y+10:room*=smoothstep(36.,76.,near)
+		if room<=.02:continue
+		for other in enemies:
+			if other==m or other.hp<=0. or other.room!=m.room:continue
+			var across=absf(center_pt.x-other.p.x)
+			if across>70.:continue
+			var y=other.p.y-center_pt.y
+			if y<19. or y>(143. if other.boss else 105.):continue
+			room*=.3+.7*smoothstep(22.,69.,across)
+		var p=(center_pt-Vector2(28,4)).round()
+		draw_rect(Rect2(p,Vector2(56,9)),Color("100c19",room))
+		draw_rect(Rect2(p,Vector2(56,9)),Color("88735c",room*.83),false)
+		var hp=clampf(m.hp/m.max,.0,1.)
+		var w=maxi(1,roundi(52.*hp))
+		var tail=roundi(52.*m.get("previous",hp))
+		if tail>w:draw_rect(Rect2(p+Vector2(w+2,2),Vector2(tail-w,5)),Color("f7ae6d",room*.83))
+		draw_rect(Rect2(p+Vector2(2,2),Vector2(w,5)),Color("a82a39",room))
+		draw_line(p+Vector2(2,2),p+Vector2(w+2,2),Color("ff7c68",room))
+
 func _draw():
 	if not overlay: return
 	var view=Rect2(focus-center,bounds)
@@ -110,13 +139,7 @@ func _draw():
 	for s in shots:shot_view(s)
 	energy_view()
 	ribbon()
-	for m in enemies:
-		if m.hp<=0 or m.p.distance_to(hero)>620 or (m.boss and active[m.room]): continue
-		var p=m.p-Vector2(29,[97.,112.,186.,127.,162.][m.kind])
-		draw_rect(Rect2(p,Vector2(58,9)),Color("110e1b"))
-		draw_rect(Rect2(p,Vector2(58,9)),Color("6d5943"),false)
-		draw_rect(Rect2(p+Vector2(2,2),Vector2(54*m.hp/m.max,5)),Color("b33339"))
-		draw_line(p+Vector2(2,2),p+Vector2(2+54*m.hp/m.max,2),Color("ff7c68"))
+	foe_bars()
 	for f in effects:
 		if f.type not in ["text","ring","echo","fall","rift","thorn"]:effect(f)
 	for f in effects:

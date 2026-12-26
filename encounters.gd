@@ -477,6 +477,9 @@ func tick(dt:float):
 		if m.hp<=0.:continue
 		var old=m.p
 		m.hit=maxf(.0,m.hit-dt)
+		if m.has("previous") and m.hit<.113:
+			m.previous=move_toward(m.previous,m.hp/m.max,dt*1.39)
+			if m.previous<=m.hp/m.max:m.erase("previous")
 		m.stun-=dt
 		m.recovery-=dt
 		m.wait-=dt

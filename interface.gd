@@ -10,6 +10,7 @@ const MAP=preload("res://chart.gd")
 var chart=MAP.new(self)
 var book=preload("res://menus.gd").new(self)
 var depressed=[.0,.0,.0,.0,.0]
+var glass_opacity=[1.,1.,1.,1.,1.]
 var lit=[.0,.0,.0,.0,.0]
 var cd=[.0,.0,.0,.0,.0]
 var was_ready=[true,true,true,true,true]
@@ -53,6 +54,21 @@ func touch_pick(p:Vector2) -> int:
 			best=d
 	return slot
 
+func clear_pad(k,dt):
+	# A flanking attacker can pass behind the attack cluster on a narrow
+	# display. Preserve the rim, tap radius and cooldown while revealing it.
+	var pos=button_center(k)-a.position
+	var r=radius(k)
+	var near=1.
+	for m in a.enemies:
+		if m.hp<=0 or not a.active[m.room]:continue
+		if absf(m.p.x-pos.x)>r+108.:continue
+		var point=m.p-Vector2(0,73. if m.boss else 44.)
+		var d=(point-pos)*Vector2(1.,.72)
+		var distance=d.length()-(61. if m.boss else 31.)
+		near=minf(near,smoothstep(.32*r,r+17.,distance))
+	glass_opacity[k]=move_toward(glass_opacity[k],.38+.62*near,dt*4.3)
+
 func available(k):
 	if k==0:return true
 	if cd[k]>.0 or a.energy<a.COST[k]:return false
@@ -69,6 +85,7 @@ func refresh(dt):
 		return
 	help_time=help_time+dt if not a.started else .0
 	for k in 5:
+		if a.touch:clear_pad(k,dt)
 		cd[k]=clampf(a.cooldown[k]/a.DUR[k],0.,1.)
 		depressed[k]=move_toward(depressed[k],float(a.down[k]),dt*(20. if a.down[k] else 7.))
 		var ready=available(k)
@@ -117,13 +134,13 @@ func touch_health():
 		gem(pos+Vector2(x+9,29),7,Color("dc95ff"))
 		gem(pos+Vector2(x+8,28),3,Color("fff3ff"))
 
-func veil(p,r,remaining):
+func veil(p,r,remaining,opacity):
 	var steps=ceili(40*remaining)
 	if steps<=0:return
 	var pts=PackedVector2Array([p])
 	for i in range(steps+1):
 		pts.append(p+Vector2.from_angle(1.5*PI-TAU*remaining*i/steps)*r)
-	draw_colored_polygon(pts,Color("080815af"))
+	draw_colored_polygon(pts,Color("080815",.68*opacity))
 
 func button_face(k):
 	var p=button_center(k)
@@ -131,16 +148,17 @@ func button_face(k):
 	var ready=available(k)
 	var col=ACCENTS[k] if ready else STEEL
 	var strength=depressed[k]
+	var opacity=glass_opacity[k]
 	var size=r*(1.-strength*.075)
 	var flare=sin(lit[k]*PI) if not a.soft_light else .0
-	glow(p,r*3.49,r*3.49,col,(.44 if ready else .11)+.24*strength+.27*flare)
+	glow(p,r*3.49,r*3.49,col,((.44 if ready else .11)+.24*strength+.27*flare)*opacity)
 	var hue=Color.WHITE if ready else Color("a6a2b3")
-	sprite(READY[k],p,size*2.17,hue)
+	sprite(READY[k],p,size*2.17,Color(hue,.56+.44*opacity))
 	var glass_color=Color(1.05,1.05,1.05) if ready else Color("71697e")
 	if k==4 and a.hero_hp>=a.maximum() and ready:glass_color=Color("dbcedd")
-	sprite(GLASS[k],p,size*1.7,glass_color)
+	sprite(GLASS[k],p,size*1.7,Color(glass_color,opacity))
 	if k>0 and cd[k]>0.:
-		veil(p,size*.85,cd[k])
+		veil(p,size*.85,cd[k],opacity)
 		if cd[k]<.99:draw_arc(p,size*.85,-PI*.5,TAU*(1.-cd[k])-.5*PI,60,col.lightened(.46),2.6,true)
 		if k in [2,3] and cd[k]*a.DUR[k]>=.05:
 			glow(p,97.,84.,Color("090718"),.97)

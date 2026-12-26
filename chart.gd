@@ -27,9 +27,9 @@ const RESTORED=[
 ]
 const STATIONS=[
 	["shroom","reactor","mint"],["wisteria","moon","purple"],
-	["brazier","choir","candle"],["pillar","orrery","lamp"],
-	["chapel","crown","chapel"],["shroom","sanctuary","cap"],
-	["foxglove","perch","purple"],["candle","perch_sun","amber"],["cap","perch_tide","waterlily"]]
+	["brazier","choir","kiln"],["pillar","orrery","lamp"],
+	["chapel","crown","chapel"],["kopje","sanctuary","spill"],
+	["foxglove","perch","purple"],["candle","perch_sun","amber"],["bells","perch_tide","waterlily"]]
 const OFFSETS=[Vector2(0,50),Vector2(-2,46),Vector2(2,44),Vector2(0,43),Vector2(0,42),Vector2(-4,39),Vector2(-13,-50),Vector2(25,38),Vector2(0,42)]
 var ui
 
@@ -173,15 +173,23 @@ func miniature():
 	var a=ui.a
 	var nav=a.navigator
 	var margin=Vector2(a.bounds.x*(.033 if a.touch else .017),a.bounds.y*(.032 if a.touch else .02)).round()
-	var rect=Rect2(Vector2(a.bounds.x-184.-margin.x-7,margin.y+7),SMALL.get_size())
+	var scale=.815 if a.touch and a.bounds.x<1460. else .903 if a.touch else .945
+	var size=(SMALL.get_size()*scale).round()
+	var rect=Rect2(Vector2(a.bounds.x-size.x-margin.x-7,margin.y+7),size)
 	ui.map_box=rect.grow(7)
 	ui.pause_box=Rect2(ui.map_box.position-Vector2(77,0),Vector2(65,65))
 	ui.draw_rect(ui.map_box.grow(-4),INK)
-	map_at(rect.position,false)
+	ui.draw_set_transform(rect.position,0.,size/SMALL.get_size())
+	map_at(Vector2.ZERO,false)
+	ui.draw_set_transform(Vector2.ZERO)
 	ui.nine("gilt" if ui.active(ui.map_box,-2) else "edge",ui.map_box,27.)
 	var center=ui.pause_box.get_center()
 	ui.sprite("pause",center,74. if ui.active(ui.pause_box,-2) else 69.)
 	var right=ui.map_box.end
+	if ui.chief and a.active[a.region] and nav.pin<0:
+		# The boss bar already names the active threat. Keep the four
+		# corners clear of duplicate quest text while dodging.
+		return
 	var aim=nav.objective()
 	var w=maxf(148.,ui.size_of(aim,21)+44.)
 	var tint=ui.TEAL if nav.pin>=0 else ui.GOLD
