@@ -170,7 +170,7 @@ func sightlines(master):
 		watchers[0]=Vector4.ZERO
 		watchers[1]=Vector4.ZERO
 		for m in a.enemies:
-			if m.boss or m.hp<=.0 or m.room!=master.room or m.p.y>master.p.y+1.:continue
+			if m.boss or m.room!=master.room or m.p.y>master.p.y+1. or not a.can_hit(m):continue
 			var d=master.p-m.p
 			if absf(d.x)>span or d.y>span+27.:continue
 			var head:Rect2=m.get("head_box",Rect2())
@@ -205,9 +205,12 @@ func sightlines(master):
 func draw_body(m):
 	var tint=a.light_at(m.p)
 	if m.arrival>.0:
-		var u=.6-m.arrival
-		tint.a*=.27+.73*smoothstep(.0,.46,u)
-		tint=tint.lerp(Color(1.9,1.63,2.4,tint.a),m.arrival*1.3)
+		var amount=a.GATE.solid(m)
+		tint.a*=amount
+		a.gates.petals(m,false)
+		if amount<.012:
+			a.gates.petals(m,true)
+			return
 	if m.enraged:
 		var flash=.065+.048*sin(a.time*5.)
 		tint+=Color(1.,.24,.04,.0)*flash
@@ -216,6 +219,7 @@ func draw_body(m):
 	var rear=m.has("edge") and m.edge.y<m.hilt.y-24.
 	if rear:draw_cut(m)
 	a.bestiary.draw(a,m,tint,.0,sheltered and m.boss and m.room==a.region)
+	if m.arrival>.0:a.gates.petals(m,true)
 	if not rear:draw_cut(m)
 	flash(m)
 	if m.broken>.0:
@@ -234,9 +238,6 @@ func floor_impact(f):
 	if f.type=="rift":
 		compass("fracture",f.p,f.val*1.34,Vector2.from_angle(f.angle),
 			(1.-smoothstep(.1,.94,u))*smoothstep(.0,.056,u))
-	if f.type=="arrival":
-		a.seal("lotus_seal",f.p,84.*(.39+.61*smoothstep(.0,.33,u)),.2*u,.97*(1.-u))
-		a.pool(f.p,f.c,124.,.71*(1.-u))
 
 func thorn(f):
 	var u=f.t/f.len
@@ -266,10 +267,6 @@ func thorn(f):
 
 func shards(f):
 	var u=f.t/f.len
-	if f.type=="arrival":
-		a.threads(f.p,f.c,u*.85,72.,161.,14,1.-u)
-		a.rune("ray",f.p,Vector2(173.,189.+79.*u),.0,Color(f.c,(1.-u)*.83),Vector2(.5,1.))
-		return
 	for i in 12:
 		var phi=2.4*i
 		var dir=Vector2.from_angle(phi)

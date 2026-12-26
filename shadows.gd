@@ -74,7 +74,7 @@ func stage(view:Rect2):
 	count=0
 	for m in game.enemies:
 		if m.room!=game.WRECK and m.hp>.0 and view.has_point(m.p):
-			mark(m,1. if m.arrival<=.0 else .27+.73*smoothstep(.0,.46,.6-m.arrival))
+			mark(m,1. if m.arrival<=.0 else game.GATE.solid(m))
 	for f in game.effects:
 		if f.type=="fall" and view.has_point(f.p):mark(f.m,game.aftermath.opacity(f))
 	if count==0:return

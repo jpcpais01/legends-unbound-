@@ -93,7 +93,9 @@ func lighting_pass():
 			bounce(shot.p,GLASS[absi(shot.id)],106.,intensity)
 		else:bounce(shot.p,FX_COLORS[shot.get("ink",3)],132.,.21)
 	for m in enemies:
-		if m.hp<=0. or m.room==WRECK or m.phase<=.0 or m.phase>=.69 or m.vow:continue
+		if m.hp<=0. or m.room==WRECK:continue
+		if m.arrival>.0:gates.spill(m)
+		if m.phase<=.0 or m.phase>=.69 or m.vow:continue
 		var strength=smoothstep(.04,.33,m.phase)*(1.-smoothstep(.565,.69,m.phase))
 		bounce(m.p,RED,140. if m.boss else 97.,.36*strength)
 		if m.pattern==TACTICS.THORNS:
@@ -312,13 +314,15 @@ func project_lights():
 		if f.type=="fall" and view.has_point(f.p):aftermath.base(f)
 		if f.type=="regrowth" and f.t>.0 and view.has_point(f.p):pool(f.p,INK,65.,.9*aftermath.growth(f))
 		if f.type=="cut":impacts.floor_view(f)
-		if f.type in ["thorn","arrival","rift"]:tells.floor_impact(f)
+		if f.type in ["thorn","rift"]:tells.floor_impact(f)
 		elif f.type=="scorch":storm.scorch(f)
 	for m in enemies:
 		if m.room==WRECK or m.hp<=0 or not view.has_point(m.p):continue
-		if m.has("paint"):bestiary.shadow(paper,m)
+		var shade=GATE.solid(m) if m.arrival>.0 else 1.
+		if m.arrival>.0:gates.footprint(m)
+		if m.has("paint"):bestiary.shadow(paper,m,shade)
 		if m.has("mantle"):vows.crown.cast(m)
-		pool(m.p,INK,90 if m.boss else 64,.94)
+		pool(m.p,INK,90 if m.boss else 64,.94*shade)
 	lumen.contact(view)
 	if threshold.age<.0:pool(hero,INK,67.,.86)
 	if swing>=0:pool(hero+face*58,swords.tint(stroke()),141.,.28*sin(swing*PI))
@@ -426,7 +430,7 @@ func effect(f):
 	var u=f.t/f.len
 	var v=1.-u
 	match f.type:
-		"shatter","arrival":tells.shards(f)
+		"shatter":tells.shards(f)
 		"cut":impacts.draw(f)
 		"spark":
 			var q=f.p-f.v*(.032+f.val*.009)*v

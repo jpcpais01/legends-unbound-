@@ -216,7 +216,7 @@ func advance(q,dt:float):
 	q.p=q.root+q.dir*q.r
 	q.scale=minf(q.r/157.,1.)
 	for m in a.enemies:
-		if m.hp<=.0 or not a.active[m.room] or q.struck.has(m.id):continue
+		if not a.can_hit(m) or q.struck.has(m.id):continue
 		var point=(m.p-q.root)*GROUND
 		var along=point.dot(q.axis)
 		var radius=45. if m.boss else 29.
@@ -258,7 +258,7 @@ func through(link,dt:float):
 		a.effects.append({"type":"scorch","cell":link.cell,"p":strike,"t":.0,"len":1.81})
 		a.drift.skid(strike,(strike-a.hero).normalized(),1.14)
 		a.sound("tempest",-5.6,1.,strike,2)
-		if head.hp>.0 and a.active[head.room] and head.p.distance_to(link.p)<74. and a.visible_line(strike,head.p):
+		if a.can_hit(head) and head.p.distance_to(link.p)<74. and a.visible_line(strike,head.p):
 			a.strike(head,link.power,link.p.direction_to(head.p) if head.p!=link.p else a.hero.direction_to(head.p),CHARGE,.63)
 		link.from=strike
 		link.primary=null
@@ -267,7 +267,7 @@ func through(link,dt:float):
 		var best=BRANCH*BRANCH
 		var target=null
 		for m in a.enemies:
-			if m.hp<=.0 or m.room!=link.room or not a.active[m.room] or link.used.has(m.id):continue
+			if m.room!=link.room or not a.can_hit(m) or link.used.has(m.id):continue
 			var d=((m.p-start)*GROUND).length_squared()
 			if d>=best or not a.visible_line(start,m.p):continue
 			if link.hop==0 and not a.visible_line(link.root,m.p):continue

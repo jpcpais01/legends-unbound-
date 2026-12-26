@@ -151,7 +151,7 @@ func map_at(at,large):
 		ui.gem(arch,9. if large else 4.,ui.PEARL)
 		ui.gem(arch,6. if large else 2.,Color("771056"))
 	for m in a.enemies:
-		if m.hp<=0 or not a.active[m.room] or a.cleared[m.room]:continue
+		if not a.can_hit(m) or a.cleared[m.room]:continue
 		var point=coord(at,m.p,scale)
 		var r=(4. if large else 1.9)*(1.26 if m.boss else 1.)
 		ui.draw_circle(point,r+1.,INK)

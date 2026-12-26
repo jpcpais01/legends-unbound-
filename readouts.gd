@@ -86,12 +86,13 @@ func prepare():
 	masks.append(Rect2(a.position+a.hero-Vector2(29,125),Vector2(58,74)))
 	faces.append(Rect2(a.position+a.hero-Vector2(34.,122.),Vector2(68.,108.)))
 	for m in a.enemies:
-		if m.hp<=0 or not a.active[m.room]:continue
+		if not a.can_hit(m):continue
 		var head:Rect2=m.get("head_box",Rect2())
 		if head.has_area():
 			head.position+=m.p+a.position
 			masks.append(head.grow(11. if m.boss else 6.))
 		var h=a.CROWN_HEIGHT[m.room]-16. if m.boss else a.BAR_HEIGHT[m.kind]+5.
+		if not m.boss:masks.append(Rect2(m.p+a.position-Vector2(35.,h+4.),Vector2(70.,18.)))
 		var w=54. if m.boss else 33.
 		faces.append(Rect2(m.p+a.position-Vector2(w,h),Vector2(2.*w,h*.75)))
 

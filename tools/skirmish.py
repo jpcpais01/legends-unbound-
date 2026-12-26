@@ -28,5 +28,41 @@ def buckler():
     close("buckler",y,-22.3,.24)
 
 
+def calling():
+    # A distant whisper finds a pitch. As the leaves flare apart,
+    # one of three different mechanisms settles onto the platform.
+    for i,name in enumerate(("silkwake","lockstep","quartz")):
+        r=start_bank(1127+i*83)
+        t=time(.847)
+        n=step(t/.231)
+        t0=.278
+        base=[395.,143.,261.][i]
+        x=noise(t,358,1467)*env(t,.0,.144,.082)*.27
+        x+=np.sin(phase(base*(.71+.29*n+.08*np.sin(t*21.))))*env(t,.02,.15,.077)*.43
+        x+=noise(t,64,334)*env(t,t0,.007,.052)*.71
+        for h,w in zip((1.,1.04,1.732,2.4,3.54,4.36),(.44,.37,.31,.21,.122,.082)):
+            x+=w*np.sin(phase(base*h*(.89+.11*n)))*env(t,.12,.099,.071)
+        for k in range(13):
+            at=r.uniform(.09,.446)
+            f=r.uniform(1264.,5331.)
+            x+=np.sin(f*TAU*t)*env(t,at,.0018,r.uniform(.011,.024))*.065
+        if i==0:
+            wings=1.+.69*np.sin(phase(18.-13.*step((t-.271)/.44)))
+            x+=noise(t,771.,3783.)*wings*env(t,.197,.064,.125)*.21
+        elif i==1:
+            for at,gain in ((.196,.51),(.284,1.),(.36,.34)):
+                x+=noise(t,191,1694)*env(t,at,.001,.038)*gain
+                for h in (233.,397.,861.,1035.,2319.):
+                    x+=np.sin(TAU*h*t)*env(t,at,.0017,.082)*gain*.31
+        else:
+            x+=noise(t,713.,6206.)*env(t,.252,.013,.046)*.33
+            x+=np.sin(phase(283.-199.*step((t-.271)/.174)))*env(t,.265,.022,.095)*.38
+            for j in range(21):
+                when=r.uniform(.22,.367)
+                x+=noise(t,1236.,5760.)*env(t,when,.0004,.007)*.43
+        close(name,x,-24.3,.46)
+
+
 if __name__=="__main__":
+    calling()
     buckler()

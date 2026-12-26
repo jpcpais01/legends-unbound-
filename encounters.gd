@@ -249,7 +249,7 @@ func screened_by(m,p:Vector2):
 	var best=span-21.
 	var front=null
 	for other in a.enemies:
-		if other.room!=m.room or other.hp<=.0 or other.arrival>.0 or is_same(m,other):continue
+		if other.room!=m.room or other.hp<=.0 or other.arrival>a.GATE.FORMED or is_same(m,other):continue
 		if other.phase>.43 and other.phase<.65 and other.pattern==DIVE:continue
 		var b=(other.p-p)*DIRECT
 		var reach=b.dot(axis)
@@ -625,7 +625,7 @@ func approach(p:Vector2,v:Vector2)->Vector2:
 	if v==Vector2.ZERO or a.cleared[a.region]:return v
 	var shift=v*DIRECT
 	for m in a.enemies:
-		if m.room!=a.region or m.hp<=0. or m.arrival>.0:continue
+		if m.room!=a.region or m.hp<=0. or m.arrival>a.GATE.FORMED:continue
 		if m.pattern==DIVE:
 			if m.room==a.WRECK:
 				if m.verb==a.storm.SWOOP and m.action_time>=m.delay and m.action_time<m.delay+m.span:continue
@@ -669,7 +669,7 @@ func give_room(m,dt):
 
 func avoid(m,dt):
 	for b in a.enemies:
-		if b.room!=m.room or b.hp<=0 or is_same(b,m):continue
+		if b.room!=m.room or b.hp<=0 or b.arrival>a.GATE.FORMED or is_same(b,m):continue
 		var offset=(m.p-b.p)*DIRECT
 		var space=9.+BODY[m.kind]+BODY[b.kind]
 		if offset.length_squared()>space*space:continue
@@ -742,10 +742,10 @@ func choose_landing(room:int,kind:int,d:Vector2):
 func summon(room:int,kind:int,d:Vector2):
 	var point=choose_landing(room,kind,d)
 	var m=create(room,kind,point-a.centers[room],false)
-	m.arrival=.6
+	m.arrival=a.GATE.DURATION
 	enter(m)
 	m.wait=1.38
-	a.effects.append({"type":"arrival","p":m.p,"t":.0,"len":.8,"c":a.HUES[room]})
+	a.gates.chime(m)
 
 func awaken(m):
 	m.enraged=true
@@ -837,7 +837,7 @@ func tick(dt:float):
 			continue
 		if m.arrival>0.:
 			m.arrival=maxf(.0,m.arrival-dt)
-			continue
+			if m.arrival>a.GATE.FORMED:continue
 		var distance=a.ground_distance(m.p,a.hero)
 		if m.has("mantle"):
 			veiled=m.room==a.region
@@ -846,6 +846,10 @@ func tick(dt:float):
 		if m.broken>0.:
 			m.broken=maxf(.0,m.broken-dt)
 			if m.broken==.0:m.wait=.24
+		elif m.arrival>.0:
+			# No attack until the petals have settled. A solid body
+			# can still be hit, stagger, slide and collide right away.
+			pass
 		elif m.phase>=.0:
 			if not m.vow:attack(m,dt)
 		elif not a.active[m.room] or distance>675. or a.region!=m.room:
@@ -947,7 +951,7 @@ func missiles(dt:float):
 			var best=null
 			var distance=INF
 			for m in a.enemies:
-				if m.hp<=0 or not a.active[m.room]:continue
+				if not a.can_hit(m):continue
 				var q=Geometry2D.get_closest_point_to_segment(m.p,before,s.p)
 				if m.p.distance_to(q)>=36.+14.*int(m.boss):continue
 				if not a.visible_line(q,m.p):continue

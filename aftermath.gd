@@ -25,7 +25,7 @@ func begin(m):
 	m.cutting=false
 	var hue:Color=TINT[form]
 	var fall={"type":"fall","p":m.p,"t":.0,"len":SPAN[form],"m":m,"c":hue,
-		"id":form,"start":a.time,"wash":m.hit,"parts":[],"ash":.0,"lift":m.get("aloft",.0)}
+		"id":form,"start":a.time,"wash":m.hit,"arrival":m.get("arrival",.0),"parts":[],"ash":.0,"lift":m.get("aloft",.0)}
 	var n:int=PIECES[form]
 	# Anchor the colour and bearing of each splinter once. Decorative
 	# randomness must never change where a future enemy walks.
@@ -54,6 +54,7 @@ func advance(f):
 	# when a single simulation slice crosses the mark during a hit stop.
 	if m.fallen<CONTACT[f.id] and u>=CONTACT[f.id]:
 		a.sound(CUES[f.id],-6.1 if m.boss else -9.4,.983+.053*sin(m.seed),f.p,2 if m.boss else 1)
+	if f.arrival>.0:m.arrival=maxf(.0,f.arrival-f.t)
 	m.hit=maxf(.0,f.wash-f.t)
 	if f.lift>.0:m.aloft=f.lift*(1.-smoothstep(.0,.13,u))
 	m.fallen=u
@@ -74,12 +75,14 @@ func pulse(f)->float:
 	return smoothstep(-.075,.03,amount)*(1.-smoothstep(.041,.37,amount))
 
 func reflect(f):
+	if f.m.arrival>.0:a.gates.spill(f.m)
 	var p:float=pulse(f)
 	if p<.021:return
 	a.bounce(f.p,f.c,236. if f.m.boss else 161.,p*(.41 if f.m.boss else .32))
 
 func base(f):
 	var m=f.m
+	if m.arrival>.0:a.gates.footprint(m)
 	var strength=opacity(f)
 	var r:float=WIDTH[f.id]
 	if strength>.01:
@@ -192,7 +195,9 @@ func draw(f):
 	var m=f.m
 	if f.ash<1.:
 		if not m.has("paint"):pose(f)
+		if m.arrival>.0:a.gates.petals(m,false)
 		a.bestiary.draw(a,m,a.light_at(m.p),f.ash)
+		if m.arrival>.0:a.gates.petals(m,true)
 	if u<.211:return
 	var weight=pulse(f)
 	if weight>.0:

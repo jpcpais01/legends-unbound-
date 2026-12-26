@@ -2,6 +2,7 @@ extends RefCounted
 
 # A moving body is a short ordered list of hand-painted parts. Angles
 # rotate around the spine. No transform reflects an animal left to right.
+const GATE=preload("res://procession.gd")
 const ATLAS=preload("res://art/beasts.png")
 const FLOOR_RATIO=.695
 const FIRE=Color("ff813c")
@@ -57,6 +58,8 @@ var action:=1.
 var recovery:=.0
 var stagger:=.0
 var released:=false
+var entering:=.0
+var land:=.0
 
 func _init():
 	var book=JSON.parse_string(FileAccess.get_file_as_string("res://art/beasts.json"))
@@ -223,6 +226,12 @@ func begin(m,clock:float):
 	t=clock+m.seed
 	phase=m.phase
 	falling=m.get("fallen",.0)
+	entering=.0
+	land=.0
+	if m.get("arrival",.0)>.0:
+		var wake=GATE.progress(m)
+		entering=1.-smoothstep(.17,.57,wake)
+		land=pulse(wake,.31,.525,.543,.92)
 	flinch_back=pulse(falling,.0,.091,.114,.268)
 	collapse=smoothstep(.094,.381,falling)
 	settle=smoothstep(.226,.432,falling)-.142*pulse(falling,.414,.478,.48,.57)
@@ -283,6 +292,8 @@ func draw(a:Node2D,m,tint:Color,fade:=.0,yields:=false):
 	var wash=clampf(m.hit/.15,0.,1.)
 	var at=m.p.round()
 	var color=tint+Color(.66,.38,.26,0.)*wash
+	var forming=m.get("arrival",.0)>.0 and not m.has("fallen")
+	var build=GATE.solid(m) if forming else 1.
 	var foreground=m.p.y>=a.hero.y and absf(m.p.x-a.hero.x)<248. and m.p.y-a.hero.y<383.
 	for cell in m.paint:
 		var r=cell[2]
@@ -295,6 +306,12 @@ func draw(a:Node2D,m,tint:Color,fade:=.0,yields:=false):
 			var ash=(fade-lag)/.63
 			if ash>=1.:continue
 			if ash>.0:hue.b=3.+m.cinder*2.+ash
+		elif build<.998:
+			# Assemble each piece through the shared fracture map.
+			# Plates near the ground find their place just before the crest.
+			var ink=GATE.RIM[clampi(m.room-1,0,2)]
+			var crest=clampf(-xform.origin.y/maxf(30.,m.top),.0,1.)
+			hue.b=3.+2.*ink+clampf((1.-build)*(.76+.62*crest),.0,.993)
 		if foreground:hue.r+=6.
 		if yields:hue.g+=6.
 		# Preserve subpixel continuity for adjoining strips of cloth.
@@ -306,4 +323,4 @@ func draw(a:Node2D,m,tint:Color,fade:=.0,yields:=false):
 		for vent in m.vents:
 			a.flame(at+vent[0],vent[1],vent[2],.91*(1.-fade))
 	for light in m.glints:
-		a.halo(at+light[0],light[1],light[2],light[3]*(1.-fade))
+		a.halo(at+light[0],light[1],light[2],light[3]*(1.-fade)*build)

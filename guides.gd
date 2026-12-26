@@ -115,7 +115,7 @@ func complete(m):
 			prey.fetched=true
 			a.ring_fx(prey.p,HUES[2],57.,.29)
 			a.sound("shard",-13.,1.19)
-	elif prey.hp>.0 and a.active[prey.room]:
+	elif a.can_hit(prey):
 		var color=HUES[m.slot]
 		a.feats.darts+=1
 		a.strike(prey,151. if m.slot==0 else 126.,m.origin.direction_to(m.at),color,.48)

@@ -35,9 +35,9 @@ func under(p:Vector2):
 	var best=1.
 	var who=null
 	for m in a.enemies:
-		if m.hp<=0 or not a.active[m.room]:continue
+		if not a.can_hit(m):continue
 		var point=p-a.position-m.p
-		var h=a.CROWN_HEIGHT[m.room]-31. if m.boss else a.BAR_HEIGHT[m.kind]-10.
+		var h=a.CROWN_HEIGHT[m.room]-31. if m.boss else a.BODY_HEIGHT[m.kind]
 		var w=88. if m.boss else 51.
 		# Prefer a solid torso to the transparent space beside a wing.
 		var score=Vector2(point.x/w,(point.y+.46*h)/(.67*h)).length_squared()
@@ -48,7 +48,7 @@ func under(p:Vector2):
 
 func lock(reach:float):
 	var who=under(a.pointer) if a.active_mouse else pointed
-	if who==null or who.hp<=0. or not a.active[who.room]:return null
+	if who==null or not a.can_hit(who):return null
 	if a.hero.distance_squared_to(who.p)>reach*reach:return null
 	return who
 

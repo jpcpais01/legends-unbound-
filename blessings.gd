@@ -65,7 +65,7 @@ func carve(w,dt:float):
 	w.p=w.origin+w.axis*w.r*PLANE
 	var span=reach_scale(w.r)
 	for m in a.enemies:
-		if m.hp<=.0 or not a.active[m.room] or w.touched.has(m.id):continue
+		if not a.can_hit(m) or w.touched.has(m.id):continue
 		var d=(m.p-w.origin)*RAY
 		var along=d.dot(w.axis)
 		if along<.0 or along>w.r+36. or along<before-104.:continue
@@ -143,7 +143,7 @@ func dash(from:Vector2):
 	var x=from*RAY
 	var y=a.hero*RAY
 	for m in a.enemies:
-		if m.hp<=.0 or not a.active[m.room] or shorn.has(m.id):continue
+		if not a.can_hit(m) or shorn.has(m.id):continue
 		var point=m.p*RAY
 		if (point-x).dot(y-x)<.0:continue
 		var nearest=Geometry2D.get_closest_point_to_segment(point,x,y)
@@ -173,7 +173,7 @@ func land(stone):
 	a.drift.sweep(stone.p,Vector2.ZERO,CRATER,1.43,.0,true)
 	a.effects.append({"type":"flash","p":stone.p-Vector2(0,8),"t":.0,"len":.17,"val":.87,"c":a.MAUVE})
 	for m in a.enemies:
-		if m.hp<=.0 or not a.active[m.room]:continue
+		if not a.can_hit(m):continue
 		if stone.stopped.has(m.id) or a.ground_distance(stone.p,m.p)>CRATER or not a.visible_line(stone.p,m.p):continue
 		stone.stopped.append(m.id)
 		var d=stone.p.direction_to(m.p) if stone.p!=m.p else stone.axis

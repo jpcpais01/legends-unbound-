@@ -97,16 +97,17 @@ func foe_bars():
 	# Feet are stable anchors. Raised spears, unfurling wings and tall
 	# antennas should never make a gauge bounce up and down mid-swing.
 	for m in enemies:
-		if m.hp<=0 or not active[m.room] or m.boss:continue
+		if m.boss or not can_hit(m):continue
 		var distance=m.p.distance_to(hero)
 		if distance>=587.:continue
 		var center_pt=m.p-Vector2(0,BAR_HEIGHT[m.kind])
 		var near=absf(center_pt.x-hero.x)
 		var room=1.-smoothstep(451.,587.,distance)
+		if m.arrival>.0:room*=GATE.reveal(m)
 		if center_pt.y>hero.y-125 and center_pt.y<hero.y+10:room*=smoothstep(36.,76.,near)
 		if room<=.02:continue
 		for other in enemies:
-			if is_same(other,m) or other.hp<=0. or other.room!=m.room:continue
+			if is_same(other,m) or other.room!=m.room or not can_hit(other):continue
 			var across=absf(center_pt.x-other.p.x)
 			if across>70.:continue
 			var y=other.p.y-center_pt.y

@@ -86,6 +86,167 @@ func guard_bearers():
 	print(checks," shield breaks and ",angles," recovery frames. Displacement at break ",wobble,", largest tip step ",highest,", lowest point ",low)
 	assert(highest<30. and low>=-.01)
 
+func summoning():
+	var checks=0
+	var samples=0
+	for room in [1,2,3]:
+		a.region=room
+		a.active[room]=true
+		a.cleared[room]=false
+		var place:Vector2=a.centers[room]
+		var kind=[0,AI.SPINDLE,AI.LANCER,AI.JAW][room]
+		assert(a.GATE.LEAF[room-1] in a.etchings)
+		assert(a.GATE.SEAL[room-1] in a.etchings)
+		assert(a.GATE.SOUND[room-1] in a.mix.sounds)
+		var tallest=.0
+		var crest=.0
+		for i in 16:
+			var dir=Vector2.from_angle(PI*i/8.)
+			a.hero=place+dir*AI.FLAT*143.
+			a.face=a.hero.direction_to(place)
+			for hz in [24.,60.,90.,144.]:
+				a.time=i*.37+room*.44
+				a.enemies.clear()
+				a.effects.clear()
+				a.arena.summon(room,kind,Vector2.ZERO)
+				var m=a.enemies[0]
+				m.hp=1.e6
+				m.max=m.hp
+				m.dir= -a.face
+				# Aim, mouse selection, damage and the visible creature
+				# become available together. No stored blow behind a gate.
+				var pos=m.p+a.position-Vector2(0,51.)
+				assert(not a.can_hit(m) and a.orders.under(pos)==null)
+				a.bursts=[{"p":a.hero,"t":.0,"struck":[]}]
+				a.update_bursts(.217)
+				var formed=false
+				var last=.0
+				while m.arrival>.0:
+					var was=a.can_hit(m)
+					var dt=1./hz
+					a.time+=dt
+					a.arena.tick(dt)
+					a.bestiary.pose(m,a.time)
+					assert(m.phase<.0)
+					var now=a.can_hit(m)
+					assert(a.GATE.solid(m)>=last)
+					last=a.GATE.solid(m)
+					assert((a.nearest(248.)!=null)==now)
+					assert((a.sword_focus(251.)!=null)==now)
+					assert((a.orders.under(pos)!=null)==now)
+					if not now:
+						assert(not formed)
+						a.strike(m,35.,a.face,a.GOLD)
+						assert(m.hp==m.max)
+					else:
+						assert(a.GATE.solid(m)>.999)
+						tallest=maxf(tallest,m.top)
+						crest=maxf(crest,-m.head_box.position.y)
+						if not was:formed=true
+					samples+=1
+				assert(formed and a.GATE.reveal(m)>.999)
+				a.bursts=[{"p":a.hero,"t":.0,"struck":[]}]
+				a.update_bursts(.216)
+				assert(m.hp<m.max)
+				checks+=1
+			if i%4==0:await process_frame
+		print("Court ",room," head ",crest,"  high ",tallest, "  gauge ",a.BAR_HEIGHT[kind])
+		assert(crest<a.BAR_HEIGHT[kind]-5. and tallest<a.BAR_HEIGHT[kind]-7.)
+	print("Checked ",checks," arrivals over ",samples," frames. Aim, health, contact and shadow aligned.")
+
+
+func opening_moment():
+	var checks=0
+	for room in [1,2,3]:
+		var place:Vector2=a.centers[room]
+		var kind=[0,AI.SPINDLE,AI.LANCER,AI.JAW][room]
+		for i in 16:
+			var dir=Vector2.from_angle(PI*i/8.)
+			a.region=room
+			a.hero=place-dir*93.
+			a.face=dir
+			a.swing=.4
+			a.combo=0
+			a.empowered=false
+			a.started=true
+			for weapon in 3:
+				for forming in [true,false]:
+					a.enemies.clear()
+					a.effects.clear()
+					a.cut_hits.clear()
+					a.shots.clear()
+					var m=a.spawn(room,kind,Vector2.ZERO)
+					m.arrival=a.GATE.FORMED+(.0001 if forming else -.0001)
+					match weapon:
+						0:
+							a.slash(.28,.4)
+							assert(a.cut_hits.is_empty()==forming,str([room,i,weapon,forming]))
+						1:
+							a.bursts=[{"p":a.hero,"t":.0,"struck":[]}]
+							a.update_bursts(.217)
+						2:
+							a.shots.append({"p":a.hero,"v":a.face*730.,"foe":false,"len":2.})
+							a.arena.missiles(.179)
+							assert(a.shots.is_empty()!=forming)
+					assert((m.hp==m.max)==forming)
+					checks+=1
+	print(checks," live blade, burst and missile contacts within 0.1 ms of the solid frame.")
+
+
+func arrival_contact():
+	var checks=0
+	var deaths=0
+	for room in [1,2,3]:
+		a.region=room
+		var place:Vector2=a.centers[room]
+		var kind=[0,AI.SPINDLE,AI.LANCER,AI.JAW][room]
+		for i in 16:
+			var dir=Vector2.from_angle(PI*i/8.)
+			a.hero=place-dir*151.
+			a.face=dir
+			for hz in [24.,60.,90.,144.]:
+				var dt=1./hz
+				a.time=i*.37+room*.44
+				a.enemies.clear()
+				a.effects.clear()
+				a.arena.summon(room,kind,Vector2.ZERO)
+				var m=a.enemies[0]
+				m.hp=1.e6
+				m.max=m.hp
+				m.dir=-a.face
+				m.arrival=a.GATE.FORMED-.0001
+				var where=m.home
+				a.strike(m,35.,dir,a.GOLD)
+				var stun=m.broken
+				a.time+=dt
+				a.arena.tick(dt)
+				assert(m.arrival>.0 and m.home==where)
+				assert((m.p-where).dot(dir)>.005)
+				if kind==AI.LANCER:assert(stun>.4 and is_equal_approx(m.broken,stun-dt))
+				checks+=1
+				# A fatal opening hit keeps the last pose and its shadow
+				# exactly, and the empty petals finish their animation.
+				a.bestiary.pose(m,a.time)
+				var before=m.paint
+				m.hp=.0
+				var arrival=m.arrival
+				var f=a.aftermath.begin(m)
+				a.aftermath.advance(f)
+				a.aftermath.pose(f)
+				assert(before.size()==m.paint.size())
+				for j in m.paint.size():
+					assert(m.paint[j][3].is_equal_approx(before[j][3]))
+					assert(m.paint[j][5].is_equal_approx(before[j][5]))
+				f.t=dt
+				a.aftermath.advance(f)
+				assert(is_equal_approx(m.arrival,arrival-dt))
+				f.t=.41
+				a.aftermath.advance(f)
+				assert(m.arrival==.0)
+				deaths+=1
+			if i%4==0:await process_frame
+	print(checks," opening impacts react immediately. ",deaths," fatal contacts preserve the pose and seal.")
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -95,6 +256,9 @@ func run():
 	a.level=1
 	a.loot_count=0
 	await guard_bearers()
+	await summoning()
+	opening_moment()
+	await arrival_contact()
 	a.queue_free()
 	await create_timer(.39).timeout
 	quit()

@@ -2,6 +2,8 @@ extends Node2D
 # All ground contacts use the same two coordinates as the hand-built masonry.
 const CUT=preload("res://swordplay.gd")
 const TACTICS = preload("res://encounters.gd")
+const GATE=preload("res://procession.gd")
+var gates=GATE.new(self)
 const WORLD = preload("res://world.gd")
 const ISLES = WORLD.ISLES
 const ROADS = WORLD.ROADS
@@ -22,7 +24,10 @@ const AQUA = Color("67f9ff")
 const MAUVE = Color("d192ff")
 const IVORY = Color("fff5d8")
 const INK = Color("0d0b1a")
-const BAR_HEIGHT = [103.,113.,186.,125.,161.]
+# A wing can point straight up, but is a poor place to aim. Keep the
+# gauge clear of it and select the creature at its torso as before.
+const BODY_HEIGHT = [93.,103.,176.,115.,151.]
+const BAR_HEIGHT = [110.,113.,186.,166.,189.]
 const CROWN_HEIGHT = [179.,184.,205.,209.,225.,0.,0.,194.]
 var swords=CUT.new(self)
 var blessings=preload("res://blessings.gd").new(self)
@@ -564,8 +569,11 @@ func kill(m):
 	finds.scatter(m,m.boss or kills%5==0)
 	renown.earn(32 if m.boss else 18)
 
+func can_hit(m)->bool:
+	return m.hp>.0 and active[m.room] and m.get("arrival",.0)<=GATE.FORMED
+
 func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,body=hero):
-	if m.hp<=0.:return
+	if m.hp<=0. or m.get("arrival",.0)>GATE.FORMED:return
 	var exposed=1.27 if m.get("broken",.0)>.0 else 1.
 	var guard=null
 	if m.get("buckler",false):
@@ -635,7 +643,7 @@ func nearest(reach,eye=hero):
 	var target=null
 	var score=reach*1.25
 	for m in enemies:
-		if m.hp<=0. or not active[m.room]: continue
+		if not can_hit(m):continue
 		var d=m.p.distance_to(eye)
 		if d>=reach or not visible_line(eye,m.p):continue
 		var rank=d*(1.-.24*face.dot(eye.direction_to(m.p)))
@@ -669,7 +677,7 @@ func sword_focus(reach=.0):
 	var picked=orders.lock(reach)
 	if chosen!=Vector2.ZERO:facing=chosen
 	for m in enemies:
-		if m.hp<=0 or not active[m.room]:continue
+		if not can_hit(m):continue
 		var distance=hero.distance_to(m.p)
 		if distance>reach or not visible_line(hero,m.p):continue
 		var dir=hero.direction_to(m.p)
@@ -684,7 +692,7 @@ func sword_focus(reach=.0):
 		if m.get("focused",false) and distance<187.:value+=27.
 		if m.hp<180. and distance<152.:value+=16.
 		for b in enemies:
-			if is_same(m,b) or b.hp<=0. or not active[b.room]:continue
+			if is_same(m,b) or not can_hit(b):continue
 			var limit=244. if narrow and painter.weapon==CUT.GLASS else 161.
 			if hero.distance_squared_to(b.p)>limit*limit:continue
 			if dir.dot(hero.direction_to(b.p))>(.967 if narrow else .30) and visible_line(hero,b.p):
@@ -731,7 +739,7 @@ func slash(prev,phase,origin=hero):
 				sparks(scuff,GOLD,6,.71,axis)
 				sound("spark",-14.,.87,scuff)
 		for m in enemies:
-			if m.hp<=0. or not active[m.room] or cut_hits.has(m):continue
+			if not can_hit(m) or cut_hits.has(m):continue
 			var dir=hero.direction_to(m.p)
 			var radius=CUT.width(m,dir)
 			if m.p.distance_squared_to(hero)>202.*202.:continue
@@ -955,7 +963,7 @@ func update_bursts(dt):
 		pulse.t+=dt
 		var radius=sun_radius(pulse.t)
 		for m in enemies:
-			if m.hp<=0 or not active[m.room] or pulse.struck.has(m):continue
+			if not can_hit(m) or pulse.struck.has(m):continue
 			if ground_distance(pulse.p,m.p)>radius:continue
 			pulse.struck.append(m)
 			if skills[1]:blessings.sip(m,pulse.get("spell",[]))

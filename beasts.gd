@@ -20,10 +20,10 @@ func nightjaw():
 	var leg=step*TAU
 	var trot=drift*sin(leg*2.-.63)
 	var bound=drift*absf(sin(leg))
-	var crouch=load_up*8.-4.*strike
+	var crouch=load_up*8.-4.*strike+11.*land-9.*entering
 	var thrust=12.*strike-8.*load_up-6.*hurt
 	var shoulder_z=41.+2.*breath+3.4*trot-crouch+7.*flinch_back-26.*collapse
-	var hip_z=35.+breath-2.8*trot+2.6*bound-2.7*load_up-19.*settle
+	var hip_z=35.+breath-2.8*trot+2.6*bound-2.7*load_up-19.*settle+7.*entering-4.*land
 	thrust+=5.*collapse-6.*flinch_back
 	var neck=p(25.+thrust,.0,shoulder_z+3.)
 	var hip=p(-26.+thrust*.47,.0,hip_z)
@@ -58,7 +58,8 @@ func nightjaw():
 		var head_side=side*17.
 		var start=neck+p(-4.,head_side,0.)
 		var spring=maxf(.0,sin((phase-.36)*PI/.34))*action if phase>.36 and phase<.7 else .0
-		var hand=p(25.+side*10.+strike*14.-5.*load_up+22.*collapse,head_side*(1.25+.23*collapse),fore.y+spring*17.)+track*fore.x
+		spring=maxf(spring,entering)
+		var hand=p(25.+side*10.+strike*14.-5.*load_up+22.*collapse+6.*land,head_side*(1.25+.23*collapse),fore.y+spring*17.)+track*fore.x
 		var elbow=start.lerp(hand,.51)+p(-6.-4.*spring,1.8*side,-1.)
 		line_part("shoulder",z,start,elbow,20.,color,1.21)
 		line_part("hock",z+.07,elbow,hand-p(2.,0.,-4.),20.,color)
@@ -213,8 +214,8 @@ func moth_wings(at:Vector3,small:bool,beat:float):
 			var upper=index==1
 			var key=("dart" if small else "orchid")+("_high" if upper else "_low")+suffix
 			var wingbeat=beat if upper else beat*.55+.21*sin(t*3.2)
-			var fold=sweep*(.84 if upper else 1.07)
-			var ray=p(-fold,(.9-.18*beat-.63*settle)*side,.11+.084*beat-.31*settle)
+			var fold=sweep*(.84 if upper else 1.07)+.39*entering
+			var ray=p(-fold,(.9-.18*beat-.63*settle-.69*entering)*side,.11+.084*beat-.31*settle)
 			var across=Vector2(ray.x,.35*ray.y-.12*wingbeat-.13*(1.-absf(s)))
 			across=across.limit_length(1.02)
 			var along=Vector2(.065*c,.97-.13*wingbeat)
@@ -269,7 +270,7 @@ func weaver():
 
 func spindle():
 	var beat=sin(t*21.+falling*13.)*(1.-settle)
-	var point=p(2.*breath+9.*strike,.0,55.+sin(t*3.3)*7.+1.45*beat+load_up*20.-strike*22.)
+	var point=p(2.*breath+9.*strike,.0,55.+sin(t*3.3)*7.+1.45*beat+load_up*20.-strike*22.-32.*entering+15.*land)
 	point+=p(17.*collapse,21.*sin(collapse*PI),7.*flinch_back-36.*collapse)
 	var pitch=(.11+.12*breath+.23*drift+.57*strike-.38*load_up+.97*settle)*c
 	moth_wings(point,true,beat)
@@ -522,7 +523,7 @@ func royal_guard(m,king:bool):
 	var lean=load_up*(.0 if spell else 1.)
 	var charge=strike*(.35 if spell else 1.)
 	var thrust=21.*charge-10.*lean-5.*hurt-14.*flinch_back+15.*collapse
-	var weight=6.*lean+8.*charge+8.*stagger
+	var weight=6.*lean+8.*charge+8.*stagger+12.*land
 	var pelvis=p(0.,2.*walk,67.+4.*stomp+1.6*breath-weight-36.*collapse)
 	var center=pelvis+p(5.+.68*thrust,1.6*walk,34.+2.4*breath-weight*.47-6.*settle)
 	var sway=(.06-.078*walk-.13*lean+.24*charge-.12*hurt-.17*flinch_back+.31*collapse)*c
@@ -567,7 +568,7 @@ func royal_guard(m,king:bool):
 		guard_portrait()
 		if s>=-.47:glow(head+p(16.,.0,4.),RUBY,24.,.29+.17*load_up)
 	var ready=phase>=.0 and phase<.95
-	var data=armament(king,m.pattern,phase,walk,breath,recovery,stagger)
+	var data=armament(king,m.pattern,phase,walk,breath,recovery,maxf(stagger,land*.56))
 	if falling>.0:yield_weapon(data,king,collapse,settle,flinch_back)
 	var grip=plane(data[0])
 	var tip=plane(data[1])
