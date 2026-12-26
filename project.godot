@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="Starfall"
-config/version="0.2.0"
+config/version="0.3.0"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 run/main_scene="res://Arrival.tscn"
 run/max_fps=60
