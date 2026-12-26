@@ -35,6 +35,11 @@ func _draw():
 	for data in lamps:
 		if not view.intersects(data[3]):continue
 		var s=data[0]
+		var frame:Rect2=data[1]
+		var stem=s.get("growth")
+		if stem:
+			# Carry the soft halo along with the actual light-bearing cap.
+			frame.position+=stem.bend((s.p.y-stem.peak.y)/s.size.y)
 		var gain=.77+.082*sin(s.phase+a.time*2.35)
 		if s.room<a.ISLES.size():gain+=a.illuminated[s.room]*.125
 		# When looking through a large painting its buried source must
@@ -43,4 +48,4 @@ func _draw():
 		for lamp in s.lamps:
 			var d=lamp[0].distance_to(a.hero-Vector2(0,55))
 			c=minf(c,.24+.76*smoothstep(29.,92.,d))
-		draw_texture_rect_region(AURA,data[1],data[2],Color(1.,1.,1.,soft*c*gain))
+		draw_texture_rect_region(AURA,frame,data[2],Color(1.,1.,1.,soft*c*gain))

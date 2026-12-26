@@ -54,6 +54,7 @@ func lighting_pass():
 	blessings.light()
 	swords.light()
 	companions.light()
+	grove.light()
 	music_box.lighting()
 	lumen.lighting()
 	storm.light()

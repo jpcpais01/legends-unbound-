@@ -174,7 +174,7 @@ def layout():
                 prop(i,X-11*sign*scale,Y+13*scale,'roots',scale*.63,flip)
             if name=='reactor':
                 prop(i,X+86*sign*scale,Y+8*scale,'mint',scale*.92,flip)
-                prop(i,X-87*sign*scale,Y-13*scale,'bracken' if i==0 else 'candle',scale*.68,flip)
+                prop(i,X-113*sign*scale,Y-4*scale,'bracken' if i==0 else 'candle',scale*.68,flip)
             if name in ('shroom','spill'):
                 prop(i,X+47*sign*scale,Y+9*scale,'purple' if i==0 else 'waterlily',scale*.65,flip)
                 prop(i,X-36*sign*scale,Y+23*scale,'mint',scale*.65,flip)

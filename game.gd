@@ -46,6 +46,7 @@ var effects=[]
 var shots=[]
 var items=[]
 var finds=preload("res://treasure.gd").new(self)
+var grove=preload("res://undergrowth.gd").new(self)
 var drift=preload("res://drift.gd").new(self)
 var pond=preload("res://estuary.gd").new()
 var lumen=preload("res://lumen.gd").new(self)
@@ -495,6 +496,7 @@ func restart():
 	music_box.reset()
 	lumen.reset()
 	if pond.a:pond.reset()
+	grove.reset()
 	drift.reset()
 	blessing_delay=.0
 	active.fill(false)
@@ -718,6 +720,7 @@ func slash(prev,phase,origin=hero,span=.0):
 	var anchor=origin.lerp(hero,(a0-prev)/time_span)
 	var p0=anchor+plane0.end
 	var last_phase=a0
+	var greenery=grove.swinging.has(bucket(origin)) or grove.swinging.has(bucket(hero))
 	var flying=false
 	for shot in shots:
 		if shot.foe and shot.p.distance_squared_to(hero)<228.*228.:
@@ -734,14 +737,16 @@ func slash(prev,phase,origin=hero,span=.0):
 		var p=origin.lerp(hero,(instant-prev)/time_span)
 		var hand=p+blade.position
 		var point=p+blade.end
-		if flying:
+		if flying or greenery:
 			var grip=PARRY.pin(hand,hand.y-p.y-painter.edge(face,instant,band).y)
 			var edge=PARRY.pin(point,point.y-p.y-painter.tip(face,instant,band).y)
 			var old=PARRY.pin(p0,p0.y-anchor.y-painter.tip(face,last_phase,band).y)
-			if shots:parry.meet(grip,edge,old,instant,span*(instant-prev)/time_span)
-			for m in enemies:
-				if m.kind==TACTICS.SPINDLE and silk.ready(m) and can_hit(m):
-					silk.sever(m,p,grip,edge,old)
+			if greenery:grove.blade(p,grip,edge,old,drift.POWER[band])
+			if flying and shots:parry.meet(grip,edge,old,instant,span*(instant-prev)/time_span)
+			if flying:
+				for m in enemies:
+					if m.kind==TACTICS.SPINDLE and silk.ready(m) and can_hit(m):
+						silk.sever(m,p,grip,edge,old)
 		if not grazed_stone:
 			var t=prop_distance(hand,point-hand,1.)
 			if t<.999 and t>.0:
@@ -844,6 +849,7 @@ func launch_cut():
 	cooldown[0]=length_sec-CUT.seconds(id,length_sec,swing)
 	chain=cooldown[0]+.39
 	grazed_stone=false
+	grove.stroke_id+=1
 	cut_hits.clear()
 	blade_path.clear()
 	advance=swords.step(target,band)

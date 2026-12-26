@@ -14,6 +14,7 @@ const HALFSIZE=Vector2(16,16)
 const SQUARE=Vector2(32,32)
 const ISOMETRIC=Vector2(1.,.685)
 const NO_MASK=0
+const POWER=[1.11,1.23,1.6,1.86]
 const MAX_MARKS=24
 const MAX_FLYING=90
 var a
@@ -146,6 +147,8 @@ func lift(bit:Leaf,direction:Vector2,power:float,wait:float):
 	riding.append(bit)
 
 func sweep(origin:Vector2,forward:Vector2,radius:float,power:float,spin:float=.0,travel:=false):
+	# The blade samples stems in 3D while its wake lifts loose litter.
+	if spin==.0:a.grove.sweep(origin,forward,radius,power,travel)
 	for pile in beds:
 		if not pile.box.grow(radius).has_point(origin):continue
 		for bit in pile.bits:
@@ -214,7 +217,7 @@ func skid(p:Vector2,direction:Vector2,force:float):
 	sweep(p,direction,75.*force,force)
 
 func cut(k:int):
-	var strength=[1.11,1.23,1.6,1.86][k]
+	var strength=POWER[k]
 	var angle=[.78,-.89,.23,-.76][k]
 	var direction=(a.face/ISOMETRIC).normalized()
 	sweep(a.hero,direction,164.,strength,angle)

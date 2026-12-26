@@ -106,6 +106,7 @@ func dress():
 		var rect=Rect2(p-Vector2(.5*size.x,size.y),size)
 		scenery.append({"z":foot,"p":p,"s":z,"size":size,"flip":flip,"tex":tex,"key":key,
 			"rect":rect,"lamps":lights,"room":n,"phase":fposmod(p.x*.101+p.y*.23,TAU)})
+		grove.plant(scenery[-1])
 		if key.begins_with("carillon"):music_box.bind(scenery[-1])
 		if key=="chapel" and n==4:vows.crown.mount(scenery[-1])
 		if n==WRECK:storm.attach(scenery[-1])
@@ -276,6 +277,8 @@ func cutaway(s,tint,actors,wind):
 	var w=s.size.x
 	var h=s.size.y
 	var key=Vector2i(ceili(w/25),ceili(h/26)) if moving else Vector2i(6,10)
+	var stem=s.get("growth")
+	if stem:key=Vector2i(maxi(3,ceili(w/24)),maxi(4,ceili(h/18)))
 	var sail=s.key=="mainsail"
 	var banner=s.key=="foredeck"
 	if sail:key=Vector2i(maxi(key.x,12),maxi(key.y,16))
@@ -296,12 +299,14 @@ func cutaway(s,tint,actors,wind):
 	cs.resize(atlas[1].size())
 	var sway=s.key=="standard"
 	var tree=s.key in ["wisteria","sanctuary","coral"]
-	var center_p=s.p-Vector2(w*.5,h)
+	var center_p=(s.p.round() if stem else s.p)-Vector2(w*.5,h)
 	var i=0
 	for uv in atlas[1]:
 		var x=1.-uv.x if s.flip else uv.x
 		var pt=center_p+Vector2(x*w,uv.y*h)
-		if sway:
+		if stem:
+			pt+=stem.bend(1.-uv.y)
+		elif sway:
 			var fabric=smoothstep(.35,.68,uv.y)*(1.-smoothstep(.76,.91,uv.y))
 			pt.x+=6.*fabric*sin(time*3.1-uv.y*8.+s.phase)
 			pt.y+=2.*fabric*cos(time*3.1-uv.x*6.+s.phase)
@@ -399,14 +404,19 @@ func set_piece(s):
 		tint*=Color.WHITE.lerp(Color(.59,.66,.89),vows.crown.dusk)
 	var leaves=s.key in ["wisteria","sanctuary","coral"]
 	var large=leaves or s.key in ["standard","mainsail","foredeck"]
+	var stem=s.get("growth")
+	if stem:
+		stem.breeze=wind*.024*stem.height*stem.softness
+		large=large or stem.shift.length_squared()>.016
 	if large or not actors.is_empty():
 		cutaway(s,tint,actors,wind)
 	else:
-		var tilt=.017*wind if s.key in ["shroom","cap","rose","candle","waterlily","foxglove","fan","bells","spill","carpet","kopje"] else 0.
-		draw_set_transform(p.round(),tilt,Vector2(-s.s if s.flip else s.s,s.s))
+		var tilt=stem.breeze/stem.height if stem else .0
+		draw_set_transform_matrix(Transform2D(Vector2(-s.s if s.flip else s.s,0),Vector2(-s.s*tilt,s.s),p.round()))
 		draw_texture(s.tex,Vector2(-s.tex.get_width()*.5,-s.tex.get_height()),tint)
 		draw_set_transform(Vector2.ZERO)
 	if leaves: petals(s)
+	if stem:grove.flecks(stem,actors,time)
 	if s.key.begins_with("carillon"):music_box.shell(s,actors)
 	if s.key=="reactor":escapement(s,actors)
 	if s.key in rites.TOTEMS:rites.landmark(s,actors)
@@ -415,10 +425,15 @@ func set_piece(s):
 	if s.room==4:intensity*=1.-vows.crown.dusk*.61
 	for lamp in s.lamps:
 		var source=lamp[0]
+		if stem:source+=stem.bend((s.p.y-source.y)/s.size.y)
 		var c=lamp[1]
 		var strength=lamp[3]*intensity*(.85+.11*sin(s.phase+time*2.35)+.04*wind)
 		for point in actors: strength*=.19+.81*smoothstep(29.,95.,point.distance_to(source))
 		var radius=lamp[2]
+		if stem and stem.shine>.01:
+			var gleam=stem.shine*strength
+			halo(source,c,radius*.79,gleam*.35)
+			if stem.kind==grove.CRYSTAL:flare(source,IVORY,45.,time*3.1,gleam*1.41)
 		halo(source,c,radius*.92,strength*.119)
 		if s.key in ["lamp","reactor","mint","moon","choir","orrery","crown","sanctuary"]:
 			flare(source,c,radius*.29,time*.28,strength*.83)

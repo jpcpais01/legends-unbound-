@@ -489,6 +489,7 @@ func release(m):
 		return
 	if m.pattern in [DIVE,LANCE] or is_sweep(m):
 		if m.pattern==DIVE:
+			a.drift.sweep(m.landing,m.aim,137.,1.3)
 			a.ring_fx(m.landing,a.HUES[m.room],radius(m)*1.57,.33)
 			a.sparks(m.landing,a.HUES[m.room],12,.74,m.aim)
 		return
@@ -497,6 +498,7 @@ func release(m):
 	a.ring_fx(m.target,a.RED,size,.32)
 	a.sparks(m.target,a.GOLD if m.room==2 else a.RED,14)
 	if m.pattern==SLAM:
+		a.drift.sweep(m.target,Vector2.ZERO,1.29*size,1.72,.0,true)
 		# The force comes from the struck flag, leaving space between spokes.
 		var count=10 if m.room==4 else 8
 		for i in count:
