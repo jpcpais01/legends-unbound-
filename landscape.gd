@@ -21,6 +21,7 @@ var waygates=preload("res://waygates.gd").new(self)
 var crossings=preload("res://bridges.gd").new(self)
 var shoal=preload("res://shoal.gd").new(self)
 var threshold=preload("res://threshold.gd").new(self)
+var pennons=preload("res://pennons.gd").new(self)
 var scenery=[]
 var visible_scenery=[]
 var glimmers=[]
@@ -92,7 +93,9 @@ func dress():
 		var z=entry[4]
 		var flip=entry[5]
 		var n=int(entry[0])
-		var tex=timbers[key]
+		var hanging=key in pennons.DEVICE
+		var tex=timbers[pennons.STAVE if hanging else key]
+		if hanging:pennons.cut(key)
 		var size=tex.get_size()*z
 		var lights=[]
 		var foot=p.y
@@ -185,6 +188,7 @@ func surface_light():
 	material.set_shader_parameter("strike_color",color)
 	material.set_shader_parameter("observatory",illuminated[4])
 	material.set_shader_parameter("emphasis",emphasis)
+	material.set_shader_parameter("draught",time)
 
 
 func light_at(p:Vector2)->Color:
@@ -309,19 +313,14 @@ func cutaway(s,tint,actors,wind):
 	var cs=PackedColorArray()
 	vs.resize(atlas[1].size())
 	cs.resize(atlas[1].size())
-	var sway=s.key=="standard"
 	var tree=s.key in ["wisteria","sanctuary","coral"]
-	var center_p=(s.p.round() if stem else s.p)-Vector2(w*.5,h)
+	var center_p=(s.p.round() if stem or s.key in pennons.DEVICE else s.p)-Vector2(w*.5,h)
 	var i=0
 	for uv in atlas[1]:
 		var x=1.-uv.x if s.flip else uv.x
 		var pt=center_p+Vector2(x*w,uv.y*h)
 		if stem:
 			pt+=stem.bend(1.-uv.y)
-		elif sway:
-			var fabric=smoothstep(.35,.68,uv.y)*(1.-smoothstep(.76,.91,uv.y))
-			pt.x+=6.*fabric*sin(time*3.1-uv.y*8.+s.phase)
-			pt.y+=2.*fabric*cos(time*3.1-uv.x*6.+s.phase)
 		elif sail or banner:
 			# The top of the spar is fixed. The split pennant flows in
 			# the opposite direction to the loose foot of the sail.
@@ -415,7 +414,7 @@ func set_piece(s):
 	if s.room==4 and vows.crown.dusk>.0:
 		tint*=Color.WHITE.lerp(Color(.59,.66,.89),vows.crown.dusk)
 	var leaves=s.key in ["wisteria","sanctuary","coral"]
-	var large=leaves or s.key in ["standard","mainsail","foredeck"]
+	var large=leaves or s.key in ["mainsail","foredeck"]
 	var stem=s.get("growth")
 	if stem:
 		stem.breeze=wind*.024*stem.height*stem.softness
@@ -427,6 +426,7 @@ func set_piece(s):
 		draw_set_transform_matrix(Transform2D(Vector2(-s.s if s.flip else s.s,0),Vector2(-s.s*tilt,s.s),p.round()))
 		draw_texture(s.tex,Vector2(-s.tex.get_width()*.5,-s.tex.get_height()),tint)
 		draw_set_transform(Vector2.ZERO)
+	if s.key in pennons.DEVICE:pennons.drape(s,tint,actors)
 	if leaves: petals(s)
 	if stem:grove.flecks(stem,actors,time)
 	if s.key.begins_with("carillon"):music_box.shell(s,actors)

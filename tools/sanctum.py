@@ -308,36 +308,8 @@ def anvil():
 
 
 def standard():
-    s.start(144,314,'standard')
-    pillar(62,280,36,89,IRON)
-    pillar(62,196,23,119)
-    fleche(62,81,23,47)
-    for i in range(3):
-        y=105+i*3
-        line([(9,y),(127,y-22)],BRONZE[1+i*2],5-i)
-    for x,y in [(10,108),(126,87)]:gem(x,y,7,10,'cea46c')
-    for i in range(68):
-        x=i+35
-        y=108-(x-9)*.18
-        l=125+29*(1.-abs(i-34)/34.)+sin(i*.18)*2
-        if i in (0,1,5,6,62,65,66):c='c69757'
-        else:c=mix('391328','98223f',.49+.27*sin(i*.23)+.2*cos(i*.49))
-        line([(x,y),(x,y+l)],c)
-        line([(x,y+l-3),(x,y+l)],BRASS[5])
-    for i in range(5):
-        x=37+i*15
-        line([(x,111-(x-9)*.18),(x,103-(x-9)*.18)],'181425',5)
-        line([(x,111-(x-9)*.18),(x,103-(x-9)*.18)],BRONZE[5],2)
-    for sign in (-1,1):
-        line([(68,123),(68+sign*24,164),(68,203)],'e5b36c')
-        poly([(68,127),(68+sign*9,173),(68+sign*20,147),(68+sign*15,181),(68,192)],BRONZE[5])
-        line([(68,192),(68+sign*15,181),(68+sign*20,147)],'eed28a')
-    gem(68,173,8,26,'9a2542')
-    gem(68,173,4,14,'f9c96b')
-    gem(68,223,3,6,'faba68')
-    ivy(40,200,45)
-    s.sprout(50,282,.9)
-    s.finish(1)
+    from heraldry import standards
+    standards()
 
 
 def orrery():

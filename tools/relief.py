@@ -122,6 +122,10 @@ def lightmap(images):
 def render():
     from locks import NAME
     names = {prop[3] for prop in dressing.layout()} | {"binding", "door", "veil"}
+    # Still views use the resting composites from heraldry.py. Only the
+    # actual shared post and its two independent silks are needed in play.
+    names.difference_update({"standard","battleflag"})
+    names.update({"bandstand","wingsilk","regalia"})
     names.update(k+str(j) for k in ("voice","clapper") for j in range(3))
     names.update(k+"seal" for k in NAME[1:])
     names.update(k+side for k in NAME for side in ["west","east"])

@@ -33,7 +33,11 @@ def materials():
     locks={'binding','emberseal','dewseal','kingseal'}
     locks.update(k+side for k in ['luna','ember','dew','king'] for side in ['west','east'])
     locks.update(k+str(j) for k in ("voice","clapper") for j in range(3))
-    assert {s[3] for s in scene['props']} | {'door','veil'} | locks == set(items)
+    stills={'standard','battleflag'}
+    silks={'bandstand','regalia','wingsilk'}
+    props={s[3] for s in scene['props']}
+    assert stills.issubset(props)
+    assert (props-stills) | silks | {'door','veil'} | locks == set(items)
     for name,(x,y,w,h) in items.items():
         assert x>1 and y>1 and x+w<sheet.width and y+h<sheet.height
         assert not masks[y-1:y+h+1,x-1:x+w+1].any()

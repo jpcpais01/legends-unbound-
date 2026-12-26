@@ -40,6 +40,7 @@ uniform vec4 strike;
 uniform vec3 strike_color;
 uniform float observatory;
 uniform float emphasis;
+uniform float draught;
 varying flat float lookup;
 varying vec4 tint;
 
@@ -86,6 +87,30 @@ void vertex() {
 		basis = vec4(normalize(MODEL_MATRIX[0].xy),normalize(MODEL_MATRIX[1].xy));
 	}
 	tint = COLOR;
+	if (lookup == 2. && tint.b > 5.) {
+		float fork = step(10.,tint.b);
+		tint.b -= 6.+6.*fork;
+		// Local y is measured along the down thread, from a sloping
+		// bronze rod. Keep the whole row of hooks pinned to the spar.
+		float x = VERTEX.x;
+		float y = VERTEX.y+238.+.18*x;
+		float height = clamp((y-19.)/175.,0.,1.);
+		float free_edge = height*height*(2.-height);
+		float side = sign(MODEL_MATRIX[0].x);
+		vec2 foot = MODEL_MATRIX[3].xy+view_span.zw;
+		float gust = 2.18*draught - dot(foot,vec2(.0046,.002));
+		float coil = gust + .04*x*side - .049*y;
+		float eddy = sin(gust*.714 - .071*x - .015*y);
+		float split = fork*smoothstep(.57,.96,height)*smoothstep(.0,21.,abs(x));
+		float swing = sin(gust*.87-.021*y);
+		vec2 d = foot-vec2(0.,126.)-strike.xy;
+		float buffeting = max(.0,1.-dot(d,d)*.000014)*clamp(strike.w,0.,1.);
+		float draft = 1.+.26*sin(gust*.435)+.62*buffeting;
+		float ripple = sin(coil)+.31*eddy;
+		VERTEX.x += side*free_edge*(5.1+draft*(9.*swing + 3.9*ripple) + 3.78*split*eddy);
+		VERTEX.y += free_edge*(4.4*cos(coil+.61)+1.4*eddy-2.6*draft-4.*split*(1.+eddy));
+		tint.rgb *= 1. + (.1*ripple+.05*sin(.16*x+coil*.64))*smoothstep(0.,.39,height);
+	}
 	// Mark only the parts that actually sort in front of the Courier.
 	foreground = float((lookup == 6. || lookup == 7.) && tint.r > 5.);
 	tint.r -= foreground * 6.;

@@ -24,7 +24,7 @@ BASES={
     'reactor':(118,53,49),'moon':(90,36,39),'pillar':(39,20,19),
     'choir':(143,56,60),'chapel':(93,39,48),'orrery':(132,34,56),
     'sanctuary':(66,32,55),'wisteria':(68,31,53),'shroom':(23,14,14),
-    'brazier':(28,16,24),'standard':(29,15,34),'lamp':(25,14,13),
+    'brazier':(28,16,24),'standard':(35,17,34),'battleflag':(35,17,34),'lamp':(25,14,13),
 }
 # Emissive features measured from the front of the sprite. Some are animated
 # independently in landscape.gd. Radius, strength and tint describe the spill.
@@ -116,8 +116,8 @@ SETS=[
       (-286,-162,'standard',1.14),(286,-162,'standard',1.14,1),
       (-211,-131,'brazier',1.09),(211,-131,'brazier',1.09),
       (-704,-29,'pillar',1.49),(704,-20,'pillar',1.39,1),
-      (-631,43,'rose',1.17),(611,54,'rose',1.2),(-547,91,'standard',1.05,1),
-      (546,109,'standard',1.06),(-392,122,'brazier',.94),(421,110,'brazier',.95),
+      (-631,43,'rose',1.17),(611,54,'rose',1.2),(-547,91,'battleflag',1.05,1),
+      (546,109,'battleflag',1.06),(-392,122,'brazier',.94),(421,110,'brazier',.95),
       (-143,298,'lamp',1.01),(143,300,'lamp',.97),(0,362,'rose',.84),
       (-373,-127,'rose',1.13),(378,-133,'rose',1.1),(-412,157,'bud',.71),(387,165,'geode',.74),
     ],[
