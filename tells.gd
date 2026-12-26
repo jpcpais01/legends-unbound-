@@ -125,6 +125,9 @@ func flash(m):
 	if m.phase<.0:return
 	var gain=smoothstep(.03,.34,m.phase)*(1.-smoothstep(.525,.693,m.phase))
 	var color=a.HUES[m.room] if m.boss else HOT
+	if m.get("falcon",false):
+		a.firebird.kindle(m)
+		return
 	if m.pattern in [AI.VOLLEY,AI.THORNS]:
 		var focus=m.p+m.muzzle
 		a.flare(focus,IVORY,58.*gain,a.time*1.6,gain*.81)

@@ -6,6 +6,7 @@ const GATE=preload("res://procession.gd")
 var gates=GATE.new(self)
 const PARRY=preload("res://parry.gd")
 var parry=PARRY.new(self)
+var firebird=preload("res://firebird.gd").new(self)
 var silk=preload("res://silk.gd").new(self)
 const WORLD = preload("res://world.gd")
 const ISLES = WORLD.ISLES

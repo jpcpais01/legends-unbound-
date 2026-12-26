@@ -56,10 +56,11 @@ func meet(hand:Vector3,edge:Vector3,old:Vector3,phase:float,lead=.0):
 		var dir=shot.v.normalized()
 		if clean:
 			shot.p=ground
-			shot.return_at=lead
+			shot.launch_at=lead
 			turn(shot,p)
 		else:
 			shot.spent=true
+			if shot.has("falcon"):a.firebird.break_up(shot)
 			a.energy=minf(100.,a.energy+2.)
 			a.sound("spark",-8.7,1.34,p)
 		var color=PALE if clean else DUST
@@ -79,7 +80,7 @@ func turn(shot,p:Vector2):
 	a.feats.returns+=1
 	shot.v=dir*RETURN_SPEED
 	shot.ink=1
-	shot.damage=455. if shot.has("glass") else 354.
+	shot.damage=455. if shot.has("glass") else 412. if shot.has("falcon") else 354.
 	shot.len=.79
 	shot.erase("from")
 	# Retain the exact screen-space meeting point for the first frame.

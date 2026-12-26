@@ -104,6 +104,10 @@ func foe_bars():
 		var near=absf(center_pt.x-hero.x)
 		var room=1.-smoothstep(451.,587.,distance)
 		if m.arrival>.0:room*=GATE.reveal(m)
+		if m.get("falcon",false) and m.phase>=.0 and m.has("muzzle"):
+			var hand=m.p+m.muzzle
+			var gather=smoothstep(.04,.31,m.phase)*(1.-smoothstep(.59,.78,m.phase))
+			room*=1.-.84*gather*(1.-smoothstep(24.,83.,center_pt.distance_to(hand)))
 		# Ease away from the helm and the strike warnings at the feet.
 		# A leaping hound can cross both boundaries in a few frames.
 		var dy=center_pt.y-hero.y

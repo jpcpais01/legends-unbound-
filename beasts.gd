@@ -7,7 +7,7 @@ func pose(m,clock:float):
 	begin(m,clock)
 	match m.kind:
 		0:nightjaw(m)
-		1:firecaster()
+		1:firecaster(m)
 		2:
 			match m.room:
 				1:weaver()
@@ -94,7 +94,8 @@ func nightjaw(m):
 		planted(hand+p(4.),rear_z,14.)
 		sprite("paw",z+.068,hand,(-.017*rear.y+.72*lift_off)*c,Vector2.ONE,color)
 
-func firecaster():
+func firecaster(m):
+	var hawk=m.get("falcon",false)
 	var gait=step*TAU
 	var sway=drift*sin(gait)
 	var bob=absf(cos(gait))*drift
@@ -133,11 +134,20 @@ func firecaster():
 			fist+=53.*strike-7.*load_up
 			raise+=36.*load_up+21.*strike
 			outward-=14.*strike
+			if hawk:
+				# Lift the bird on the glove, then toss it upward.
+				fist+=26.*load_up
+				raise+=17.*strike+7.*load_up
+				outward+=8.*load_up
+				reach+=10.*strike
 			if strike>.44 and s>.32:z=5.
 		else:
 			reach+=15.*load_up-19.*strike
 			fist+=12.*load_up-29.*strike
 			raise-=15.-13.*load_up+2.*strike
+			if hawk:
+				fist+=13.*load_up
+				raise+=21.*load_up-6.*strike
 		fist+=flinch_back*(26. if arm else -16.)
 		raise+=flinch_back*(31. if arm else 19.)
 		var wrist=start+p(fist,outward*side,raise-31.)
@@ -147,7 +157,7 @@ func firecaster():
 		line_part("sleeve",z+.06,elbow,wrist,22.,color)
 		sprite("hand",z+.12,wrist,c*(-.45*load_up-.9*strike) if arm else c*.32,Vector2(.92,.9),color)
 		if arm:
-			raw_muzzle=wrist+p(6.,.0,1.)
+			raw_muzzle=wrist+(p(8.,.0,9.) if hawk else p(6.,.0,1.))
 			glow(raw_muzzle,FIRE,42.,flare_up*.89+.12)
 	var head=center+p(16.+push*.46,.0,14.+1.5*sin(t*2.5)+3.*hurt-3.*strike-21.*settle)
 	var expression=pitch*.8-.14*c*load_up+.08*cos(t*3.9)*c

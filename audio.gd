@@ -8,7 +8,7 @@ const STREAMS=[
 	"shard","heal","level","gate","victory","death","boss"]
 const BLADE=preload("res://swordplay.gd")
 const SHORT=preload("res://silk.gd").CUES+preload("res://hunt.gd").CUES+preload("res://procession.gd").SOUND+BLADE.SOUNDS[1]+BLADE.SOUNDS[2]+BLADE.SPECIAL+preload("res://blessings.gd").CUES+preload("res://aftermath.gd").CUES+preload("res://rites.gd").CHIMES+preload("res://chimes.gd").NOTES+[
-	"song","wade","wade2","wade3","panes","spin","splinter",
+	"flight","ashfall","song","wade","wade2","wade3","panes","spin","splinter",
 	"board0","board1","board2","board3","moss0","moss1","moss2","moss3",
 	"skycall","unfurl","dive","unfasten","strained","fling","static","strike",
 	"boot0","boot1","boot2","boot3","boot4","perish","collapse","spark",

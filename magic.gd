@@ -89,7 +89,9 @@ func lighting_pass():
 	if cast and cast_progress<CAST_RELEASE[cast]:
 		bounce(hero,MAUVE if cast==2 else GOLD,211.,cast_progress)
 	for shot in shots:
-		if shot.get("fan",false):
+		if shot.has("falcon"):
+			bounce(shot.p,firebird.FIRE if shot.foe else firebird.FROST,171.,.39-.0018*firebird.height(shot,shot.age))
+		elif shot.get("fan",false):
 			var intensity=.075+.083*smoothstep(.03,.25,shot.age)
 			bounce(shot.p,GLASS[absi(shot.id)],106.,intensity)
 		else:bounce(shot.p,FX_COLORS[shot.get("ink",3)],132.,.21)
@@ -184,11 +186,15 @@ func warn_ground(p:Vector2,radius:float,u:float,many:=false):
 		threads(p,RED,u,radius,56.,7,burn)
 
 func shot_tip(s,lead=.0)->Vector2:
+	if s.has("falcon"):return firebird.point(s,s.age+lead)
 	var tip=s.p-Vector2(0,42)
 	if lead>.0:tip+=s.v*lead
 	return tip+s.get("offset",Vector2.ZERO)*(1.-smoothstep(.0,.206,s.get("age",.0)+lead))
 
 func shot_view(s):
+	if s.has("falcon"):
+		firebird.display(s)
+		return
 	var age:float=s.get("age",.0)
 	var p=shot_tip(s)
 	var v:Vector2=s.v.normalized()
@@ -326,6 +332,8 @@ func project_lights():
 		if m.has("mantle"):vows.crown.cast(m)
 		var air=m.get("clearance",.0)
 		pool(m.p,INK,(90. if m.boss else 64.)*(1.+.27*air),.94*shade*(1.-.77*air))
+	for s in shots:
+		if s.has("falcon") and view.has_point(s.p):firebird.shadow(s)
 	lumen.contact(view)
 	if threshold.age<.0:pool(hero,INK,67.,.86)
 	if swing>=0:pool(hero+face*58,swords.tint(stroke()),141.,.28*sin(swing*PI))
@@ -435,6 +443,7 @@ func effect(f):
 	match f.type:
 		"shatter":tells.shards(f)
 		"fray":silk.loose(f)
+		"quills":firebird.scatter(f)
 		"ricochet":parry.glint(f)
 		"cut":impacts.draw(f)
 		"spark":

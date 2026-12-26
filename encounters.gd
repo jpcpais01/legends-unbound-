@@ -188,6 +188,7 @@ func aim_at(m):
 	if dir!=Vector2.ZERO:m.dir=dir
 	var axis=ray(m.dir)
 	var start=m.p+axis*a.prop_distance(m.p,axis,minf(43. if m.boss else 37.,a.ground_distance(aim,m.p)*.55))
+	if m.get("falcon",false):m.perch=a.ground_distance(aim,start)
 	if m.has("spans") and m.socket.is_equal_approx(start) and m.aim.is_equal_approx(axis) and m.pattern==VOLLEY and m.phase>0.:return
 	m.aim=axis
 	m.socket=start
@@ -195,7 +196,7 @@ func aim_at(m):
 	m.spans=[]
 	# The warning stops at the same piece of masonry that will catch
 	# this projectile. Avoid recomputing a stationary fan every tick.
-	var flight=(356. if m.boss else 391.)*1.83
+	var flight=(356. if m.boss else a.firebird.SPEED if m.get("falcon",false) else 391.)*1.83
 	for course in m.rays:
 		m.spans.append(a.prop_distance(m.socket,course,flight))
 
@@ -379,8 +380,9 @@ func commit(m):
 			roots(m)
 			m.duration=1.48 if m.room!=0 else 1.59
 		VOLLEY:
+			if m.kind==CASTER:m.falcon=a.firebird.chosen(m,a.ground_distance(m.p,a.hero))
 			aim_at(m)
-			m.duration=1.13 if m.boss else 1.08
+			m.duration=1.13 if m.boss else 1.31 if m.falcon else 1.08
 		LANCE,DIVE:
 			lock_lane(m)
 			if m.kind==SPINDLE:a.silk.spool(m)
@@ -452,6 +454,10 @@ func fire(m):
 	pose.phase=CONTACT
 	a.bestiary.pose(pose,a.time-(m.phase-CONTACT)*m.duration)
 	var release=m.p+pose.muzzle
+	if m.get("falcon",false):
+		bolt(m,m.socket,release,m.rays[0],a.firebird.SPEED,1.83)
+		a.firebird.loose(m,a.shots[-1])
+		return
 	for dir in m.rays:
 		bolt(m,m.socket,release,dir,356. if m.boss else 391.,1.83)
 	a.sparks(release,a.HUES[m.room] if m.boss else a.RED,7,.55,m.aim)
@@ -555,10 +561,19 @@ func attack(m,dt:float):
 	if uses_blade(m):test_blade(m,before,old)
 	if m.pattern==DIVE and not m.connected and m.phase>=.445 and before<=.65:
 		if crosses(old,m.p,radius(m)):impact(m)
+	if m.get("falcon",false) and before<.411 and m.phase>=.411:
+		a.sound("flight",-6.8,.96+.038*cos(m.seed),m.p,2)
 	if before<.455 and m.phase>=.455:
 		if m.pattern==DIVE:a.sound("dash",-12.,1.4 if m.kind==SPINDLE else .75,m.p)
 		if uses_blade(m):a.sound("slash",-9.,.64 if m.boss else 1.22,m.p)
-	if before<CONTACT and m.phase>=CONTACT:release(m)
+	if before<CONTACT and m.phase>=CONTACT:
+		var first=a.shots.size()
+		release(m)
+		# Only travel during the part of this frame after release.
+		# Otherwise the fast bolt is already clear of the wrist
+		# when the first contact pose is presented.
+		for i in range(first,a.shots.size()):
+			a.shots[i].launch_at=clampf((CONTACT-before)*m.duration,.0,dt)
 	if m.phase>=1.:
 		m.phase=-1.
 		m.wait=(.33 if m.boss else .72)+pacing.randf()*.271
@@ -911,9 +926,9 @@ func missiles(dt:float):
 		var before=s.get("from",s.p)
 		s.erase("from")
 		var elapsed=dt
-		if s.has("return_at"):
-			elapsed=maxf(.0,dt-s.return_at)
-			s.erase("return_at")
+		if s.has("launch_at"):
+			elapsed=maxf(.0,dt-s.launch_at)
+			s.erase("launch_at")
 		s.age=s.get("age",.0)+elapsed
 		var shift=s.p+s.v*minf(s.len,elapsed)-before
 		var percent=1.
@@ -925,9 +940,10 @@ func missiles(dt:float):
 			s.p=before+shift*percent
 			s.len-=elapsed
 		if s.foe:
-			if crosses(before,s.p,29.):
+			var hit=a.firebird.crosses(s,before,elapsed) if s.has("falcon") else crosses(before,s.p,29.)
+			if hit:
 				a.damage(s.damage,s.v)
-				a.sparks(s.p-Vector2(0,42),a.RED,6,.58)
+				a.sparks(a.shot_tip(s),a.RED,6,.58)
 				s.len=.0
 		else:
 			var best=null
@@ -953,4 +969,6 @@ func missiles(dt:float):
 			a.sound("spark",-14.,.69,s.p)
 			a.sparks(s.p-Vector2(0,40),a.GOLD,4,.48)
 			s.len=.0
-		if s.len<=.0:a.shots.remove_at(i)
+		if s.len<=.0:
+			if s.has("falcon"):a.firebird.break_up(s)
+			a.shots.remove_at(i)
