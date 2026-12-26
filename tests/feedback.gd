@@ -112,7 +112,7 @@ func run():
 		for j in 5:
 			a.update_hero(1./60.)
 			var ix=a.hero_key()-a.painter._row(a.face)
-			assert(ix>=a.painter.RECOIL and ix<a.painter.STRIDE)
+			assert(ix>=a.painter.RECOIL and ix<a.painter.DRIVE)
 		assert((a.hero-p).dot(a.face)<-.5)
 		a.trigger(0)
 		a.update_hero(.01)

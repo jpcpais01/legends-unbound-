@@ -7,11 +7,12 @@ func _initialize():
 		quit(1)
 		return
 	var size=0
-	for key in ["beasts","omens","guides","iona","oryn"]:
+	var pigments=["beasts","omens","guides","iona","oryn","zephyr","fletching","lumen"]
+	for key in pigments:
 		var page=load("res://art/"+key+".png").get_image()
 		assert(page.get_format()==Image.FORMAT_L8, key+" should stay one byte per pixel on import")
 		size+=page.get_width()*page.get_height()
-	assert(preload("res://art/pigment.png").get_size()==Vector2(256,5))
+	assert(preload("res://art/pigment.png").get_size()==Vector2(256,pigments.size()))
 	print("Indexed character pages ",size," bytes before the shared ink table.")
 	var anatomy=load("res://beasts.gd").new()
 	var shadows=load("res://shadows.gd").new()

@@ -81,7 +81,7 @@ func follow(d:Vector2,hz:float,keep_running:bool):
 		if a.dash>0. and u>=.64:
 			held=true
 			var ix=a.hero_key()-at
-			if keep_running:assert(ix>=body.THROUGH and ix<body.STRIDE)
+			if keep_running:assert(ix>=body.THROUGH and ix<body.GREETING)
 			else:assert(ix>=body.EVADE and ix<body.EVADE+body.DASH)
 	assert(held and is_equal_approx(previous,a.DASH_DISTANCE))
 	# A run that continues in the same direction must share the final
