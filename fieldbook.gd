@@ -27,8 +27,8 @@ const NOTES=[
 		"Keep moving as the circles bloom.",
 		"Step into a gap and fire Shard Fan."],
 	["Glass Lancer","Lance thrust","The long reach leaves one side unguarded.",
-		"Circle the spear or time a critical cut.",
-		"Breaking the shield stops the thrust."],
+		"Cut across the spear as it thrusts.",
+		"Or circle behind to break the shield."],
 	["The Cinder Warden","Hammerfall","Every blow used to ring the furnace bell.",
 		"Leave the red circle as the hammer rises.",
 		"Dodge near impact and counter at its back."],
@@ -39,8 +39,8 @@ const NOTES=[
 		"Cross the dive at a right angle.",
 		"Strike to break each chain and set Oryn free."],
 	["The Hollow King","Royal sweep","His wings once lit the royal chapel.",
-		"Watch the sword arm beneath the glass.",
-		"Step through the sweep and cut his guard."]]
+		"Meet his sweep with a cut to counter.",
+		"Dodge the overhead blow. It can’t be turned."]]
 var ui
 var actor
 var frame

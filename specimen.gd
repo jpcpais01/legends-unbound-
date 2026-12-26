@@ -10,7 +10,7 @@ const STOCK=[
 	[0,2,TACTICS.BITE,35.,1.288,296.],[1,3,TACTICS.DIVE,116.,1.52,323.],
 	[1,2,TACTICS.THORNS,.0,1.08,327.],[2,4,TACTICS.LANCE,42.,1.395,314.],
 	[2,2,TACTICS.SLAM,.0,1.036,311.],[3,2,TACTICS.DIVE,106.,.943,309.],
-	[7,2,TACTICS.DIVE,110.,.691,249.],[4,2,TACTICS.BITE,.0,.684,328.]]
+	[7,2,TACTICS.DIVE,110.,.691,249.],[4,2,TACTICS.BITE,.0,.684,317.]]
 const IVORY=Color("fff5d8")
 var soft_light=false
 var missile
@@ -95,7 +95,7 @@ func sample(dt:float,heading:int):
 	m.dir=m.aim.normalized()
 	var offset=m.aim*STOCK[page][3]
 	var start=-offset*.5
-	var walk=HUNT.travel(m.phase) if page==0 else smoothstep(.445,.647,m.phase) if m.pattern==TACTICS.DIVE else smoothstep(.362,.615,m.phase)
+	var walk=TACTICS.approach_phase(m.kind,m.pattern,m.phase)
 	var rest=smoothstep(.817,1.,m.phase)
 	m.start=start
 	m.landing=start+offset
@@ -150,7 +150,7 @@ func sample(dt:float,heading:int):
 				for k in 14:
 					var f=maxf(.48,through-(13-k)*.009)
 					var hit=anatomy.royal_probe(m,f,time+(f-m.phase)*m.duration)
-					var root=m.start.lerp(m.landing,smoothstep(.362,.615,f))
+					var root=m.start.lerp(m.landing,TACTICS.approach_phase(m.kind,m.pattern,f))
 					m.trails.append([root+anatomy.screen(hit[1])-Vector2(0,hit[1].z),
 						root+anatomy.screen(hit[0])-Vector2(0,hit[0].z),f])
 		if page==9:

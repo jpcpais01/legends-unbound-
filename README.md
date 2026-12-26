@@ -22,7 +22,7 @@ Open the **Field guide** from Journey, How to play, or the defeat screen. Turn a
 
 Hold your sword button for a three-hit chain. The third cut is critical. Starcut sweeps across groups, Glassreed makes quick thrusts with a second strike, and Stormkeel breaks guards and calls lightning. Ruin Shards raise attack power. Land hits to restore energy.
 
-Watch the floor when an enemy commits to an attack. Step out of the mark or dodge just before contact to recharge Veil Step, regain energy and ready a counterstrike. Face an incoming shot and meet it with the middle of your swing to return it to its caster. A glancing block shatters it. Cut the silken thread of a diving Spindle before it springs to interrupt its dive. In the Ember Choir, watch the firebird’s shadow and cut as the bird dives. A critical hit or a flank can break a spear guard’s buckler. Break a boss’s teal gauge to interrupt the attack and deal extra damage.
+Watch the floor when an enemy commits to an attack. Step out of the mark or dodge just before contact to recharge Veil Step, regain energy and ready a counterstrike. Face an incoming shot and meet it with the middle of your swing to return it to its caster. A glancing block shatters it. Cut the silken thread of a diving Spindle before it springs to interrupt its dive. In the Ember Choir, watch the firebird’s shadow and cut as the bird dives. A critical hit or a flank can break a spear guard’s buckler. Meet the spear or the Hollow King’s sweep with your blade to turn the blow. Centred contact readies a counterstrike. Dodge his overhead strike. Break a boss’s teal gauge to interrupt the attack and deal extra damage.
 
 | Action | Touch | Keyboard and mouse | Controller |
 | --- | --- | --- | --- |

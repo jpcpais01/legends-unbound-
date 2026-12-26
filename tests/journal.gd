@@ -29,6 +29,14 @@ func run():
 	open()
 	assert(a.checkpoint==1 and a.hero==a.centers[1] and a.run_time==54.)
 	assert(a.loot_count==5 and a.level==3 and a.skills==[0,1,0] and a.muted)
+	assert(a.feats.binds==0)
+	var saved=a.feats.duplicate()
+	saved.erase("binds")
+	saved.returns=3
+	a.journal.cfg.set_value("run","feats",saved)
+	assert(a.journal.restore())
+	assert(a.feats.returns==3 and a.feats.binds==0)
+	a.feats.binds=2
 	assert(a.roost==-1 and a.rescued.count(true)==0 and a.seen[1])
 	assert(a.cleared.size()==8 and a.seen.size()==8)
 	assert(not a.cleared[a.BELLWATER] and not a.cleared[a.WRECK])
@@ -62,6 +70,7 @@ func run():
 	await close()
 	open()
 	assert(a.kills==8 and a.rescued[0] and a.roost==0)
+	assert(a.feats.binds==2 and a.feats.returns==3)
 	assert(a.skills==[0,1,0] and is_equal_approx(a.pad_scale,1.1))
 	assert(a.hero.distance_to(a.aeries[0])<50.)
 	assert(a.clear_bases(a.hero).distance_to(a.hero)<.1)

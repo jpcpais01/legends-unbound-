@@ -185,7 +185,7 @@ func side():
 	else:
 		title(m-Vector2(0,220),"Daybreak" if win else "A Falling Star",35)
 		ui.centered(m-Vector2(0,141),"All three moths fly free." if win and a.records.full>0 and a.rescued.count(true)==3 else "Light returns to the Spire." if win else "The stars remember where you fell.",23,ui.GOLD)
-		var stats=[["Foes slain",a.kills],["Perfect steps",a.feats.steps],["Shots returned",a.feats.returns],["Guards broken",a.feats.breaks]]
+		var stats=[["Foes slain",a.kills],["Perfect steps",a.feats.steps],["Blows turned",a.feats.returns+a.feats.binds],["Guards broken",a.feats.breaks]]
 		table(m-Vector2(0,84),stats,308,36)
 		if win and a.posted==7:
 			ui.centered(m+Vector2(0,97),"A wedding invitation awaits you.",21,ui.GOLD)
@@ -219,7 +219,7 @@ func records(p):
 		ui.centered(m+Vector2(0,46),a.blessings.NAMES[i]+"  "+str(a.skills[i]),19,ui.PEARL if a.skills[i] else ui.PALE)
 	var fastest=ui.timecode(a.records.fastest) if a.records.wins else "–"
 	var rows=[
-		["Foes slain",str(a.kills)],["Perfect steps",a.feats.steps],["Shots returned",a.feats.returns],
+		["Foes slain",str(a.kills)],["Perfect steps",a.feats.steps],["Blows turned",a.feats.returns+a.feats.binds],
 		["Companions",str(a.rescued.count(true))+" / 3"],["Journeys completed",a.records.wins],
 		["Fastest time",fastest],["All moths rescued",a.records.full]]
 	table(p-Vector2(0,39),rows,339,33)

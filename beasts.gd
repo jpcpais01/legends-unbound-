@@ -519,16 +519,21 @@ static func armament(king:bool,pattern:int,u:float,walk:float,bob:float,rewind:=
 			tilt=lerpf(tilt,1.92*windup-asin(clampf((hand_height-2.)/136.,.0,1.))*drive,backhand)
 		else:
 			yaw=lerpf(yaw,lerpf(1.97,-1.89,fraction),backhand)
-			tilt=lerpf(tilt,.75-.02*windup-1.28*fraction,backhand)
+			# Come down from high guard onto the Courier’s shoulder line.
+			# Ease past the hip before recovering to keep the tip off the deck.
+			var crosscut=sin(fraction*PI)
+			tilt=lerpf(tilt,.75-.02*windup-1.28*fraction-.26*crosscut,backhand)
 			hand_forward+=34.*drive-37.*windup
 			hand_side=lerpf(31.,32.*sin(yaw),backhand)
-			hand_height+=28.*backhand+15.*windup-12.*drive
+			hand_height+=28.*backhand+15.*windup-12.*drive-31.*crosscut
 	else:
-		yaw=.18*(1.-backhand)
-		tilt=lerpf(.97+.1*bob,.16-.24*drive,backhand)
-		hand_forward+=39.*drive-35.*windup
+		# The point travels from the outside shoulder to centre mass.
+		drive=smoothstep(.467,.616,u)*(1.-smoothstep(.654,.96,u))
+		yaw=lerpf(.18,-.23+.13*drive,backhand)
+		tilt=lerpf(.97+.1*bob,-.048-.033*drive,backhand)
+		hand_forward+=39.*drive-35.*smoothstep(.0,.36,u)*(1.-smoothstep(.475,.61,u))
 		hand_side-=19.*drive
-		hand_height+=14.*backhand
+		hand_height+=7.*backhand
 	if rewind>.0:
 		# Blend the angles, not the endpoints. The shaft stays rigid
 		# throughout a canceled thrust or overhead swing.

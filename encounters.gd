@@ -164,7 +164,7 @@ static func radius(m)->float:
 	match m.pattern:
 		THORNS:return THORN_RADIUS
 		SLAM:return 143. if m.room==4 else 163.
-		LANCE:return 41.
+		LANCE:return 29.
 		DIVE:return 62. if m.boss else 36.
 		_:return 92. if m.boss else 64.
 
@@ -432,12 +432,12 @@ func test_circle(m,at:Vector2,r:float):
 	elif trailing() and a.ground_distance(a.takeoff,at)<r:
 		a.perfect_step(a.takeoff)
 
-func crosses(p:Vector2,q:Vector2,r:float)->bool:
+func crosses(p:Vector2,q:Vector2,r:float,target:Vector2=a.hero)->bool:
 	var first=p*DIRECT
 	var last=q*DIRECT
-	var foot=a.hero*DIRECT
+	var foot=target*DIRECT
 	var nearest=Geometry2D.get_closest_point_to_segment(foot,first,last)
-	if foot.distance_squared_to(nearest)<r*r and a.visible_line(nearest*FLAT,a.hero):return true
+	if foot.distance_squared_to(nearest)<r*r and a.visible_line(nearest*FLAT,target):return true
 	if trailing():
 		var echo=a.takeoff*DIRECT
 		var point=Geometry2D.get_closest_point_to_segment(echo,first,last)
@@ -520,14 +520,22 @@ func release(m):
 		if a.ground_distance(a.hero,m.target)<280.:a.shake=maxf(a.shake,3.8)
 	a.sound("hammer" if m.pattern==SLAM else "hit",-7. if m.pattern==SLAM else -10.,.91,m.target)
 
-func blade_segment(m,probe:Array,p:Vector2):
+func blade_segment(m,probe:Array,p:Vector2,u:float,offset:float,paint:bool):
 	var grip:Vector3=probe[0]
 	var edge:Vector3=probe[1]
 	var hilt=p+Vector2(grip.x,grip.y)
 	var tip=p+Vector2(edge.x,edge.y)
-	m.trails.append([tip-Vector2(0,edge.z),hilt-Vector2(0,grip.z),m.phase])
-	if m.trails.size()>19:m.trails.pop_front()
+	if paint:
+		m.trails.append([tip-Vector2(0,edge.z),hilt-Vector2(0,grip.z),u])
+		if m.trails.size()>19:m.trails.pop_front()
 	if m.connected:return
+	var body=a.hero
+	if a.parry.slice>.0 and (m.pattern==LANCE or is_sweep(m)):
+		var dt=clampf(a.parry.slice-offset,.0,a.parry.slice)
+		var phase=a.swords.progress(a.parry.prior,dt)
+		body=a.parry.footstep(phase,dt/a.parry.slice)
+		if a.parry.bind_blades(m,hilt,grip.z,tip,edge.z,p,u,phase,body):return
+	if u<.48:return
 	# A raised weapon can pass above a head. Clip to the player's height
 	# before sweeping its horizontal segment against the body capsule.
 	var h=107.
@@ -537,21 +545,31 @@ func blade_segment(m,probe:Array,p:Vector2):
 	var right=tip
 	if grip.z>h:left=hilt.lerp(tip,high)
 	if edge.z>h:right=hilt.lerp(tip,high)
-	if crosses(left,right,radius(m) if m.pattern==LANCE else 36.):
+	var width=radius(m) if m.pattern==LANCE else 28. if is_sweep(m) else 36.
+	if crosses(left,right,width,body):
 		impact(m)
 		a.sparks(a.hero-Vector2(0,61),a.RED,8,.78,(tip-hilt).normalized())
 
 func test_blade(m,before:float,old:Vector2):
-	var start=maxf(before,.48)
-	var end=minf(m.phase,.758)
-	if end<=start:return
-	# Steps are at most ~5 degrees apart, even during a skipped frame.
-	var n=maxi(1,ceili((end-start)*205.))
-	for i in range(1,n+1):
-		var u=lerpf(start,end,float(i)/n)
+	# Sample the same instants on every display. The outer edge moves
+	# several pixels per sample, so use a second probe between drawings
+	# only while two blades are actually approaching each other.
+	var meeting=a.parry.slice>.0 and (m.pattern==LANCE or is_sweep(m)) and not m.connected
+	var first=maxi(floori(before*500.+.000001)+1,195 if m.pattern==LANCE and meeting else 240)
+	var last=mini(379,floori(m.phase*500.+.000001))
+	for i in range(first,last+1):
+		var paint=i>=240 and i%2==0
+		if not paint and not meeting:continue
+		var u=i*.002
 		var offset=(m.phase-u)*m.duration
 		var point=old.lerp(m.p,inverse_lerp(before,m.phase,u))
-		blade_segment(m,a.bestiary.royal_probe(m,u,a.time-offset),point)
+		blade_segment(m,a.bestiary.royal_probe(m,u,a.time-offset),point,u,offset,paint)
+		if m.phase<.0:return
+
+static func approach_phase(kind:int,pattern:int,phase:float)->float:
+	if kind==JAW:return HUNT.travel(phase)
+	if pattern==DIVE:return smoothstep(.445,.647,phase)
+	return smoothstep(.465 if pattern==LANCE else .362,.615,phase)
 
 func attack(m,dt:float):
 	var old:Vector2=m.p
@@ -559,9 +577,7 @@ func attack(m,dt:float):
 	m.phase+=dt/m.duration
 	if m.pattern==VOLLEY and before<.35:aim_at(m)
 	if m.start!=m.landing and before<.667:
-		var spring=.445 if m.pattern==DIVE else .362
-		var land=.647 if m.pattern==DIVE else .615
-		var progress=HUNT.travel(m.phase) if m.kind==JAW else smoothstep(spring,land,m.phase)
+		var progress=approach_phase(m.kind,m.pattern,m.phase)
 		var next=m.start.lerp(m.landing,progress)
 		if m.pattern==DIVE:
 			m.p=next
@@ -580,7 +596,9 @@ func attack(m,dt:float):
 		# the attacker banks back over the already cleared approach.
 		m.p=m.landing.lerp(m.start,smoothstep(.668,.977,m.phase))
 	if m.kind==JAW:HUNT.attack(a,m,before,old)
-	if uses_blade(m):test_blade(m,before,old)
+	if uses_blade(m):
+		test_blade(m,before,old)
+		if m.phase<.0:return
 	if m.pattern==DIVE and not m.connected and m.phase>=.445 and before<=.65:
 		if crosses(old,m.p,radius(m)):impact(m)
 	if m.get("falcon",false) and before<.411 and m.phase>=.411:
@@ -834,7 +852,7 @@ func split_guard(m,from:Vector2,blade:bool,crit:bool):
 	a.bestiary.pose(m,a.time)
 	var rim=m.p+m.rim
 	m.buckler=false
-	interrupt(m)
+	if m.broken<=.0:interrupt(m)
 	m.broken=.433 if blocked else .59
 	a.feats.breaks+=1
 	a.sound("buckler",-6.,.94 if blocked else 1.08,rim,2)

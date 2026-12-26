@@ -144,7 +144,7 @@ var ascension=0
 var rescued=[false,false,false]
 var roost=-1
 var survivors={}
-var feats={"steps":0,"returns":0,"breaks":0,"flasks":0,"damage":0,"darts":0}
+var feats={"steps":0,"returns":0,"binds":0,"breaks":0,"flasks":0,"damage":0,"darts":0}
 var costume=0
 var sword=0
 var armory=preload("res://armory.gd").new(self)
@@ -438,6 +438,8 @@ func retry():
 	else:restart()
 
 func restart():
+	parry.slice=.0
+	parry.locked=-1.
 	dispatch.cancel()
 	mix.clear()
 	reset_input()
@@ -799,7 +801,6 @@ func slash(prev,phase,origin=hero,span=.0):
 		if combo==2 or empowered:
 			companions.call_to(0,cut_hits[0])
 			blessings.finish()
-		counter=0.
 		shake=CUT.SHAKE[id][band]
 		stop=CUT.PAUSE[id][band]
 		mix.contact(cut_hits[0],combo,combo==2 or empowered)
@@ -830,9 +831,10 @@ func hero_key():
 	if settle>0. and combo<2 and swing<0. and not cast and dash<=0.:
 		return painter.pose(face,time,gait,0,settle,combo+1,.0)
 	if dash>.0:return painter.leap(face,dash/DASH_TIME,drive_foot,through)
-	return painter.pose(face,time,gait,locomotion,swing,stroke(),.0,cast,cast_progress,linking,drive_foot)
+	return painter.pose(face,time,gait,locomotion,parry.shown(swing),stroke(),.0,cast,cast_progress,linking,drive_foot)
 
 func launch_cut():
+	parry.locked=-1.
 	var transition=.19 if linking and combo<2 else settle
 	settle=0.
 	var momentum=carry
@@ -872,6 +874,7 @@ func launch_cut():
 	if swing>=.19:swords.draw_blade()
 
 func record_edge(phase,at):
+	phase=parry.shown(phase)
 	var key=painter._hit(phase,stroke())
 	var index=painter.entry(stroke(),key-painter.FIGHT-stroke()*painter.STRIKE-(2 if stroke()==0 else 0),drive_foot,key)
 	var cell=painter.frames[painter._row(face)+index]
@@ -1052,6 +1055,7 @@ static func dash_progress(phase:float)->float:
 	return phase*(.53+phase*(1.63-1.16*phase))
 
 func update_hero(dt):
+	parry.slice=.0
 	walk=Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))).normalized()
 	if controller.active:walk=controller.moving()
 	if stick_id>=0: walk=stick
@@ -1147,15 +1151,15 @@ func update_hero(dt):
 		var prev=swing
 		swing=swords.progress(swing,dt)
 		var thrust=swords.travel(prev,swing,stroke())
-		if walk.dot(face)<-.3 and not empowered:thrust=0.
+		if walk.dot(face)<-.3 and not empowered:thrust=Vector2.ZERO
 		var speed_scale=.73-.54*smoothstep(.21,.36,swing)*(1.-smoothstep(.46,.79,swing))
-		var offset=velocity*speed_scale*dt+face*thrust
+		var offset=velocity*speed_scale*dt+thrust
 		if empowered:
 			# Retain the same collision resolution as a ground dash.
 			var count=maxi(1,ceili(offset.length()/16.))
 			for j in count:hero=move(hero,arena.approach(hero,offset/count))
 			if prev<.16 and swing>=.16:swords.draw_blade()
-			if thrust>.0 and swing<.44 and hero.distance_squared_to(before)>35.:
+			if thrust!=Vector2.ZERO and swing<.44 and hero.distance_squared_to(before)>35.:
 				effects.append({"type":"echo","p":before,"dir":face,"t":.0,"len":.123,"c":AQUA,
 					"key":painter._row(face)+painter._hit(prev,stroke())})
 		else:
@@ -1167,7 +1171,9 @@ func update_hero(dt):
 				var u=float(j)/steps
 				record_edge(lerpf(prev,swing,u),before.lerp(hero,u))
 		if prev<.338 and swing>=.338:drift.cut(stroke())
-		if swing>.245 and prev<.55:slash(prev,swing,before,dt)
+		if swing>.245 and prev<.55:
+			parry.track(prev,before,dt)
+			slash(prev,swing,before,dt)
 		if not empowered and combo<2 and prev<.57 and swing>=.57:
 			linking=attack_held() or orders.left[0]>0.
 	else:

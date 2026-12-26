@@ -60,6 +60,7 @@ func restore():
 		elif value is Array and value.size()!=prev.size():continue
 		if value is Array or value is Dictionary:value=value.duplicate(true)
 		a.set(field,value)
+	if not a.feats.has("binds"):a.feats.binds=0
 	a.posted&=7
 	for i in 3:
 		if not a.cleared[i]:a.posted&=~(1<<i)

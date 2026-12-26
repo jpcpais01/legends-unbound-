@@ -13,15 +13,15 @@ const SHORT=preload("res://silk.gd").CUES+preload("res://hunt.gd").CUES+preload(
 	"skycall","unfurl","dive","unfasten","strained","fling","static","strike",
 	"boot0","boot1","boot2","boot3","boot4","perish","collapse","spark",
 	"first_cut","cross_cut","last_cut","rend","shatter","parry","counter",
-	"leather","timber","carapace","steel","roots","hammer","spit","buckler",
+	"leather","timber","carapace","steel","bind","roots","hammer","spit","buckler",
 	"fan_draw","sun_draw","unfold","leaf","clasp","pin","bottle","diadem","reversal","stir","nuzzle"]
 const ALERTS=["jaw","hex","bramble","weaver","warden","keeper","crown","silk","guard"]
 const IMPACT=["leather","leather","timber","carapace","steel","carapace","steel","carapace","steel"]
-const INTERVAL={"quartz":.091,"silkwake":.091,"buckler":.086,"splinter":.084,"strike":.115,"spark":.097,"shard":.135,"parry":.119,"perish":.147,
+const INTERVAL={"bind":.073,"quartz":.091,"silkwake":.091,"buckler":.086,"splinter":.084,"strike":.115,"spark":.097,"shard":.135,"parry":.119,"perish":.147,
 	"starstone":.125,"infall":.18,"migrate":.24,"dew":.171,
 	"shards":.139,"cinders":.14,"wings":.09,"shaft":.115,
 	"leaf":.057,"pin":.097,"level":.3,"shatter":.24,"heal":.27}
-const STRONG=["parry","shatter","counter","level","victory","death","hurt","hammer","burst","gate","unfasten","skycall"]
+const STRONG=["bind","parry","shatter","counter","level","victory","death","hurt","hammer","burst","gate","unfasten","skycall"]
 var a
 var sounds={}
 var direct=[]

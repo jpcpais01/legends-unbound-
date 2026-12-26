@@ -62,6 +62,7 @@ const GROUND=Vector2(1.,1./.685)
 var a
 var spent=false
 var lead=.0
+var align_step=Vector2.ZERO
 var lift=.0
 var lances=[]
 var bolts=[]
@@ -71,6 +72,7 @@ func _init(world):
 
 func clear():
 	spent=false
+	align_step=Vector2.ZERO
 	lead=.0
 	lift=.0
 	lances.clear()
@@ -140,19 +142,38 @@ func limit(m,dir:Vector2,band:int)->float:
 func step(m,band:int)->float:
 	var id=a.painter.weapon
 	lead=.0
+	align_step=Vector2.ZERO
 	lift=maxf(.02,a.swing)
 	if m==null:return EMPTY[id][band]
 	var distance=a.hero.distance_to(m.p)
+	# Meet an approaching blade at its point. A full automatic lunge
+	# could carry the chest through the point ahead of our own sword.
+	# Leave reverse cuts, movement input and attacks on the flank alone.
+	if band<3 and m.phase>=.0 and (m.pattern==a.TACTICS.LANCE or a.arena.is_sweep(m)):
+		var contact=BEATS[id][band]*.38-seconds(id,BEATS[id][band],lift)
+		var when=m.phase+contact/m.duration
+		if when>=(.512 if m.boss else .398) and when<=(.63 if m.boss else .59):
+			var ground=a.ground_distance(a.hero,m.p)
+			if ground>135. and ground<=224. and m.dir.dot(m.p.direction_to(a.hero))>.87:
+				# The painted heading can land on either side of the actual
+				# lane. Lead with the outside foot to bring the foible onto
+				# the line of engagement without pivoting the sword in midair.
+				var side=(a.face*GROUND).normalized().orthogonal()
+				var tip=a.painter.ground(a.face,a.painter.CONTACT,band).end*GROUND
+				var correction=clampf(-.8*side.dot(tip),-24.,24.)
+				align_step=side*correction*FLAT
+				var settle=184. if m.boss else 174.
+				return clampf((ground-settle)*distance/ground,.0,STEP[id][band])
 	var advance=clampf(distance-STANDOFF[id][band],.0,STEP[id][band])
 	if band!=3:lead=clampf(distance-span(m,a.face,band)-advance,.0,31.)
 	return advance
 
-func travel(before:float,after:float,band:int)->float:
-	var shift=a.advance*drive(before,after,band)
+func travel(before:float,after:float,band:int)->Vector2:
+	var shift=(a.face*a.advance+align_step)*drive(before,after,band)
 	# Spend the extra half-step on the windup. This also handles a
 	# chained draw that starts with one heel already off the floor.
 	if lead>.0:
-		shift+=lead*(smoothstep(lift,.318,after)-smoothstep(lift,.318,before))
+		shift+=a.face*lead*(smoothstep(lift,.318,after)-smoothstep(lift,.318,before))
 	return shift
 
 func tint(band:int)->Color:

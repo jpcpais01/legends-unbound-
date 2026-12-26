@@ -77,7 +77,7 @@ func lighting_pass():
 				bounce(mid,GOLD if f.fire else AQUA,128.,.23*sin(PI*f.t/f.len))
 			"nova":bounce(f.p,GOLD,438.,.73*(1.-f.t/f.len))
 			"prism":bounce(f.p,MAUVE,132.,.27*(1.-f.t/f.len))
-			"ricochet":bounce(f.p+Vector2(0,42),f.c,171. if f.full else 108.,(.53 if f.full else .26)*pow(1.-f.t/f.len,3.))
+			"ricochet":bounce(f.get("root",f.p+Vector2(0,42)),f.c,171. if f.full else 108.,(.53 if f.full else .26)*pow(1.-f.t/f.len,3.))
 			"flash":bounce(f.p,f.c,184.,.62*(1.-f.t/f.len))
 			"cut":
 				if f.t<.235:bounce(f.p,f.c.lerp(f.accent,.35),202.,.74*(1.-f.t/.235))
@@ -126,7 +126,7 @@ func name_plate(at:Vector2,label:String,hue:Color,opacity:float):
 	txt(at+Vector2(0,6),label,18,Color(color,opacity))
 
 func ribbon():
-	blade_trail.layout(self,blade_path,painter.weapon,stroke(),swing,hero.y,eye_line)
+	blade_trail.layout(self,blade_path,painter.weapon,stroke(),parry.shown(swing),hero.y,eye_line)
 	blade_trail.draw(self,blade_trail.path_behind)
 	if blade_trail.path_front.is_empty():edge_flash()
 

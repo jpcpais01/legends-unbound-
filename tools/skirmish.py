@@ -3,7 +3,7 @@ import numpy as np
 from music import time, env, noise, phase, step, TAU
 from resonance import start_bank
 from eastwind import close
-from tempered import strike
+from tempered import strike, texture, add
 
 
 def buckler():
@@ -27,6 +27,22 @@ def buckler():
             tone+=ring*.91*env(t,at,.0008,.009)
             y+=tone*env(t,at,.0006,r.uniform(.004,.029))*.31*(1.-at)
     close("buckler",strike(t,y,"buckler"),-22.6,.24)
+
+
+def bind():
+    # A full edge struck by the ridge of another blade. The bright
+    # nick moves along the steel, then two partials beat as they ring out.
+    start_bank(10471)
+    t=time(.633)
+    y=.72*noise(t,123.,1371.)*env(t,.0,.001,.031)
+    y+=np.sin(phase(101.+264.*np.exp(-112*t)))*env(t,.0,.002,.055)
+    for hz,vol,sustain in ((355.,.45,.074),(749.,.38,.094),(1306.,.27,.146),
+                           (1312.,.145,.136),(2389.,.16,.124),(3957.,.14,.097)):
+        y+=vol*np.sin(phase(hz*(1.+.037*np.exp(-124*t))))*env(t,.004,.001,sustain)
+    y=add(y,texture(t,'iron',.007,1.08,113.,10457.,.259),1.52)
+    y=add(y,texture(t,'tempered',.026,1.31,1347.,9212.,.166),.47)
+    y=add(y,texture(t,'deep',.075,-.88,368.,3011.,.165),.18)
+    close('bind',y,-23.9,.26)
 
 
 def calling():
@@ -67,3 +83,4 @@ def calling():
 if __name__=="__main__":
     calling()
     buckler()
+    bind()
