@@ -38,6 +38,9 @@ var items=[]
 var remains=[]
 var bursts=[]
 var portal_time=0.
+var unspent_blessings=0
+var blessing_delay=.0
+var rites=preload("res://rites.gd").new(self)
 var active=[false,false,false,false,false,false]
 var cleared=[false,false,false,false,false,false]
 var seen=[true,false,false,false,false,false]
@@ -376,6 +379,8 @@ func restart():
 	effects.clear()
 	bursts.clear()
 	portal_time=2. if cleared[4] else 0.
+	rites.reset()
+	blessing_delay=.0
 	active.fill(false)
 	cooldown.fill(0.)
 	arena.new_run(self)
@@ -386,6 +391,7 @@ func restart():
 	if not cleared[5]: drop(centers[5],2,false)
 	if cleared[0]: note(TITLES[region]+"   ·   Checkpoint")
 	if cleared[4]: note("The Spire   ·   Checkpoint")
+	if unspent_blessings>0:set_panel("boon")
 
 func maximum(): return 480.+(level-1)*60.
 func note(s):
@@ -858,6 +864,13 @@ func update_hero(dt):
 			if (old<.5 and gait>=.5) or old>gait:mix.step_on(rate)
 
 
+func offer(i):
+	# Write the completed court and its unspent blessing together. A pause,
+	# quit or phone suspension during the ceremony keeps this exact choice.
+	unspent_blessings+=1
+	blessing_delay=.84 if i==5 else 1.13
+	save()
+
 func pickup(dt):
 	for i in range(items.size()-1,-1,-1):
 		var item=items[i]
@@ -886,8 +899,9 @@ func pickup(dt):
 				roost=-1
 				hero_hp=maximum()
 				potions=6
-				sound("level")
-				set_panel("boon")
+				rites.light(5)
+				note("The lantern tree blooms")
+				offer(5)
 		sparks(hero-Vector2(0,54),MAUVE if item.k==0 else GOLD,10)
 		items.remove_at(i)
 func check_rooms():
@@ -918,9 +932,10 @@ func check_rooms():
 		shots.clear()
 		ring_fx(centers[i],HUES[i],337.,.85)
 		note(["The paths awaken","Moon seal restored","Sun seal restored","The stair stands open" if cleared[1] and cleared[2] else "Crossing secured","The Hollow King has fallen"][i])
-		if i in [1,2]: set_panel("boon")
+		rites.light(i)
+		if i in [1,2]:offer(i)
 		else: save()
-	if cleared[4] and portal_time>=1.37 and hero.distance_to(exit_point())<43:win()
+	if unspent_blessings==0 and cleared[4] and portal_time>=1.37 and hero.distance_to(exit_point())<43:win()
 func exit_point(): return centers[4]+Vector2(0,-273)
 func quest():
 	if not cleared[0]: return "Defeat the Bramble-Terror"
@@ -953,6 +968,12 @@ func play_tick(dt):
 	message_time=maxf(0.,message_time-dt)
 	shake=maxf(0.,shake-dt*42.)
 	fx_tick(dt)
+	rites.tick()
+	if unspent_blessings>0 and blessing_delay>0.:
+		blessing_delay=maxf(.0,blessing_delay-dt)
+		if blessing_delay<=.0:
+			set_panel("boon")
+			return
 	companions.tick(dt)
 	# Keep the time left in this slice. An impact must not cost an
 	# extra frame on a slower display or an extra turn of input latency.
@@ -1066,7 +1087,8 @@ func choose(index):
 		"boon":
 			if index<0 or index>2: return
 			skills[index]+=1
-			set_panel("")
+			unspent_blessings=maxi(0,unspent_blessings-1)
+			set_panel("boon" if unspent_blessings>0 else "")
 			sound("level")
 			note(BOONS[index][0]+"   ·   "+str(skills[index]))
 			save()
@@ -1081,6 +1103,7 @@ func fresh(harder):
 	survivors.clear()
 	roost=-1
 	checkpoint=0
+	unspent_blessings=0
 	if not harder:skills.fill(0)
 	loot_count=0
 	kills=0

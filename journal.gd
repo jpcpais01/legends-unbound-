@@ -5,7 +5,7 @@ extends RefCounted
 const PREFS=["muted","calm","music_level","effects_level","pad_scale","hints","soft_light"]
 const FIELDS={
 	"cleared":"cleared","checkpoint":"checkpoint","skills":"skills","ascension":"ascension",
-	"shards":"loot_count","kills":"kills","seconds":"run_time","potions":"potions","xp":"xp",
+	"unspent":"unspent_blessings","shards":"loot_count","kills":"kills","seconds":"run_time","potions":"potions","xp":"xp",
 	"level":"level","seen":"seen","rescued":"rescued","roost":"roost","feats":"feats"
 }
 var a
@@ -38,6 +38,7 @@ func restore():
 	var spot=cfg.get_value("run","checkpoint",-1)
 	if typeof(clear)!=TYPE_ARRAY or clear.size()!=a.centers.size() or not (spot in range(6)):
 		return false
+	a.unspent_blessings=0
 	for key in FIELDS:
 		if not cfg.has_section_key("run",key):continue
 		var field=FIELDS[key]
@@ -47,6 +48,7 @@ func restore():
 		if value is Array and value.size()!=prev.size():continue
 		if value is Array or value is Dictionary:value=value.duplicate(true)
 		a.set(field,value)
+	a.unspent_blessings=clampi(a.unspent_blessings,0,3)
 	if not cfg.has_section_key("run","seen"):a.seen=clear.duplicate()
 	a.seen[0]=true
 	a.remains=cfg.get_value("run","remains",[]).duplicate(true)

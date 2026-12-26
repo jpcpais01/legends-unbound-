@@ -388,6 +388,63 @@ def contact():
         cut(key,x,-24.6,.167)
 
 
+    # Each machine returns to life in its own material. All six are
+    # mono point sources so the threshold, tree or chime can be located.
+    t = time(1.48)
+    x = .46*noise(t,87,720)*env(t,.0,.09,.38)
+    for k in range(11):
+        at = .016+.037*k+.0028*k*k
+        x += .43*modes(t,at,161+rand.uniform(-18,18),.052,(1.,1.43,4.6))
+        x += .31*noise(t,935,3100)*env(t,at,.001,.012)
+    x += modes(t,.39,221,.44,(1.,2.,3.02,6.1))
+    cut('unlock',x,-22.2,.38)
+
+    t = time(1.73)
+    x = .16*noise(t,961,3948)*env(t,.0,.11,.21)
+    for detune in (.997,1.003):
+        x += .49*modes(t,.17,587.33*detune,.42,(1.,2.05,3.98,5.04),.073)
+    x += scatter(t,25,.03,.68,1759,2.,.19)
+    cut('crystal',x,-26.7,.76)
+
+    t = time(2.07)
+    x = .51*noise(t,93,730)*env(t,.0,.17,.34)
+    for k in range(7):
+        at = .16+k*.13
+        chiff = noise(t,377,1880)*env(t,at,.006,.043)
+        p = TAU*t*146.83*(1.+rand.uniform(-.0038,.0038))
+        x += .17*chiff
+        x += (.49*np.sin(p)+.28*np.sin(p*2)+.18*np.sin(p*3))*env(t,at,.058,.37)
+        x += .18*modes(t,at,92,.057)
+    cut('bellows',x,-22.8,.74)
+
+    t = time(1.81)
+    p = phase((236.-158.*step(t/.49))*(1.+.037*noise(t,0.93,64.)))
+    x = (.49*np.sin(p)+.56*np.sin(1.496*p)+noise(t,155,573)*.46)*env(t,.0,.09,.31)
+    x += .54*modes(t,.42,293.67,.43,(.5,1.,1.246,2.,2.64,4.),.013)
+    x += .31*noise(t,2140,6100)*env(t,.46,.003,.138)
+    cut('alignment',x,-22.9,.55)
+
+    t = time(2.33)
+    rough = noise(t,49,135)
+    x = (.61*rough+.46*noise(t,242,721))*env(t,.0,.119,.68)
+    x += .43*np.sin(phase(142.-51*step(t/1.2)+10*rough))*env(t,.0,.21,.51)
+    x += .28*noise(t,1206,3150)*env(t,.0,.087,.73)
+    for at in (.02,.81):
+        x += modes(t,at,83,.109,(1.,1.97,3.23,4.15,9.3))
+        x += .22*noise(t,515,8173)*env(t,at,.003,.018)
+    cut('hinge',x,-22.4,.61)
+
+    t = time(1.83)
+    x = .44*noise(t,440,1874)*env(t,.0,.21,.37)
+    x += .29*noise(t,1550,3937)*env(t,.041,.14,.41)
+    x += .28*scatter(t,35,.01,.77,1931,1.21,.69)
+    for at,f,r in [(.15,816,1.644),(.27,1135,1.31),(.49,1772,.72)]:
+        u = chirp(.37,f,r,.004)
+        n = round(at*FS)
+        x[n:n+len(u)] += u*.68
+    cut('blossom',x,-25.6,.41)
+
+
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
     for bank in (pulse, air, contact):

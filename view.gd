@@ -1,6 +1,7 @@
 extends "res://magic.gd"
 const UI=preload("res://interface.gd")
 var frozen_scene=false
+var filigree=preload("res://filigree.gd").new()
 var glaze=preload("res://glaze.gd").new()
 var figures=preload("res://readouts.gd").new(self)
 
@@ -16,6 +17,8 @@ func _ready():
 	overlay.book.likeness.set_ink(overlay)
 	hud=overlay.dock
 	dress()
+	filigree.bind(self)
+	add_child(filigree)
 	glaze.bind(self)
 	add_child(glaze)
 	get_viewport().size_changed.connect(resized)
@@ -65,6 +68,7 @@ func _process(dt):
 	shadow_layer.queue_redraw()
 	mirror_layer.queue_redraw()
 	paint_layer.queue_redraw()
+	filigree.queue_redraw()
 	glaze.queue_redraw()
 	queue_redraw()
 	overlay.queue_redraw()
@@ -173,6 +177,7 @@ func _draw():
 			if face.y<-.45:
 				var key=painter.frames[hero_pose]
 				painter.scarf(self,hero+Vector2(key[4],key[5]),Color(skin,.81))
+	rites.traces(view)
 	garden_air(view)
 	if threshold.age<.0:companions.draw_flock()
 	else:threshold.walk()

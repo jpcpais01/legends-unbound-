@@ -68,6 +68,7 @@ func greet(m):
 		return
 	unmet=false
 	a.rescued[slot]=true
+	a.rites.light(slot+6)
 	a.checkpoint=host
 	a.roost=slot
 	a.effects.append({"type":"arrival","p":a.aeries[slot],"t":.0,"len":1.04,"c":HUES[slot]})

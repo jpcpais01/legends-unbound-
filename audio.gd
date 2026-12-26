@@ -6,7 +6,7 @@ const PLACES=["clock","orchid","forge","belfry","summit","garden"]
 const STREAMS=[
 	"theme","pulse","wind","slash","hit","burst","dash","bolt","hurt",
 	"shard","heal","level","gate","victory","death","boss"]
-const SHORT=[
+const SHORT=preload("res://rites.gd").CHIMES+[
 	"boot0","boot1","boot2","boot3","boot4","perish","collapse","spark",
 	"first_cut","cross_cut","last_cut","rend","shatter","parry","counter",
 	"leather","timber","carapace","steel","roots","hammer","spit",

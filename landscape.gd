@@ -113,6 +113,7 @@ func dress():
 		scenery.append({"z":foot,"p":p,"s":z,"size":size,"flip":flip,"tex":tex,"key":key,
 			"rect":rect,"lamps":lights,"room":n,"phase":fposmod(p.x*.101+p.y*.23,TAU)})
 		if key.begins_with("perch"):companions.bind_pose(scenery[-1])
+		if key in rites.TOTEMS:rites.mount(scenery[-1])
 		if key in ["foxglove","shroom","spill","bells","waterlily","rose","sanctuary","wisteria","candle"]:
 			var n_moths=3 if key in ["sanctuary","wisteria"] else 1
 			for i in n_moths:
@@ -392,6 +393,7 @@ func set_piece(s):
 		draw_set_transform(Vector2.ZERO)
 	if large and s.key!="standard": petals(s)
 	if s.key=="reactor":escapement(s,actors)
+	if s.key in rites.TOTEMS:rites.landmark(s,actors)
 	if s.lamps.is_empty():return
 	var intensity=1. if s.room>5 else .87+.2*illuminated[s.room]
 	for lamp in s.lamps:
