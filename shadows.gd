@@ -141,6 +141,7 @@ func _draw():
 	var view=Rect2(game.focus-game.center,game.bounds).grow(246.)
 	game.storm.shadow(self,view)
 	game.lumen.shadow(self,view)
+	game.post.shadow(self,view)
 	for m in figures:
 		var alpha=.535*m.shadow_alpha
 		draw_texture_rect_region(slate.get_texture(),m.shade,m.stamp,Color(1.,4.,1.,alpha))

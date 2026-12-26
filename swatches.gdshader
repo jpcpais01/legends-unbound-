@@ -17,6 +17,7 @@ uniform vec4 ensemble_b;
 uniform sampler2D swatches : source_color, filter_nearest, repeat_disable;
 uniform int costume;
 uniform vec2 fox_page;
+uniform vec2 visitor_page;
 uniform vec2 relief_page;
 uniform vec2 spell_page;
 uniform vec4 flight_pages;
@@ -73,7 +74,8 @@ void vertex() {
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1264.,630.))) { lookup = 14.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1280.,2584.))) { lookup = 15.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1536.,1576.))) { lookup = 16.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152.,768.))) { lookup = 17.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152.,2304.))) { lookup = 17.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, visitor_page)) { lookup = 18.0; }
 	// Pack four moving relief masks in the same order as catchlight.py.
 	bevel_uv = vec2(0.);
 	basis = vec4(1.,0.,0.,1.);
@@ -89,7 +91,7 @@ void vertex() {
 	tint = COLOR;
 	// Mark only the parts that actually sort in front of the Courier.
 	// Peel this off before multiplying the brightness of moving silk.
-	foreground = float((lookup == 2. || lookup == 6. || lookup == 7.) && tint.r > 5.);
+	foreground = float((lookup == 2. || lookup == 6. || lookup == 7. || lookup == 18.) && tint.r > 5.);
 	tint.r -= foreground * 6.;
 	if (lookup == 2. && tint.b > 5.) {
 		float fork = step(10.,tint.b);

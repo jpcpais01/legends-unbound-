@@ -57,6 +57,7 @@ func lighting_pass():
 	grove.light()
 	music_box.lighting()
 	lumen.lighting()
+	post.lighting()
 	storm.light()
 	threshold.light()
 	dispatch.lighting()
@@ -290,6 +291,7 @@ func project_lights():
 	for s in shots:
 		if s.has("falcon") and view.has_point(s.p):firebird.shadow(s)
 	lumen.contact(view)
+	post.ground(view)
 	if threshold.age<.0:pool(hero,INK,67.,.86)
 	dispatch.shadow()
 	if swing>=0:pool(hero+face*58,swords.tint(stroke()),141.,.28*sin(swing*PI))

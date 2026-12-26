@@ -332,6 +332,7 @@ func lower():
 	var p=Vector2(a.center.x,a.bounds.y-(62 if a.touch else 168))
 	if a.touch:p.x=minf(p.x,button_center(4).x-radius(4)-264.)
 	if a.dispatch.age>=.0:return
+	if a.post.caption(self,p):return
 	if a.counter>0.:
 		caption(p,"Strike to counter",TEAL,22,clampf(a.counter*7.,.0,1.))
 	elif a.message_time>0.:

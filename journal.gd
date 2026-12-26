@@ -5,7 +5,7 @@ extends RefCounted
 const PREFS=["muted","calm","music_level","effects_level","pad_scale","hints","soft_light","costume","sword"]
 const FIELDS={
 	"cleared":"cleared","checkpoint":"checkpoint","skills":"skills","ascension":"ascension",
-	"unspent":"unspent_blessings","shards":"loot_count","kills":"kills","seconds":"run_time","potions":"potions","xp":"xp",
+	"posted":"posted","unspent":"unspent_blessings","shards":"loot_count","kills":"kills","seconds":"run_time","potions":"potions","xp":"xp",
 	"level":"level","seen":"seen","rescued":"rescued","roost":"roost","feats":"feats"
 }
 var a
@@ -44,6 +44,7 @@ func restore():
 	if typeof(clear)!=TYPE_ARRAY or clear.size() not in [6,a.centers.size()] or spot not in range(clear.size()):
 		return false
 	a.unspent_blessings=0
+	a.posted=0
 	for key in FIELDS:
 		if not cfg.has_section_key("run",key):continue
 		var field=FIELDS[key]
@@ -59,6 +60,9 @@ func restore():
 		elif value is Array and value.size()!=prev.size():continue
 		if value is Array or value is Dictionary:value=value.duplicate(true)
 		a.set(field,value)
+	a.posted&=7
+	for i in 3:
+		if not a.cleared[i]:a.posted&=~(1<<i)
 	a.unspent_blessings=clampi(a.unspent_blessings,0,3)
 	if not cfg.has_section_key("run","seen"):a.seen=a.cleared.duplicate()
 	a.seen[0]=true

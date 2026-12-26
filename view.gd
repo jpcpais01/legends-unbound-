@@ -149,6 +149,7 @@ func _draw():
 	music_box.inlay(view)
 	music_box.singer.queue(stack,view)
 	lumen.queue(stack,view)
+	post.queue(stack,view)
 	place_props(stack,view)
 	crossings.queue(stack,view)
 	finds.queue(view,stack)
@@ -198,6 +199,7 @@ func _draw():
 			draw_texture_rect_region(crossings.SCREENS,s.at,s.rail,crossings.STONE)
 		elif s.has("singer"):music_box.singer.paint()
 		elif s.has("fox"):lumen.paint()
+		elif s.has("keeper"):post.paint(s.keeper)
 		elif s.has("jewel"):finds.paint(s.jewel)
 		elif s.has("omen"):vows.art.paint(s)
 		elif s.has("pane"):vows.crown.paint(s)
@@ -233,6 +235,7 @@ func _draw():
 	rites.traces(view)
 	garden_air(view,figures)
 	if dispatch.age>=.0:dispatch.paint()
+	post.flight()
 	if threshold.age<.0:companions.draw_flock()
 	else:threshold.walk()
 	for s in shots:

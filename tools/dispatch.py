@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 
 CELL = 96
 COLUMNS = 12
-COUNT = 96
+COUNT = 96 + 4*48
 DUSK = "#331738"
 SEA = "#124759"
 TURQUOISE = "#30afbb"
@@ -35,7 +35,8 @@ def ease(a, b, x):
 
 def frame(number):
     # The second flight heads away from us, into the morning.
-    out = number >= 72
+    delivery = number >= 96
+    out = 72 <= number < 96
     p = max(0., number-72)/24.
     clock = min(71,number)/42.
     age = clock+.36
@@ -43,17 +44,31 @@ def frame(number):
     brake = ease(1.37,1.75,age)
     letter = ease(1.67,1.998,age)
     tuck = ease(1.59,1.896,age)
+    if delivery:
+        # The same wax folds windward, then opens into a different
+        # physical flight for each of the four handoff directions.
+        u=(number-96)%48/47.
+        route=(number-96)//48
+        landing=ease(.70,.927,u)
+        letter=1.-ease(.014,.204,u)+ease(.807,.994,u)
+        tuck=1.-ease(.074,.247,u)+ease(.729,.966,u)
+        brake=1.-ease(.09,.34,u)+landing
     if out:
         letter = brake = land = tuck = .0
     beat = (age*3.23-.63*ease(.62,1.28,age)+.17*land)*tau
     if out:
         beat = (p-.065)*tau
+    if delivery:beat=(-.13+2.86*u+.12*sin(tau*u))*tau
     wave = sin(beat)
     yaw = .51-.84*ease(.42,1.12,age)+.65*land
     bank = -.29*cos((age-.66)*4.37)-.21*ease(.97,1.16,age)
     pitch = -.2+.33*sin((age-.62)*6.12)+.12*sin(beat-.91)+brake*.31
     if out:
         yaw,bank,pitch = -pi*.5,.18*sin(beat+.06),.17+.083*wave
+    if delivery:
+        yaw=route*pi*.5-.25*cos(tau*u)+.13
+        bank=.37*sin(tau*u+.37)
+        pitch=.47*cos(pi*u)+.08*sin(beat)
     body = 1.64*sin(beat-.79)*(1.-tuck)
     wing = (.29+.93*wave)*(1.-brake)+brake*.74
     sweep = 5.3*sin(beat-1.11)*(1.-brake)
@@ -87,10 +102,10 @@ def frame(number):
 
     def fork(side):
         flutter = 2.48*sin(beat-.94*side-.4)*(1.-brake)
-        twist = ease(1.6,1.93,age) if not out else .0
+        twist = tuck if delivery else ease(1.6,1.93,age) if not out else .0
         base = fold((3,0,-1), (12,3),twist)
         root = fold((-11,side*3,.5),(-13,-5),twist)
-        tail = fold((-44+brake*13,side*(15.-6.*brake),flutter+2.7),(-14,7),twist)
+        tail = fold(((-42 if delivery else -44)+brake*13,side*(15.-6.*brake),flutter+2.7),(-14,7),twist)
         mid = fold((-20,side*2.,1.),(-5,7),twist)
         tri([base,root,tail,mid],CREAM,DUSK)
         tri([mix(root,mid,.39),mix(tail,root,.07),mid],GOLD)
@@ -172,12 +187,13 @@ def frame(number):
 
     fork(-1)
     fork(1)
-    plumage(-1)
+    reverse=delivery and cos(yaw)<0
+    plumage(1 if reverse else -1)
     if out:
         plumage(1)
     pin = breast()
     if not out:
-        plumage(1)
+        plumage(-1 if reverse else 1)
     if letter>.65:
         w = 14.
         h = 8.

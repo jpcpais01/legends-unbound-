@@ -5,6 +5,8 @@ const GATE=preload("res://procession.gd")
 var gates=GATE.new(self)
 const PARRY=preload("res://parry.gd")
 var parry=PARRY.new(self)
+var posted:=0
+var post=preload("res://post.gd").new(self)
 var dispatch=preload("res://dispatch.gd").new(self)
 var firebird=preload("res://firebird.gd").new(self)
 var silk=preload("res://silk.gd").new(self)
@@ -496,6 +498,7 @@ func restart():
 	rites.reset()
 	music_box.reset()
 	lumen.reset()
+	post.reset()
 	if pond.a:pond.reset()
 	grove.reset()
 	drift.reset()
@@ -816,6 +819,8 @@ func trigger(k):
 # weapon. Fold out of the next windup while returning control immediately.
 func hero_key():
 	if dispatch.kneel>.0:return painter.kindle(face,dispatch.kneel)
+	if post.courtesy>.0 or post.offer>.0:
+		if dash<=.0 and swing<.0 and not cast and hurt<=.0:return painter.kindle(face,maxf(post.courtesy,post.offer))
 	if lumen.offer>.0 and dash<=.0 and swing<.0 and not cast and hurt<=.0:return painter.kindle(face,lumen.offer)
 	if hurt>.062 and swing<0. and not cast and dash<=0. and not locomotion and settle<=0.:
 		return painter.recoil(face,(.27-hurt)/.208)
@@ -1086,7 +1091,9 @@ func update_hero(dt):
 		var n=maxi(1,ceili(length/16.))
 		for j in n:
 			var prior_step=hero
-			hero=move(hero,dodge*(length/n))
+			var travel=dodge*(length/n)
+			if post.active(region):travel=post.avoid(hero,travel)
+			hero=move(hero,travel)
 			if skills[2]:blessings.dash(prior_step)
 			if not zephyr.is_empty() and hero.distance_squared_to(zephyr.steps[-1])>25.:
 				zephyr.steps.append(hero)
@@ -1327,6 +1334,7 @@ func play_tick(dt):
 		if hero_hp>0: pickup(dt)
 		navigator.check()
 	lumen.tick(dt)
+	post.tick(dt)
 	var extra=.0
 	var side_near=.0
 	if not cleared[region] and (region<5 or region==WRECK):
@@ -1458,6 +1466,7 @@ func fresh(harder):
 	seen.fill(false)
 	seen[0]=true
 	rescued.fill(false)
+	posted=0
 	for key in feats:feats[key]=0
 	remains.clear()
 	survivors.clear()

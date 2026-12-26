@@ -655,7 +655,8 @@ func approach(p:Vector2,v:Vector2)->Vector2:
 	# Leave room between the fighter's shoulder and the enemy's body.
 	# Suppress only the inward component of a step. Backing out and
 	# strafing remain immediate even while pressed against two enemies.
-	if v==Vector2.ZERO or a.cleared[a.region]:return v
+	if v==Vector2.ZERO:return v
+	if a.cleared[a.region]:return a.post.avoid(p,v)
 	var shift=v*DIRECT
 	for m in a.enemies:
 		if m.room!=a.region or m.hp<=0. or m.arrival>a.GATE.FORMED:continue
