@@ -185,6 +185,9 @@ func surface_light():
 	material.set_shader_parameter("strike",burst)
 	material.set_shader_parameter("strike_color",color)
 	material.set_shader_parameter("observatory",illuminated[4])
+	var hub:Vector2=rites.anchors[0].lamps[0][0]
+	var pulse=3. if soft_light else minf(rites.since(0),3.)
+	material.set_shader_parameter("prism",Vector4(hub.x,hub.y,pulse,illuminated[0]))
 	material.set_shader_parameter("emphasis",emphasis)
 	material.set_shader_parameter("draught",time)
 
@@ -446,6 +449,8 @@ func set_piece(s):
 	# The relief shader reads this flag only on pieces crossing the
 	# moving Courier. No matte lookup is needed on the rest of the map.
 	if foreground:tint.r+=6.
+	if s.key=="reactor":tint.g+=12.
+	elif s.key=="kiln" or (stem and stem.kind==grove.CRYSTAL):tint.g+=6.
 	if large or not actors.is_empty():
 		cutaway(s,tint,actors,wind)
 	else:

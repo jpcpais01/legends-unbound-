@@ -81,6 +81,9 @@ def finish(grain=4):
 AMBER=['201426','351d24','592729','913c19','bf641a','e5952d','ffbe44','ffe378','fff9d6']
 AMETHYST=['120f23','1d1037','2c174a','482466','6b2b98','9537bf','d765ec','ffabff','ffebff']
 def crystal(x,y,tx,ty,w,colors=AMBER,bias=0):
+    from lapidary import SOURCES, cut
+    if F in SOURCES and w>=7:
+        return cut(im,x,y,tx,ty,w,colors==AMBER,bias)
     # A hexagonal shaft with a chisel crown, four visible planes and a
     # handful of embedded inclusions. The axis follows the actual shaft.
     dx,dy=tx-x,ty-y
@@ -572,6 +575,41 @@ def runner(x,y,r,scale=1.):
 
 
 
+def bezel(x,y,tx,ty,w):
+    # A patinated cup drawn along the individual bore. The back edge
+    # falls behind the quartz, while a pair of articulated bronze claws
+    # reaches across its front to two different heights.
+    dx,dy=tx-x,ty-y
+    h=hypot(dx,dy)
+    def p(t,v):
+        return x+t*dx-v*w*dy/h,y+t*dy+v*w*dx/h
+    arc=[(-.86,.043),(-.49,.018),(.25,.0),(.87,.014)]
+    def band(t):
+        return [p(t+d,v) for v,d in arc]
+    poly(band(.083)+band(.216)[::-1],"202429",ink,3)
+    poly(band(.134)+band(.19)[::-1],"34544d",None)
+    for t,colr in [(.09,"554238"),(.115,"b3844c"),(.194,"211725"),(.211,"865332"),(.223,"cd8e4d")]:
+        line(band(t),colr,2 if t==.194 else 1)
+    line(band(.222)[:2],"ffe39a")
+    if w<18:return
+    for v,z in [(-.59,.396),(.539,.323)]:
+        rad=4.4/w
+        left,right=p(.18,v-rad),p(.18,v+rad)
+        knee=p(.278,v+rad*.33)
+        end=p(z,v-.017)
+        poly([p(.099,v),left,p(.297,v-rad*.79),end,p(.278,v+rad*1.1),right],"513635",ink,2)
+        poly([left,p(.278,v-rad*.8),end,knee,p(.133,v)],"ad7141",None)
+        line([p(.135,v),knee,end],"dcad62")
+        line([p(.272,v-rad*.66),end],"f3db8d")
+        oval(*p(.18,v),3.7,"281621",3.9,ink)
+        oval(*p(.18,v),2.6,"4a6b55",3.)
+        dot(*p(.19,v-.01),"ffd980")
+    if w>=29:
+        poly([p(.20,-.17),p(.295,-.347),p(.381,-.14),p(.287,.033)],'84583a',ink,2)
+        gem(*p(.293,-.16),4.3,6.3,'00aeb0')
+        line([p(.30,-.19),p(.304,-.17)],'9cf9d2',2)
+
+
 def reactor():
     start(315,355,'reactor')
     # Plinth, rear stone casing and patinated coolant pipes.
@@ -600,13 +638,17 @@ def reactor():
         # Exposed, ringed mounting tube.
         pipe([(x-dx*.09,y-dy*.09),(x+.18*dx,y+.18*dy)],w*.76,METAL)
         crystal(x+.1*dx,y+.1*dy,tx,ty,w,AMBER,b)
-        mid=x+dx*.145,y+dy*.145
-        p=lambda u,v:(mid[0]+u*dx/ln-v*dy/ln,mid[1]+u*dy/ln+v*dx/ln)
-        stone([p(-4,-.79*w),p(4,-.79*w),p(4,.79*w),p(-4,.79*w)],'67452a',w=1)
-        line([p(2,-.68*w),p(2,.68*w)],'b98a4f',2)
+        bezel(x,y,tx,ty,w)
     pipe([(59,305),(55,247),(147,301),(180,282),(214,214),(276,202)],12)
     pipe([(87,317),(60,252),(219,319),(205,263),(274,218)],7,METAL)
     pipe([(196,302),(158,263),(207,230),(200,171),(181,168)],13)
+    # Return runs follow the outside of the crystal sockets and tuck
+    # behind the metal drum. The turquoise edge catches the lamp below.
+    jacket=['0f111c','211922','352930','304641','46615a','80ad85']
+    tube([(214,182),(227,120),(191,165),(159,119),(139,147)],(5.4,3.8),jacket)
+    tube([(194,142),(199,183),(245,138),(270,214)],(3.3,1.9))
+    tube([(63,196),(56,163),(79,142),(112,153),(123,134)],(4.5,2.4),jacket)
+    for x,y in [(98,146),(184,140),(239,165)]:ivy(x,y,12)
     # Main escapement. Raised, staggered concentric rings on a bevelled
     # drum with separate radial housings and two hydraulic supports.
     pipe([(44,265),(11,262),(12,208),(42,198)],8,METAL)

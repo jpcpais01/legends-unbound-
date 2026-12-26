@@ -37,6 +37,7 @@ varying flat float shelter;
 uniform vec4 bystander_a;
 uniform vec4 bystander_b;
 uniform vec4 lantern;
+uniform vec4 prism;
 uniform vec4 strike;
 uniform vec3 strike_color;
 uniform float observatory;
@@ -94,6 +95,10 @@ void vertex() {
 	// Peel this off before multiplying the brightness of moving silk.
 	foreground = float((lookup == 2. || lookup == 6. || lookup == 7. || lookup == 18.) && tint.r > 5.);
 	tint.r -= foreground * 6.;
+	if (lookup == 2. && tint.g > 5.) {
+		bevel_uv.x = floor(tint.g/6.);
+		tint.g -= 6.*bevel_uv.x;
+	}
 	if (lookup == 2. && tint.b > 5.) {
 		float fork = step(10.,tint.b);
 		tint.b -= 6.+6.*fork;
@@ -126,6 +131,36 @@ void vertex() {
 		tint.b -= 6.;
 		shelter = -1.;
 	}
+}
+
+// A hair of reflected light travels across the cut, one plane at
+// a time. Use the same signed facet slope that catches the sword.
+// Keep the quiet body of the stone visible either side of the glint.
+vec3 mineral(vec3 raw, vec2 world, vec2 bevel) {
+	float violet = step(raw.r,raw.b);
+	float color = mix(raw.r-raw.b,raw.b-raw.g,violet);
+	float mask = smoothstep(.16,.41,color) * smoothstep(.4,.86,max(raw.r,raw.b));
+	float plane = dot(bevel,vec2(.31,-.23))+.23*raw.g;
+	float tide = dot(world,vec2(.41,.82)) + plane*74.;
+	float window = abs(fract((tide+draught*92.)/694.)-.5)*694.;
+	float glint = max(.0,1.-window*.042);
+	float edge = clamp(dot(bevel,bevel),.0,1.);
+	float mirror = glint*glint*(.076+.28*edge);
+	vec3 sky = mix(vec3(1.,.8,.47),vec3(.69,.85,1.),violet);
+	vec3 light = sky*mirror;
+	if (bevel_uv.x > 1.5) {
+		// The bearing is bolted into the clock below the glass.
+		// A shock travels from that socket up each quartz pillar.
+		vec2 local = world-prism.xy;
+		float height = -local.y+.23*abs(local.x)-.27*local.x;
+		float crest = height+17.*plane-(prism.z-.64)*316.;
+		float wave = 1.-smoothstep(3.,43.,abs(crest));
+		float day = smoothstep(44.,113.,height);
+		mask *= day;
+		light += vec3(.32,.68,.78)*wave*mix(.48,.97,edge);
+		light += vec3(.08,.169,.207)*edge*prism.w;
+	}
+	return mask*light;
 }
 
 // Estimate a wrapped edge and a tight specular line from the same
@@ -360,6 +395,9 @@ void fragment() {
 			float amber = smoothstep(.08,.38, min(dye.r,dye.g)-dye.b);
 			vec3 tint_loss = vec3(.068,.063,.036) + .113*bright;
 			dye *= vec3(1.) - emphasis * (tint_loss - vec3(.094,.048,.0)*amber);
+			if (bevel_uv.x>.5 && surface.a>.0) {
+				dye+=mineral(surface.rgb,world,n)*(.95-.38*emphasis);
+			}
 		}
 		float opacity=tint.a*step(.002,surface.a);
 		if (foreground>.5 && opacity>.0) {
