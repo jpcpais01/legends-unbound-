@@ -654,6 +654,8 @@ func awaken(m):
 		m.cycle=0
 		m.wait=.0
 		m.mantle=.0
+		m.sun_window=1 if m.dir.y<=.0 else -1
+		a.vows.crown.swivel(m,.0)
 	match m.room:
 		1:
 			for side in [-1,1]:summon(1,SPINDLE,Vector2(213.*side,-32))
@@ -751,6 +753,7 @@ func tick(dt:float):
 				m.p=footing(m.room,m.p)
 			give_room(m,dt)
 		motion(m,old,dt)
+		if m.has("mantle"):a.vows.crown.swivel(m,dt)
 		if m.boss and m.room!=0 and not m.enraged and not m.vow:
 			if m.room==4:
 				# Complete a committed strike and honour the full opening

@@ -77,7 +77,7 @@ func begin(s,wheel:bool):
 				var t=s.delay+.122*i+(.062 if hand>0 else .0)
 				var path=a.vows.line(from,to,29.,t,.0)
 				path.leaf=POINTS[i]
-				path.hand=hand if side.x>=.0 else -hand
+				path.hand=hand
 				path.rank=i
 				s.paths.append(path)
 	a.mix.warning(s.m)
@@ -209,46 +209,132 @@ func danger(s):
 	if s.wheel:wheel_warning(s)
 	else:fan_warning(s)
 
-# The hinge is attached to the same point as the back of the mantle.
-# Its yaw and projection follow the King's hips, while the longer feathers
-# trail the wrist. The hinge remains legible even when viewed end on.
-func hinge(m,k:int):
-	var start=m.p+m.get("socket_back",Vector2(0,-123))
-	var age=m.mantle
-	var spread=smoothstep(.204,.698,age)
+# A pair of swept wings on the King's back. Each panel of glass
+# has one set of joints in the court. Project those same joints for
+# painting, the shadows on the paving and the start of Glassfall.
+class Quill:
+	var at:Vector2
+	var tip:Vector2
+	var height:float
+	var end_height:float
+	var angle:float
+	var size:Vector2
+	var cell:int
+
+class Wing:
+	var side:int
+	var start:Vector2
+	var center:Vector2
+	var angle:float
+	var reach:float
+	var spread:float
+	var bend:float
+	var depth:float
+	var fall:float
+	var altitude:float
+	var turn:float
+	var outer:Vector3
+	var down:Vector3
+	var across:Vector2
+	var forward:Vector2
+	var reverse:bool
+	var front:bool
+	var leaves:Array[Quill]=[]
+
+static func project(p:Vector3)->Vector2:
+	return Vector2(p.x,p.y*.695-p.z)
+
+func swivel(m,dt:float):
+	# A damped yaw around the clasp. The intent locks instantly for hit
+	# tests. The much heavier glass catches up over the next few steps.
+	var goal=(m.dir*DIRECT).angle()
+	var yaw=m.get("wing_yaw",goal)
+	var omega=m.get("wing_speed",.0)
+	var offset=angle_difference(goal,yaw)
+	var decay=exp(-24.*dt)
+	var v=omega+24.*offset
+	var delta=(offset+v*dt)*decay-offset
+	m.wing_speed=clampf((omega-24.*v*dt)*decay,-13.,13.)
+	m.wing_yaw=wrapf(yaw+clampf(delta,-13.*dt,13.*dt),-PI,PI)
+	m.erase("plumage")
+
+func hinge(m,k:int)->Wing:
+	var h=Wing.new()
+	h.side=k
+	var ray=Vector2.from_angle(m.wing_yaw) if m.has("wing_yaw") else (m.dir*DIRECT).normalized()
+	if ray==Vector2.ZERO:ray=Vector2.DOWN
+	h.turn=clampf(m.get("wing_speed",.0)/13.,-1.,1.)
+	var facing=Vector3(ray.x,ray.y,.0)
+	var flank=Vector3(-ray.y,ray.x,.0)*k
+	h.start=m.p+m.get("socket_back",Vector2(0,-123))
+	h.spread=smoothstep(.204,.698,m.mantle)
 	var u=m.phase
 	var strain=smoothstep(.04,.44,u)*(1.-smoothstep(.48,.796,u))
 	var release=smoothstep(.447,.62,u)*(1.-smoothstep(.633,.982,u))
 	var breakage=smoothstep(.0,.38,m.broken)
 	var beat=sin(a.time*3.1+k*.11)*(.062+.04*m.speed)
-	var fall=m.get("fallen",.0)
-	var bend=beat+strain*.31-release*.192-.65*breakage+.07*k*m.dir.x
-	var f=k*m.dir.x
-	var travel=-1.23+(.852+.123*f-bend*.72)*spread+.98*fall
-	var angle=travel if k>0 else PI-travel
-	var ratio=.966-.151*absf(f)-.084*f
-	var span=ratio*spread*(1.218-.56*breakage)
-	var center=start+Vector2.from_angle(angle)*PIVOT*span
-	return [start,center,angle,span,spread,bend,f,fall]
+	h.fall=m.get("fallen",.0)
+	h.bend=beat+strain*.31-release*.192-.65*breakage+.07*k*ray.x+.14*k*h.turn
+	# Both spars sweep behind the king. At a side view their wrists
+	# pass on opposite sides of the shoulder, one higher than the other.
+	var sweep=.214+.425*absf(ray.x)+h.bend*.14-.121*k*h.turn
+	h.outer=flank*cos(sweep)-facing*sin(sweep)
+	var normal=-flank*sin(sweep)-facing*cos(sweep)
+	h.down=normal*.281-Vector3(0,0,.96)
+	h.across=project(h.outer)
+	h.forward=project(h.down)
+	h.depth=h.outer.y
+	h.front=h.depth-.56*ray.y>.0
+	h.reverse=h.across.cross(h.forward)<.0
+	var lift=-1.24+(.981-.109*h.depth-h.bend*.64)*h.spread+.94*h.fall
+	var arm=(h.outer*cos(lift)+h.down*sin(lift))*(1.16-.46*breakage)*h.spread
+	var line=project(arm)
+	h.angle=line.angle()
+	h.reach=line.length()
+	h.center=h.start+line*PIVOT
+	h.altitude=m.get("socket_height",123.)+arm.z*PIVOT
+	for j in 8:h.leaves.append(leaf(m,h,arm,j))
+	return h
 
-func leaf(m,h:Array,k:int,j:int):
+func leaf(m,h:Wing,arm:Vector3,j:int)->Quill:
 	var u=j/7.
-	var t=a.time*3.1+(.224*k-.32*j)
-	# Motion travels outward along the spar. The first vane leads,
-	# and the short lower vanes tuck together on the return stroke.
+	var t=a.time*3.1+(.224*h.side-.32*j)
 	var gliding=sin(t)*(.029+.023*u)+.014*cos(t*.62+u)
-	var bend=h[5]*(.86+.25*sin(u*PI))
+	var bend=h.bend*(.86+.25*sin(u*PI))
 	var step=smoothstep(.262+j*.034,.821+j*.022,m.mantle)
 	var span=-.69+u*1.878+.028*sin(PI*u*2.)
 	var angle=lerpf(-1.16,span+gliding-.67*bend,step)
 	var size=1.24-.51*u+.136*sin(u*PI)+.021*sin(t*1.14)
 	if j==0 or j==5:size+=.084
-	var reach=size*(1.-absf(h[6])*.133-.11*h[6])*step
-	var cant=angle if k>0 else PI-angle
-	var at=h[1]+Vector2.from_angle(h[2])*(12.-5.*j)
+	var q=Quill.new()
+	var joint=arm*(12.-5.*j)
+	q.at=h.center+project(joint)
+	q.height=h.altitude+joint.z
+	# Camber along the wrist keeps the primaries moving relative to the
+	# coverts, including when a fan is viewed almost edge on.
+	var camber=.141+.859*smoothstep(.27,.907,absf(h.depth))
+	var cant=h.side*(.155-.39*u+(.091-.2*u+.47*sin(u*PI))*camber+.097*h.bend+.037*sin(t+.43))-.135*h.turn
+	var outer=h.outer.rotated(Vector3.BACK,cant)
+	var down=h.down.rotated(Vector3.BACK,cant).rotated(outer,h.side*(.29-.62*u)*camber)
+	var quill=(outer*cos(angle)+down*sin(angle))*size*step
+	if quill.z<.0:quill*=clampf((q.height-3.)/(-quill.z*LEAF),.0,1.)
+	var plane=project(quill)
+	q.end_height=q.height+quill.z*LEAF
+	q.tip=q.at+plane*LEAF
+	q.angle=plane.angle()
 	var width=step*(1.01+.045*cos(t*1.12))
-	var cell=mini(4,floori(j*.66))+(0 if k>0 else 5)
-	return [at,cant,Vector2(reach,width),cell]
+	var surface=project(outer).cross(project(down))
+	q.size=Vector2(plane.length(),width*(.29+.71*minf(1.,absf(surface))))
+	q.cell=mini(4,floori(j*.66))+(5 if surface<.0 else 0)
+	return q
+
+func hinges(m):
+	if not m.has("plumage"):
+		var left=hinge(m,-1)
+		var right=hinge(m,1)
+		m.plumage=[left,right] if left.depth<right.depth else [right,left]
+	return m.plumage
+
 
 func dim(at:Vector2):
 	return .21+.79*smoothstep(29.,87.,at.distance_to(a.hero-Vector2(0,63)))
@@ -272,30 +358,32 @@ func fly_in(m,k:int,end:Vector2):
 		art.glyph("pane",0,at,Vector2(.43,.67)*shine,Color(1.37,1.07,1.15,shine),angle)
 		a.flare(at,PALE,33.,u*4.,shine)
 
-func wings(m):
+func wings(m,front:=false):
 	var s=a.vows.active
 	var pinned=s and is_same(s.m,m) and s.has("wheel") and not s.wheel
 	var life=1.-smoothstep(.24,.59,m.get("fallen",.0))
 	if life<.01:return
-	for k in [-1,1]:
-		var h=hinge(m,k)
-		var x=h[4]
-		var center=h[1]
-		if m.mantle<.894:fly_in(m,k,center)
+	for h in hinges(m):
+		if h.front!=front:continue
+		var k=h.side
+		var reverse=h.reverse
+		var x=h.spread
+		var center=h.center
+		if m.mantle<.894:fly_in(m,k*m.get("sun_window",1 if m.dir.y<=.0 else -1),center)
 		if x<.012:continue
-		a.halo(center,RED,141.,x*life*(.45+.16*h[5]))
+		a.halo(center,RED,141.,x*life*(.45+.16*h.bend))
 		var pigment=Color(.944,.937,1.044,life)
-		if h[6]>.0:pigment*=Color(.89,.82,.86,1.)
+		if h.depth<-.26:pigment*=Color(.81,.8,.93,1.)
 		var cool=smoothstep(.0,.31,m.broken)
 		pigment=Color(pigment.lerp(Color(.82,.83,1.13),cool),life)
 		if m.p.y>=a.hero.y and absf(m.p.x-a.hero.x)<358.:pigment.r+=6.
 		for j in range(7,-1,-1):
-			var part=leaf(m,h,k,j)
-			var sc=part[2]
+			var part=h.leaves[j]
+			var sc=part.size
 			if sc.x<.047:continue
-			var at=part[0]
-			var angle=part[1]
-			var shape=part[3]
+			var at=part.at
+			var angle=part.angle
+			var shape=part.cell
 			if pinned and j in POINTS:
 				for r in s.paths:
 					if r.hand!=k or r.leaf!=j:continue
@@ -304,9 +392,9 @@ func wings(m):
 				if sc.x<.04:continue
 			# When the crown falls, light scatters along the existing
 			# blade angles and the broken panes tumble under their weight.
-			var u=smoothstep(.035+.016*j,.542,h[7])
+			var u=smoothstep(.035+.016*j,.542,h.fall)
 			if u>.0:
-				at+=Vector2.from_angle(angle)*u*85.+Vector2(k*27.*u,135.*u*u)
+				at+=Vector2.from_angle(angle)*u*85.+h.across*27.*u+Vector2.DOWN*135.*u*u
 				angle+=k*u*(.87+.34*j)
 				sc*=1.-.52*u
 			var tip=at+Vector2.from_angle(angle)*LEAF*sc.x
@@ -314,43 +402,54 @@ func wings(m):
 			var c=pigment*Color(1.,.854+.227*brightness,.912+.154*brightness,dim(at.lerp(tip,.68)))
 			art.glyph("plume",shape,at,sc,c,angle)
 			if brightness>.72:
-				var glint=clampf((brightness-.72)/.28,.0,1.)*life*x
+				var glint=clampf((brightness-.72)/.28,.0,1.)*life*x*smoothstep(.15,.73,sc.x)
 				var lit=at.lerp(tip,.68+.23*brightness)
 				a.halo(lit,GLASS,51.,glint*.49)
 				a.flare(lit,PALE,29.,angle,glint*.84)
 			if brightness>.76 or u>.0:
-				a.halo(tip,RED,44.,life*x*(brightness-.47+u))
+				a.halo(tip,RED,44.,life*x*(brightness-.51+u)*smoothstep(.21,.61,sc.x)*.79)
 		for j in range(5,-1,-1):
 			var u=j/5.
 			var fill=smoothstep(.382+.061*u,.875+.12*u,m.mantle)
 			if fill<.02:continue
-			var turn=-.59+u*1.651-.51*h[5]+.045*sin(a.time*3.1-.29*j)
-			var joint=center+Vector2(k*(9.-j*4.),.64*j)
-			var size=Vector2(1.09-.29*u,.93)*fill
-			var v=smoothstep(.019,.341,h[7])
-			joint+=Vector2(k*(65.-9.*j)*v,81.*v*v)
+			var turn=-.59+u*1.651-.51*h.bend+.045*sin(a.time*3.1-.29*j)
+			var joint=center+h.across*(9.-j*4.)+h.forward*(.64*j)
+			var v=smoothstep(.019,.341,h.fall)
+			joint+=h.across*(65.-9.*j)*v+Vector2(0,81.*v*v)
 			turn+=v*(1.12-.211*j)
-			art.glyph("covert",j%3+(3 if k<0 else 0),joint,size,pigment,turn if k>0 else PI-turn)
-		art.glyph("strut",int(k<0),h[0],Vector2(h[3],x),pigment,h[2])
-		art.glyph("rose",int(k<0),center,Vector2.ONE*x,pigment,h[5]*k*.273)
+			var axis=h.across*cos(turn)+h.forward*sin(turn)
+			var size=Vector2((1.09-.29*u)*axis.length(),.93-.29*absf(h.depth))*fill
+			art.glyph("covert",j%3+(3 if reverse else 0),joint,size,pigment,axis.angle())
+		art.glyph("strut",int(reverse),h.start,Vector2(h.reach,x),pigment,h.angle)
+		art.glyph("rose",int(reverse),center,Vector2(1.-.39*absf(h.depth),1.)*x,pigment,h.bend*k*.273)
 		a.halo(center,RED,40.,life*x*.35)
 		a.flare(center,GLASS,36.,a.time*.96,life*x*.57)
+
+	if front and m.mantle>.21:
+		var h=hinges(m)[1]
+		if not h.front:return
+		var yaw=m.get("wing_yaw",(m.dir*DIRECT).angle())
+		var breadth=clampf(-sin(yaw)*1.25+.07,.0,1.)
+		if breadth<.04:return
+		var color=Color(1.13,1.04,1.06,life)
+		if m.p.y>=a.hero.y and absf(m.p.x-a.hero.x)<358.:color.r+=6.
+		var size=Vector2(.86*breadth,.87)*h.spread
+		art.glyph("rose",0,h.start,size,color,.076*sin(a.time*3.1))
+		a.flare(h.start,GLASS,31.,a.time*.96,life*h.spread*breadth*.64)
 
 func cast(m):
 	# Broken panes and light pass through the tracery. The same painter
 	# that clips the actors' shadows to the court masks these penumbrae.
 	var alpha=(.63+.19*sin(a.time*3.1))*smoothstep(.248,.814,m.mantle)
 	if alpha<.01:return
-	for k in [-1,1]:
-		var h=hinge(m,k)
-		var upper=m.p.y-h[1].y
-		var center=h[1]+Vector2(.48,1.31)*upper
+	for h in hinges(m):
+		var center=h.center+Vector2(.48,1.31)*h.altitude
 		var shade=Color(.071,.036,.13,.33*alpha)
-		for j in 8:
-			var blade=leaf(m,h,k,j)
-			var q=blade[0]+Vector2.from_angle(blade[1])*LEAF*blade[2].x
-			var ray=q+Vector2(.48,1.31)*(m.p.y-q.y)-center
-			var g=center+ray*.5
+		for blade in h.leaves:
+			var start=blade.at+Vector2(.48,1.31)*blade.height
+			var end=blade.tip+Vector2(.48,1.31)*blade.end_height
+			var ray=end-start
+			var g=start+ray*.5
 			a.paper.draw_set_transform(g,ray.angle(),Vector2.ONE)
 			var r=ray.length()*.81
 			a.paper.draw_texture_rect(a.SOFT,Rect2(-r,-21.,2.*r,42.),false,shade)
@@ -377,17 +476,18 @@ func paint(f):
 		wheel(f)
 		return
 	var path=f.path
-	var h=hinge(f.m,path.hand)
-	var origin=leaf(f.m,h,path.hand,path.leaf)
+	var pair=hinges(f.m)
+	var h=pair[0] if pair[0].side==path.hand else pair[1]
+	var origin=h.leaves[path.leaf]
 	var ray=path.axis*FLAT
 	var u=f.u
 	var x=smoothstep(.372,.931,u)
 	var lift=sin(PI*x)
-	var start=origin[0]+Vector2.from_angle(origin[1])*LEAF*.72*origin[2].x
-	var point=start.lerp(path.from-OFFSET,x)+Vector2(path.hand*31.,-77.)*lift
+	var start=origin.at.lerp(origin.tip,.72)
+	var point=start.lerp(path.from-OFFSET,x)+(h.across*31.+Vector2.UP*77.)*lift
 	var scale=smoothstep(.342,.54,u)
 	var alpha=scale*dim(point)
-	var theta=lerp_angle(origin[1],ray.angle(),x)-path.hand*lift*.367
+	var theta=lerp_angle(origin.angle,ray.angle(),x)-path.hand*lift*.367
 	a.halo(point,RED,91.,alpha*.46)
 	a.flare(point,PALE,33.+24.*x,theta,alpha*.67)
 	art.glyph("pane",0,point,Vector2.ONE*.91*scale,Color(1.37,1.14,1.08,alpha),theta)

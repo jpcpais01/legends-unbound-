@@ -147,6 +147,53 @@ func trial(i:int,hz:float,action:int,wheel:bool):
 	if action in [BREAK,LEAVE]:assert(a.vows.eligible(m))
 	attempts+=1
 
+func revolve():
+	var origin=a.centers[4]
+	var m=start_at(origin,origin+Vector2(0,164),true).m
+	var mantle=a.vows.crown
+	var points=0
+	var old=a.time
+	var slot=m.sun_window
+	for rate in [24.,60.,120.]:
+		var dt=1./rate
+		for i in 16:
+			var theta=(i*9%16)*TAU/16.
+			m.dir=(Vector2.from_angle(theta)*AI.FLAT).normalized()
+			for j in int(rate*.6):
+				a.time+=dt
+				var previous=m.wing_yaw
+				mantle.swivel(m,dt)
+				assert(absf(angle_difference(previous,m.wing_yaw))<=13.*dt+.0001)
+				assert(m.sun_window==slot)
+				m.phase=j/(rate*.6)
+				a.bestiary.pose(m,a.time)
+				assert(not m.has("plumage"))
+				var rig=mantle.hinges(m)
+				assert(is_same(mantle.hinges(m),rig) and rig.size()==2)
+				assert(rig[0].side!=rig[1].side and rig[0].depth<=rig[1].depth)
+				for h in rig:
+					assert(h.start.is_equal_approx(m.p+m.socket_back))
+					assert(h.leaves.size()==8 and h.altitude>.0)
+					var high=.0
+					for q in h.leaves:
+						assert(q.at.is_finite() and q.tip.is_finite())
+						assert(q.size.x>=.0 and q.size.y>.0)
+						assert(q.height>=3. and q.end_height>=2.999)
+						var tip=q.at+Vector2.from_angle(q.angle)*CROWN.LEAF*q.size.x
+						assert(tip.distance_to(q.tip)<.001)
+						high=maxf(high,q.size.x)
+						points+=1
+					assert(high>.47)
+			assert(absf(angle_difference(theta,m.wing_yaw))<.003)
+			if i in [3,7,11,15]:await process_frame
+	m.erase("wing_speed")
+	m.wing_yaw=PI-.003
+	m.dir=(Vector2.from_angle(-PI+.003)*AI.FLAT).normalized()
+	mantle.swivel(m,.016)
+	assert(absf(angle_difference(m.wing_yaw,PI))<.004)
+	a.time=old
+	print(points," glass blade tips at 24, 60 and 120 Hz.")
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -158,6 +205,7 @@ func run():
 		var window=a.vows.crown.windows[i]-a.centers[4]
 		assert(window.y< -282. and window.y> -415. and window.x*(2*i-1)>433.)
 	for key in ["plume","strut","rose","pane","covert"]:assert(a.vows.art.names.has(key))
+	await revolve()
 	for key in ["panes","splinter","spin"]:assert(a.mix.sounds.has(key))
 	for i in 16:
 		for hz in [24.,60.,120.]:

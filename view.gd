@@ -181,6 +181,7 @@ func _draw():
 		elif s.has("fall"):
 			if s.fall.m.has("mantle"):vows.crown.wings(s.fall.m)
 			aftermath.draw(s.fall)
+			if s.fall.m.has("mantle"):vows.crown.wings(s.fall.m,true)
 		elif s.has("sunsteel"):blessings.sunlight(s.sunsteel)
 		elif s.has("stone"):blessings.star(s.stone)
 		elif s.has("tide"):swords.tide(s.tide)
@@ -192,6 +193,7 @@ func _draw():
 			if not m.has("paint"):bestiary.pose(m,time)
 			if m.has("mantle"):vows.crown.wings(m)
 			tells.draw_body(m)
+			if m.has("mantle"):vows.crown.wings(m,true)
 		else:
 			ribbon()
 			painter.draw(self,hero,face,hero_pose,hurt/.27,skin)

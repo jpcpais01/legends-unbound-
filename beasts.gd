@@ -518,7 +518,10 @@ func royal_guard(m,king:bool):
 		sprite("halo",-8.,disc,azimuth,Vector2(.94,.94),Color(1.3,1.,1.,bright))
 		glow(crest,Color("ff63a4"),77.,.09+.18*flare_up)
 	var back=center+p(-14.,.0,25.)
-	if king:m.socket_back=back*scale+shift
+	if king:
+		m.socket_back=back*scale+shift
+		m.socket_height=(126.+4.*stomp+4.*breath-1.47*weight-36.*collapse-6.*settle)*scale-shift.y
+		m.erase("plumage")
 	var cloak=sway*.4+c*(.074+.046*sin(t*1.71)+.15*drift+.15*charge)
 	var cape_z=2.1 if s<-.39 else -5.
 	drape(palette+"cape",cape_z,back,cloak)
