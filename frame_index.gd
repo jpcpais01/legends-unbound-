@@ -16,13 +16,30 @@ static var prepared:Dictionary={}
 static func owns(slot:int,records:Dictionary)->bool:
 	return slot==0 or (slot==1 and records.get("bellwater",false)==true) or (slot==2 and records.get("wreck",false)==true)
 
-static func preferred()->int:
+static func owns_coat(slot:int,records:Dictionary,rescued:Array)->bool:
+	if slot>=0 and slot<STYLES:return owns(slot,records)
+	if slot==3:
+		var best=records.get("rescued",0)
+		return (best is int and best>=3) or rescued.count(true)==3
+	var wins=records.get("wins",0)
+	return slot==4 and wins is int and wins>0
+
+# The cover and the live rig use the same validated choices. An old
+# save, a locked selection or a broken preference defaults to the Courier.
+static func attire()->Vector2i:
 	var cfg:=ConfigFile.new()
-	if cfg.load(TRACK)!=OK:return 0
-	var choice=cfg.get_value("play","sword",0)
+	if cfg.load(TRACK)!=OK:return Vector2i.ZERO
 	var feats=cfg.get_value("play","records",{})
-	if choice is int and feats is Dictionary and owns(choice,feats):return choice
-	return 0
+	if not feats is Dictionary:return Vector2i.ZERO
+	var blade=cfg.get_value("play","sword",0)
+	var coat=cfg.get_value("play","costume",0)
+	var rescues=cfg.get_value("run","rescued",[])
+	if not blade is int or not owns(blade,feats):blade=0
+	if not coat is int or not owns_coat(coat,feats,rescues if rescues is Array else []):coat=0
+	return Vector2i(blade,coat)
+
+static func preferred()->int:
+	return attire().x
 
 static func group(data:PackedInt32Array,start:int,count:int,fields:int,id:int,keys:Array,regions:Array)->int:
 	var k=start

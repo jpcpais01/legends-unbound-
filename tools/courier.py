@@ -8,6 +8,10 @@ from math import sin,cos,pi,tau,atan2,hypot
 from pathlib import Path
 from random import Random
 import json
+import zstandard as zstd
+import edgework
+from vestments import LOOMS, RIBBONS
+from hero import colors as BLADE_INK
 from PIL import Image,ImageDraw
 import numpy as np
 from nocturne import Ink, NIGHT, GOLD, PALE, DARK, ROCK, BRICK, TRIM, AUBURN, CYAN, ICE, ART, LEFT, TOP
@@ -26,7 +30,21 @@ AZURE=['08122e','132251','1d3e84','286ab1','38bfd6','65ede8','aeffff','ffffff']
 HIDE=['120a1d','281123','482332','6d373e','9b5452','cd8061','f2ae72','fff2b0']
 
 FRAMES=32
-BOX=(23,72,279,332)
+BOX=(23,72,291,332)
+BODY=(23,82,184,329)
+TANG=(99,140,284,318)
+
+
+def dyes(slot):
+    """The same five silks in the close portrait and on the playing field."""
+    global PURPLE, SILK, AZURE, IRON, DUSK
+    if not slot:return
+    fabric=LOOMS[slot-1].split()
+    PURPLE=[fabric[1],fabric[2]]+fabric[18:24]
+    IRON=fabric[:3]+fabric[14:18]+[fabric[13]]
+    DUSK=fabric[:8]
+    SILK=[fabric[1],fabric[2],fabric[8],fabric[9]]+fabric[30:33]+[fabric[13]]
+    AZURE=[fabric[1],fabric[3],fabric[29]]+fabric[25:29]+[fabric[17]]
 
 
 def offset(a,x,y):
@@ -112,6 +130,24 @@ def boots(q,waist):
         q.line(O,(a-11,b+15),(a+4,b+17),(a+21,b+16))
         q.line(GILT[5],(a+5,b+11),(a+6,b+7),(a+12,b+6))
         q.dot(GILT[6],a+22,b+10)
+        # A low heel and the four articulate plates of the sabaton.
+        q.shape(HIDE[1],(a-10,b+10),(a-4,b+12),(a+6,b+13),(a+5,b+17),(a-9,b+16),edge=O)
+        q.line(HIDE[4],(a-10,b+12),(a-6,b+14),(a+3,b+15))
+        q.line(IRON[1],(a+6,b+14),(a+22,b+13),(a+25,b+14),(a+22,b+16),(a+5,b+16))
+        q.dot(GILT[5],a-6,b+12)
+        q.shape(IRON[2],(a-3,b+5),(a+6,b+2),(a+19,b+7),(a+26,b+12),(a+24,b+14),
+                (a+10,b+13),(a+5,b+10),(a-3,b+9),edge=O)
+        for j in range(3,-1,-1):
+            t=(a+16-j*4,b+9-j*1.6)
+            q.line(IRON[1],offset(t,5,-1),offset(t,1,-1),offset(t,-2,2),offset(t,-2,4),w=3)
+            q.line(IRON[4],offset(t,5,-2),offset(t,1,-2),offset(t,-2,1),offset(t,-3,3))
+            q.line(IRON[5],offset(t,4,-2),offset(t,1,-2))
+            q.dot(GILT[5],*offset(t,0,1))
+        q.line(GILT[4],(a+4,b+10),(a+10,b+12),(a+24,b+13),(a+26,b+12))
+        q.line(IRON[4],(a+21,b+8),(a+25,b+11))
+        q.dot(PEARL,a+21,b+8)
+        q.line(HIDE[4],(a-8,b+3),(a-5,b+7),(a-5,b+10))
+        q.line(GILT[5],(a-7,b+8),(a-3,b+9))
         blade=points(knee,ankle)
         span=hypot(a-u,b-v)
         q.shape(IRON[2],blade(5,-11),blade(8,10),blade(27,8),blade(span-3,2),
@@ -202,9 +238,24 @@ def torso(q,waist,shoulder,t):
     q.line(PURPLE[5],(u-23,v+12),(u-12,v+18),(u+9,v+5))
     q.line(IRON[4],(u-27,v+14),(u-13,v+22),(u+9,v+10))
     q.line(HIDE[4],(u-26,v-4),(u-26,v+13),(u-17,v+20))
-    for j in range(3):
-        q.line(GILT[4],(u-17,v+4+j*3),(u-13,v+7+j*3),(u-8,v+4+j*3))
-    q.dot(GILT[7],u-13,v+11)
+    # The eight-rayed post star. The two shorter arms trail into a
+    # pair of feathered gold wings, echoed in the clasp on the satchel.
+    cx,cy=u-11,v+6
+    q.shape(PURPLE[1],(cx-10,cy-5),(cx-1,cy-3),(cx+10,cy-5),
+            (cx+6,cy+4),(cx,cy+9),(cx-8,cy+4))
+    for side in (-1,1):
+        for j in range(3):
+            end=10-j*2
+            q.line(GILT[2],(cx+side*2,cy+j*2),(cx+side*end,cy-4+j*3),w=2)
+            q.line(GILT[4+j%2],(cx+side*2,cy+j*2),(cx+side*end,cy-4+j*3))
+            q.dot(GILT[6],cx+side*(end-1),cy-4+j*3)
+    q.diamond(cx,cy,4,8,GILT[3],IN)
+    q.star((cx,cy),4,GILT[6])
+    q.diamond(cx,cy,2,4,AZURE[4],GILT[5])
+    q.line(AZURE[6],(cx,cy-2),(cx,cy+1))
+    q.dot(PEARL,cx,cy-1)
+    for i in range(-1,2):
+        q.dot(GILT[5],cx+i*5,cy+9-abs(i)*2)
     # A warm pulse returns along the edge of the far plates.
     q.line(GILT[3],(x-22,y-9),(x-24,y-25),(x-27,y-35))
     # The courier's pack and sealed messages sit against the back.
@@ -226,7 +277,14 @@ def torso(q,waist,shoulder,t):
     q.line(GILT[5],(x-19,y-7),(x-3,y-4),(x+19,y-10))
     q.shape(HIDE[1],(x-29,y-8),(x-10,y-4),(x-11,y+12),(x-23,y+11),(x-32,y+4),edge=O)
     q.shape(HIDE[3],(x-28,y-6),(x-12,y-3),(x-18,y+4),(x-29,y+2),edge=HIDE[5])
-    cut(q,GILT,(x-21,y+2),2,3)
+    q.line(HIDE[3],(x-30,y+1),(x-28,y+5),(x-20,y+9),(x-13,y+8))
+    q.line(HIDE[4],(x-29,y+2),(x-25,y+4),(x-16,y+5),(x-11,y+1))
+    for k in range(5):
+        q.dot(HIDE[5],x-26+k*3,y+6+k*.55)
+        q.dot(GILT[6],x-27+k*3,y-5+k*.46)
+    q.line(HIDE[2],(x-14,y-6),(x-16,y-1),(x-14,y+3),(x-15,y+9),w=2)
+    cut(q,GILT,(x-21,y+2),3,4)
+    q.dot(SILK[5],x-21,y+2)
     clasp(q,(x+12,y-4),3,4)
     for i in range(5):
         q.dot(GILT[6],x-7+3*i,y-2-i*.54)
@@ -290,6 +348,12 @@ def hood(q,p,t):
     q.shape(PURPLE[3],a(-13,15),a(-16,4),a(-14,-4),a(-6,4),a(-2,11),a(-7,16))
     q.shape(PURPLE[1],a(-11,-9),a(1,-6),a(-7,-3),a(-12,-4))
     q.line(PURPLE[5],a(-26,-23),a(-9,-25),a(8,-22),a(15,-18))
+    # A gust lifts the two folds above the ear a beat after the head.
+    lift=1.44*sin(2*t-.46)
+    q.shape(PURPLE[3],a(-17,-18),a(-11,-17+lift),a(-5,-13+lift),a(5,-11),a(-9,-12))
+    q.line(PURPLE[4],a(-21,-22),a(-11,-18+lift),a(-1,-14+lift))
+    q.line(PURPLE[1],a(-11,-10),a(-6,-9),a(6,-8))
+    q.line(PURPLE[5],a(-15,-23),a(-9,-22),a(5,-20))
     q.line(SKY,a(0,-24),a(9,-21),a(14,-18),a(20,-11),a(21,-7))
     q.line(PURPLE[5],a(3,-20),a(8,-18),a(10,-15))
     q.line(PURPLE[4],a(-21,15),a(-17,5),a(-17,0))
@@ -431,7 +495,126 @@ def pose(t):
     q.line(GILT[6],f(26,-6),f(25,-1),f(25,5))
     q.line(GILT[4],f(16,-7),f(14,-1),f(9,3))
     cut(q,GILT,f(9,-3),2,3)
-    tip=blade(q,glove,t)
+    rim(q,glove)
+    return q,(knot,glove)
+
+
+class Enamel:
+    """Draw the actual swept basket and the ship's anchor guard at cover scale."""
+    DENSITY=2
+    def __init__(self,q,p,slot):
+        self.q,self.p=q,p
+        self.inks=BLADE_INK[:]
+        self.inks[25:30]=[
+            ['227078','32cad4','a2f9ec','e8fff4','183853'],
+            ['2842a4','4d89ec','81e4ff','e6ffff','172b63']][slot-1]
+
+    def project(self,p):
+        x,y=self.p
+        return x+(p[0]-x)*1.76,y+(p[1]-y)*1.76
+
+    def frame(self,p,t):
+        return points(p,offset(p,cos(t),sin(t)))
+
+    def poly(self,ink,*pts,b=None):
+        self.q.shape(self.inks[ink],*map(self.project,pts),edge=self.inks[b] if b!=None else None)
+
+    def point(self,p,ink):
+        self.q.dot(self.inks[ink],*self.project(p))
+
+    def line(self,ink,*pts,w=1):
+        self.q.line(self.inks[ink],*map(self.project,pts),w=1 if w==1 else round(1.76*w))
+
+
+def inlay(q,pen,glove,angle,slot):
+    """The small facets that disappear on a live blade read at title scale."""
+    convert=pen.frame(glove,angle)
+    def f(x,y):
+        return pen.project(convert(x,y))
+    def gem(x,y,n,r):
+        q.shape(GILT[2],f(x-n,y),f(x,y-r),f(x+n,y),f(x,y+r),edge=O)
+        q.line(GILT[6],f(x-n+.7,y),f(x,y-r+.5),f(x+n-.5,y))
+        q.line(GILT[4],f(x+n-.5,y),f(x,y+r-.5),f(x-n+.5,y))
+        k=n-1.6
+        j=r-1.6
+        dark,mid,bright=[pen.inks[i] for i in [29,25,26]]
+        q.shape(mid,f(x-k,y),f(x,y-j),f(x+k,y),f(x,y+j),edge=dark)
+        q.shape(bright,f(x-k+.9,y),f(x,y-j+.6),f(x+k-1,y),f(x,y+.9))
+        q.line(pen.inks[27],f(x-k+.6,y),f(x,y-j+.7),f(x+k-1.1,y-.5))
+        q.line(pen.inks[28],f(x-1,y),f(x+1.3,y))
+        if n>6:
+            # Facets of a step cut crystal. A dark face reflects the wrist.
+            q.shape(dark,f(x+.4,y+.7),f(x+k-1,y),f(x+.35,y+j-1),f(x-1.6,y+1.6))
+            q.shape(pen.inks[26],f(x-1.1,y-.9),f(x+.5,y-j+.6),f(x+2,y-.5),f(x+.4,y+1.))
+            q.line(pen.inks[27],f(x-k+1,y),f(x-1.5,y+1.6),f(x-.6,y+j-1.))
+            q.line(pen.inks[28],f(x-1.4,y),f(x,y-1.75),f(x+1.6,y-.24))
+            q.dot(PEARL,*f(x+1.1,y+j-1.))
+        q.dot(PEARL,*f(x-.5,y-.9))
+    if slot==1:
+        gem(-15,0,4.7,4.2)
+        q.line(GILT[3],f(-12,5),f(-10,8.5),f(-5,10),f(1,9),f(5,5))
+        q.line(GILT[6],f(-9,8.6),f(-5,10),f(-2,10))
+        for i,k in [(-9,8.2),(-5,10),(-1,9.1),(2,8.2)]:
+            q.dot(GILT[7],*f(i,k))
+            q.dot(GILT[2],*f(i+.6,k+.5))
+        for j in [-1,1]:
+            q.line(GILT[3],f(6,5*j),f(9,8*j),f(13,10*j),f(18,11*j))
+            q.line(GILT[6],f(6,5.6*j),f(8,7.9*j),f(12,9.9*j))
+            q.line(pen.inks[27],f(9,6.6*j),f(12.5,7.4*j))
+            q.dot(PEARL,*f(15,10.8*j))
+            q.line(GILT[5],f(12,3*j),f(17,2.1*j),f(23,1.9*j))
+        gem(11,0,7.3,4.9)
+        q.line(pen.inks[29],f(18,0),f(31,-.1),f(44,-.16))
+        for i in (21,26,31,36):
+            q.dot(PEARL,*f(i,0))
+            q.dot(pen.inks[26],*f(i+.6,0))
+    else:
+        gem(-22,0,4.9,5.2)
+        for j in (-1,1):
+            q.line(GILT[3],f(12,6*j),f(7,11*j),f(3,14*j),f(0,15*j))
+            q.line(GILT[6],f(11,5.5*j),f(6.7,10*j),f(4,13*j))
+            q.line(GILT[2],f(5,5*j),f(9,7*j),f(13,7*j),f(18,3*j))
+            q.line(GILT[5],f(7,4*j),f(12,6*j),f(18,3*j))
+            q.line(GILT[7],f(11,6*j),f(13,6*j))
+            q.dot(PEARL,*f(5,12*j))
+            q.dot(PEARL,*f(3,14*j))
+        gem(11,0,7.6,6.8)
+        q.line(GILT[6],f(-2,-13),f(.5,-14),f(3,-14))
+        q.line(GILT[4],f(14,-6),f(18,-5),f(20,-3))
+        q.line(GILT[5],f(13,6),f(18,5),f(20,3))
+        q.line(IRON[5],f(24,5),f(35,5),f(50,5.5),f(60,4),f(67,2.7))
+        q.line(IRON[2],f(22,4),f(35,4),f(50,4.5),f(62,2.5))
+        q.line(IRON[3],f(27,-5),f(44,-5),f(54,-7),f(63,-6),f(72,-5))
+        q.line(GILT[4],f(54,-7),f(56,-9),f(61,-6.5))
+        q.dot(GILT[7],*f(56,-9))
+        for i in (23,28,33,38,43,48):
+            q.line(GILT[4],f(i,-4),f(i+1,-5),f(i+2,-4))
+            q.dot(GILT[6],*f(i+1,-5))
+            q.dot(pen.inks[27],*f(i+1,5.3))
+        q.line(pen.inks[26],f(17,.7),f(28,-1.3),f(36,.4),f(50,-1.6),f(44,-.12),f(57,.55))
+        q.line(pen.inks[27],f(28,-1.3),f(36,.4),f(44,-.93))
+        q.line(pen.inks[28],f(48,-1.4),f(44,-.12))
+        q.line(pen.inks[29],f(61,5),f(67,3),f(76,.5))
+        q.line(pen.inks[27],f(26,7),f(38,9),f(49,9.5))
+        for i in [46,59]:
+            q.line(pen.inks[27],f(i,7),f(i+6,10),f(i+7,9))
+
+
+
+def grip(glove,t,slot):
+    q=Ink()
+    if slot:
+        angle=.764+.048*sin(t-.76)+.016*sin(2*t+.45)
+        angle+=-.084 if slot==1 else .043
+        n=edgework.LENGTHS[slot]
+        pen=Enamel(q,glove,slot)
+        end=offset(glove,n*cos(angle),n*sin(angle))
+        tip=pen.project(end)
+        (edgework.reed if slot==1 else edgework.keel)(pen,glove,end,.36*sin(t-.54),False)
+        inlay(q,pen,glove,angle,slot)
+        q.shine(pen.project(pen.frame(glove,angle)(11,0)),
+                '3effde' if slot==1 else '53adfa',6,.22)
+    else:tip=blade(q,glove,t)
     q.disc(HIDE[1],glove,10,10,True)
     hand=points(glove,tip)
     q.shape(IRON[2],hand(-4,-7),hand(6,-6),hand(5,4),hand(-7,2),edge=O)
@@ -445,11 +628,70 @@ def pose(t):
     q.line(GILT[4],hand(-4,-7),hand(-7,-3),hand(-4,1),hand(5,1))
     q.line(IRON[6],hand(5,-6),hand(7,-3),hand(7,1))
     q.line(SKY,hand(3,-7),hand(6,-6))
+    # The thumb locks around the core of the hilt. Each finger curls
+    # against the opposite edge instead of lying flat on the pommel.
+    q.shape(HIDE[2],hand(-8,1),hand(-7,-3),hand(-1,-1),hand(2,2),hand(-2,3),edge=O)
+    q.line(HIDE[5],hand(-6,-2),hand(-2,-1),hand(0,1))
+    for j in range(4):
+        i=-5+3*j
+        q.line(IRON[4],hand(i,3),hand(i+1,4))
+        q.line(HIDE[3],hand(i+1,6),hand(i+1,7))
+        q.dot(GILT[6],*hand(i,2))
+    q.line(GILT[4],hand(-4,7),hand(1,8),hand(5,7))
     rim(q,glove)
-    return q, (knot,glove,tip)
+    return q,tip
 
 
-def train():
+def embroider(draw,slot):
+    """Continue the recovered bolt's story across the long windward end."""
+    def stitch(points,c,w=1):
+        draw.line(points,fill='#'+c,width=w,joint='curve')
+    def glint(x,y):
+        stitch([(x-2,y),(x+2,y)],'ffebae')
+        stitch([(x,y-3),(x,y+3)],'fff1bc')
+        draw.point((x,y),'#ffffff')
+    if slot==1:
+        for thread in [0,5,11]:
+            stitch([(x,30+thread+9*sin(.057*x+.4)) for x in range(75,324)],'74d3aa')
+        for x,y in [(86,36),(159,25),(262,32)]:
+            p=[(x-18,y),(x-10,y-5),(x,y-4),(x+6,y-2),(x+14,y-6),
+               (x+11,y),(x+16,y+5),(x+5,y+2),(x-8,y+5)]
+            draw.polygon(p,'#e19145','#703247')
+            stitch([(x-15,y),(x-10,y-3),(x-4,y-2),(x,y+1),(x+6,y)],'ffefac',2)
+            draw.point((x-11,y),'#502545')
+            glint(x-24,y-6)
+    if slot==2:
+        rng=Random(1704)
+        for j in [-1,1]:
+            p=[(x,round(31+j*(4+cos((x-81)*.062)*8)+rng.uniform(-5,5))) for x in range(39,350,13)]
+            stitch(p,'445dba',5)
+            stitch(p,'8ae4fa',2)
+            stitch(p,'c1fbff')
+            for x,y in p[1::6]:glint(x,y)
+    if slot==3:
+        stitch([(x,31+cos((x-93)*.054)*10) for x in range(41,333)],'f8ad5a')
+        for x,y in [(88,37),(162,22),(219,38)]:
+            for j in (-1,1):
+                draw.polygon([(x,y),(x+j*17,y-11),(x+j*14,y-1),(x+j*7,y+1),
+                              (x+j*10,y+6),(x+j*3,y+9)],'#ff9d39','#ae3531')
+                stitch([(x+j,y+1),(x+j*8,y-2),(x+j*12,y-7)],'ffe988',2)
+                stitch([(x+2*j,y+2),(x+7*j,y+6)],'ffbf6a')
+                draw.point((x+10*j,y-2),'#fcc771')
+            glint(x,y)
+    if slot==4:
+        stitch([(22,31),(334,31)],'ffe595')
+        for x in range(30,320,16):
+            for j in (-1,1):
+                stitch([(x,31),(x+9,31+j*9),(x+26,31+j*16)],'ff9d6c',4)
+                stitch([(x,31),(x+9,31+j*9),(x+26,31+j*16)],'ffd894')
+        for x in range(74,325,72):
+            draw.polygon([(x-14,31),(x,19),(x+14,31),(x,43)],'#832c58','#ffeca2')
+            draw.polygon([(x-8,31),(x,22),(x+8,31),(x,40)],'#ac4272','#c17164')
+            glint(x,31)
+
+
+
+def train(slot):
     # A silk selvage full of the night sky, cut to a trailing fork.
     r=Random(1703)
     h,w=62,388
@@ -461,7 +703,11 @@ def train():
     k=.54+.5*np.cos(wave*5+u*7)
     ridge=np.exp(-((v+.04+.16*np.cos(u*6))/.48)**2)
     gradient=np.array([list(bytes.fromhex(c)) for c in ['b6ffff','06c3ff','3d56bb','312787','69267b','291748']])
-    colors=np.stack([np.interp(u,[0.,.12,.33,.54,.79,1.],k) for k in gradient.T],axis=-1)
+    if slot:
+        gradient=np.array([list(bytes.fromhex(c)) for c in RIBBONS[slot-1]])
+        stops=[0.,.07,.21,.38,.55,.8,1.]
+    else:stops=[0.,.12,.33,.54,.79,1.]
+    colors=np.stack([np.interp(u,stops,k) for k in gradient.T],axis=-1)
     flare=np.exp(-((u-.16)/.18)**2)*(.51+.49*k)
     ink=colors*(.41+.38*k+.43*ridge)[...,None]+(flare[...,None])*[15,46,87]
     neb=.33+.39*np.sin(u*19+v*5)*np.cos(u*28-v*6)
@@ -469,6 +715,9 @@ def train():
     selvedge=(abs(v)>.91)|(abs(abs(v)-.77)<.024)
     edge=(u>.245)&selvedge
     ink[edge]=np.array([153.,83.,187.])*(.6+.61*k[edge,None])
+    if slot:
+        ink[edge]=gradient[1]*(.42+.47*k[edge,None])
+        if slot>=3:ink[...,2]*=.84
     ink[abs(v)>.967]=[20,8,46]
     alpha=np.where(end>34*np.exp(-(v*.97-.18)**2/.25),255,0)
     tex=Image.fromarray(np.uint8(np.dstack([ink,alpha]).clip(0,255)))
@@ -482,24 +731,57 @@ def train():
         if i%23==1:
             draw.line((px,py-2,px,py+2),color)
             draw.line((px-1,py,px+1,py),'#ffffff')
+    if slot:embroider(draw,slot)
     return tex
 
 
-def main():
-    x,y,r,b=BOX
+def sheet(box):
+    x,y,r,b=box
+    return Image.new("RGBA",((r-x+2)*8,(b-y+2)*4))
+
+
+def draw(atlas,box,q,j):
+    x,y,r,b=box
     w,h=r-x,b-y
-    atlas=Image.new("RGBA",((w+2)*8,(h+2)*4))
-    poses=[]
-    for j in range(FRAMES):
-        q,marks=pose(tau*j/FRAMES)
-        tile=q.img.crop((x+LEFT,y+TOP,r+LEFT,b+TOP))
-        bounds=tile.getbbox()
-        assert bounds[0]>0 and bounds[2]<w and bounds[1]>0 and bounds[3]<h,(j,bounds)
-        atlas.alpha_composite(tile,(1+(w+2)*(j%8),1+(h+2)*(j//8)))
-        poses.append([[round(x,2),round(y,2)] for x,y in marks])
-    atlas.save(ART/'watch.png',compress_level=8)
-    (ART/'watch.json').write_text(json.dumps({'poses':poses,'box':BOX},separators=(',',':'))+'\n')
-    train().save(ART/'river.png')
+    tile=q.img.crop((x+LEFT,y+TOP,r+LEFT,b+TOP))
+    bounds=tile.getbbox()
+    assert bounds[0]>0 and bounds[2]<w and bounds[1]>0 and bounds[3]<h,(j,bounds,box)
+    atlas.alpha_composite(tile,(1+(w+2)*(j%8),1+(h+2)*(j//8)))
+
+
+def main():
+    # Keep one selected outfit and blade resident. Each part can be
+    # read independently. The cover never loads the field's animations.
+    arms=[sheet(TANG) for _ in range(3)]
+    frames=[]
+    threads=[]
+    cloaks=[]
+    for slot in range(5):
+        dyes(slot)
+        coat=sheet(BODY)
+        for j in range(FRAMES):
+            t=tau*j/FRAMES
+            q,(knot,glove)=pose(t)
+            draw(coat,BODY,q,j)
+            if slot:continue
+            anchors=[knot,glove]
+            for i,atlas in enumerate(arms):
+                hand,tip=grip(glove,t,i)
+                draw(atlas,TANG,hand,j)
+                anchors.append(tip)
+            frames.append([[round(x,2),round(y,2)] for x,y in anchors])
+        cloaks.append(coat)
+        threads.append(train(slot))
+    book=dict(poses=frames,body=BODY,grip=TANG)
+    enc=zstd.ZstdCompressor(level=16)
+    with (ART/'terrace.folio').open('wb') as f:
+        for name,group in [('coats',cloaks),('hilts',arms),('trains',threads)]:
+            book[name]=[]
+            for page in group:
+                buf=enc.compress(page.tobytes())
+                book[name].append([f.tell(),len(buf),*page.size])
+                f.write(buf)
+    (ART/'watch.json').write_text(json.dumps(book,separators=(',',':'))+'\n')
 
 
 if __name__=="__main__":main()

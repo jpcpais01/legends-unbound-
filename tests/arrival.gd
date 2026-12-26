@@ -51,6 +51,26 @@ func wait_cover():
 	assert(not intro.world.overlay.is_processing_input())
 	assert(not intro.world.visible and not intro.world.overlay.visible)
 
+func check_dress():
+	var picture=intro.picture
+	var source=JSON.parse_string(FileAccess.get_file_as_string("res://art/watch.json"))
+	var threads={}
+	var blades={}
+	for slot in 5:
+		for id in 3:
+			picture.dress(source,id,slot)
+			for sheet in [picture.courier,picture.hilt,picture.silk]:
+				assert(sheet!=null and sheet.get_width()>0)
+			threads[hash(picture.courier.get_image().get_data())]=true
+			blades[hash(picture.hilt.get_image().get_data())]=true
+			for pose in picture.v:
+				assert(picture.body.has_point(pose[0]))
+				assert(picture.hand.has_point(pose[1]) and picture.body.has_point(pose[1]))
+				assert(picture.hand.has_point(pose[2+id]))
+				assert(is_equal_approx(round(pose[1].distance_to(pose[2+id])),[138.,148.,143.][id]))
+	assert(threads.size()==5 and blades.size()==3)
+	picture.dress(source,0,0)
+
 func pass_in(dt):
 	var a=intro.world
 	var start=a.hero
@@ -85,13 +105,18 @@ func run():
 	assert(intro.accepted)
 	await wait_cover()
 	var pin=load(intro.GAME)
-	assert(not intro.picture.returning)
+	assert(not intro.picture.returning and intro.picture.sword==0 and intro.picture.costume==0)
+	check_dress()
 	pass_in(1./90.)
 	assert(intro.world.touch)
 	intro.world.cleared[0]=true
 	intro.world.cleared[1]=true
 	intro.world.checkpoint=1
 	intro.world.muted=true
+	intro.world.sword=2
+	intro.world.costume=1
+	intro.world.records.wreck=true
+	intro.world.records.bellwater=true
 	intro.world.save()
 	intro.queue_free()
 	await process_frame
@@ -99,6 +124,8 @@ func run():
 	start()
 	await wait_cover()
 	assert(intro.picture.returning and intro.world.region==1 and intro.world.muted)
+	assert(intro.picture.sword==2 and intro.picture.costume==1)
+	assert(intro.world.painter.weapon==2 and intro.world.costume==1)
 	var frames={}
 	for j in 70:
 		intro._process(.05)
@@ -123,5 +150,5 @@ func run():
 	intro.queue_free()
 	await process_frame
 	await create_timer(.4).timeout
-	print("ARRIVAL OK • threaded cold load, early touch, 6 aspect ratios, saved return, key and controller, interrupted load")
+	print("ARRIVAL OK • threaded cold load, early touch, 6 aspect ratios, 15 cover combinations, equipped return, key and controller, interrupted load")
 	quit()

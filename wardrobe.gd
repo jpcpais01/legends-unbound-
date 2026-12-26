@@ -2,6 +2,7 @@ extends RefCounted
 
 # A recovered bolt belongs to the player, even on a fresh journey.
 # Preview ink is deliberately separate from the character in the world.
+const INDEX=preload("res://frame_index.gd")
 const BOLTS=preload("res://art/vestments.png")
 const NAMES=["Night Courier","Tidesilk","Stormwake","Lanternmoth","First Dawn"]
 const THREAD=[Color("b78fff"),Color("79f6cf"),Color("86c3ff"),Color("ffa857"),Color("ffcd81")]
@@ -34,13 +35,7 @@ func _init(world):
 	a=world
 
 func owns(index:int)->bool:
-	match index:
-		0:return true
-		1:return a.records.get("bellwater",false)==true
-		2:return a.records.get("wreck",false)==true
-		3:return a.records.rescued>=3 or a.rescued.count(true)==3
-		4:return a.records.wins>0
-	return false
+	return INDEX.owns_coat(index,a.records,a.rescued)
 
 func apply():
 	if not owns(a.costume):a.costume=0

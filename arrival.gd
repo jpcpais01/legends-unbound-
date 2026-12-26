@@ -69,14 +69,11 @@ static func unpack():
 	var bank=audio.library() if audio else {}
 	return [bank,load(GAME)]
 
-static func read_sword():
-	return INDEX.decode(INDEX.preferred())
-
 func open_book():
 	requested=true
 	courier={}
 	delivered=false
-	reader.start(read_sword)
+	reader.start(INDEX.decode.bind(picture.sword))
 	worker.start(unpack)
 
 func collect():
@@ -104,7 +101,7 @@ func get_page():
 	while marks<LANDMARKS.size() and ResourceLoader.has_cached("res://art/"+LANDMARKS[marks]+".png"):
 		marks+=1
 	if not delivered and not reader.is_alive():
-		courier=reader.wait_to_finish() if reader.is_started() else read_sword()
+		courier=reader.wait_to_finish() if reader.is_started() else INDEX.decode(picture.sword)
 		delivered=true
 	var progress=0.
 	if delivered and not courier.is_empty():

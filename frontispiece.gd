@@ -6,8 +6,10 @@ const PALACE=preload("res://art/palace.png")
 const DRAPE=preload("res://art/drape.png")
 const NEAR=preload("res://art/balcony.png")
 const PROCESSION=preload("res://art/procession.png")
-const WATCH=preload("res://art/watch.png")
-const SILK=preload("res://art/river.png")
+const INDEX=preload("res://frame_index.gd")
+const TERRACE="res://art/terrace.folio"
+const EDGE=[Color("6fefff"),Color("79ffdc"),Color("94c5ff")]
+const THREAD=[Color("6fefff"),Color("63ffd7"),Color("c4ecff"),Color("ffbb65"),Color("ffdd98")]
 const BLOOM=preload("res://art/bloom.png")
 const STAR=preload("res://art/lightning.png")
 const CLOUD=preload("res://art/vapor.png")
@@ -51,9 +53,28 @@ var tones:=PackedColorArray()
 var knots:=PackedVector2Array()
 var fireflies:=[]
 var stars:=[]
+var sword:=0
+var costume:=0
+var silk:ImageTexture
+var courier:ImageTexture
+var hilt:ImageTexture
+var body:Rect2
+var hand:Rect2
+
+static func layer(file:FileAccess,info:Array)->ImageTexture:
+	file.seek(int(info[0]))
+	var w=int(info[2])
+	var h=int(info[3])
+	var rgba=file.get_buffer(int(info[1])).decompress(w*h*4,FileAccess.COMPRESSION_ZSTD)
+	return ImageTexture.create_from_image(Image.create_from_data(w,h,false,Image.FORMAT_RGBA8,rgba))
+
+static func bounds(b:Array)->Rect2:
+	return Rect2(b[0],b[1],b[2]-b[0],b[3]-b[1])
 
 func _init():
 	var source=JSON.parse_string(FileAccess.get_file_as_string("res://art/watch.json"))
+	var selected=INDEX.attire()
+	dress(source,selected.x,selected.y)
 	for entry in source.poses:
 		var frame=[]
 		for p in entry:frame.append(Vector2(p[0],p[1]))
@@ -81,6 +102,16 @@ func _init():
 		fireflies.append([center+Vector2(rng.randf_range(-32.,35.),rng.randf_range(-12.,15.)),
 			rng.randf_range(.136,.37),rng.randf_range(42.,105.),rng.randf_range(.1,6.3),
 			[WARM,ROSE,BLUE,GOLD,PEARL,BLUE,ROSE][i%7]])
+
+func dress(source:Dictionary,blade:int,coat:int):
+	sword=blade
+	costume=coat
+	body=bounds(source.body)
+	hand=bounds(source.grip)
+	var book:=FileAccess.open(TERRACE,FileAccess.READ)
+	courier=layer(book,source.coats[costume])
+	hilt=layer(book,source.hilts[sword])
+	silk=layer(book,source.trains[costume])
 
 func arrange(size:Vector2):
 	extent=size
@@ -208,13 +239,18 @@ func scarf(anchor:Vector2):
 		tones[2*i]=Color(light,light,light)
 		tones[2*i+1]=Color(light*.91,light*.87,light)
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),faces,stream,tones,tex,PackedInt32Array(),
-		PackedFloat32Array(),SILK.get_rid())
+		PackedFloat32Array(),silk.get_rid())
 	for i in 36:
 		var u=fposmod(i*.316+speed*(.049+.008*(i%4)),1.)
 		var p=knots[roundi(u*TAPS)]+Vector2(-i%7,sin(i*12.23)*12.-u*(21.+17.*cos(i*5.12)))
-		draw_rect(Rect2(p,Vector2.ONE),Color(PEARL if i%3==0 else BLUE,u))
+		draw_rect(Rect2(p,Vector2.ONE),Color(PEARL if i%3==0 else THREAD[costume],u))
 		if i%7==0:shine(p,9.,PEARL,u*.71)
 
+
+func pose(sheet:ImageTexture,box:Rect2):
+	@warning_ignore("integer_division")
+	var pos=Vector2(stamp%8,stamp/8)*(box.size+Vector2(2,2))
+	draw_texture_rect_region(sheet,box,Rect2(pos+Vector2.ONE,box.size))
 
 func figure():
 	place(NEAR,1.94)
@@ -227,24 +263,23 @@ func figure():
 	for p in [Vector2(15,254),Vector2(596,303),Vector2(650,270),Vector2(-9,224)]:
 		haze(p,56.,36.,GOLD,.14+.081*sin(age*2.99+p.x))
 	var marks=v[stamp]
-	var tip=marks[2]
-	var hilt=marks[1]
-	var edge=hilt.lerp(tip,.28)
-	haze(tip,84.,42.,BLUE,.17)
-	haze(edge,96.,82.,BLUE,.28+.06*sin(age*2.72))
+	var tip=marks[2+sword]
+	var edge=marks[1].lerp(tip,.18 if sword==1 else .24)
+	var lit=EDGE[sword]
+	haze(tip,84.,42.,lit,.17)
+	haze(edge,96.,82.,lit,.28+.06*sin(age*2.72))
 	scarf(marks[0]+Vector2(5.,1.))
-	@warning_ignore("integer_division")
-	var region=Rect2(1+(stamp%8)*258,1+(stamp/8)*262,256,260)
-	draw_texture_rect_region(WATCH,Rect2(23,72,256,260),region)
+	pose(courier,body)
+	pose(hilt,hand)
 	var gleam=.5+.4*cos(age*3.1)
-	shine(marks[0]+Vector2(1,1),22.,BLUE,gleam)
-	shine(edge,16.,BLUE,gleam+.22)
+	shine(marks[0]+Vector2(1,1),22.,THREAD[costume],gleam)
+	shine(edge,16.,lit,gleam+.22)
 	shine(Vector2(230,296),28.,BLUE,.86-gleam*.76)
 	var sweep=fposmod(age+.34,4.87)/1.31
 	if sweep<1.:
 		var spark=edge.lerp(tip,sweep)
 		shine(spark,49.,Color.WHITE,.91*sin(sweep*PI))
-		haze(spark,26.,26.,BLUE,.48*sin(sweep*PI))
+		haze(spark,26.,26.,lit,.48*sin(sweep*PI))
 
 func starlet(at:Vector2,w:float,c:Color):
 	var p=at.round()
