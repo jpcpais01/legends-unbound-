@@ -248,6 +248,7 @@ func draw(a:Node2D,m,tint:Color,fade:=.0):
 	var wash=clampf(m.hit/.15,0.,1.)
 	var at=m.p.round()
 	var color=tint+Color(.66,.38,.26,0.)*wash
+	var foreground=m.p.y>=a.hero.y and absf(m.p.x-a.hero.x)<248. and m.p.y-a.hero.y<383.
 	for cell in m.paint:
 		var r=cell[2]
 		var xform:Transform2D=cell[3]
@@ -259,6 +260,7 @@ func draw(a:Node2D,m,tint:Color,fade:=.0):
 			var ash=(fade-lag)/.63
 			if ash>=1.:continue
 			if ash>.0:hue.b=3.+m.cinder*2.+ash
+		if foreground:hue.r+=6.
 		# Preserve subpixel continuity for adjoining strips of cloth.
 		xform.origin+=at
 		a.draw_set_transform_matrix(xform)

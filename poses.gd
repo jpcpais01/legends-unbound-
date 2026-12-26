@@ -5,6 +5,14 @@ extends RefCounted
 var pages: Array
 var regions: Array = []
 var keys: Array = []
+# An angular attack may span eleven 21px bands. Each band has at most
+# one rectangle in the folio, even when it shares pixels with a neighbour.
+const BAND=21
+const ROWS=12
+var clip:=PackedVector4Array()
+var sheet:=PackedVector2Array()
+var stamp:=-1
+var orientation:=-1
 
 func _init(atlases:Array,rects:Array,index:Array):
 	pages=atlases
@@ -35,6 +43,31 @@ func set_ink(node:Node2D):
 	ink.set_shader_parameter("fire_ink",preload("res://art/fire_ink.png"))
 	ink.set_shader_parameter("swatches",preload("res://art/swatches.png"))
 	node.material=ink
+
+# Point the foreground shader at the same live texels as the hand and
+# helm. No copy of the framebuffer and no CPU readback from a texture.
+func reveal(ink:ShaderMaterial,index:int):
+	if stamp==index:return
+	stamp=index
+	var parts=regions[index]
+	var top:float=parts[0][1].position.y
+	if orientation!=parts[0][0]:
+		orientation=parts[0][0]
+		ink.set_shader_parameter("witness",pages[orientation])
+	if clip.is_empty():
+		clip.resize(ROWS)
+		sheet.resize(ROWS)
+	clip.fill(Vector4.ZERO)
+	for part in parts:
+		var b:Rect2=part[1]
+		var first=floori((b.position.y-top)/BAND)
+		var last=ceili((b.end.y-top)/BAND)
+		for j in range(first,last):
+			clip[j]=Vector4(b.position.x,b.position.y,b.end.x,b.end.y)
+			sheet[j]=part[2].position-b.position
+	ink.set_shader_parameter("first_band",top)
+	ink.set_shader_parameter("clips",clip)
+	ink.set_shader_parameter("origin",sheet)
 
 func draw(a:Node2D,index:int,at:Vector2,color:Color,scale:float=1.):
 	a.draw_set_transform(at.round(),.0,Vector2.ONE*scale)

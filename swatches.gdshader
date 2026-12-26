@@ -25,6 +25,13 @@ uniform vec2 fire_page;
 uniform sampler2D fire_ink : source_color, filter_nearest, repeat_disable;
 uniform vec4 view_span;
 uniform vec2 eye_line;
+uniform vec4 actor_pins;
+uniform float overlap;
+uniform sampler2D witness : filter_nearest, repeat_disable;
+uniform vec4 clips[12];
+uniform vec2 origin[12];
+uniform float first_band;
+varying flat float foreground;
 uniform vec4 lantern;
 uniform vec4 strike;
 uniform vec3 strike_color;
@@ -74,6 +81,9 @@ void vertex() {
 		basis = vec4(normalize(MODEL_MATRIX[0].xy),normalize(MODEL_MATRIX[1].xy));
 	}
 	tint = COLOR;
+	// Mark only the parts that actually sort in front of the Courier.
+	foreground = float((lookup == 6. || lookup == 7.) && tint.r > 5.);
+	tint.r -= foreground * 6.;
 }
 
 // Estimate a wrapped edge and a tight specular line from the same
@@ -148,6 +158,38 @@ vec4 shed(vec4 pigment_ink, vec4 shade, vec2 st) {
 	return vec4(dye,pigment_ink.a*shade.a*smoothstep(-.027,.007,cut));
 }
 
+// The matte follows the indexed drawing, including across cropped
+// bands that sit on opposite sides of the active texture.
+float in_front(vec2 world) {
+	vec2 at=floor(world-actor_pins.zw);
+	int row=clamp(int(floor((at.y-first_band)/21.)),0,11);
+	vec4 box=clips[row];
+	bvec2 inside=lessThan(at,box.zw);
+	if (all(inside) && all(greaterThanEqual(at,box.xy))) {
+		return step(.002,texelFetch(witness,ivec2(at+origin[row]),0).r);
+	}
+	return 0.;
+}
+
+// The head, glove and boots move independently through a lunge. A
+// feathered opening follows all three without moving the player up a
+// depth plane. Outer sleeves and the tip can still pass behind a foe.
+float seam(vec2 p, vec2 a, vec2 b, vec2 width) {
+	vec2 ab=b-a;
+	float u=clamp(dot(p-a,ab)/max(dot(ab,ab),1.),0.,1.);
+	vec2 d=p-mix(a,b,u);
+	float w=mix(width.x,width.y,u);
+	return dot(d,d)/(w*w);
+}
+
+float fold_away(vec2 p) {
+	vec2 belt=mix(eye_line,actor_pins.zw,.475);
+	vec2 base=actor_pins.zw-vec2(0.,8.);
+	float cut=seam(p,eye_line,base,vec2(48.,41.));
+	cut=min(cut,seam(p,belt,actor_pins.xy,vec2(43.,28.)));
+	return 1.-smoothstep(.13,2.1,cut);
+}
+
 void fragment() {
 	if (lookup > 4.5) {
 		if (lookup > 5.5) {
@@ -163,6 +205,19 @@ void fragment() {
 				n = n.x*basis.xy+n.y*basis.zw;
 				COLOR.rgb = relight(COLOR.rgb,n,.95,SCREEN_UV);
 			}
+		}
+		if (foreground > .5) {
+			vec2 world = SCREEN_UV * view_span.xy + view_span.zw;
+			float feather=fold_away(world);
+			float body=in_front(world);
+			vec2 foot=(world-actor_pins.zw)*vec2(.8,1.31);
+			float ground=1.-smoothstep(80.,1600.,dot(foot,foot));
+			COLOR.a *= mix(1.-max(.49*feather,.84*ground),.063-.055*feather,body);
+			COLOR.rgb *= 1.-.35*feather;
+		} else if (overlap>0. && (lookup==6. || lookup==7.)) {
+			vec2 d=SCREEN_UV*view_span.xy + view_span.zw - mix(actor_pins.zw,eye_line,.63);
+			d.y*=.67;
+			COLOR.rgb *= 1.-.42*overlap*(1.-smoothstep(580.,4100.,dot(d,d)));
 		}
 		// In a flyover the near wing remains in front of the boots.
 		// Ease the membrane open around the hands and face, leaving
@@ -224,7 +279,14 @@ void fragment() {
 		if (view_span.x > 0. && slot >= 38) {
 			int k = (slot-38)%27;
 			float metal = k>=7 && k<15 ? 1.48 : .88;
-			COLOR.rgb = relight(COLOR.rgb,chased(slot),metal,SCREEN_UV);
+			vec2 fillet = chased(slot);
+			COLOR.rgb = relight(COLOR.rgb,fillet,metal,SCREEN_UV);
+			// A cool key across the upper faces keeps rubies, copper and
+			// dark blue distinct from the warm cloth of a nearby opponent.
+			float plane = max(0.,dot(fillet,vec2(-.61,-.79)));
+			float value = max(COLOR.r,max(COLOR.g,COLOR.b));
+			float seam_light = smoothstep(.079,.21,value)*(1.-smoothstep(.59,.91,value));
+			COLOR.rgb += vec3(.129,.247,.321)*overlap*seam_light*(.19+plane*plane);
 		}
 	}
 }

@@ -101,8 +101,16 @@ def validate(style):
                     count=data[k]
                     assert count>0
                     k+=1
+                    used=set()
                     for part in range(count):
                         x,y,w,h,dx,dy=data[k:k+6]
+                        if not portrait:
+                            # The live visibility shader addresses one entry
+                            # per 21px band using this frame's first row.
+                            if part==0:top=dy
+                            for row in range((dy-top)//21,(dy+h-top-1)//21+1):
+                                assert 0<=row<12 and row not in used
+                                used.add(row)
                         assert x>=1 and y>=1 and x+w<src.width and y+h<src.height
                         portion=src.crop((x,y,x+w,y+h))
                         dest.paste(portion,(anchor[0]+dx,anchor[1]+dy))

@@ -132,9 +132,15 @@ func _draw():
 	storm.gather(stack,view)
 	blessings.queue(stack)
 	swords.queue(stack)
+	var pressure=.0
 	for m in enemies:
 		if m.hp<=0 or not view.grow(506 if m.room==WRECK else 190).has_point(m.p): continue
 		visible_scenery.append(m.p)
+		var d=m.p-hero
+		# A broad wing can cross over the hood long before its joint.
+		d.y=clampf(d.y,-444.,.0)+maxf(.0,d.y-m.get("top",105.)+45.)
+		var reach=267. if m.has("mantle") or m.room==WRECK else 168. if m.boss else 114.
+		pressure=maxf(pressure,1.-smoothstep(reach*.49,reach,d.length()))
 		stack.append({"z":m.p.y,"m":m})
 	for f in effects:
 		# The rising light is behind the caster. An enemy silhouette
@@ -144,6 +150,7 @@ func _draw():
 		if f.type=="thorn":stack.append({"z":f.p.y-12.,"thorn":f})
 		if f.type=="regrowth" and f.t>.0 and view.grow(140.).has_point(f.p):stack.append({"z":f.p.y-8.,"bud":f})
 		if f.type=="fall" and view.grow(275.).has_point(f.p):stack.append({"z":f.p.y,"fall":f})
+	material.set_shader_parameter("overlap",pressure)
 	var hero_pose=hero_key()
 	if counter>0.:
 		halo(hero-Vector2(0,65),AQUA,109.,.51)
@@ -153,20 +160,8 @@ func _draw():
 	if threshold.age<.0:stack.append({"z":hero.y})
 	stack.sort_custom(func(x,y): return x.z<y.z)
 	var skin=light_at(hero)
-	var near_actor=null
-	# Reuse this exact pose over the last creature crossing the player.
-	# Opaque pixels outside the overlap simply receive their original
-	# color again, so wings and legs need no separate mask or outline.
-	for i in range(stack.size()-1,-1,-1):
-		var s=stack[i]
-		if s.z<hero.y:break
-		var m=s.get("m") if not s.has("fall") else s.fall.m
-		if m==null or m.room==WRECK or m.get("fallen",.0)>.74:continue
-		var span=m.p-hero
-		if absf(span.x)>(280. if m.has("mantle") else 181. if m.boss else 116.):continue
-		if span.y>(359. if m.has("mantle") else m.get("top",195.)+26.):continue
-		near_actor=s
-		break
+	# Each foreground limb now yields locally to the live pose. Draw the
+	# Courier once in foot order, leaving the feet on their own ground.
 	for s in stack:
 		if s.has("key"):
 			set_piece(s)
@@ -201,12 +196,6 @@ func _draw():
 			ribbon()
 			painter.draw(self,hero,face,hero_pose,hurt/.27,skin)
 			pond.boots(hero_pose)
-		if threshold.age<.0 and is_same(s,near_actor):
-			var cover=skin.lerp(Color(1.95,.76,.93),clampf(hurt/.27,.0,1.))
-			painter.book.draw(self,hero_pose,hero,Color(cover,.92))
-			if face.y<-.45:
-				var key=painter.frames[hero_pose]
-				painter.scarf(self,hero+Vector2(key[4],key[5]),Color(skin,.81))
 	storm.stormlight()
 	swords.flash()
 	music_box.singer.trace()

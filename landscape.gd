@@ -164,6 +164,9 @@ func surface_light():
 	material.set_shader_parameter("wick",Vector4(source.x,source.y,1./23814.,gleam))
 	material.set_shader_parameter("edge_ink",Vector3(edge.r,edge.g,edge.b))
 	material.set_shader_parameter("eye_line",eye_line)
+	var arm=hero.round()+handle
+	material.set_shader_parameter("actor_pins",Vector4(arm.x,arm.y,roundf(hero.x),roundf(hero.y)))
+	painter.book.reveal(material,cel)
 	if storm.m:
 		var flying=storm.m.loose==3 or storm.m.p.y>=hero.y
 		material.set_shader_parameter("aerial",float(flying))

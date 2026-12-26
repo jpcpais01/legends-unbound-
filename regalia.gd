@@ -284,6 +284,7 @@ func wings(m):
 		if h[6]>.0:pigment*=Color(.89,.82,.86,1.)
 		var cool=smoothstep(.0,.31,m.broken)
 		pigment=Color(pigment.lerp(Color(.82,.83,1.13),cool),life)
+		if m.p.y>=a.hero.y and absf(m.p.x-a.hero.x)<358.:pigment.r+=6.
 		for j in range(7,-1,-1):
 			var part=leaf(m,h,k,j)
 			var sc=part[2]

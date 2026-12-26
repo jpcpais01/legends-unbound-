@@ -76,12 +76,21 @@ func run():
 		var span=Vector2(frame[0]-frame[2],frame[1]-frame[3]).length()
 		assert(span>=22. and span<98.)
 		assert(not body.book.regions[i].is_empty())
+		body.book.reveal(a.material,i)
+		assert(body.book.orientation==i/body.STRIDE)
+		var top=body.book.regions[i][0][1].position.y
 		for strip in body.book.regions[i]:
 			var texture=body.book.pages[strip[0]]
 			assert(texture.get_width()<=4096 and texture.get_height()<=4096)
 			assert(strip[2].position.x>=1 and strip[2].position.y>=1)
 			assert(strip[2].end.x<texture.get_width() and strip[2].end.y<texture.get_height())
 			assert(strip[1].size==strip[2].size)
+			var box=strip[1]
+			var first=floori((box.position.y-top)/body.book.BAND)
+			var last=ceili((box.end.y-top)/body.book.BAND)
+			for j in range(first,last):
+				assert(body.book.clip[j]==Vector4(box.position.x,box.position.y,box.end.x,box.end.y))
+				assert(body.book.sheet[j]+box.position==strip[2].position)
 	for facing in 16:
 		var dir=Vector2.from_angle(facing*PI/8.)
 		assert(body._row(dir)==facing*body.STRIDE)
