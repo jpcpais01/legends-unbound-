@@ -18,6 +18,7 @@ func _ready():
 	hud=overlay.dock
 	dress()
 	pond.bind(self)
+	drift.scatter()
 	add_child(pond)
 	wardrobe.apply()
 	filigree.bind(self)

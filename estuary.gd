@@ -157,6 +157,7 @@ func tick(dt:float):
 	if water(a.hero):
 		if a.dash>0.:
 			if a.time>footprint:
+				a.drift.wet_until.fill(a.time+2.1)
 				footprint=a.time+.038
 				ripple(a.hero,92.,.92)
 				splash(a.hero,363.)

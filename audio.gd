@@ -8,6 +8,7 @@ const STREAMS=[
 	"shard","heal","level","gate","victory","death","boss"]
 const SHORT=preload("res://rites.gd").CHIMES+preload("res://chimes.gd").NOTES+[
 	"song","wade","wade2","wade3",
+	"board0","board1","board2","board3","moss0","moss1","moss2","moss3",
 	"skycall","unfurl","dive","unfasten","strained","fling","static","strike",
 	"boot0","boot1","boot2","boot3","boot4","perish","collapse","spark",
 	"first_cut","cross_cut","last_cut","rend","shatter","parry","counter",
@@ -34,6 +35,7 @@ var music_gain:=.0
 var room_gain:=.0
 var quiet:=.0
 var feet:=0
+var pace:=0
 var rng=RandomNumberGenerator.new()
 
 func _init(game):
@@ -185,11 +187,19 @@ func contact(m,combo,heavy):
 	play(IMPACT[species(m)],-5.,note,m.p,2)
 	if heavy:play("rend",-8.5,note,Vector2.INF,2)
 
-func step_on(rate):
+func step_on(rate,soil_type:int=0):
 	if rate<51. or a.panel!="":return
 	feet=(feet+rng.randi_range(1,4))%5
 	var gain=lerpf(-20.9,-16.2,smoothstep(83.,255.,rate))-combat*5.
-	play("boot%d"%feet,gain,rng.randf_range(.91,1.08),Vector2.INF,0)
+	var moss=((soil_type>>4)&7)/7.
+	pace=(pace+rng.randi_range(1,3))%4
+	var pitch=rng.randf_range(.92,1.06)
+	if moss>=.43:
+		play("moss%d"%pace,gain,pitch-.067*moss,Vector2.INF,0)
+	elif (soil_type&128)!=0:
+		play("board%d"%pace,gain,pitch,Vector2.INF,0)
+	else:
+		play("boot%d"%feet,gain-2.85*moss,pitch-.084*moss,Vector2.INF,0)
 
 func menu(name):
 	if name in ["boon","victory","death"]:return

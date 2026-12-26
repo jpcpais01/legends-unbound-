@@ -38,6 +38,7 @@ var effects=[]
 var shots=[]
 var items=[]
 var finds=preload("res://treasure.gd").new(self)
+var drift=preload("res://drift.gd").new(self)
 var pond=preload("res://estuary.gd").new()
 var music_box=preload("res://chimes.gd").new(self)
 var storm=preload("res://storm.gd").new(self)
@@ -441,6 +442,7 @@ func restart():
 	rites.reset()
 	music_box.reset()
 	if pond.a:pond.reset()
+	drift.reset()
 	blessing_delay=.0
 	active.fill(false)
 	cooldown.fill(0.)
@@ -791,6 +793,7 @@ func action(k):
 		if refund>0.:cooldown[cast]=.0
 		cast=0
 		face=dodge
+		drift.skid(takeoff,dodge,1.48)
 		sound("dash")
 		for m in enemies:m["burned"]=false
 	elif k in [2,3]:
@@ -817,6 +820,7 @@ func release_spell():
 	companions.call_to(1)
 	var source=hero+painter.cast_tip(face,cast,CAST_RELEASE[cast])
 	if cast==2:
+		drift.sweep(hero+face*48.,face,153.,1.24)
 		for i in range(-2,3):
 			var dir=face.rotated(i*.19)
 			shots.append({"p":source+Vector2(0,42),"v":dir*759.,"len":.81,"foe":false,"id":i,
@@ -825,6 +829,7 @@ func release_spell():
 		effects.append({"type":"flash","p":source,"t":0.,"len":.18,"c":MAUVE,"val":.92})
 		sound("bolt")
 	else:
+		drift.sweep(source,Vector2.ZERO,SUN_RADIUS,2.,.0,true)
 		sound("burst")
 		bursts.append({"p":source,"t":0.,"struck":[]})
 		effects.append({"type":"nova","p":source,"t":0.,"len":.79})
@@ -918,6 +923,7 @@ func update_hero(dt):
 		dash-=step
 		hero=move(hero,dodge*step*1060.)
 		velocity=dodge*245.
+		if dash<=0. and hero.distance_squared_to(takeoff)>324.:drift.skid(hero,dodge,1.31)
 		if skills[2]:
 			for m in enemies:
 				if active[m.room] and m.hp>0 and not m.get("burned",false) and hero.distance_to(m.p)<100:
@@ -965,6 +971,7 @@ func update_hero(dt):
 			for j in range(1,steps+1):
 				var u=float(j)/steps
 				record_edge(lerpf(prev,swing,u),before.lerp(hero,u))
+		if prev<.338 and swing>=.338:drift.cut(stroke())
 		if swing>.245 and prev<.55:slash(prev,swing,before)
 		if not empowered and combo<2 and prev<.57 and swing>=.57:
 			linking=attack_held() or orders.left[0]>0.
@@ -999,7 +1006,7 @@ func update_hero(dt):
 			var old=gait
 			gait=fposmod(gait+dist/cycle,1.)
 			if (old<.5 and gait>=.5) or old>gait:
-				if not pond.step(hero,rate):mix.step_on(rate)
+				drift.step(rate)
 
 
 func offer(i):
@@ -1099,6 +1106,7 @@ func play_tick(dt):
 	message_time=maxf(0.,message_time-dt)
 	shake=maxf(0.,shake-dt*42.)
 	fx_tick(dt)
+	drift.fly(dt)
 	rites.tick()
 	if unspent_blessings>0 and blessing_delay>0.:
 		blessing_delay=maxf(.0,blessing_delay-dt)

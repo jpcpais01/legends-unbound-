@@ -12,7 +12,7 @@ func run():
 	root.add_child(a)
 	a.set_process(false)
 	var hangers=a.crossings
-	# Keep the entire front span in short, correctly registered depth
+	# Keep the front span and the returns in short, registered depth
 	# strips. An opaque guard covers the lower part of a boot only when
 	# the player stands behind it, not when approaching from a lower court.
 	var across=[]
@@ -25,11 +25,13 @@ func run():
 		assert(Rect2(Vector2.ZERO,hangers.SCREENS.get_size()).encloses(frame.grow(1)))
 		var road=a.ROADS[s.road]
 		var point=a.grid(Vector2(s.at.get_center().x,s.z))
-		var error=minf(absf(road.end.x-point.x),absf(road.end.y-point.y))
+		var near=minf(absf(road.end.x-point.x),absf(road.end.y-point.y))
+		var far=minf(absf(road.position.x-point.x),absf(road.position.y-point.y))
+		var error=minf(near,far)
 		assert(error<1.,str(s))
 		if s.road not in across:across.append(s.road)
 	assert(across.size()==a.ROADS.size())
-	print(panels.size()," depth strips, all thirteen near parapets.")
+	print(panels.size()," depth strips on thirteen bridges and their returns.")
 	var touched=[]
 	assert(hangers.lamps.size()==16)
 	for lamp in hangers.lamps:

@@ -330,6 +330,7 @@ func floor_reflections():
 
 func project_lights():
 	paper=paint_layer
+	drift.paint(paper,Rect2(focus-center,bounds))
 	navigator.waylight()
 	var view=Rect2(focus-center,bounds).grow(260.)
 	if cast==3 and cast_progress<CAST_RELEASE[cast]:

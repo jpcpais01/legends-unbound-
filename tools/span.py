@@ -276,32 +276,38 @@ def rail(e,d):
 
 
 class Parapets:
-    """Reserve only the upright pixels on the near side of the bridges.
+    """Reserve the upright pixels along the bridges, including the returns.
 
     Keep the painted copy for distant lights and the chart. The game draws
-    the near strips at the depth of the rail, where they can hide a boot
+    the strips at the depth of the rail, where they can hide a boot
     without also hiding the face or blocking movement on a narrow deck.
     """
     def __init__(self):
         self.parts=[]
+        self.blank=None
 
     def strike(self,edge,painting,post):
-        from copy import copy
-        e=copy(edge)
+        # Round even the halfway coordinates in world space so that the
+        # returned post and the printed post have identical edges.
+        e=edge
+        if self.blank is None:self.blank=Image.new("RGBA",painting.size)
         x0=2*(int(e.x)//2-15)
-        y0=2*(int(min(e.y,e.y+e.slope*e.n))//2-32)
-        width,height=e.n+64,e.n//2+96
-        e.x-=x0
-        e.y-=y0
-        ink=Image.new("RGBA",(width,height))
-        d=ImageDraw.Draw(ink)
+        y0=2*(int(min(e.y,e.y+e.slope*e.n))//2-43)
+        width,height=e.n+64,e.n//2+120
+        d=ImageDraw.Draw(self.blank)
         post(e,d,7)
         post(e,d,e.n-7)
         rail(e,d)
+        box=(x0,y0,x0+width,y0+height)
+        ink=self.blank.crop(box)
+        self.blank.paste((0,0,0,0),box)
         painting.paste(ink,(x0,y0),ink)
         left,top,right,bottom=ink.getbbox()
         assert min(left,top,width-right,height-bottom)>1
         for u in range(left,right,36):
+            # Only the two returns of the back rail project in front of
+            # a walker on the adjacent terrace. Allow space for a blade.
+            if not edge.front and min(u-left,right-(u+36))>148:continue
             bit=ink.crop((u,top,min(u+36,right),bottom)).getchannel("A")
             cut=bit.getbbox()
             if cut is None:continue

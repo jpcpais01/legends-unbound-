@@ -804,7 +804,7 @@ def salvage():
 
 
 
-def timber(surface):
+def timber(surface,planks=None):
     """The deck is breaking away from both ends of a hole. Glimpses of
     the old observatory and its compass show through those missing planks."""
     from plan import COURTS,ANCHOR
@@ -812,6 +812,7 @@ def timber(surface):
     u,v,r=COURTS[7]
     x,y=u-v+ANCHOR[0],(u+v)*.5+ANCHOR[1]
     d=ImageDraw.Draw(surface)
+    fibres=ImageDraw.Draw(planks) if planks is not None else None
     local=Random(1393)
     roll=local.randint
     def board(a,b,m,n,side):
@@ -831,6 +832,7 @@ def timber(surface):
         shadow=[pc(q,0,3) for q in pos]
         d.polygon(shadow,(44,30,39))
         d.polygon(pos,color)
+        if fibres:fibres.polygon(pos,255)
         d.line(pos+[pos[0]],shift(color,-43),1)
         d.line([at(.07,.1),at(.68,.1),at(.97,.14)],shift(color,18))
         d.line([at(.0,.78),at(.33,.86),at(.81,.8)],shift(color,-14))

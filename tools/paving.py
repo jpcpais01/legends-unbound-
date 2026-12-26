@@ -503,7 +503,8 @@ def deck():
             for x,q in cells(a,r,short,long):
                 slab(d,x,y,q,z,turn)
     from shipwright import timber
-    timber(surface)
+    planks=Image.new("L",(W,H))
+    timber(surface,planks)
     # Shade in horizontal bands to bound memory while retaining continuous
     # noise over the whole scene. The seam mask lets moss collect in joints.
     marks=details()
@@ -515,6 +516,7 @@ def deck():
     small=noise(W,H,6,4)
     fine=noise(W,H,2,5)
     distance=np.asarray(mask.resize((W//8,H//8)).filter(ImageFilter.GaussianBlur(6)).resize((W,H)))
+    underfoot=Image.new("L",(W,H))
     for y in range(0,H,128):
         region=(0,y,W,y+128)
         a=np.s_[y:y+128,:]
@@ -571,6 +573,7 @@ def deck():
         light=np.clip(light,-.97,.78)
         under+=light[:,:,None]*np.array([7.,5.2,2.1],dtype='f')
         moss=np.clip((density-.116)*12,0,1)
+        underfoot.paste(Image.fromarray(np.uint8(moss*255)),region)
         # Shadow under the leading edge, then tiny raised islands pick up
         # light. The seam direction is tied to the same field on each slab.
         lip=np.clip((density-.086)*34,0,1)*(1.-moss)
@@ -590,6 +593,8 @@ def deck():
         result-=edge[:,:,None]*np.array([8.,7.,6.],np.float32)
         surface.paste(Image.fromarray(np.uint8(result.clip(0,255))),region)
     surface.putalpha(mask)
+    from drift import materials
+    materials(mask,underfoot,planks)
     from wear import paint
     paint(surface)
     d=ImageDraw.Draw(surface)
@@ -945,7 +950,7 @@ def foliage(d,base,size):
 
 
 def render():
-    from span import crown,rail,lanterns,Parapets
+    from span import crown,lanterns,Parapets
     screens=Parapets()
     from undercity import gallery, crown as hanging, roots as strand, save_lights
     pendants=[]
@@ -994,13 +999,9 @@ def render():
             sides.paste(roots,mask=Image.fromarray(alpha))
         if e.front:garland(e,d)
         if e.bridge:
+            screens.strike(e,sides,post)
             if e.front:
-                screens.strike(e,sides,post)
                 for s in range(R(38,63),e.n-19,97):foliage(d,e.point(s,1),R(7,16))
-            else:
-                post(e,d,7)
-                post(e,d,e.n-7)
-                rail(e,d)
     screens.save(sides)
     lanterns(pendants)
     save_lights(lights,sides,surface)
