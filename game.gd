@@ -1025,7 +1025,7 @@ func damage(amount,direction=Vector2.ZERO):
 		"angle":push.angle(),"val":.59})
 	feats.damage+=roundi(minf(hero_hp,amount))
 	hero_hp=maxf(0.,hero_hp-amount)
-	sound("hurt")
+	sound("hurt",-6.8)
 	pop(hero-Vector2(-12,117),RED,"−"+str(roundi(amount)))
 	if hero_hp<=0.:
 		sound("death")

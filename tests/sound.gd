@@ -42,6 +42,19 @@ func run():
 		assert(mix.direct[0].p.stream==mix.sounds.rend)
 	assert(forms.size()==9)
 	mix.clear()
+	for blade in mix.BLADE.SOUNDS:
+		for i in 4:
+			mix.clear()
+			mix.swing(blade[i],i)
+			var first=mix.direct[0].p
+			var loudness=first.volume_db
+			assert(first.stream==mix.sounds[blade[i]] and loudness<=-7.5)
+			mix.elapsed+=.383
+			mix.swing(blade[i],i)
+			var repeat=mix.direct[1].p if mix.direct[1].p.playing else first
+			assert(repeat.volume_db<loudness)
+			assert(repeat.pitch_scale>=.96 and repeat.pitch_scale<=1.04)
+	mix.clear()
 	a.music_level=.317
 	a.effects_level=.223
 	a.apply_audio()

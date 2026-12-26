@@ -3,6 +3,7 @@ import numpy as np
 from music import time, env, noise, phase, step, TAU
 from resonance import start_bank
 from eastwind import close
+from tempered import strike
 
 
 def buckler():
@@ -25,7 +26,7 @@ def buckler():
             tone=.71*np.sin(TAU*f*t)+.47*np.sin(TAU*f*1.614*t)
             tone+=ring*.91*env(t,at,.0008,.009)
             y+=tone*env(t,at,.0006,r.uniform(.004,.029))*.31*(1.-at)
-    close("buckler",y,-22.3,.24)
+    close("buckler",strike(t,y,"buckler"),-22.6,.24)
 
 
 def calling():

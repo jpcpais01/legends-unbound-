@@ -35,6 +35,8 @@ var elapsed:=.0
 var combat:=.0
 var music_gain:=.0
 var room_gain:=.0
+var pass_at:=-1.
+var blade_pitch:=1.
 var quiet:=.0
 var feet:=0
 var pace:=0
@@ -98,6 +100,8 @@ func apply():
 
 func clear():
 	next.clear()
+	pass_at=-1.
+	blade_pitch=1.
 	for group in [direct,objects]:
 		for v in group:
 			v.p.stop()
@@ -180,14 +184,25 @@ static func species(m):
 	if m.boss and m.room==7:return 8
 	return 2+m.room if m.boss else [0,1,2,7,8][m.kind]
 
+func swing(key:String,band:int):
+	# A clenched return is drier and a shade quicker. Off the chain,
+	# let a single cut breathe. Keep the accents behind actual contact.
+	var linked=elapsed-pass_at<.603
+	pass_at=elapsed
+	var wobble=rng.randf_range(-.034,.034)
+	if absf(1.+wobble-blade_pitch)<.01:wobble=clampf(-wobble+.014,-.04,.04)
+	blade_pitch=1.+wobble
+	var strength=[-10.2,-11.7,-9.6,-7.8][band]
+	play(key,strength-(1.4 if linked else .0),blade_pitch,Vector2.INF,2)
+
 func warning(m):
 	var note=(.944 if m.enraged else 1.)*rng.randf_range(.956,1.049)
 	play(ALERTS[species(m)],-7.5 if m.boss else -10.,note,m.p,2)
 
 func contact(m,combo,heavy):
 	var note=(1.03-combo*.036)*rng.randf_range(.94,1.061)
-	play(IMPACT[species(m)],-5.,note,m.p,2)
-	if heavy:play("rend",-8.5,note,Vector2.INF,2)
+	play(IMPACT[species(m)],-8.6 if heavy else -8.,note,m.p,2)
+	if heavy:play("rend",-12.6,note,Vector2.INF,2)
 
 func step_on(rate,soil_type:int=0):
 	if rate<51. or a.panel!="":return

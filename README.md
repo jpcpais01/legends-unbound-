@@ -50,6 +50,6 @@ The original artwork and audio are included. Rebuilding them is optional. The ge
 - `tools/beasts.py` paints directional creature parts. The live skeleton supplies the ink, the projected shadows, the weapon grips and the spell origins.
 - `tools/fieldbook.py` binds the six stages and ten enamel portraits. The interactive field guide renders the combat rigs with a separate clock.
 - `tools/plan.py` defines the shared ground plane for navigation, paving and the chart. The scenery, lighting and water layers share this projection.
-- `tools/music.py` and `tools/resonance.py` generate the score and its synchronized combat accompaniment. The game mixes them with spatial effects and local ambience.
+- `tools/music.py` and `tools/resonance.py` generate the score and its synchronized combat accompaniment. The game mixes them with spatial effects and local ambience. `tools/tempered.py` blends isolated Sound recordings of steel, glass, wood and air with the synthesized impacts. `tools/tempered.npz` holds the source samples. Only the finished sounds ship.
 
 Godot and third-party notices are in `GODOT-LICENSE.txt` and `GODOT-COPYRIGHT.txt`. Cinzel and Barlow Condensed font licenses are in `fonts/`.

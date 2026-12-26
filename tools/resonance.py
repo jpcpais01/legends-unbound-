@@ -8,6 +8,7 @@ from scipy import signal
 from scipy.io import wavfile
 
 import music
+import tempered
 from music import (time, hz, step, env, phase, stereo, room, reflect, write, filt,
                    norm, noise, drum, ensemble, FS, OUT, HARMONY, TAU, tine)
 
@@ -249,7 +250,7 @@ def contact():
             air += .72*drum(len(t)/FS,79,.16)*step(t/.03)
             air += .53*noise(t,87,472)*np.exp(-.91*(u-1.11)**2)
         pan = (.59 if j==1 else -.56)*np.tanh(1.28*u)
-        cut(key,stereo(air,pan),[-22.7,-23.,-21.4][j],.149)
+        cut(key,stereo(tempered.gust(t,air,key),pan),[-22.7,-23.,-21.4][j],.149)
 
     # A short body hit is common to all targets. Bark splinters, the
     # brittle carapace, hammered steel and hide have different resonators.
@@ -274,7 +275,7 @@ def contact():
             impact += .81*noise(t,88,824)*env(t,.034,.002,.063)
             impact += .48*modes(t,.028,463,.147)
             impact += scatter(t,13,.033,.162,579,.88,.5)
-        cut(key,impact,-19.7,.21)
+        cut(key,tempered.strike(t,impact,key),-20.34,.21)
 
     for i in range(5):
         t = time(.259)
@@ -299,7 +300,7 @@ def contact():
         if i==2:
             x += .57*modes(t,.13,1760,.19,(1.,1.498,2.001))
             x += .74*noise(t,124,740)*env(t, .003,.145,.096)
-        cut(key,x,[-21.5,-21.,-23.,-22.9][i],.38)
+        cut(key,tempered.strike(t,x,key),[-21.75,-21.5,-23.,-22.9][i],.38)
 
     for key, length, f in [('fan_draw',.223,639.),('sun_draw',.392,260.)]:
         t = time(length)
@@ -455,7 +456,7 @@ def contact():
                      (1.+.096*noise(t,8,212))))*envelope
     x+=.22*modes(t,.092,852.,.132,(1.,1.61,2.38),.007)
     x+=.081*scatter(t,13,.069,.17,1573.,1.42,.97)
-    cut('reversal',stereo(x,-.57+1.14*n),-21.4,.29)
+    cut('reversal',stereo(tempered.gust(t,x,'reversal'),-.57+1.14*n),-21.8,.29)
 
     # Glass and metal land differently. A flask gives a second, quieter
     # clink as it falls back on its rim after the short bounce.

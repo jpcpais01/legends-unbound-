@@ -3,6 +3,7 @@ import numpy as np
 from music import time, env, noise, phase, step, TAU
 from resonance import start_bank
 from eastwind import close
+from tempered import gust
 
 
 def pour(t,at,mass,duration):
@@ -34,7 +35,7 @@ def glass():
         for k in range(5+j*3):
             y=c.uniform(.065,.237)
             x+=np.sin(phase(c.uniform(2124,6082)*(1.+.25*step((t-y)/.016))))*env(t,y,.001,.005)*.047
-        close(key,x,[-23.2,-23.8,-23.9,-22.3][j],.24)
+        close(key,gust(t,x,key),[-23.2,-23.8,-23.9,-22.3][j],.24)
 
     t=time(.573)
     c=start_bank(9567)
@@ -66,7 +67,7 @@ def keel():
         for i in range(10+2*j):
             at=c.uniform(.057,.278)
             x+=noise(t,2177,7123)*env(t,at,.0009,.006)*c.uniform(.039,.124)
-        close(key,x,-22.5,.28)
+        close(key,gust(t,x,key),-22.5,.28)
 
     t=time(1.235)
     c=start_bank(926413)

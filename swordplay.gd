@@ -173,7 +173,7 @@ const SPECIAL=["ripple","tempest"]
 func draw_blade():
 	var weapon=a.painter.weapon
 	var band=a.stroke()
-	a.sound(SOUNDS[weapon][band],-4.5 if band==3 else -6.,1.,Vector2.INF,2)
+	a.mix.swing(SOUNDS[weapon][band],band)
 
 func contact(phase:float):
 	if spent or not a.cut_hits:return
