@@ -6,7 +6,8 @@ const PLACES=["clock","orchid","forge","belfry","summit","garden","bellwater","h
 const STREAMS=[
 	"theme","pulse","wind","slash","hit","burst","dash","bolt","hurt",
 	"shard","heal","level","gate","victory","death","boss"]
-const SHORT=preload("res://blessings.gd").CUES+preload("res://aftermath.gd").CUES+preload("res://rites.gd").CHIMES+preload("res://chimes.gd").NOTES+[
+const BLADE=preload("res://swordplay.gd")
+const SHORT=BLADE.SOUNDS[1]+BLADE.SOUNDS[2]+BLADE.SPECIAL+preload("res://blessings.gd").CUES+preload("res://aftermath.gd").CUES+preload("res://rites.gd").CHIMES+preload("res://chimes.gd").NOTES+[
 	"song","wade","wade2","wade3","panes","spin","splinter",
 	"board0","board1","board2","board3","moss0","moss1","moss2","moss3",
 	"skycall","unfurl","dive","unfasten","strained","fling","static","strike",
@@ -16,7 +17,6 @@ const SHORT=preload("res://blessings.gd").CUES+preload("res://aftermath.gd").CUE
 	"fan_draw","sun_draw","unfold","leaf","clasp","pin","bottle","diadem","reversal","stir","nuzzle"]
 const ALERTS=["jaw","hex","bramble","weaver","warden","keeper","crown","silk","guard"]
 const IMPACT=["leather","leather","timber","carapace","steel","carapace","steel","carapace","steel"]
-const CUTS=["first_cut","cross_cut","last_cut"]
 const INTERVAL={"splinter":.084,"strike":.115,"spark":.097,"shard":.135,"parry":.119,"perish":.147,
 	"starstone":.125,"infall":.18,"migrate":.24,"dew":.171,
 	"shards":.139,"cinders":.14,"wings":.09,"shaft":.115,

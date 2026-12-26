@@ -672,6 +672,7 @@ func stagger(m,amount:float,crit:bool,blade:bool,answer:bool):
 	# tension but can never chain-stun an enemy through a second opening.
 	var threshold=FRACTURE[m.room]*(1.+a.ascension*.29)
 	var weight=1.15 if crit and blade else .66 if blade else .41
+	if blade and a.painter.weapon==a.CUT.KEEL:weight*=1.24
 	m.crack=minf(1.,m.crack+amount*weight/threshold+(.57 if answer else .0))
 	if m.crack<1.:return
 	m.phase=-1.

@@ -169,7 +169,7 @@ func free_ray():
 	a.finds.place(a.finds.site(m.p,Vector2(33.,37.)),0,true,lock_point(),4,m.p)
 	a.ring_fx(m.p,BLUE,346.,.91)
 	a.sound("skycall",-6.,1.,m.p)
-	a.note("Oryn is free   ·   Stormwake unlocked" if obtained else "Oryn is free   ·   Checkpoint")
+	a.note("Stormkeel and Stormwake unlocked" if obtained else "Oryn is free   ·   Checkpoint")
 	a.save()
 
 func release(dt:float):

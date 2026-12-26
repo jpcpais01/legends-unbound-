@@ -55,6 +55,7 @@ func lighting_pass():
 	bounce_materials.clear()
 	renown.light()
 	blessings.light()
+	swords.light()
 	companions.light()
 	music_box.lighting()
 	lumen.lighting()
@@ -82,7 +83,7 @@ func lighting_pass():
 			"ring":
 				if f.val>=85.:bounce(f.p,f.c,f.val*1.38,.21*(1.-f.t/f.len))
 	if swing>.235 and swing<.66:
-		var tint=wardrobe.SHEEN[costume][stroke()]
+		var tint=swords.tint(stroke())
 		bounce(hero+face*67,tint,183.,.34*sin((swing-.235)/.425*PI))
 	if cast and cast_progress<CAST_RELEASE[cast]:
 		bounce(hero,MAUVE if cast==2 else GOLD,211.,cast_progress)
@@ -264,7 +265,7 @@ func floor_reflections():
 	var key=painter.frames[hero_key()]
 	var hilt=hero+Vector2(key[6],key[7])
 	var point=hero+Vector2(key[8],key[9])
-	var tint=MAUVE if cast==2 else GOLD if cast==3 else wardrobe.SHEEN[costume][stroke() if swing>=.0 else 0]
+	var tint=MAUVE if cast==2 else GOLD if cast==3 else swords.tint(stroke() if swing>=.0 else 0)
 	var charge=(.49 if dash>.0 else .44 if swing>=.0 and swing<=.6 or cast else .25)*soft
 	var lo=point.y-hero.y-key[1]
 	var gain=1.-clampf(lo/163.,.0,.73)
@@ -296,6 +297,7 @@ func project_lights():
 	drift.paint(paper,Rect2(focus-center,bounds))
 	navigator.waylight()
 	blessings.floor_marks()
+	swords.floor_marks()
 	var view=Rect2(focus-center,bounds).grow(260.)
 	if cast==3 and cast_progress<CAST_RELEASE[cast]:
 		var u=cast_progress/CAST_RELEASE[cast]
@@ -319,7 +321,7 @@ func project_lights():
 		pool(m.p,INK,90 if m.boss else 64,.94)
 	lumen.contact(view)
 	if threshold.age<.0:pool(hero,INK,67.,.86)
-	if swing>=0:pool(hero+face*58,wardrobe.SHEEN[costume][stroke()],141.,.28*sin(swing*PI))
+	if swing>=0:pool(hero+face*58,swords.tint(stroke()),141.,.28*sin(swing*PI))
 	# Project the warning rims last. A shadow cast by another enemy
 	# should never punch a hole in the safe/unsafe boundary.
 	for m in enemies:

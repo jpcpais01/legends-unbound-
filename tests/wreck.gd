@@ -140,7 +140,7 @@ func signs(hz:int,verb:int):
 	assert(m.verb==-1)
 	if verb==raid.SQUALL:
 		var strikes=a.effects.filter(func(e):return e.type=="scorch")
-		assert(raid.SQUALL_INK.get_size()==Vector2(1536,1448))
+		assert(raid.SQUALL_INK.get_size()==Vector2(1536,1576))
 		assert(strikes.size()==m.marks.size())
 		for j in m.marks.size():
 			var mark=m.marks[j]

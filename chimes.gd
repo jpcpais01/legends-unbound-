@@ -111,10 +111,11 @@ func complete():
 	a.rites.light(a.BELLWATER)
 	a.hero_hp=a.maximum()
 	a.energy=100.
+	var first=not a.records.get("bellwater",false)
 	a.records["bellwater"]=true
 	a.ring_fx(a.centers[a.BELLWATER],a.AQUA,316.,1.4)
 	a.sound("song",-4.,1.,seat,2)
-	a.note("Bellwater   ·   Tidesilk unlocked")
+	a.note("Glassreed and Tidesilk unlocked" if first else "Bellwater   ·   Checkpoint")
 	a.save()
 
 func tick(dt:float):

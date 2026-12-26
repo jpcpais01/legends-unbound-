@@ -20,11 +20,8 @@ const NAMES_OF_CUTS=[
 	["Still water","Ripcurl","Undertow"],
 	["Forehand","Heave","Thunderhead"]
 ]
-const BEATS=[
-	[.414,.40,.537,.461],
-	[.344,.369,.436,.379],
-	[.478,.466,.64,.498]
-]
+const CUT=preload("res://swordplay.gd")
+const BEATS=CUT.BEATS
 var a
 var selector:int=0
 var job:=Thread.new()
@@ -180,7 +177,7 @@ func refresh(dt):
 	# Play the actual hand-offs between the three swings. Idle at both
 	# ends and give each sword its real relative recovery time.
 	var beats=BEATS[selector]
-	var total=beats[0]+.81*(beats[1]+beats[2])
+	var total=beats[0]+beats[1]+beats[2]-CUT.seconds(selector,beats[1],.19)-CUT.seconds(selector,beats[2],.19)
 	var t=fposmod(elapsed,total+1.063)-.449
 	var previous=swing
 	var old=stroke
@@ -189,11 +186,11 @@ func refresh(dt):
 	swing=-1.
 	moving=t>=.0 and t<total
 	if moving:
-		while stroke<2 and t>=(1.-front)*beats[stroke]:
-			t-=(1.-front)*beats[stroke]
-			front=.19
+		while stroke<2 and t>=beats[stroke]-front:
+			t-=beats[stroke]-front
 			stroke+=1
-		swing=front+t/beats[stroke]
+			front=CUT.seconds(selector,beats[stroke],.19)
+		swing=CUT.position(selector,beats[stroke],front+t)
 	if not moving or old!=stroke or swing>.673 or swing<previous:course.clear()
 	var link=moving and stroke<2 and swing>=.57
 	pose=demo.pose(facing,a.overlay.clock,.0,0,swing,stroke,.0,0,.0,link)

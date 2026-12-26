@@ -22,25 +22,27 @@ func check(dir,speed,hz,late,distance):
 	a.empowered=speed==3
 	a.stop=.0
 	var rival=a.spawn(0,a.TACTICS.CHIEF,dir*distance,true)
-	var tick=1./(hz*(.461 if speed==3 else a.TEMPO[speed]))
+	a.swords.clear()
+	a.length_sec=a.CUT.BEATS[a.painter.weapon][speed]
+	var tick=1./hz
 	# Each pose interval is sampled at four positions relative to
 	# the display clock, not just at an ideal straight-from-idle start.
-	a.swing=.17+late*tick
+	a.swing=a.swords.progress(.17,late*tick)
 	var d=a.painter
 	while a.swing<.55 and a.cut_hits.is_empty():
 		var old=a.swing
-		a.swing+=tick
+		a.swing=a.swords.progress(old,tick)
 		var ix=d._hit(a.swing,speed)
-		assert(ix-d._hit(old,speed)<=1)
+		assert(ix-d._hit(old,speed)<=1,str([a.painter.weapon,old,a.swing,ix,d._hit(old,speed)]))
 		a.slash(old,a.swing)
-	assert(a.cut_hits.size()==1)
+	assert(a.cut_hits.size()==1,str([a.painter.weapon,dir,speed,hz,late,distance]))
 	assert(a.stop>0. and rival.hit>0.)
 	var mark=rival.last_impact-a.hero
 	var key=d.frames[a.hero_key()]
 	var miss=Geometry2D.get_closest_point_to_segment(mark,Vector2(key[2],key[3]),Vector2(key[0],key[1])).distance_to(mark)
 	highest=maxf(miss,highest)
 	if miss<.01:blade_contacts+=1
-	elif samples<96:print("Miss ",miss," ",speed," ",dir," ",hz," ",a.swing)
+	elif samples-blade_contacts<19:print("Miss ",a.painter.weapon," ",miss," ",speed," ",dir," ",hz," ",a.swing)
 	samples+=1
 
 func run():
@@ -50,14 +52,16 @@ func run():
 	a.started=true
 	a.muted=true
 	a.active[0]=true
-	for i in 16:
-		var dir=Vector2.from_angle(PI*i/8.)
-		for attack in 4:
-			for hz in [60.,90.,120.,144.]:
-				for stagger in [.0,.25,.5,.75]:
-					for distance in [76.,118.]:
-						check(dir,attack,hz,stagger,distance)
-		await process_frame
+	for slot in 3:
+		if slot:a.painter.wear(a.armory.INDEX.decode(slot))
+		for i in 16:
+			var dir=Vector2.from_angle(PI*i/8.)
+			for attack in 4:
+				for hz in [60.,90.,120.,144.]:
+					for stagger in [.0,.25,.5,.75]:
+						for distance in [76.,118.]:
+							check(dir,attack,hz,stagger,distance)
+			await process_frame
 	print(blade_contacts," of ",samples," direct contacts sparked on the visible weapon. Greatest deviation ",highest)
 	assert(blade_contacts==samples)
 	a.queue_free()

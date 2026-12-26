@@ -62,6 +62,15 @@ func layout(a,blade_path:Array,weapon:int,band:int,swing:float,height:float,eye_
 	var variant=band*96.
 	var i=first
 	var previous_y=.0
+	var side=1. if band%2 else -1.
+	var breadth=[1.,.89,1.08][weapon]
+	var normal=Vector2.RIGHT
+	if needle:
+		# Keep the wake on the original course as the point comes
+		# back to guard. The two endpoints can coincide on the return.
+		var end=n-1
+		while end>first+1 and blade_path[end][3]>base+(5 if band==0 else 4):end-=1
+		normal=(blade_path[end][0]-blade_path[first][0]).normalized().orthogonal()
 	for j in BLADE_STEPS+1:
 		var u=float(j)/BLADE_STEPS
 		var distance=total-trail*(1.-u)
@@ -76,21 +85,24 @@ func layout(a,blade_path:Array,weapon:int,band:int,swing:float,height:float,eye_
 		var blade=tip-grip
 		var width=pow(maxf(.0,sin(u*2.98)),.62)*[.88,.75,1.02,1.12][band]
 		width*=1.+.097*sin(u*8.14+swing*5.2+band)
-		var across=blade.normalized()*(maxf(48.,blade.length())*width)
-		# Two bevels follow either side of the tip. End in a pinpoint at
-		# the leading edge, keeping the drawn weapon visible.
+		# In profile the point can travel directly down the visible
+		# spine. Keep the luminous core across the path of the tip,
+		# and let the bevels turn progressively towards the blade.
+		# The handedness belongs to the swing, independent of facing.
+		var across:Vector2
 		var rim=.302
 		if needle or fall:
-			# A thrust sweeps almost no area. A trace along the
-			# spine would collapse, or turn inside out on the draw.
-			# Give the water its own cross section, perpendicular
-			# to the initial thrust. Gravity sets the last hew.
-			var axis:Vector2=blade_path[-1][0]-blade_path[first][0]
-			if fall:axis=Vector2.DOWN
-			across=axis.orthogonal().normalized()*width*(38. if needle else 85.)
+			across=normal*width*(43. if needle else 85.)
 			rim=.5
-		elif weapon==1:across*=.89
-		elif weapon==2:across*=1.08
+		else:
+			var travel:Vector2=(q[0]-prev[0]).lerp(next[0]-p[0],f-i)
+			var outward=Vector2(travel.y,-travel.x).normalized()*side
+			var reach=maxf(52.,blade.length())
+			var flint=blade.normalized()
+			var opening=smoothstep(.19,.81,flint.dot(outward))
+			var section=outward*(39.+.23*reach)
+			across=section.lerp(flint*reach,opening)*width*breadth
+			rim=lerpf(.398,.302,opening)
 		path_points[2*j]=tip+across*rim
 		path_points[2*j+1]=tip-across*(1.-rim)
 		path_uv[2*j]=Vector2(u,(variant+1.)/384.)

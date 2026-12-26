@@ -131,6 +131,7 @@ func _draw():
 		else:vows.art.queue(vows.active,stack)
 	storm.gather(stack,view)
 	blessings.queue(stack)
+	swords.queue(stack)
 	for m in enemies:
 		if m.hp<=0 or not view.grow(506 if m.room==WRECK else 190).has_point(m.p): continue
 		visible_scenery.append(m.p)
@@ -187,6 +188,7 @@ func _draw():
 			aftermath.draw(s.fall)
 		elif s.has("sunsteel"):blessings.sunlight(s.sunsteel)
 		elif s.has("stone"):blessings.star(s.stone)
+		elif s.has("tide"):swords.tide(s.tide)
 		elif s.has("thorn"):tells.thorn(s.thorn)
 		elif s.has("m"):
 			var m=s.m
@@ -206,6 +208,7 @@ func _draw():
 				var key=painter.frames[hero_pose]
 				painter.scarf(self,hero+Vector2(key[4],key[5]),Color(skin,.81))
 	storm.stormlight()
+	swords.flash()
 	music_box.singer.trace()
 	rites.traces(view)
 	garden_air(view)

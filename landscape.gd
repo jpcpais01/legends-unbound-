@@ -152,7 +152,7 @@ func surface_light():
 	var frame=painter.frames[cel]
 	var tip=Vector2(frame[0],frame[1])
 	var handle=Vector2(frame[2],frame[3])
-	var edge=wardrobe.SHEEN[costume][stroke() if swing>=.0 else 0]
+	var edge=swords.tint(stroke() if swing>=.0 else 0)
 	var charge=.0
 	if cast:
 		var ratio=cast_progress/CAST_RELEASE[cast]

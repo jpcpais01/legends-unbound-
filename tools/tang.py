@@ -4,7 +4,7 @@ These four narrow strips each follow the trajectory of an actual stroke.
 From top to bottom, the opening, return, finisher and counterattack.
 """
 from pathlib import Path
-from math import pi
+from math import pi,sin
 from PIL import Image
 import numpy as np
 
@@ -118,7 +118,61 @@ def storm(j):
     return c,a
 
 
+def tide():
+    """A second transparent blade shed by Glassreed on a clean hit.
+
+    The body runs from 21 to 179 in local coordinates. The fork at the
+    back is an impression of the basket hilt fading through the wave.
+    """
+    from PIL import ImageDraw
+    sheet=Image.new("RGBA",(384,384))
+    r=np.random.default_rng(12843)
+    drops=[(r.uniform(.0,1.),r.choice([-1,1]),r.uniform(11,28),r.uniform(1,3)) for k in range(52)]
+    for j in range(12):
+        t=j/12.
+        band=Image.new("RGBA",(192,64))
+        d=ImageDraw.Draw(band)
+        for i in range(-1,2,2):
+            def points(pts):return [(round(px),round(32+py*i)) for px,py in pts]
+            for k,c in enumerate(["#4c70e94c","#2ebbd577","#92fcfff4"]):
+                line=[]
+                for px in range(4,179):
+                    s=px/179.
+                    y=(22.-5*k)*(1.-s**1.8)*(.7+.24*sin(s*pi*2+t*pi*2+k*.79))
+                    line.append((px,32+round(y)*i))
+                d.line(line,c,2 if k==1 else 1)
+            d.polygon(points([(28,2),(43,7),(103,6),(179,0),(88,0),(32,1)]),'#1469b6b0')
+            d.polygon(points([(43,6),(53,11),(66,12),(90,8),(131,5),(173,0)]),'#3ea8d375')
+            d.line(points([(14,4),(30,14),(51,14),(61,10),(127,6),(179,0)]),'#6bffe9df')
+            d.line(points([(61,11),(88,9),(151,4)]),'#f8ffbee7')
+            d.polygon(points([(26,5),(39,11),(57,13),(39,5),(32,0)]),'#51f9ebc3',outline='#edfff1fd')
+            d.line(points([(37,0),(52,4),(109,5),(131,3),(179,0)]),'#86ffeb')
+            d.line(points([(37,2),(82,2),(139,1),(181,0)]),'#eaffff',2)
+            d.line(points([(16,6),(27,7),(38,6)]),'#fff9c1')
+        d.line((11,32,175,32),'#7bfff7',2)
+        d.line((114,32,184,32),'#ffffe4')
+        for s,sign,radius,size in drops:
+            life=(s+t)%1
+            u=round(137-131*life)
+            v=round(32+sign*radius*(.37+.61*life))
+            a=round(255*min(1.,.04+sin(life*pi)*1.8))
+            z=round(.5*size*sin(life*pi))
+            if z:
+                d.ellipse((u-z-1,v-z,u+z,v+z),(30,138,209,a),outline=(150,248,255,a))
+            d.line((u,v,u+size,v),(255,255,199,a))
+        for i in range(4):
+            q=(i*.25+t)%1.
+            h=round(139*q+33)
+            v=32+round(5*(1.-q))*((-1)**i)
+            d.line((h-7,v,h+4,v),'#ffffe5')
+            d.line((h,v-4,h,v+4),'#ffffe5')
+        sheet.paste(band,((j%2)*192,(j//2)*64))
+    sheet.save(OUT/'tide.png',optimize=True)
+
+
+
 def build():
+    tide()
     for name,render in [('undertow',glass),('thunderhead',storm)]:
         sheet=Image.new("RGBA",(W,H*4))
         for i in range(4):

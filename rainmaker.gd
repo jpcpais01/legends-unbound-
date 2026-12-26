@@ -143,10 +143,21 @@ func cable(start:Vector2,p:Vector2,index:int,extent:float,alpha:float):
 	var distance=start.distance_to(p)
 	if distance<24.:return
 	var cell=posmod(index,8)
-	var region=Rect2((cell%4)*384,504+floori(cell/4.)*96,4.+376.*extent,96.)
-	a.draw_set_transform(start,start.angle_to_point(p),Vector2(distance/375.,
-		clampf(distance/369.,.56,1.116)))
-	a.draw_texture_rect_region(SQUALL_INK,Rect2(-4.,-48.,region.size.x,96.),region,
+	var w=384.
+	var h=96.
+	var at=Vector2((cell%4)*384,504+floori(cell/4.)*96)
+	if distance<140.:
+		w=96.
+		h=48.
+		at=Vector2(cell*w,1528.)
+	elif distance<278.:
+		w=192.
+		h=80.
+		at=Vector2(cell*w,1448.)
+	var region=Rect2(at,Vector2(4.+(w-8.)*extent,h))
+	var spread=clampf(distance*96./369.,48.,107.)
+	a.draw_set_transform(start,start.angle_to_point(p),Vector2(distance/(w-9.),spread/h))
+	a.draw_texture_rect_region(SQUALL_INK,Rect2(Vector2(-4.,-h*.5),region.size),region,
 		Color(.97,1.14,1.27,alpha))
 	a.draw_set_transform(Vector2.ZERO)
 

@@ -1,5 +1,6 @@
 extends Node2D
 # All ground contacts use the same two coordinates as the hand-built masonry.
+const CUT=preload("res://swordplay.gd")
 const TACTICS = preload("res://encounters.gd")
 const WORLD = preload("res://world.gd")
 const ISLES = WORLD.ISLES
@@ -23,6 +24,7 @@ const IVORY = Color("fff5d8")
 const INK = Color("0d0b1a")
 const BAR_HEIGHT = [103.,113.,186.,125.,161.]
 const CROWN_HEIGHT = [179.,184.,205.,209.,225.,0.,0.,194.]
+var swords=CUT.new(self)
 var blessings=preload("res://blessings.gd").new(self)
 const TRACK = "user://spire.dat"
 var floors=[]
@@ -89,7 +91,7 @@ var cut_hits=[]
 var empowered=false
 var blade_path=[]
 var advance=0.
-const TEMPO=[.414,.40,.537]
+const TEMPO=CUT.BEATS[0]
 const CAST_TIME=[0.,0.,.297,.525]
 const CAST_RELEASE=[0.,0.,.40,.48]
 var linking=false
@@ -467,6 +469,7 @@ func restart():
 	message_time=0.
 	renown.reset()
 	blessings.clear()
+	swords.clear()
 	combo=0
 	velocity=Vector2.ZERO
 	hero=centers[checkpoint] if roost<0 else aeries[roost]+Vector2(0,42)
@@ -645,6 +648,7 @@ func aim(reach):
 func sword_focus(reach):
 	var target=null
 	var score=-INF
+	var narrow=CUT.SWEEP[painter.weapon][stroke()]<1.1
 	var facing=walk.normalized() if walk.length()>.24 else face
 	var chosen=orders.bearing()
 	var picked=orders.lock(reach)
@@ -665,8 +669,10 @@ func sword_focus(reach):
 		if m.hp<180. and distance<152.:value+=16.
 		for b in enemies:
 			if is_same(m,b) or b.hp<=0. or not active[b.room]:continue
-			if hero.distance_squared_to(b.p)>161.*161.:continue
-			if dir.dot(hero.direction_to(b.p))>.30 and visible_line(hero,b.p):value+=23.
+			var limit=244. if narrow and painter.weapon==CUT.GLASS else 161.
+			if hero.distance_squared_to(b.p)>limit*limit:continue
+			if dir.dot(hero.direction_to(b.p))>(.967 if narrow else .30) and visible_line(hero,b.p):
+				value+=36. if narrow else 23.
 		if value>score:
 			score=value
 			target=m
@@ -681,6 +687,8 @@ func stroke()->int:
 
 func slash(prev,phase,origin=hero):
 	var first=cut_hits.is_empty()
+	var id=painter.weapon
+	var band=stroke()
 	var count=0
 	var a0=maxf(.246,prev)
 	var a1=minf(.55,phase)
@@ -713,7 +721,7 @@ func slash(prev,phase,origin=hero):
 			if m.p.distance_squared_to(hero)>202.*202.:continue
 			var angle=absf(face.angle_to(dir))
 			var d=hero.distance_to(m.p)
-			if angle>[1.63,1.76,2.38,1.98][stroke()] and d>35.:continue
+			if angle>CUT.SWEEP[id][band] and d>35.:continue
 			var q=Geometry2D.get_closest_point_to_segment(m.p,hand,point)
 			var r=Geometry2D.get_closest_point_to_segment(m.p,p0,point)
 			var reach=minf(q.distance_squared_to(m.p),r.distance_squared_to(m.p))
@@ -731,8 +739,8 @@ func slash(prev,phase,origin=hero):
 			count+=1
 			cut_hits.append(m)
 			var critical=combo==2 or empowered
-			var power=[166.,188.,255.,368.][stroke()]*(1.+skills[0]*blessings.STEEL*.01)
-			strike(m,power,dir,GOLD if critical else wardrobe.SHEEN[costume][stroke()],1.91 if empowered else 1.+combo*.34,critical,true,instant,p)
+			var power=CUT.POWER[id][band]*(1.+skills[0]*blessings.STEEL*.01)
+			strike(m,power,dir,GOLD if critical else swords.tint(band),CUT.FORCE[id][band],critical,true,instant,p)
 			hero_hp=minf(maximum(),hero_hp+skills[1]*blessings.SAP)
 			energy=minf(100.,energy+8.+blessings.MANA*skills[1])
 		p0=point
@@ -741,9 +749,10 @@ func slash(prev,phase,origin=hero):
 			companions.call_to(0,cut_hits[0])
 			blessings.finish()
 		counter=0.
-		shake=[2.6,3.3,4.7,4.9][stroke()]
-		stop=[.024,.019,.038,.047][stroke()]
+		shake=CUT.SHAKE[id][band]
+		stop=CUT.PAUSE[id][band]
 		mix.contact(cut_hits[0],combo,combo==2 or empowered)
+	if id:swords.contact(phase)
 
 func attack_held():
 	return down[0] or (controller.active and controller.attack()) or Input.is_key_pressed(KEY_J) or Input.is_key_pressed(KEY_F)
@@ -772,7 +781,9 @@ func launch_cut():
 	linking=false
 	combo=(combo+1)%3 if chain>0 else 0
 	empowered=counter>0.
-	var target=sword_focus(304. if empowered else 235.)
+	var id=painter.weapon
+	var band=stroke()
+	var target=sword_focus(CUT.RANGE[id][band])
 	if target and hero.distance_to(target.p)>1.:
 		face=hero.direction_to(target.p)
 	elif orders.bearing()!=Vector2.ZERO:
@@ -782,23 +793,23 @@ func launch_cut():
 	# In a full sprint the first two frames are replaced by the running entry.
 	swing=.222*momentum if combo==0 else transition
 	if drive_foot>=0:swing=.076 if combo==0 else .0
-	length_sec=.461 if empowered else TEMPO[combo]
+	length_sec=CUT.BEATS[id][band]
+	swords.spent=false
 	if empowered:swing=.0
-	cooldown[0]=length_sec*(1.-swing)
+	cooldown[0]=length_sec-CUT.seconds(id,length_sec,swing)
 	chain=cooldown[0]+.39
 	grazed_stone=false
 	cut_hits.clear()
 	blade_path.clear()
-	advance=clampf(hero.distance_to(target.p)-103.,0.,55.) if target else 22.
+	advance=swords.step(target,band)
 	if empowered:
 		# Fold the return dash into the rising blade, then open a fresh
 		# chain. Commit to one mark, including for a moving enemy.
 		chain=.0
-		advance=clampf(hero.distance_to(target.p)-84.,.0,218.) if target else 67.
 		invul=maxf(.228,invul)
 		counter=.0
 	if swing>.1:record_edge(swing,hero)
-	if swing>=.19:sound(mix.CUTS[combo],-6.,1.,Vector2.INF,2)
+	if swing>=.19:swords.draw_blade()
 
 func record_edge(phase,at):
 	var key=painter._hit(phase,stroke())
@@ -1065,8 +1076,8 @@ func update_hero(dt):
 		if prev<CAST_RELEASE[cast] and cast_progress>=CAST_RELEASE[cast]:release_spell()
 	elif swing>=0.:
 		var prev=swing
-		swing=minf(1.,swing+dt/length_sec)
-		var thrust=smoothstep(.15,.385,swing)-smoothstep(.15,.385,prev)
+		swing=swords.progress(swing,dt)
+		var thrust=swords.drive(prev,swing,stroke())
 		if walk.dot(face)<-.3 and not empowered:thrust=0.
 		var speed_scale=.73-.54*smoothstep(.21,.36,swing)*(1.-smoothstep(.46,.79,swing))
 		var offset=velocity*speed_scale*dt+face*advance*thrust
@@ -1074,13 +1085,13 @@ func update_hero(dt):
 			# Retain the same collision resolution as a ground dash.
 			var count=maxi(1,ceili(offset.length()/16.))
 			for j in count:hero=move(hero,arena.approach(hero,offset/count))
-			if prev<.16 and swing>=.16:sound("reversal",-4.5,1.,Vector2.INF,2)
+			if prev<.16 and swing>=.16:swords.draw_blade()
 			if thrust>.0 and swing<.44 and hero.distance_squared_to(before)>35.:
 				effects.append({"type":"echo","p":before,"dir":face,"t":.0,"len":.123,"c":AQUA,
 					"key":painter._row(face)+painter._hit(prev,stroke())})
 		else:
 			hero=move(hero,arena.approach(hero,offset))
-			if prev<.19 and swing>=.19:sound(mix.CUTS[combo],-6.,1.,Vector2.INF,2)
+			if prev<.19 and swing>=.19:swords.draw_blade()
 		if prev<.68 and swing>.1:
 			var steps=maxi(1,ceili((swing-prev)*26.))
 			for j in range(1,steps+1):
@@ -1246,6 +1257,7 @@ func play_tick(dt):
 		if cleared[4]:portal_time+=dt
 		update_bursts(dt)
 		blessings.tick(dt)
+		swords.tick(dt)
 		storm.watch(dt)
 		check_rooms()
 		music_box.tick(dt)

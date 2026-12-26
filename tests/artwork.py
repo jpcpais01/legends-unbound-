@@ -186,7 +186,7 @@ def run():
         with Image.open(other) as tex:
             assert abs(1.-folio.WIDTH/tex.width)>.004,other
             if max(abs(1.-384/tex.width),abs(1.-384/tex.height))<.004:
-                assert other.stem in ("arcs","arcs1","arcs2","arcs3","arcs4","undertow","thunderhead"),other
+                assert other.stem in ("arcs","arcs1","arcs2","arcs3","arcs4","undertow","thunderhead","tide"),other
             if max(abs(1.-256/tex.width),abs(1.-256/tex.height))<.004:
                 assert other.stem in ("bloom","lightning","sunlace","fracture"),other
             for im in flight+[relief,front,spell,hearth]:

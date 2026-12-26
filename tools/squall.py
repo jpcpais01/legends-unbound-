@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter
 import pigment
 
-SIZE=(1536,1448)
+SIZE=(1536,1576)
 # Each ramp is written without alpha blending two indexed colours
 # together. The energy of a spark selects one of these exact inks.
 FILAMENT=[(0,'180f45',0),(.09,'2c2596',58),(.19,'304cef',108),(.32,'218df9',172),
@@ -113,16 +113,20 @@ def shaft(seed,echo):
     return ink(charge,FILAMENT)
 
 
-def chain(seed):
+def chain(seed,lod=0):
+    # Three inks for the same arc. A hairline drawn at the scale of
+    # a ship's mast breaks into dots between two nearby opponents.
+    w,h,stroke,forks=((384,96,.86,17),(192,80,.97,12),(96,48,.9,6))[lod]
     r=Random(seed*4391+65839)
-    y,x=np.indices((96,384))
+    y,x=np.indices((h,w))
     knots=[(4,48),(70,r.uniform(28.,67.)),(115,r.uniform(33.,71.)),
            (221,r.uniform(28.,61.)),(290,r.uniform(31.,61.)),(379,48)]
     route=[knots[0]]
     for p,q in zip(knots,knots[1:]):
         route+=channel(p,q,r,4,.23)[1:]
-    charge,_=filament((384,96),route,r,.76,.612,17)
-    charge*=falloff(y,1,16)*falloff(y,94,83)*falloff(x,2,7)*falloff(x,381,375)
+    path=[(4+(u-4)*(w-9)/375.,h*v/96.) for u,v in route[::1<<lod]]
+    charge,_=filament((w,h),path,r,.88,stroke,forks)
+    charge*=falloff(y,1.,h*.15)*falloff(y,h-2.,h*.86)*falloff(x,1,6)*falloff(x,w-2,w-7)
     return ink(charge,WICK)
 
 
@@ -229,6 +233,8 @@ def main():
         place(shaft(i//2,i%2),192*i,0)
         place(chain(i),384*(i%4),504+96*(i//4))
         place(mark(i//2,i%2),192*i,1284)
+        place(chain(i,1),192*i,1448)
+        place(chain(i,2),96*i,1528)
     for i in range(18):
         place(impact(i),256*(i%6),696+196*(i//6))
     pigment.publish(page,"squall")
