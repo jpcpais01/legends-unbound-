@@ -3,7 +3,7 @@ extends Node
 # The cover and the game have separate canvases and clocks. Nothing in
 # this bootstrap preloads the game scene, a creature atlas or a hero sheet.
 const INDEX=preload("res://frame_index.gd")
-const SOUND=preload("res://audio.gd")
+const SOUND="res://audio.gd"
 const GAME="res://Starfall.tscn"
 const OPEN=.83
 const RETRY=.35
@@ -13,6 +13,9 @@ var glass
 var picture
 var world
 var worker:=Thread.new()
+var reader:=Thread.new()
+var courier={}
+var delivered:=false
 var requested:=false
 var accepted:=false
 var pad:=-1
@@ -59,20 +62,30 @@ func resized():
 	glass.material.set_shader_parameter("shape",size/size.y)
 
 static func unpack():
-	# Use one worker for the preload graph. The engine's threaded scene
-	# request would re-read nested script preloads on some builds. The
-	# scene tree and the live sound players stay on the main thread.
-	var data=INDEX.decode(INDEX.preferred())
-	var bank=SOUND.library()
-	var game=load(GAME)
-	return [data,bank,game]
+	# One resource graph on one worker. Even the list of cues now
+	# imports artwork for the swords, gardens and the storm, so load
+	# its script here only after the cover has had its first frame.
+	var audio=load(SOUND)
+	var bank=audio.library() if audio else {}
+	return [bank,load(GAME)]
+
+static func read_sword():
+	return INDEX.decode(INDEX.preferred())
 
 func open_book():
 	requested=true
+	courier={}
+	delivered=false
+	reader.start(read_sword)
 	worker.start(unpack)
 
+func collect():
+	for task in [reader,worker]:
+		if task.is_started():task.wait_to_finish()
+
 func fail():
-	if worker.is_started():worker.wait_to_finish()
+	collect()
+	courier={}
 	picture.failed=true
 	retry_delay=RETRY
 	accepted=false
@@ -85,25 +98,35 @@ func get_page():
 			picture.failed=false
 		open_book()
 		return
-	if worker.is_alive():
-		if ResourceLoader.has_cached("res://sound/theme.ogg"):
-			picture.target=maxf(.08,picture.target)
-		while marks<LANDMARKS.size() and ResourceLoader.has_cached("res://art/"+LANDMARKS[marks]+".png"):
-			marks+=1
-			picture.target=.12+.83*float(marks)/LANDMARKS.size()
-		return
+	# The folio reader uses FileAccess and plain images only. It can
+	# overlap the scene and sound graph without sharing its caches.
+	var loaded=ResourceLoader.has_cached("res://sound/theme.ogg")
+	while marks<LANDMARKS.size() and ResourceLoader.has_cached("res://art/"+LANDMARKS[marks]+".png"):
+		marks+=1
+	if not delivered and not reader.is_alive():
+		courier=reader.wait_to_finish() if reader.is_started() else read_sword()
+		delivered=true
+	var progress=0.
+	if delivered and not courier.is_empty():
+		progress=float(INDEX.upload(courier,1950))/INDEX.PAGE_COUNT
+	var target=.033+.24*progress+.59*float(marks)/LANDMARKS.size()
+	if loaded:target+=.083
+	picture.target=maxf(target,picture.target)
+	if worker.is_alive() or not delivered:return
 	if cancelled:
-		if worker.is_started():worker.wait_to_finish()
+		collect()
 		get_tree().quit()
 		return
+	if progress<1. and not courier.is_empty():return
 	var data=worker.wait_to_finish() if worker.is_started() else unpack()
-	var scene=data[2]
-	if not scene or data[0].is_empty():
+	var scene=data[1]
+	if not scene or courier.is_empty() or data[0].is_empty():
 		fail()
 		return
-	INDEX.prepared=data[0]
+	INDEX.prepared=courier
+	courier={}
 	world=scene.instantiate()
-	world.mix.sounds=data[1]
+	world.mix.sounds=data[0]
 	world.under_title=true
 	add_child(world)
 	INDEX.prepared.clear()
@@ -179,8 +202,8 @@ func _input(e):
 func _notification(id):
 	if id==NOTIFICATION_WM_GO_BACK_REQUEST and cover:
 		# Allow the render thread to finish an upload before shutdown.
-		if worker.is_alive():cancelled=true
+		if worker.is_alive() or reader.is_alive():cancelled=true
 		else:get_tree().quit()
 
 func _exit_tree():
-	if worker.is_started():worker.wait_to_finish()
+	collect()

@@ -42,7 +42,11 @@ func wait_cover():
 		intro._process(1./60.)
 		assert(intro.picture.target>=last)
 		last=intro.picture.target
-	assert(intro.warmed and not intro.worker.is_started())
+	assert(intro.warmed and not intro.worker.is_started() and not intro.reader.is_started())
+	assert(intro.courier.is_empty())
+	for layer in [intro.world.painter.book.pages,intro.world.painter.shadow,intro.world.painter.gallery.pages]:
+		assert(layer.size()==16)
+		for page in layer:assert(page is ImageTexture)
 	assert(intro.world.under_title and not intro.world.is_processing())
 	assert(not intro.world.overlay.is_processing_input())
 	assert(not intro.world.visible and not intro.world.overlay.visible)
@@ -64,6 +68,8 @@ func run():
 	var source=ProjectSettings.get_setting("application/run/main_scene")
 	scene=load(source)
 	assert(scene.resource_path=="res://Arrival.tscn")
+	for key in ["beasts","regrowth","tide","squall","canticle","paving","relief"]:
+		assert(not ResourceLoader.has_cached("res://art/"+key+".png"),key+" slows first paint")
 	press.position=Vector2(1151,563)
 	press.index=1
 	press.pressed=true

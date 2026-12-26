@@ -94,6 +94,22 @@ static func decode(slot:int)->Dictionary:
 	if file.get_position()!=file.get_length():return {}
 	return result
 
+# A cold launch brings in 48 pages. Budget their transfer across
+# frames and drop each CPU copy as soon as its ink lives on the GPU.
+# No textures are created by the file reader or an armory worker.
+const PAGE_COUNT=HEADINGS*3
+static func upload(book:Dictionary,budget_us:int)->int:
+	var cursor=book.get("uploaded",0)
+	var end=Time.get_ticks_usec()+budget_us
+	while cursor<PAGE_COUNT:
+		var layer=book.sheets[cursor%3]
+		var face=cursor/3
+		layer[face]=ImageTexture.create_from_image(layer[face])
+		cursor+=1
+		if Time.get_ticks_usec()>=end:break
+	book.uploaded=cursor
+	return cursor
+
 static func read()->Dictionary:
 	if not prepared.is_empty():
 		var result=prepared

@@ -57,11 +57,8 @@ var initialized:=false
 
 func wear(data:Dictionary):
 	assert(not data.is_empty())
-	var pages=[]
-	for layers in data.sheets:
-		var frameset=[]
-		for im in layers:frameset.append(ImageTexture.create_from_image(im))
-		pages.append(frameset)
+	INDEX.upload(data,0x7fffffff)
+	var pages=data.sheets
 	shadow=pages[1]
 	book=BOOK.new(pages[0],data.parts,data.keys)
 	gallery=BOOK.new(pages[2],data.large,data.faces)
