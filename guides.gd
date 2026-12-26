@@ -68,13 +68,15 @@ func greet(m):
 		return
 	unmet=false
 	a.rescued[slot]=true
+	var gift=a.records.rescued<3 and a.rescued.count(true)==3
+	a.records.rescued=maxi(a.records.rescued,a.rescued.count(true))
 	a.rites.light(slot+a.WORLD.FIRST_AERIE)
 	a.checkpoint=host
 	a.roost=slot
 	a.effects.append({"type":"arrival","p":a.aeries[slot],"t":.0,"len":1.04,"c":HUES[slot]})
 	a.sparks(m.at,HUES[slot],23,1.08,Vector2.UP)
 	a.ring_fx(a.aeries[slot],HUES[slot],188.,.83)
-	a.note(NAMES[slot]+"   ·   "+TALENTS[slot])
+	a.note(NAMES[slot]+"   ·   "+("Lanternmoth unlocked" if gift else TALENTS[slot]))
 	a.message_time=3.38
 	a.energy=100.
 	a.sound("level",-7.,[1.09,.92,1.23][slot])

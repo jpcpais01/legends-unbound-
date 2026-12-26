@@ -88,6 +88,8 @@ func on_button(e):
 		if k==JOY_BUTTON_B:a.toggle()
 		elif k==JOY_BUTTON_A:a.overlay.navigate(KEY_ENTER)
 		elif k in COMPASS:a.overlay.navigate(COMPASS[k])
+		elif a.panel=="wardrobe" and k in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+			a.overlay.navigate(KEY_A if k==JOY_BUTTON_LEFT_SHOULDER else KEY_D)
 		elif k==JOY_BUTTON_RIGHT_SHOULDER:a.overlay.navigate(KEY_TAB)
 		elif k==JOY_BUTTON_LEFT_SHOULDER:a.overlay.navigate(KEY_TAB,true)
 	elif k in BUTTONS:a.trigger(BUTTONS[k])

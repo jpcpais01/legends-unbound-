@@ -34,8 +34,9 @@ func _init(canvas):
 	ui=canvas
 
 func refresh(dt):
-	if ui.a.panel not in ["pause","victory","death","records"]:return
+	if ui.a.panel not in ["pause","victory","death","records","wardrobe"]:return
 	if not actor:actor=preload("res://hero.gd").new(ui.a.painter.book)
+	actor.costume=ui.a.wardrobe.preview if ui.a.panel=="wardrobe" else ui.a.costume
 	var face=Vector2.from_angle(PI*angle/8.)
 	actor.stream(minf(dt,.07),Vector2.ZERO,face,Vector2.ZERO,-1.,.0,0)
 
@@ -62,7 +63,7 @@ func gallery(at,won):
 	var a=ui.a
 	var rect=Rect2(at-Vector2(232,285),Vector2(464,570))
 	ui.draw_texture_rect_region(GALLERY,rect,Rect2(464*int(won),0,464,570))
-	var light=SUN if won else BLUE
+	var light=SUN if won else ui.a.wardrobe.THREAD[ui.a.wardrobe.preview] if ui.a.panel=="wardrobe" else BLUE
 	var time=ui.clock
 	var origin=rect.position
 	for j in 35:
@@ -98,7 +99,7 @@ func gallery(at,won):
 		actor.scarf(ui,Vector2.ZERO,col)
 		ui.draw_set_transform(Vector2.ZERO)
 	var tip=foot+Vector2(frame[0],frame[1])
-	ui.glow(tip,86.,86.,BLUE,.48+.073*sin(time*4.))
+	ui.glow(tip,86.,86.,light,.48+.073*sin(time*4.))
 	for i in 3:
 		if not a.rescued[i]:continue
 		var m=at+[Vector2(-126,52),Vector2(108,-67),Vector2(-103,-118)][i]
@@ -106,6 +107,11 @@ func gallery(at,won):
 		ui.glow(m,116.,119.,a.companions.HUES[i],.43)
 		a.companions.portrait(ui,i,m,1.1,.38*sin(time*1.5)-PI*.5,time*1.2+.22*i)
 	ui.nine("gilt",rect.grow(6.))
+	if a.panel=="wardrobe":
+		ui.centered(at+Vector2(0,231),"The Courier",25,ui.PEARL,0,ui.TITLE)
+		var twist="LB or RB to rotate" if a.controller.active else "Drag to rotate" if a.touch else "Drag or use A and D to rotate"
+		ui.centered(at+Vector2(0,258),twist+"   ·   Cosmetic only",19,ui.GOLD)
+		return
 	ui.centered(at+Vector2(0,230),"The Spire at Dawn" if won else ui.chart.name_of(a.navigator.nearest()),26,ui.PEARL,0,ui.TITLE)
 	var message="Level %d    ·    %d Ruin Shards    ·    %s"%[a.level,a.loot_count,ui.timecode(a.run_time)]
 	ui.centered(at+Vector2(0,258),message,20,ui.GOLD)
@@ -129,13 +135,16 @@ func side():
 		ui.centered(m-Vector2(0,150),txt,23,ui.GOLD)
 		ui.button(m-Vector2(0,85),342,"Resume",0,"primary",24)
 		ui.button(m-Vector2(0,19),342,"Chart the Isles",5)
-		ui.button(m+Vector2(0,47),342,"Journey",6)
+		ui.button(m+Vector2(-88,47),170,"Journey",6,"button",21)
+		ui.button(m+Vector2(88,47),170,"Wardrobe",13,"button",21)
 		ui.button(m+Vector2(-88,113),170,"How to play",1,"button",21)
 		ui.button(m+Vector2(88,113),170,"Settings",7,"button",21)
 		ui.button(m+Vector2(0,183),342,"New journey",4,"danger",21)
 		var rest="Clear the stair to save a checkpoint."
 		if a.cleared[0]:rest="Checkpoint   ·   "+ui.chart.name_of(a.checkpoint if a.roost<0 else a.roost+a.WORLD.FIRST_AERIE)
 		ui.centered(m+Vector2(0,245),rest,19,ui.PALE)
+	elif a.panel=="wardrobe":
+		a.wardrobe.paint(ui,m)
 	elif a.panel=="records":
 		title(m-Vector2(0,232),"Journey")
 		records(m)
@@ -282,7 +291,7 @@ func reset_dialog():
 
 func paint():
 	match ui.a.panel:
-		"pause","victory","death","records":side()
+		"pause","victory","death","records","wardrobe":side()
 		"settings":settings()
 		"boon":choices()
 		"map":ui.chart.detail()

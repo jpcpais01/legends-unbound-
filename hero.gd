@@ -3,7 +3,12 @@ extends RefCounted
 # Each of the 16 facings is drawn from the right-handed skeleton. The scarf
 # follows a set of independent springs, even when the carrier changes clips.
 const ATLAS = [preload("res://art/hero.png"),preload("res://art/hero1.png"),preload("res://art/hero2.png")]
-const SILK = preload("res://art/sky_silk.png")
+const SILK = [preload("res://art/sky_silk.png"),preload("res://art/ribbon1.png"),preload("res://art/ribbon2.png"),
+	preload("res://art/ribbon3.png"),preload("res://art/ribbon4.png")]
+const LENGTH=[1.,1.078,1.022,.933,1.06]
+const BREADTH=[1.,1.085,1.19,1.16,1.12]
+const WEIGHT=[1.,1.07,.914,1.18,.864]
+var costume=0
 const IDLE = 24
 const WALK = 28
 const RUN = 28
@@ -52,6 +57,14 @@ func _init(source=null):
 
 func _row(dir: Vector2) -> int:
 	return posmod(roundi(dir.angle()*8./PI),16)*STRIDE
+
+func hood(index:int)->Vector2:
+	# Inverse of the neck pin projection used for the scarf. The rows
+	# are screen directions, which compress depth at the base of the cowl.
+	var d=Vector2.from_angle(PI*(index/STRIDE)/8.)
+	d=(d*Vector2(1.,1./.685)).normalized()
+	var key:PackedInt32Array=frames[index]
+	return Vector2(key[4]+9.*d.x,key[5]-8.+5.*d.y)
 
 func _hit(phase: float, combo: int) -> int:
 	var frame := 10.*phase/CONTACT if phase<=CONTACT else 10.+15.*(phase-CONTACT)/(1.-CONTACT)
@@ -121,8 +134,8 @@ func stream(dt:float,p:Vector2,dir:Vector2,velocity:Vector2,swing:float,dash:flo
 	else:
 		bearing=lerp_angle(bearing,target,turn_rate)
 		wind=lerpf(wind,desired,1.-exp(-dt*8.))
-	flutter=fposmod(flutter+dt*(4.08+wind*3.2),TAU)
-	var extension:=87.+22.*wind
+	flutter=fposmod(flutter+dt*(4.08+wind*3.2)*WEIGHT[costume],TAU)
+	var extension:float=(87.+22.*wind)*LENGTH[costume]
 	var sweep:float=wave*(.22 if combo!=1 else -.25)
 	var axis:=Vector2.from_angle(bearing)
 	for i in range(1,SEGMENTS+1):
@@ -148,7 +161,7 @@ func scarf(a:Node2D,base:Vector2,col:Color):
 		var u:=float(i)/SEGMENTS
 		var tangent:Vector2=(tail[mini(i+1,SEGMENTS)]-tail[maxi(0,i-1)]).normalized()
 		var width:=5.5+5.9*sin(u*2.52)+1.4*sin(u*10.-flutter)
-		width*=1.-.86*smoothstep(.84,1.,u)
+		width*=BREADTH[costume]*(1.-(.56 if costume==1 else .86)*smoothstep(.84,1.,u))
 		var light:=.91+.135*sin(11.*u-flutter+.6)
 		var normal:=tangent.orthogonal()*width
 		var pos:Vector2=base+tail[i]
@@ -156,7 +169,7 @@ func scarf(a:Node2D,base:Vector2,col:Color):
 		ribbon[i*2+1]=(pos-normal).round()
 		hues[i*2]=Color(col.r*light,col.g*light,col.b*light,col.a)
 		hues[i*2+1]=hues[i*2]
-	RenderingServer.canvas_item_add_triangle_array(a.get_canvas_item(),silk_indices,ribbon,hues,texcoords,PackedInt32Array(),PackedFloat32Array(),SILK.get_rid())
+	RenderingServer.canvas_item_add_triangle_array(a.get_canvas_item(),silk_indices,ribbon,hues,texcoords,PackedInt32Array(),PackedFloat32Array(),SILK[costume].get_rid())
 
 func draw(a:Node2D,p:Vector2,dir:Vector2,index:int,hurt:float,light:Color):
 	var key:PackedInt32Array=frames[index]

@@ -123,6 +123,8 @@ var rescued=[false,false,false]
 var roost=-1
 var survivors={}
 var feats={"steps":0,"returns":0,"breaks":0,"flasks":0,"damage":0,"darts":0}
+var costume=0
+var wardrobe=preload("res://wardrobe.gd").new(self)
 var records={"wins":0,"ascent":0,"fastest":.0,"rescued":0,"full":0}
 var companions=preload("res://guides.gd").new(self)
 var navigator=preload("res://navigation.gd").new(self)
@@ -600,7 +602,7 @@ func slash(prev,phase,origin=hero):
 			cut_hits.append(m)
 			var critical=combo==2 or empowered
 			var power=[166.,188.,255.,368.][stroke()]*(1.+skills[0]*.32)
-			strike(m,power,dir,GOLD if critical else AQUA,1.91 if empowered else 1.+combo*.34,critical,true,instant,p)
+			strike(m,power,dir,GOLD if critical else wardrobe.SHEEN[costume][stroke()],1.91 if empowered else 1.+combo*.34,critical,true,instant,p)
 			hero_hp=minf(maximum(),hero_hp+skills[1]*3.)
 			energy=minf(100.,energy+8.+4.*skills[1])
 		p0=point
@@ -1065,7 +1067,11 @@ func set_panel(name):
 	if panel!=name:mix.menu(name)
 	reset_input()
 	if name=="map":map_parent="pause" if panel=="pause" else ""
+	var fitting=(panel=="wardrobe" or name=="wardrobe")
 	panel=name
+	if fitting:
+		wardrobe.preview=costume
+		wardrobe.present()
 	if overlay:overlay.panel_changed()
 	if name=="map":navigator.selected=navigator.pin if navigator.pin!=-1 else navigator.start()
 	click_lock=.11
@@ -1073,7 +1079,7 @@ func toggle():
 	match panel:
 		"":set_panel("pause")
 		"pause":set_panel("")
-		"settings","records","help","reset":set_panel("pause")
+		"settings","records","help","reset","wardrobe":set_panel("pause")
 		"map":set_panel(map_parent)
 
 func choose(index):
@@ -1090,6 +1096,7 @@ func choose(index):
 				7: set_panel("settings")
 				8: soft_light=not soft_light
 				9: hints=not hints
+				13: set_panel("wardrobe")
 				11:
 					muted=false
 					calm=false
@@ -1105,6 +1112,7 @@ func choose(index):
 		"reset":
 			if index==0:set_panel("pause")
 			else:fresh(false)
+		"wardrobe":wardrobe.choose(index)
 		"help","records":set_panel("pause")
 		"map":
 			if index>=40 and index<40+WORLD.SITE_COUNT:

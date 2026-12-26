@@ -254,4 +254,3 @@ func concert(ui):
 		if j<step:
 			ui.gem(place+Vector2(0,23),4.6,Color(ui.TEAL,opacity))
 		if j<score.size()-1:ui.draw_line(place+Vector2(22,0),place+Vector2(gap-22,0),Color(ui.GOLD if j<step else ui.STEEL,opacity),1.)
-

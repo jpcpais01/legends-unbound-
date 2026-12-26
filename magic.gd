@@ -2,6 +2,8 @@ extends "res://landscape.gd"
 
 const RUNES = preload("res://art/spells.png")
 const ARCS = preload("res://art/arcs.png")
+const BLADES=[ARCS,preload("res://art/arcs1.png"),preload("res://art/arcs2.png"),
+	preload("res://art/arcs3.png"),preload("res://art/arcs4.png")]
 const BLADE_STEPS = 32
 const FX_COLORS = [RED,AQUA,GOLD,MAUVE,Color("65ffe3")]
 const MISSES = ["missile0","missile1","missile2","missile3","missile4"]
@@ -76,7 +78,7 @@ func lighting_pass():
 			"ring":
 				if f.val>=85.:bounce(f.p,f.c,f.val*1.38,.21*(1.-f.t/f.len))
 	if swing>.235 and swing<.66:
-		var tint=Color("82ffea") if empowered else GOLD if combo==2 else AQUA
+		var tint=wardrobe.SHEEN[costume][stroke()]
 		bounce(hero+face*67,tint,183.,.34*sin((swing-.235)/.425*PI))
 	if cast and cast_progress<CAST_RELEASE[cast]:
 		bounce(hero,MAUVE if cast==2 else GOLD,211.,cast_progress)
@@ -165,7 +167,7 @@ func ribbon():
 	fade*=smoothstep(8.,103.,total)
 	var trail=minf(total,415. if combo==2 else 357.)
 	var band=stroke()
-	var hue=[AQUA,Color("ae8bff"),GOLD,Color("75ffe6")][band]
+	var hue=wardrobe.SHEEN[costume][band]
 	var variant=band*96.
 	var i=first
 	var previous_y=.0
@@ -206,12 +208,13 @@ func ribbon():
 			lane.append(b+3)
 		previous_y=y
 		if j%4==2:
-			halo(tip-across*.13,hue,40.,.28*fade*u)
+			var clear=.2+.8*smoothstep(12.,44.,eye_line.distance_to(tip))
+			halo(tip-across*.13,hue,40.,.28*fade*u*clear)
 			if j%8==2:
 				var mote=tip+across*(.38+.17*sin(j))
-				flare(mote,[GOLD,hue,IVORY][(j/4)%3],11.+u*9.,f,fade)
+				flare(mote,[GOLD,hue,IVORY][(j/4)%3],11.+u*9.,f,fade*clear)
 	trail_end=blade_path[-1][0]
-	trail_alpha=fade
+	trail_alpha=fade*(.2+.8*smoothstep(14.,42.,eye_line.distance_to(trail_end)))
 	trail_color=hue
 	trail_mesh(path_behind)
 	if path_front.is_empty():edge_flash()
@@ -219,7 +222,7 @@ func ribbon():
 func trail_mesh(indices:PackedInt32Array):
 	if indices.is_empty():return
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,path_points,path_colors,path_uv,
-		PackedInt32Array(),PackedFloat32Array(),ARCS.get_rid())
+		PackedInt32Array(),PackedFloat32Array(),BLADES[costume].get_rid())
 
 func edge_flash():
 	halo(trail_end,trail_color,38.,trail_alpha*.57)
@@ -294,7 +297,7 @@ func floor_reflections():
 	var key=painter.frames[hero_key()]
 	var hilt=hero+Vector2(key[6],key[7])
 	var point=hero+Vector2(key[8],key[9])
-	var tint=MAUVE if cast==2 or swing>=.0 and stroke()==1 else GOLD if cast==3 or swing>=.0 and stroke()==2 else AQUA
+	var tint=MAUVE if cast==2 else GOLD if cast==3 else wardrobe.SHEEN[costume][stroke() if swing>=.0 else 0]
 	var charge=(.49 if dash>.0 else .44 if swing>=.0 and swing<=.6 or cast else .25)*soft
 	var lo=point.y-hero.y-key[1]
 	var gain=1.-clampf(lo/163.,.0,.73)
@@ -342,7 +345,7 @@ func project_lights():
 		if m.has("paint"):bestiary.shadow(paper,m)
 		pool(m.p,INK,90 if m.boss else 64,.94)
 	if threshold.age<.0:pool(hero,INK,67.,.86)
-	if swing>=0:pool(hero+face*58,AQUA,141.,.28*sin(swing*PI))
+	if swing>=0:pool(hero+face*58,wardrobe.SHEEN[costume][stroke()],141.,.28*sin(swing*PI))
 	# Project the warning rims last. A shadow cast by another enemy
 	# should never punch a hole in the safe/unsafe boundary.
 	for m in enemies:

@@ -9,11 +9,8 @@ from PIL import Image
 def indexed(image,path,palette):
     # A paletted PNG would be expanded to RGBA on import. One byte per
     # actual pixel plus a small shared table preserves every color exactly.
-    lut=Image.new("RGBA",(len(palette),1))
-    lut.putdata(palette)
-    swatch=path.with_name("swatches.png")
-    if not swatch.exists() or Image.open(swatch).tobytes()!=lut.tobytes():
-        lut.save(swatch)
+    from vestments import dye
+    dye(palette)
     Image.frombytes("L",image.size,image.tobytes()).save(path,compress_level=8)
 
 

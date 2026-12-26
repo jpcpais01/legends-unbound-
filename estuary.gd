@@ -277,4 +277,3 @@ func _draw():
 		var push=1.-smoothstep(8.,56.,v.length())
 		pt+=v.normalized()*push*15.
 		draw_texture_rect_region(KOI,Rect2((pt-pad*Vector2(.5,.6)).round(),pad.round()),Rect2(80*leaf.z,192,80,64))
-

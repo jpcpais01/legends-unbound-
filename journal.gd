@@ -2,7 +2,7 @@ extends RefCounted
 
 # A checkpoint is a single transaction. Live settings can change without
 # capturing a half-finished fight. Old Spire saves use the same section keys.
-const PREFS=["muted","calm","music_level","effects_level","pad_scale","hints","soft_light"]
+const PREFS=["muted","calm","music_level","effects_level","pad_scale","hints","soft_light","costume"]
 const FIELDS={
 	"cleared":"cleared","checkpoint":"checkpoint","skills":"skills","ascension":"ascension",
 	"unspent":"unspent_blessings","shards":"loot_count","kills":"kills","seconds":"run_time","potions":"potions","xp":"xp",
@@ -30,6 +30,8 @@ func load_file():
 	a.pad_scale=clampf(a.pad_scale,.82,1.22)
 	a.records.merge(cfg.get_value("play","records",{}),true)
 	restore()
+	a.records.rescued=maxi(a.records.rescued,a.rescued.count(true))
+	a.wardrobe.apply()
 	return cfg.get_value("run","complete",false) and a.cleared[4]
 
 func restore():

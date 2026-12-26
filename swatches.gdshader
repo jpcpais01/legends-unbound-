@@ -4,6 +4,7 @@ render_mode unshaded;
 // Only the Courier's L8 pages use the ink table. Select them once per
 // vertex, keeping the regular draw order for the blade, cloak and scenery.
 uniform sampler2D swatches : source_color, filter_nearest, repeat_disable;
+uniform int costume;
 uniform vec2 first_page;
 uniform vec2 second_page;
 uniform vec2 third_page;
@@ -11,6 +12,7 @@ uniform vec2 relief_page;
 uniform vec2 fire_page;
 uniform sampler2D fire_ink : source_color, filter_nearest, repeat_disable;
 uniform vec4 view_span;
+uniform vec2 eye_line;
 uniform vec4 lantern;
 uniform vec4 strike;
 uniform vec3 strike_color;
@@ -30,6 +32,7 @@ void vertex() {
 				   matches_page(TEXTURE_PIXEL_SIZE, third_page));
 	if (matches_page(TEXTURE_PIXEL_SIZE, relief_page)) { lookup = 2.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, fire_page)) { lookup = 3.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(384.0))) { lookup = 4.0; }
 	tint = COLOR;
 }
 
@@ -44,7 +47,13 @@ float glancing(vec2 normal, vec2 ray, float reach) {
 }
 
 void fragment() {
-	if (lookup > 2.5) {
+	if (lookup > 3.5) {
+		// Silk has already been separated in front of and behind the
+		// spine. Keep a little light in front of the mask at grazing
+		// angles, where a foreshortened stroke can cross both eyes.
+		vec2 d = (SCREEN_UV * view_span.xy + view_span.zw - eye_line) * vec2(1.0, .867);
+		COLOR.a *= .19 + .81 * smoothstep(59., 1225., dot(d,d));
+	} else if (lookup > 2.5) {
 		// Red is the phase between two consecutive cels on the fire
 		// strip. Mix heat before looking up the color of the flame.
 		vec2 next_uv = vec2(UV.x, fract(UV.y + 1.0 / 21.0));
@@ -75,6 +84,6 @@ void fragment() {
 		COLOR = vec4(dye, tint.a * step(0.002, surface.a));
 	} else if (lookup > 0.5) {
 		int slot = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
-		COLOR = tint * texelFetch(swatches, ivec2(slot, 0), 0);
+		COLOR = tint * texelFetch(swatches, ivec2(slot, costume), 0);
 	}
 }

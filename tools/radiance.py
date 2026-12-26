@@ -41,7 +41,61 @@ def grad(keys):
     return np.array([rgb(i) for i in keys],dtype='f')
 
 
+# The four inks beside the original Night Courier. Each loom has
+# separate colours for the opening stroke, backhand, finish and counter.
+TRAILS = [
+    [
+        "052855 164781 02928c 53f9dd d9ffff ffffdd ffd67c f06c5b ff9651 20b9b1 193b68",
+        "136182 209195 48bf9d 82f9d1 fefbd3 f5fff8 61fff2 279fdf 475be9 8971ee 2f2871",
+        "4b173c 993450 ee6857 ffbb66 fff1a6 fffff1 c5ffe9 57ffc8 2faab8 4076ca 1d236a",
+        "133d56 23b3a7 1de8c8 80fff7 ddffff fffdfb fff8ab ffaa53 fa6868 83e5cd 326197",
+    ],[
+        "100f70 322895 376be0 8cb8fc e5f3ff ffffff ffdc7c 56f6ff 20ceff 486af4 1a4165",
+        "28247c 5355ef 317efe 64baff c4faff ffffff d3e7ed ffe893 ffbb68 a096ec 41339c",
+        "443749 b47539 e09550 ffd76c fffbca ffffff 8fddfb 43baff 527add a442d7 391c6c",
+        "140f52 3946cd 9b91ff aebaff fbefff ffffff e6fffc 49ffff 2e99fd 133a87 081f4d",
+    ],[
+        "581537 883554 de4238 ff9748 fffca7 fff7df ffe08c ff5558 ea425a e93895 4b204a",
+        "510c44 8f2f81 d85a84 ff7d98 ffe4bb ffffeb ffe77d ffaa5e fb7234 d54a29 46213a",
+        "55111b bd3228 ff5121 fead2f ffff99 fffff5 ffdf6d ff7247 d43c52 9c306b 461436",
+        "601456 ab2669 e54751 ffa540 ffe79e fffff8 ffc8ff ff80ed ff6f9c c1225a 510e2f",
+    ],[
+        "540c48 8d2b63 c0438a ff9368 fff1b6 fffff6 ffffd4 ffcc7e eb8b7b c65473 432140",
+        "551663 91348a b76de6 eea1ff ffe0ff ffffff fff7c1 e9cd75 f69b6b c85c56 543148",
+        "721643 b24263 fc7474 fdc961 fffac6 ffffff fff6ce ffb54b ff7751 e04e69 481c61",
+        "521e64 c42e73 f65499 ff9982 fff2b2 fffff1 ffeaa7 ffcf65 fb9f7e b469d4 603475",
+    ]
+]
+
+
+def thread(ink,j,u,v,wake,col,a,palette,rng):
+    # Hold the leading edge and the spine. Only the free end of the
+    # ribbon expresses the cloth, so contact reads the same at speed.
+    for k in range(3):
+        at=.13+k*.24
+        if ink==1:  # paired wakes
+            path=at+.08*np.sin(u*11.+k*3.+j)+wake*np.sin(23.*u+k*1.6)*.084
+        elif ink==2:  # branching lightning
+            n=16+k*6
+            noise=rng.uniform(-.116,.116,n)
+            path=at+np.interp(u,np.linspace(.0,1.,n),noise)*(1.12-.71*u)
+        elif ink==3:  # tapered tongues
+            path=at+.19*abs(np.sin(8.*u+k))*wake-.026*np.cos(31.*u+j)*wake
+        else:  # rose-window cusps
+            path=at+.114*abs(np.sin(21.*u+.9*k))*wake+.051*np.cos(7.*u+j)
+        q=np.maximum(0,(1.-np.abs(v-path)*(59 if ink==2 else 43)))
+        q*=np.clip(u*9.,0.,1.)*np.clip((1.-u)*1.46,0.,1.)
+        accent=palette[[3,6,7][k] if ink!=2 else [6,4,3][k]]
+        col=col*(1.-q[...,None])+accent*q[...,None]
+        a=np.maximum(a,q*.87)
+    return col,a
+
+
 def slash():
+    for k in range(5):weave(k)
+
+
+def weave(ink):
     # The brightest bands stay in the last third of the cut. Fibres break
     # away from the back into tiny filaments and a drifting spectral edge.
     w,h=384,96
@@ -57,6 +111,7 @@ def slash():
             ['6d182e','ac2236','ff4824','ffa432','fff9a4','ffffee','ffd48e','ff7546','eb386a','f041b8','712768'],
             ['0c055a','2368f7','05bed0','3cfff0','cafff1','fffce2','ffe8ad','ffb753','97f9db','3d93ce','052368']
         ][j]
+        if ink:cols=TRAILS[ink-1][j].split()
         knots=[0.,.13,.205,.28,.369,.41,.448,.502,.581,.698,1.]
         alpha=[.0,.22,.52,.86,.98,1.,1.,.96,.79,.41,.0]
         wave=v+.023*np.sin(9.*u+v*5.)*(1-u)**1.5
@@ -97,10 +152,11 @@ def slash():
                 accent=grad(cols)[index]
                 col=col*(1.-ramp[:,:,None])+ramp[:,:,None]*accent
                 a=np.maximum(a,ramp*gate*.93)
+        if ink:col,a=thread(ink,j,u,v,(1.-u)**1.39,col,a,grad(cols),rng)
         col+=rng.uniform(-1.3,1.3,(h,w))[:,:,None]
         rgba=np.dstack((col,255*np.clip(a,0,1)))
         ribbons.paste(Image.fromarray(np.uint8(rgba.clip(0,255))),(0,h*j))
-    ribbons.save(OUT/'arcs.png',optimize=True)
+    ribbons.save(OUT/('arcs.png' if not ink else f'arcs{ink}.png'),optimize=True)
 
 
 def sparkler(j,pal):

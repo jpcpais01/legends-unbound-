@@ -84,6 +84,7 @@ func refresh(dt):
 	if a.panel!="":
 		if a.controller.active and key_focus<0:
 			key_focus=40+a.navigator.selected if a.panel=="map" else (60 if a.panel=="settings" else 0)
+			if a.panel=="wardrobe":key_focus=a.wardrobe.FIRST+a.wardrobe.preview
 		book.refresh(dt)
 		return
 	help_time=help_time+dt if not a.started else .0
@@ -331,7 +332,7 @@ func press(p,id,mobile):
 	key_focus=-1
 	if a.panel!="":
 		if a.click_lock>0 or drag_field!="" or book.turn_id!=-99:return
-		if a.panel in ["pause","victory","death","records"] and book.turn_area().has_point(p):
+		if a.panel in ["pause","victory","death","records","wardrobe"] and book.turn_area().has_point(p):
 			book.grab(id,p)
 			return
 		for pair in controls:
@@ -447,6 +448,9 @@ func navigate(key,reverse=false):
 		if entry[1] not in ids:ids.append(entry[1])
 	var ix=ids.find(key_focus)
 	var horizontal=key in [KEY_LEFT,KEY_RIGHT]
+	if a.panel=="wardrobe" and key in [KEY_A,KEY_D]:
+		book.angle=posmod(book.angle+(1 if key==KEY_D else -1),16)
+		return
 	if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
 		var chosen=key_focus if ix>=0 else 0
 		if chosen in sliders:return
@@ -470,12 +474,14 @@ func navigate(key,reverse=false):
 		if ix>=0 and key!=KEY_TAB:
 			var dir=Vector2(diff,0) if horizontal else Vector2(0,diff)
 			node=adjacent(dir)
-			if node<0 and horizontal and a.panel in ["pause","victory","death","records"]:
+			if node<0 and horizontal and a.panel in ["pause","victory","death","records","wardrobe"]:
 				book.angle=posmod(book.angle+diff,16)
 				return
 		if ix<0:ix=-1 if diff>0 else 0
 		key_focus=node if node>=0 else ids[posmod(ix+diff,ids.size())]
 		if a.panel=="map" and key_focus>=40:a.navigator.selected=key_focus-40
+		if a.panel=="wardrobe" and key_focus>=a.wardrobe.FIRST and key_focus<a.wardrobe.WEAR:
+			a.wardrobe.choose(key_focus)
 
 # A card and its caption can share an id. Use only its first, main box
 # when travelling across a row or between map sites with the D-pad.

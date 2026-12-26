@@ -189,4 +189,3 @@ func trace():
 			a.halo(at,hue,51.,gain*.86)
 			a.flare(at,a.IVORY,29.,a.time*2.,gain)
 		prev=at
-

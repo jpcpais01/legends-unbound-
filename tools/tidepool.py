@@ -173,4 +173,3 @@ def cascade():
 if __name__=="__main__":
     currents()
     cascade()
-

@@ -140,7 +140,11 @@ func breathe(dt):
 	for i in ISLES.size():
 		illuminated[i]=move_toward(illuminated[i],float(cleared[i]),dt*.71)
 
+var eye_line=Vector2.ZERO
+
 func surface_light():
+	eye_line=hero.round()+painter.hood(hero_key())
+	material.set_shader_parameter("eye_line",eye_line)
 	var burst=Vector4.ZERO
 	var color=Vector3.ZERO
 	var weight=.0

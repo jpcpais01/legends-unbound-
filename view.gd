@@ -19,6 +19,7 @@ func _ready():
 	dress()
 	pond.bind(self)
 	add_child(pond)
+	wardrobe.apply()
 	filigree.bind(self)
 	add_child(filigree)
 	glaze.bind(self)

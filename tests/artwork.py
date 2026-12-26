@@ -15,6 +15,7 @@ ROOT=Path(__file__).resolve().parents[1]
 ART=ROOT/'art'
 sys.path.insert(0,str(ROOT/'tools'))
 import hero
+import vestments
 
 
 def verify(name,pages,poses,table):
@@ -73,6 +74,7 @@ def run():
     lut=Image.open(ART/'swatches.png')
     table=[lut.getpixel((x,0)) for x in range(lut.width)]
     assert table==hero.pal
+    assert lut.tobytes()==vestments.table(hero.pal).tobytes()
     relief=materials()
     front=Image.open(ART/'embers.png')
     ink=Image.open(ART/'fire_ink.png')
@@ -82,6 +84,8 @@ def run():
     for other in ART.glob("*.png"):
         if other.stem in names:continue
         with Image.open(other) as tex:
+            if max(abs(1.-384/tex.width),abs(1.-384/tex.height))<.004:
+                assert other.stem in ("arcs","arcs1","arcs2","arcs3","arcs4"),other
             for im in pages+[relief,front]:
                 if Path(im.filename)==other:continue
                 assert max(abs(1.-im.width/tex.width),abs(1.-im.height/tex.height))>.004,other

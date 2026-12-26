@@ -241,4 +241,3 @@ if __name__=="__main__":
         tower(i)
         bloom(i)
         tongue(i)
-
