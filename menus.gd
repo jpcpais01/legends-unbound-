@@ -208,7 +208,7 @@ func choices():
 			ui.centered(mid+Vector2(0,51+27*j),BOON_TEXT[i][j],21,ui.PEARL)
 		var next=a.skills[i]+1
 		var text="Rank "+str(next)
-		if not a.touch:text=str(i+1)+"    ·    "+text
+		if not a.touch and not a.controller.active:text=str(i+1)+"    ·    "+text
 		ui.button(mid+Vector2(0,132),210,text,i,"primary" if on else "button",21)
 
 func settings():
@@ -247,6 +247,7 @@ func guide():
 		ui.sprite("rim"+str(i),q,72.)
 		ui.sprite("glass"+str(i),q,56.)
 		var key=["Hold sword","Swipe or tap the bird","Tap the violet shards","Tap the sun","Tap the bottle"][i] if a.touch else ["J or left click","Space or right click","K","L","Q"][i]
+		if a.controller.active:key=["X or RT","A or LT","RB","Y","LB"][i]
 		var add="   ·   %d energy"%int(a.COST[i]) if a.COST[i]>0 else ""
 		ui.centered(q+Vector2(53,-15),COMBAT[i][0]+"   ·   "+key+add,21,ui.GOLD,-1)
 		ui.centered(q+Vector2(53,14),COMBAT[i][1],21,ui.PEARL,-1)
@@ -259,6 +260,9 @@ func guide():
 		["Guard","Break the teal gauge with critical hits and","counters. Exposed bosses take 27% extra damage."],
 		["Shards","Ruin Shards strengthen all your attacks."],
 		["Isles","Tap the map to mark a destination." if a.touch else "Press M to mark a destination on the map."]]
+	if a.controller.active:
+		entries[0][1]="Move with the left stick. Aim with the right."
+		entries[4][1]="Press View to mark a destination on the map."
 	var y=p.y-166
 	for row in entries:
 		ui.centered(Vector2(x+35,y),row[0],22,ui.TEAL,-1)

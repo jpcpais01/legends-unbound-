@@ -54,6 +54,7 @@ func lock(reach:float):
 
 func bearing():
 	if a.active_mouse:return from_body(a.pointer)
+	if a.controller.active and a.controller.pointing()!=Vector2.ZERO:return a.controller.pointing()
 	return direct
 
 func queue(k:int):
@@ -67,7 +68,7 @@ func queue(k:int):
 			direct=from_body(a.pointer)
 			pointed=under(a.pointer)
 		else:
-			direct=Vector2.ZERO
+			direct=a.controller.pointing() if a.controller.active else Vector2.ZERO
 			pointed=null
 	elif k==1:
 		a.swipe_direction=Vector2.ZERO

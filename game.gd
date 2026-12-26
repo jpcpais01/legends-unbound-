@@ -55,6 +55,7 @@ var stick=Vector2.ZERO
 var touch=false
 var active_mouse=false
 var pointer=Vector2.ZERO
+var controller=preload("res://controller.gd").new(self)
 var orders=preload("res://orders.gd").new(self)
 var pending:
 	get:return orders.last()
@@ -294,7 +295,11 @@ func sound(key,vol=-4.,pitch=1.,source=Vector2.INF,priority=1):
 func apply_audio():
 	mix.apply()
 
+func _on_connection(device:int,connected:bool):
+	if not connected:controller.unplug(device)
+
 func prepare():
+	Input.joy_connection_changed.connect(_on_connection)
 	touch=OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
 	for v in ISLES:
 		var pos=Vector2(v.x,v.y)
@@ -589,7 +594,7 @@ func slash(prev,phase,origin=hero):
 		mix.contact(cut_hits[0],combo,combo==2 or empowered)
 
 func attack_held():
-	return down[0] or Input.is_key_pressed(KEY_J) or Input.is_key_pressed(KEY_F)
+	return down[0] or (controller.active and controller.attack()) or Input.is_key_pressed(KEY_J) or Input.is_key_pressed(KEY_F)
 
 func trigger(k):
 	if panel!="" or k<0 or k>4: return
@@ -756,6 +761,7 @@ func damage(amount,direction=Vector2.ZERO):
 		set_panel("death")
 func update_hero(dt):
 	walk=Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))).normalized()
+	if controller.active:walk=controller.moving()
 	if stick_id>=0: walk=stick
 	if walk.length()>.08:
 		started=true
@@ -783,6 +789,7 @@ func update_hero(dt):
 			if velocity.length_squared()>4900. and desired_dir.dot(velocity)>0.:
 				desired_dir=velocity.normalized().lerp(desired_dir,.79).normalized()
 		elif active_mouse and orders.bearing()!=Vector2.ZERO:desired_dir=orders.bearing()
+		elif controller.active and controller.pointing()!=Vector2.ZERO:desired_dir=controller.pointing()
 		var turn=clampf(face.angle_to(desired_dir),-dt*25.,dt*25.)
 		face=face.rotated(turn).normalized()
 	orders.tick(dt)
@@ -985,6 +992,7 @@ func camera_bias():
 	return Vector2((42. if touch else 21.) if region==0 else .0,(-47. if touch else -24.)-headroom)
 
 func reset_input():
+	controller.release()
 	touch_ids.clear()
 	down.fill(false)
 	stick_id=-1

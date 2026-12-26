@@ -75,12 +75,15 @@ func available(k):
 	return k!=4 or a.potions>0
 
 func refresh(dt):
+	if a.controller.active:a.controller.tick(dt)
 	clock+=dt
 	age+=dt
 	if a.panel!=last_panel:
 		panel_changed()
 		last_panel=a.panel
 	if a.panel!="":
+		if a.controller.active and key_focus<0:
+			key_focus=40+a.navigator.selected if a.panel=="map" else (60 if a.panel=="settings" else 0)
 		book.refresh(dt)
 		return
 	help_time=help_time+dt if not a.started else .0
@@ -221,9 +224,15 @@ func boss_bar():
 			gem(mark,8.,Color("7e262e"))
 			gem(mark,4.,Color("ffb53d"))
 func desktop_hud():
-	dock.draw(self,dock_pos,a.time,a.hero_hp/a.maximum(),a.energy*.01,a.xp/75.,cd,a.potions,false)
+	dock.draw(self,dock_pos,a.time,a.hero_hp/a.maximum(),a.energy*.01,a.xp/75.,cd,a.potions,a.controller.active)
 	var p=dock_pos-dock.OFFSET
 	var hp=clampi(ceili(a.hero_hp),0,int(a.maximum()))
+	if a.controller.active:
+		for i in 5:
+			var at=p+Vector2(dock.ACTIONS[i],113)
+			draw_rect(Rect2(at-Vector2(16,9),Vector2(32,18)),SHADE)
+			draw_rect(Rect2(at-Vector2(16,9),Vector2(32,18)),STEEL,false)
+			centered(at,a.controller.LABELS[i],16)
 	centered(p+Vector2(278,50),"%d / %d"%[hp,int(a.maximum())],16)
 	centered(p+Vector2(581,50),"%d / 100"%floori(a.energy),16)
 	centered(p+Vector2(113,121),str(a.level),14)
@@ -255,6 +264,8 @@ func lower():
 	elif a.hints and not a.started and help_time>1.3:
 		var prompt="Drag on the left   ·   Hold to strike   ·   Swipe to dodge" if a.touch else "WASD    Move       ·       Hold  J    Attack       ·       Space    Dodge       ·       Esc    Menu"
 		if a.cleared[0]:prompt="Tap the map to choose a path" if a.touch else "Press M to choose a path"
+		if a.controller.active:
+			prompt="View    Chart the Isles" if a.cleared[0] else "Left stick    Move       ·       X or RT    Strike       ·       A    Dodge       ·       Start    Menu"
 		caption(p,prompt,PEARL,19,smoothstep(1.3,1.72,help_time))
 	elif not a.touch:
 		var k=dock.pick(mouse,dock_pos)
@@ -337,7 +348,14 @@ func release(id):
 			a.active_mouse=false
 			aim_id=-99
 func _input(e):
+	if e is InputEventJoypadButton:
+		a.controller.on_button(e)
+		return
+	if e is InputEventJoypadMotion:
+		a.controller.on_axis(e)
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
+		a.controller.leave()
 		if e.keycode in [KEY_ESCAPE,KEY_P]:
 			a.toggle()
 			return
@@ -350,6 +368,7 @@ func _input(e):
 		var key={KEY_J:0,KEY_F:0,KEY_SPACE:1,KEY_K:2,KEY_L:3,KEY_Q:4}
 		if e.keycode in key: a.trigger(key[e.keycode])
 	elif e is InputEventScreenTouch:
+		if e.pressed:a.controller.leave()
 		a.touch=true
 		if e.pressed: press(e.position,e.index,true)
 		else: release(e.index)
@@ -369,7 +388,7 @@ func _input(e):
 				a.orders.cancel_cut()
 				a.trigger(1)
 				a.swipe_direction=heading
-	elif e is InputEventMouseMotion and e.device!=-1:
+	elif e is InputEventMouseMotion and e.device!=-1 and not a.controller.active:
 		last_touch=false
 		key_focus=-1
 		mouse=e.position
@@ -377,6 +396,7 @@ func _input(e):
 		if drag_id==-2:move_slide(mouse.x)
 		elif book.turn_id==-2:book.turn(mouse)
 	elif e is InputEventMouseButton and e.device!=-1:
+		if e.pressed:a.controller.leave()
 		mouse=e.position
 		if e.button_index==MOUSE_BUTTON_RIGHT and e.pressed and a.panel=="":
 			a.pointer=e.position
@@ -413,9 +433,36 @@ func navigate(key,reverse=false):
 			scroll_setting(field,clampf(t+.05*diff,.0,1.))
 			a.save_settings()
 			return
-		if horizontal and a.panel in ["pause","victory","death","records"]:
-			book.angle=posmod(book.angle+diff,16)
-			return
+		var node=-1
+		if ix>=0 and key!=KEY_TAB:
+			var dir=Vector2(diff,0) if horizontal else Vector2(0,diff)
+			node=adjacent(dir)
+			if node<0 and horizontal and a.panel in ["pause","victory","death","records"]:
+				book.angle=posmod(book.angle+diff,16)
+				return
 		if ix<0:ix=-1 if diff>0 else 0
-		key_focus=ids[posmod(ix+diff,ids.size())]
+		key_focus=node if node>=0 else ids[posmod(ix+diff,ids.size())]
 		if a.panel=="map" and key_focus>=40:a.navigator.selected=key_focus-40
+
+# A card and its caption can share an id. Use only its first, main box
+# when travelling across a row or between map sites with the D-pad.
+func adjacent(dir:Vector2):
+	var nodes={}
+	for item in controls:
+		if not nodes.has(item[1]):nodes[item[1]]=item[0].get_center()
+	if not nodes.has(key_focus):return -1
+	var here=nodes[key_focus]
+	var best=INF
+	var choice=-1
+	for id in nodes:
+		var step=nodes[id]-here
+		var forward=step.dot(dir)
+		if forward<15.:continue
+		var side=absf(step.cross(dir))
+		if dir.x!=.0 and side>forward*.88:continue
+		var penalty=forward+.98*side+minf(179.,side*side/(forward+58.))
+		if a.panel=="pause" and dir.y!=.0:penalty=forward+.33*side
+		if penalty<best:
+			choice=id
+			best=penalty
+	return choice
