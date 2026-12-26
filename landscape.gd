@@ -1,0 +1,386 @@
+extends "res://game.gd"
+const PAVING=preload("res://art/paving.png")
+const VOID=preload("res://art/sea.png")
+const HAZE=preload("res://art/vapor.png")
+const SOFT=preload("res://art/bloom.png")
+const FLARE=preload("res://art/lightning.png")
+const BODY=preload("res://fonts/barlowcondensed.ttf")
+const SERIF=preload("res://fonts/cinzel.ttf")
+const DISTANT = [preload("res://art/deep0.png"),preload("res://art/deep1.png"),preload("res://art/deep2.png")]
+const EDGES = preload("res://art/frame.png")
+const WINGS = preload("res://art/wings.png")
+const AMBIENT = preload("res://art/lightmap.png")
+const BINDING = preload("res://art/decor_binding.png")
+const DOOR = preload("res://art/decor_door.png")
+const VEIL = preload("res://art/decor_veil.png")
+const SKYLINES = [
+	Vector4(-572,-365,.65,.27),Vector4(590,-260,.56,.27),
+	Vector4(34,-640,.57,.23),Vector4(29,397,.64,.27),
+	Vector4(856,119,.49,.21),Vector4(-982,305,.53,.26),
+	Vector4(-901,-7,.42,.18),Vector4(439,84,.34,.15),
+	Vector4(-1219,-829,.64,.41),Vector4(927,-936,.56,.34),
+	Vector4(-410,793,.58,.35),Vector4(9,-1017,.74,.43)
+]
+var scenery=[]
+var visible_scenery=[]
+var glimmers=[]
+var timbers={}
+var focus=Vector2.ZERO
+var lightmap: Image
+var reveal_grids={}
+var night_moths=[]
+var opening=0.
+var free_stair=0.
+var free_bridge=0.
+var illuminated=[0.,0.,0.,0.,0.,0.]
+
+func halo(p,c,r,gain=.45):
+	draw_texture_rect(SOFT,Rect2(p-Vector2.ONE*r,Vector2.ONE*2.*r),false,Color(c,gain))
+func pool(p,c,r,gain=.45):
+	var size=Vector2(r,r*.43)
+	draw_texture_rect(SOFT,Rect2(p-size,size*2.),false,Color(c,gain))
+func flare(p,c,r,angle=0.,gain=1.):
+	draw_set_transform(p,angle)
+	draw_texture_rect(FLARE,Rect2(-r,-r,2*r,2*r),false,Color(c,gain))
+	draw_set_transform(Vector2.ZERO)
+func txt(p,s,size,c,font=BODY):
+	var x=p.x-font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x*.5
+	var at=Vector2(x,p.y).round()
+	draw_string_outline(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,5,Color("090718e8"))
+	draw_string(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,c)
+
+func restart():
+	super()
+	opening=float(cleared[4])
+	free_stair=float(cleared[0])
+	free_bridge=float(cleared[3] and cleared[1] and cleared[2])
+	for i in 6: illuminated[i]=float(cleared[i])
+
+func dress():
+	lightmap=AMBIENT.get_image()
+	var scene=JSON.parse_string(FileAccess.get_file_as_string("res://art/scenery.json"))
+	for entry in scene.props:
+		var key=entry[3]
+		var p=Vector2(entry[1],entry[2])
+		var z=entry[4]
+		var flip=entry[5]
+		var n=int(entry[0])
+		if not timbers.has(key): timbers[key]=load("res://art/decor_"+key+".png")
+		var tex=timbers[key]
+		var size=tex.get_size()*z
+		var lights=[]
+		var foot=p.y
+		if scene.base.has(key):
+			var base=scene.base[key]
+			foot-=base[2]*z*.45
+			obstacles.append([p-Vector2(0,base[2]*z),Vector2(base[0],base[1])*z])
+		if key=="crown":
+			for signum in [-1,1]:
+				obstacles.append([p+Vector2(signum*126,-64)*z,Vector2(45,28)*z])
+		for l in scene.lamps.get(key,[]):
+			var source=p+Vector2(-l[0] if flip else l[0],l[1])*z
+			lights.append([source,Color(l[2]),l[3]*z,l[4]])
+		var rect=Rect2(p-Vector2(.5*size.x,size.y),size)
+		scenery.append({"z":foot,"p":p,"s":z,"size":size,"flip":flip,"tex":tex,"key":key,
+			"rect":rect,"lamps":lights,"room":n,"phase":fposmod(p.x*.101+p.y*.23,TAU)})
+		if key in ["foxglove","shroom","waterlily","rose","sanctuary","wisteria","candle"]:
+			var n_moths=3 if key in ["sanctuary","wisteria"] else 1
+			for i in n_moths:
+				var clock=fposmod(p.x*3.1+i*14.21,TAU)
+				var place=p-Vector2(0,minf(175.,size.y*.67))+Vector2(sin(clock)*size.x*.27,0)
+				var species=0 if key in ["shroom","rose","candle"] else (1 if n==1 else 2)
+				night_moths.append([place,clock,species,1. if n_moths>1 else .67])
+	var rng=RandomNumberGenerator.new()
+	rng.seed=9412
+	for i in 182: glimmers.append(Vector3(rng.randf(),rng.randf(),rng.randf()))
+
+func breathe(dt):
+	free_stair=move_toward(free_stair,float(cleared[0]),dt*1.38)
+	free_bridge=move_toward(free_bridge,float(cleared[3] and cleared[1] and cleared[2]),dt*1.05)
+	opening=move_toward(opening,float(cleared[4]),dt*.62)
+	for i in 6:
+		illuminated[i]=move_toward(illuminated[i],float(cleared[i]),dt*.71)
+
+func light_at(p:Vector2)->Color:
+	# Two linear steps in each direction keep the radiance smooth even
+	# while the courier's sprite stays on the pixel grid.
+	var xy=(p+WORLD.ORIGIN)/16.-Vector2(.5,.5)
+	xy=xy.clamp(Vector2.ZERO,Vector2(lightmap.get_size())-Vector2(2,2))
+	var ij=Vector2i(xy)
+	var f=xy-Vector2(ij)
+	var a=lightmap.get_pixelv(ij).lerp(lightmap.get_pixelv(ij+Vector2i.RIGHT),f.x)
+	var b=lightmap.get_pixelv(ij+Vector2i.DOWN).lerp(lightmap.get_pixelv(ij+Vector2i.ONE),f.x)
+	var c=a.lerp(b,f.y)
+	return Color(c.r*1.51+.26,c.g*1.51+.26,c.b*1.51+.23)
+
+func backdrop():
+	var sky=VOID.get_size()
+	var span=sky*maxf(1.,maxf((bounds.x+340.)/sky.x,(bounds.y+240.)/sky.y))
+	var drift=((focus-Vector2(160,-600))*.074).clamp((bounds-span)*.5,(span-bounds)*.5)
+	var dawn=illuminated[4]
+	var shade=Color(.95,.90,1.).lerp(Color(1.71,1.26,1.33),dawn)
+	draw_texture_rect(VOID,Rect2((focus-drift-span*.5).round(),span.ceil()),false,shade)
+	for i in 112:
+		var g=glimmers[i]
+		var point=focus-center+Vector2(fposmod(g.x*bounds.x-focus.x*.19,bounds.x),fposmod(g.y*bounds.y-focus.y*.19,bounds.y))
+		var v=.55+.45*sin(i+time*2.7)
+		draw_rect(Rect2(point.round(),Vector2.ONE*1.56),Color(.76,.83,1.,v))
+		if i%14==0: flare(point,AQUA,10.,0.,v*.8)
+	# Trailing particles are short enough to stay wholly offscreen at wrap.
+	for j in 3:
+		var u=fposmod(time*.057+j*.371,1.)*7.
+		if u>=1.: continue
+		var origin=Vector2(center.x+143.,-center.y+j*center.y*.65)
+		var d=Vector2(-bounds.x-370, bounds.y*.77)
+		var meteor=focus+origin+d*u
+		var alpha=sin(PI*u)
+		for a in 8:
+			draw_line(meteor-d*.007*a,meteor-d*.007*(a+1),Color("8da5ff",alpha*(8-a)*.084),1.6)
+		flare(meteor,IVORY,17.,.46,alpha)
+	# Silhouettes have fixed world positions on different depth planes.
+	# Nothing tiles, and the mist always fades before the edge of its texture.
+	var view=Rect2(focus-center,bounds)
+	for i in SKYLINES.size():
+		var b=SKYLINES[i]
+		var at=focus*(1.-b.w)+Vector2(b.x,b.y+sin(time*.26+i)*5.)
+		var size=DISTANT[i%3].get_size()*b.z
+		var area=Rect2((at-.5*size).round(),size.round())
+		if not view.intersects(area): continue
+		halo(at-Vector2(0,91),Color("9480ef"),size.x*.52,.14)
+		draw_texture_rect(DISTANT[i%3],area,false,Color(.86,.95,1.,.55+b.w*.73))
+	var mist=Color(.54,.56,.83).lerp(Color(.97,.64,.76),illuminated[2]*.43+dawn*.53)
+	for i in 11:
+		var u=fposmod(i*.6673+time*.008,1.)
+		var corner=focus+Vector2(u*bounds.x*1.62-center.x*1.62,(fposmod(i*.381,1.)-.5)*bounds.y*1.4+sin(time*.36+i)*78)
+		draw_texture_rect(HAZE,Rect2(corner-Vector2(321,161),Vector2(642,322)),false,Color(mist,.31*sin(u*PI)))
+
+func place_props(stack,view):
+	var fringe=view.grow(108.)
+	for s in scenery:
+		if fringe.intersects(s.rect): stack.append(s)
+	if free_stair<1.:
+		for i in [0,1,2]:
+			var p=plane([Vector2(-343,0),Vector2(0,-343),Vector2(0,343)][i])
+			if fringe.has_point(p):
+				stack.append({"z":p.y+4,"p":p,"chain":i,"fade":free_stair})
+	if free_bridge<1.:
+		var p=plane(Vector2(-950,-1315))
+		if fringe.has_point(p): stack.append({"z":p.y+4,"p":p,"chain":3,"fade":free_bridge})
+	for i in [1,2,3,4,5]:
+		if illuminated[i]<=0 or not view.grow(322.).has_point(centers[i]): continue
+		var power=illuminated[i]
+		var r=[0.,173.,174.,180.,301.,107.][i]
+		var col=HUES[i]
+		pool(centers[i],col,r*1.49,power*(.19+.04*sin(time*1.6)))
+		var n=[0,7,12,8,16,5][i]
+		for j in n:
+			var a=j*TAU/n-PI/2.
+			var peg=centers[i]+Vector2(r*cos(a),r*.5*sin(a))
+			var intensity=power*(.57+.43*sin(time*2.1-a))
+			halo(peg,col,31.,intensity*.36)
+			flare(peg,col,18.,time*.24,intensity)
+
+func hedge(s):
+	var u=s.fade
+	var w=1.03 if s.chain==3 else .89
+	var c=1.-smoothstep(.0,.91,u)
+	var pos=s.p+Vector2(0,11.*u)
+	var col=Color("ea7dff") if s.chain!=3 else Color("ff7163")
+	# The hedge grows at the same slope as the transverse paving seam.
+	var opacity=c*(.37+.63*smoothstep(29.,92.,s.p.distance_to(hero)))
+	pool(pos,col,118*w,c*.46)
+	var h=maxf(1.-u*.41,.01)
+	draw_set_transform(pos,0.,Vector2(-w if s.chain==0 else w,w*h))
+	draw_texture(BINDING,Vector2(-124,-165),Color(1.+.7*u,.87+.4*u,1.,opacity))
+	draw_set_transform(Vector2.ZERO)
+	var core=pos-Vector2(0,51*w*h)
+	halo(core,col,54.,opacity*(.41+.26*sin(time*3.)))
+	flare(core,IVORY,29.,time*.24,opacity)
+	if u>0.:
+		for j in range(22):
+			var f=glimmers[j]
+			var off=(f.x-.5)*206
+			var q=core+Vector2(off,off*(.5 if s.chain!=0 else -.5)-f.y*117*u)
+			flare(q,MAUVE,28*f.z,j+u*2.,sin(u*PI))
+
+# Grid geometry is shared. Only pieces which actually cover a combatant need
+# vertex alpha. The rest draw with one regular sprite command.
+func reveal_grid(columns:int,rows:int):
+	var id=columns*1024+rows
+	if reveal_grids.has(id):return reveal_grids[id]
+	var faces=PackedInt32Array()
+	var uv=PackedVector2Array()
+	for j in range(rows+1):
+		for i in range(columns+1):
+			uv.append(Vector2(float(i)/columns,float(j)/rows))
+			if i==columns or j==rows: continue
+			var k=i+j*(columns+1)
+			faces.append_array(PackedInt32Array([k,k+1,k+columns+1,k+columns+1,k+1,k+columns+2]))
+	reveal_grids[id]=[faces,uv]
+	return reveal_grids[id]
+
+func cutaway(s,tint,actors,wind):
+	var moving=not actors.is_empty()
+	var w=s.size.x
+	var h=s.size.y
+	var atlas=reveal_grid(ceili(w/25) if moving else 6,ceili(h/26) if moving else 10)
+	var vs=PackedVector2Array()
+	var cs=PackedColorArray()
+	vs.resize(atlas[1].size())
+	cs.resize(atlas[1].size())
+	var sway=s.key=="standard"
+	var center_p=s.p-Vector2(w*.5,h)
+	var i=0
+	for uv in atlas[1]:
+		var x=1.-uv.x if s.flip else uv.x
+		var pt=center_p+Vector2(x*w,uv.y*h)
+		if sway:
+			var fabric=smoothstep(.35,.68,uv.y)*(1.-smoothstep(.76,.91,uv.y))
+			pt.x+=6.*fabric*sin(time*3.1-uv.y*8.+s.phase)
+			pt.y+=2.*fabric*cos(time*3.1-uv.x*6.+s.phase)
+		else:
+			var crown=1.-smoothstep(.26,.65,uv.y)
+			pt.x+=crown*(wind*2.4+1.6*sin(s.phase+time*1.91+uv.x*6.-uv.y*7.))
+			pt.y+=crown*1.5*sin(uv.x*5.+uv.y*4.+time*1.55)
+		var opacity=1.
+		for point in actors:
+			var d=(point-pt)*Vector2(1.,.73)
+			opacity=minf(opacity,.16+.84*smoothstep(41.,98.,d.length()))
+		vs[i]=pt
+		cs[i]=Color(tint,opacity*tint.a)
+		i+=1
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),atlas[0],vs,cs,atlas[1],PackedInt32Array(),PackedFloat32Array(),s.tex.get_rid())
+
+
+func set_piece(s):
+	var actors=[]
+	var wind=sin(time*1.35+s.phase)
+	var p=s.p
+	for actor in visible_scenery:
+		if actor.y>=s.z: continue
+		var point=actor-Vector2(0,55)
+		if s.rect.grow(47.).has_point(point):actors.append(point)
+	var tint=Color(.86,.87,.94)
+	if s.key=="roots": tint=Color(.77,.8,.69)
+	elif s.key in ["shroom","mint","waterlily","cap"]:tint=Color(.92,.9,.98)
+	elif s.key=="crown":
+		gateway(s)
+		tint=Color(.87,.86,.97)
+	var large=s.key in ["wisteria","sanctuary","standard"]
+	if large or not actors.is_empty():
+		cutaway(s,tint,actors,wind)
+	else:
+		var tilt=.017*wind if s.key in ["shroom","cap","rose","candle","waterlily","foxglove"] else 0.
+		draw_set_transform(p.round(),tilt,Vector2(-s.s if s.flip else s.s,s.s))
+		draw_texture(s.tex,Vector2(-s.tex.get_width()*.5,-s.tex.get_height()),tint)
+		draw_set_transform(Vector2.ZERO)
+	if large and s.key!="standard": petals(s)
+	if s.lamps.is_empty():return
+	var intensity=1. if s.room>5 else .87+.2*illuminated[s.room]
+	for lamp in s.lamps:
+		var source=lamp[0]
+		var c=lamp[1]
+		var strength=lamp[3]*intensity*(.85+.11*sin(s.phase+time*2.35)+.04*wind)
+		for point in actors: strength*=.19+.81*smoothstep(29.,95.,point.distance_to(source))
+		var radius=lamp[2]
+		halo(source,c,radius*.92,strength*.46)
+		if s.key in ["lamp","reactor","mint","moon","choir","orrery","crown","sanctuary"]:
+			flare(source,c,radius*.29,time*.28,strength*.83)
+		if s.key=="brazier":
+			flame(p-Vector2(0,111*s.s),s.s,s.phase,strength)
+		if s.key=="moon":
+			for j in 6:
+				var a=j*PI/3.+time*.36
+				var q=source+Vector2(cos(a),sin(a)+.16*cos(a))*56.*s.s
+				flare(q,MAUVE,28.,a,strength)
+				draw_circle(q,1.8,Color(IVORY,strength))
+		if s.key=="orrery" and lamp==s.lamps[0]:
+			for j in 3:
+				var a=time*(.73+.17*j)+j*2.1
+				var q=source+Vector2(97*cos(a),31*sin(a)+45*cos(a))*s.s
+				halo(q,AQUA,23.,strength)
+				flare(q,IVORY,24.,.15,strength)
+		if s.key in ["shroom","purple","mint","choir","crown","cap","brazier","reactor"]:
+			var n=6 if radius>94. else 4
+			for i in n:
+				var u=fposmod(i*.618+s.phase+time*(.21+.047*(i%3)),1.)
+				var q=source+Vector2(sin(4.7*i+p.x)+.16*cos(u*6.+i),.32-u)*radius*.48
+				var v=sin(u*PI)*strength
+				halo(q,c,10.,v*.58)
+				draw_rect(Rect2(q.round(),Vector2(2,3)),Color(c,v))
+
+func petals(s):
+	var pal=Color("f6ac78") if s.key=="sanctuary" else Color("de85ff")
+	for j in range(18):
+		var g=glimmers[23+j]
+		var u=fposmod(time*(.13+.16*g.z)+g.y,1.)
+		var point=s.p+Vector2((g.x-.5)*s.size.x*.85+38*sin(u*6.+j)+u*34.,s.size.y*(-.58+u*.58))
+		var c=Color(pal,sin(u*PI)*.92)
+		var angle=time*(4.+g.y)+g.x*TAU
+		draw_line(point,point+Vector2(5*cos(angle),1.+3*sin(angle)),c,1.87)
+
+func flame(at:Vector2,size:float,seed_value:float,gain:float):
+	var phase=time*8.+seed_value
+	var wind=4.*cos(phase*.36)
+	for n in range(4):
+		var offset=Vector2((n%3-1)*13,1)*size
+		var w=[12.,15.,11.,7.][n]*size
+		var h=[36,67,44,37][n]*size*(.92+.19*sin(phase*1.5+n))
+		var p=at+offset
+		if n==3:p=at
+		var v=Vector2(7.*sin(phase+n)+wind,-h*.5)
+		var t=Vector2(-9*cos(phase*.9+n)+wind,-h)
+		var path=PackedVector2Array([p+Vector2(-w,1),p+v*.49-Vector2(w*.94,0),p+v-Vector2(w*.59,1),p+t,p+v+Vector2(w*.71,-h*.13),p+Vector2(w,-h*.11),p+Vector2(w*.47,2)])
+		var color=[Color("fa481c"),Color("ff7c23"),Color("f9a52a"),Color("fffaad")][n]
+		var indices=PackedInt32Array([0,1,6,6,1,5,5,1,2,2,4,5,2,3,4])
+		var cs=PackedColorArray()
+		for value in [.91,.98,.89,.23,.68,.94,.89]:cs.append(Color(color,value*gain))
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,path,cs)
+	halo(at-Vector2(0,size*17.),GOLD,size*42,gain*.78)
+
+func gateway(s):
+	var z=s.s
+	var base=s.p-Vector2(0,50*z)
+	var at=base-Vector2(0,127*z)
+	# Behind the doors, the portal exactly follows the arch silhouette.
+	draw_texture_rect(VEIL,Rect2(base-Vector2(96,275)*z,Vector2(192,275)*z),false)
+	var u=smoothstep(.04,1.,opening)
+	var span=1.-u*.98
+	for j in [-1,1]:
+		var origin=base+Vector2(96*j,-275)*z
+		var axis=Vector2(-j*span,-.23*u)*z
+		var tm=Transform2D(axis,Vector2.DOWN*z,origin)
+		draw_set_transform_matrix(tm)
+		draw_texture(DOOR,Vector2.ZERO,Color(.91,.91,.95,1.-smoothstep(.76,1.,u)))
+	draw_set_transform(Vector2.ZERO)
+	if u<.94:
+		halo(base-Vector2(0,139*z),RED,70*z,(1.-u)*(.46+.09*sin(time*3.3)))
+	if u<=0:return
+	pool(exit_point(),MAUVE,192.,.73*u)
+	for j in 32:
+		var t=fposmod(j*.47+time*.38,1.)
+		var teta=j*2.39+time*1.72+t*2.7
+		var q=at+Vector2(68*cos(teta),101*sin(teta))*(1.-t)*z
+		flare(q,AQUA if j%2==0 else IVORY,17.,teta,u*sin(t*PI))
+	halo(at,MAUVE,151.,.43*u)
+	flare(at,IVORY,87.,time*.24,.89*u)
+
+func garden_air(view):
+	for n in night_moths:
+		if not view.grow(118).has_point(n[0]):continue
+		var phase=n[1]
+		var speed=.64+.17*sin(phase)
+		var a=time*speed+phase*7.
+		var at=n[0]+Vector2(59.*cos(a)+23.*sin(a*2.7),19.*sin(a*2.)+11.*cos(a*3.1))
+		var flee=hero-Vector2(0,42)
+		var d=at.distance_to(flee)
+		if d<116.: at+=flee.direction_to(at)*(116.-d)*.65+Vector2.UP*(116.-d)*.36
+		var z=n[3]*(.41+.09*sin(a+.79))
+		var key=posmod(floori(time*31+phase*8),6)
+		var angle=.35*cos(a*3.1)+.57*sin(a)
+		var col=[AQUA,MAUVE,GOLD][n[2]]
+		halo(at,col,36*z,.37)
+		draw_set_transform(at,angle,Vector2(z,z))
+		draw_texture_rect_region(WINGS,Rect2(-36,-36,72,72),Rect2(key*72,n[2]*72,72,72))
+		draw_set_transform(Vector2.ZERO)
+

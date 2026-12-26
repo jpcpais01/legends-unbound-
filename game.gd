@@ -1,7 +1,8 @@
 extends Node2D
 # All ground contacts use the same two coordinates as the hand-built masonry.
-const ISLES = [Vector3(0,0,320),Vector3(-950,0,307),Vector3(0,-950,320),Vector3(-950,-950,350),Vector3(-950,-2110,440),Vector3(0,920,260)]
-const ROADS = [Rect2(-700,-102,445,204),Rect2(-101,-710,202,451),Rect2(-1052,-680,204,440),Rect2(-670,-1050,417,200),Rect2(-1065,-1760,230,540),Rect2(-88,250,176,485)]
+const WORLD = preload("res://world.gd")
+const ISLES = WORLD.ISLES
+const ROADS = WORLD.ROADS
 const TITLES = ["The Broken Stair","Orchid Vault","The Ember Choir","The Crossing","The Shattered Spire","The Quiet Garden"]
 const HUES = [Color("81ffff"),Color("c57cff"),Color("ffbb57"),Color("a7f3ff"),Color("ff7cce"),Color("7bffe2")]
 const DUR = [.35,.36,1.65,5.,.85]
@@ -17,6 +18,7 @@ const TRACK = "user://spire.dat"
 var floors=[]
 var obstacles=[]
 var centers=[]
+var aeries=[]
 var enemies=[]
 var effects=[]
 var shots=[]
@@ -166,7 +168,12 @@ func prepare():
 		var pos=Vector2(v.x,v.y)
 		centers.append(plane(pos))
 		floors.append(Rect2(pos-Vector2.ONE*v.z,Vector2.ONE*2.*v.z).grow(-32))
+	for v in WORLD.NESTS:
+		var pos=Vector2(v.x,v.y)
+		aeries.append(plane(pos))
+		floors.append(Rect2(pos-Vector2.ONE*v.z,Vector2.ONE*2.*v.z).grow(-25))
 	for path in ROADS: floors.append(path.grow(-21))
+	for area in WORLD.TERRACES: floors.append(area.grow(-26))
 	var cfg=ConfigFile.new()
 	if cfg.load(TRACK)==OK:
 		muted=cfg.get_value("play","muted",false)
@@ -272,7 +279,7 @@ func restart():
 		spawn(0,2,Vector2(165,-24),true)
 		spawn(0,0,Vector2(285,55))
 		spawn(0,1,Vector2(187,121))
-		drop(Vector2(366,155),0,false)
+		drop(snap_floor(Vector2(312,121)),0,false)
 	for i in [1,2,3,4]:
 		if cleared[i]: continue
 		spawn(i,2,Vector2(0,-68),true)

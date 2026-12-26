@@ -50,8 +50,31 @@ def finish(grain=4):
     a=np.asarray(im).copy()
     rng=np.random.default_rng(seed)
     y,x=np.indices((H,W))
-    n=rng.normal(0,grain,(H,W))+rng.normal(0,grain*.6,(int(H/3)+1,int(W/3)+1))[y//3,x//3]
-    rgb=np.clip(a[:,:,:3]+n[:,:,None],0,255).astype('uint8')
+    # Form broad colour clusters, let light from emissive planes travel
+    # onto adjacent metal and return cool skylight along exposed bevels.
+    from scipy.ndimage import gaussian_filter
+    src=a[:,:,:3].astype('f')
+    mask=a[:,:,3].astype('f')/255
+    v=src.max(axis=2)
+    lamps=np.clip((v-143)/83,0,1)*mask
+    bloom=src*lamps[:,:,None]
+    falloff=.29*np.clip(y/H-.40,0,.60)
+    occlusion=np.minimum(.33,gaussian_filter(mask,3)-.31)
+    light=np.clip(gaussian_filter(mask,3)-gaussian_filter(mask,7),-.18,.16)
+    n=rng.normal(0,grain*.47,(H,W))+rng.normal(0,grain*.69,(H//3+1,W//3+1))[y//3,x//3]
+    n+=rng.normal(0,grain*.73,(H//9+1,W//9+1))[y//9,x//9]
+    # Two directional occlusion gradients, quantised to retain sharp ink.
+    z=gaussian_filter(v*mask,2.1)
+    gy,gx=np.gradient(z)
+    planes=np.clip(gx*.43+gy*.84,-15,14)
+    n+=np.floor(planes*.42)*1.5+light*31
+    dry=src*(1-falloff[:,:,None])+(n-occlusion*6)[:,:,None]
+    dry+=np.array([-2,-1,6],dtype='f')
+    for radius,weight in [(6.,.23),(27.,.49)]:
+        dry+=gaussian_filter(bloom,(radius,radius,0))*weight
+    rim=mask*(1-gaussian_filter(mask,1.3))
+    dry+=rim[:,:,None]*[6,10,14]
+    rgb=np.clip(dry,0,255).astype('uint8')
     a[:,:,:3]=rgb*(a[:,:,3:]>0)
     Image.fromarray(a).save('art/decor_'+F+'.png',optimize=True)
 

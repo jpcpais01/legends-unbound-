@@ -45,18 +45,19 @@ func run():
 		assert(a.enemies[3].hp==a.enemies[3].max)
 		assert(a.enemies[0].hp==a.enemies[1].hp and a.enemies[1].hp==a.enemies[2].hp)
 	a.cleared.fill(true)
-	for link in a.overlay.LINES:
+	var nodes=a.centers+a.aeries
+	for link in a.WORLD.LINKS:
 		for i in 121:
-			var p=a.centers[link[0]].lerp(a.centers[link[1]],i/120.)
+			var p=nodes[link[0]].lerp(nodes[link[1]],i/120.)
 			assert(a.snap_floor(p).distance_to(p)<.1)
 			assert(a.clear_bases(p).distance_to(p)<.1)
 	var gates=0
 	for prop in a.scenery:
-		if prop.key=="gate":
+		if prop.key=="crown":
 			gates+=1
-			assert((prop.p+Vector2(-8,-27)*prop.s).distance_to(a.exit_point())<3.)
+			assert((prop.p+Vector2(0,-45)*prop.s).distance_to(a.exit_point())<3.)
 	assert(gates==1)
-	print("Atlas bounds, all 16 directions, all three multi-target sweeps, six bridges and exit passed.")
+	print("Atlas bounds, all 16 directions, all three multi-target sweeps, nine bridges and exit passed.")
 	a.queue_free()
 	await create_timer(.25).timeout
 	quit()

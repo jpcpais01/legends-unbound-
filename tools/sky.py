@@ -27,7 +27,8 @@ for _ in range(2880):
     if v>.74:
         d.line((i,j-1,i,j+1),c);d.line((i-1,j,i+1,j),c)
         d.point((i,j),(242,238,255))
-bg.quantize(220,dither=0).save('art/sea.png')
+from depth import starsea
+starsea()
 m=np.exp(-((x-688)/385)**2-((y-430)/193)**2)*np.clip(.46+.14*noise+.23*fractal(66),0,1)
 im=Image.new("RGBA",(w,h),'white')
 # Fade to exact transparency on every border of the moving mist.

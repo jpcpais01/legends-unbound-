@@ -6,6 +6,7 @@ from pathlib import Path
 from random import Random
 from math import sin, cos, pi, sqrt, ceil, floor
 import numpy as np
+from plan import W, H, ANCHOR, COURTS, ROOMS, BRIDGES, AREAS, NESTS, TERRACES
 from PIL import Image, ImageDraw, ImageFilter
 
 ART = Path(__file__).resolve().parents[1]/'art'
@@ -100,15 +101,6 @@ class Edge:
     def quad(self,d,l,r,u,v,c):
         poly(d,[self.point(l,u),self.point(r,u),self.point(r,v),self.point(l,v)],c)
 
-W,H=3840,3072
-ANCHOR=(1664,2048)
-COURTS=[(0,0,320),(-950,0,307),(0,-950,320),(-950,-950,350),
-        (-950,-2110,440),(0,920,260)]
-ROOMS=[(u-s,v-s,u+s,v+s) for u,v,s in COURTS]
-BRIDGES=[(-700,-102,-255,102),(-101,-710,101,-259),
-         (-1052,-680,-848,-240),(-670,-1050,-253,-850),
-         (-1065,-1760,-835,-1220),(-88,250,88,735)]
-AREAS=ROOMS+BRIDGES
 
 
 def iso(u,v):
@@ -142,7 +134,7 @@ def slab(d,u,v,r,b,turn):
     face=[at(*p) for p in fac]
     tint=rng.choice([(94,90,98),(93,91,92),(86,86,94),(90,89,95),(99,95,93),(94,90,87)])
     c=rgb(tint,R(-7,6))
-    poly(d,face,rgb(c,-37))
+    poly(d,face,rgb(c,-27))
     poly(d,[(x,y-1) for x,y in face],c)
     pts=[(x,y-1) for x,y in face]
     line(d,[pts[7],pts[0],pts[1]],rgb(c,18 if not turn else 6))
@@ -252,11 +244,160 @@ def details():
                 poly(d,tr,dark)
                 line(d,tr+[tr[0]],gilt,1)
                 poly(d,[tr[0],tr[1],rim(t,82)],bright)
+    ornaments(d)
     return marks
 
 
+def ornaments(d):
+    """The observatory's four metals track the player to the throne."""
+    oak=(59,45,58)
+    dark=(24,26,43)
+    bronze=(130,93,61)
+    brass=(183,147,84)
+    pale=(200,184,147)
+    jade=(53,104,102)
+    quartz=(114,176,171)
+    enamel=(33,50,66)
+
+    def crest(center, scale, points, base_angle=-pi/2):
+        x,y=center
+        def rim(angle,r):
+            return pt(x+scale*r*cos(angle),y+scale*.5*r*sin(angle))
+        def loop(r,c,w=1):
+            line(d,[rim(i*pi/220,r) for i in range(441)],c,w)
+        for size,c in [(107,dark),(104,bronze),(101,enamel),(92,brass),(89,dark),(85,oak),(60,enamel)]:
+            ellipse(d,x,y,scale*size,scale*.5*size,c)
+        for radius,c in [(106,pale),(100,brass),(95,quartz),(86,bronze),(65,bronze),(58,brass),(24,pale)]:
+            loop(radius,c)
+        for i in range(points*4):
+            t=base_angle+pi*2*i/(points*4)
+            if i%4==0:
+                pts=[rim(t+.39,35),rim(t,95),rim(t-.39,35),rim(t,14)]
+                poly(d,pts,brass)
+                poly(d,[pts[-1],pts[0],pts[1],rim(t,64)],pale)
+                poly(d,[pts[-1],pts[1],pts[2]],bronze)
+                poly(d,[rim(t+.16,42),rim(t,73),rim(t-.16,42),rim(t,18)],enamel)
+                line(d,[rim(t,28),rim(t,53)],quartz,2)
+                chip(d,*rim(t,101),pale,2)
+            else:
+                line(d,[rim(t,95),rim(t,99)],bronze,2)
+        for radius,c in [(19,dark),(16,pale),(13,jade),(9,quartz)]:
+            ellipse(d,x,y,scale*radius,scale*.5*radius,c)
+    # Survey lines and damaged meridian on the original entrance terrace.
+    x,y=iso(53,-12)
+    def curve(t,r):
+        return pt(x+r*cos(t),y+.5*r*sin(t))
+    for a,b in [(-1.28,-.35),(-.21,1.67),(2.14,2.77),(3.36,4.41)]:
+        for radius,c,w in [(211,dark,2),(208,bronze,2),(193,dark,6),(196,brass,2),
+                           (190,brass,1),(182,bronze,2),(161,dark,2),(158,bronze,1)]:
+            line(d,[curve(a+(b-a)*t/132,radius) for t in range(133)],c,w)
+        i=a+.024
+        while i<b:
+            line(d,[curve(i,183),curve(i,189)],brass,2)
+            i+=.064
+    for j in [1,3,7]:
+        a=pi*j/4.
+        poly(d,[curve(a-.14,196),curve(a,157),curve(a+.14,196),curve(a,220)],brass)
+        poly(d,[curve(a-.085,196),curve(a,169),curve(a+.085,196),curve(a,212)],enamel)
+        chip(d,*curve(a,194),jade,5)
+    # Distinct signs point across the longer periods of empty stone between arenas.
+    for i,area in enumerate(BRIDGES):
+        a,b,r,s=area
+        turn=s-b>r-a
+        if turn: a,b,r,s=b,a,s,r
+        for room in ROOMS:
+            l,k,j,h=room
+            if turn:l,k,j,h=k,l,h,j
+            if k<b and s<h:
+                if l<a<j: a=j+1
+                if l<r<j: r=l-1
+        def project(u,v):
+            return iso(v,u) if turn else iso(u,v)
+        for v0,sign in [(b,1),(s,-1)]:
+            for dist,c,w in [(17,dark,4),(20,bronze,1),(23,brass,1)]:
+                v=v0+dist*sign
+                line(d,[project(a,v),project(r,v)],c,w)
+            for u in range(a+25,r-25,46):
+                tile=[project(u+t,v0+sign*(18+q)) for t,q in [(-9,0),(0,6),(9,0),(0,-5)]]
+                poly(d,tile,bronze)
+                line(d,tile[:3],pale)
+        if i<5:
+            center=project((a+r)*.5,(b+s)*.5)
+            crest(center,.38 if i!=4 else .61,4)
+        if i==4:
+            for u in range(a+19,r-25,27):
+                if abs(u-(a+r)/2)<50: continue
+                line(d,[project(u,b+32),project(u,s-32)],dark,2)
+                line(d,[project(u+2,b+32),project(u+2,s-32)],brass,1)
+    # Thin lines of malachite and bronze follow the choir and the orchard.
+    for i in (1,2,3,4):
+        u,v,side=COURTS[i]
+        for j in range(4):
+            def local(s,t):
+                if j%2: s,t=-t,s
+                return iso(u+(-s if j>=2 else s),v+(-t if j>=2 else t))
+            for inset,c,w in [(32,dark,3),(34,brass,1),(40,enamel,6),(43,pale,2),
+                              (49,dark,2),(61,bronze,1)]:
+                L=side-inset
+                line(d,[local(-L,L),local(L,L)],c,w)
+            for t in range(0,side-80,38):
+                for sign in (-1,1):
+                    p=local(t*sign,side-39)
+                    chip(d,*p,quartz if i in (1,3) else brass,2 if t else 4)
+            for dis,c in [(0,dark),(4,bronze),(6,pale),(9,enamel),(16,jade)]:
+                t=side-39
+                x=t-28+dis
+                y=t+28-dis
+                poly(d,[local(x,x),local(x,y),local(y,y),local(y,x)],c)
+            # A row of alternating long and short lancets on the sun chapel floor.
+            if i==2:
+                for n in range(17):
+                    q=(n-8)*27
+                    h=42 if n%2==0 else 21
+                    pts=[local(q+t,side-z-63) for t,z in [(-12,0),(0,h),(12,0)]]
+                    poly(d,pts,bronze)
+                    poly(d,[pts[1],local(q,side-63),pts[2]],brass)
+                    line(d,pts,oak,2)
+    # Retainers and the Crown of the Sundered Star, midnight enamel with
+    # a stepped crimson field leading to the aperture behind the throne.
+    x,y=iso(-950,-2110)
+    for sign in (-1,1):
+        for off,c,w in [(133,dark,6),(130,brass,2),(126,oak,3),(121,pale,1),(117,dark,2)]:
+            line(d,[(x+off*sign,y-341),(x+off*sign,y+275)],c,w)
+        for j in range(-331,252,31):
+            pts=[(x+sign*xx,y+j+t) for xx,t in [(114,0),(126,9),(139,0),(126,-9)]]
+            poly(d,pts,dark)
+            line(d,pts+[pts[0]],brass,2)
+            chip(d,x+sign*126,y+j,brass,2)
+    for radius,c,width in [(307,oak,7),(303,brass,3),(297,dark,2),(292,bronze,1),
+                            (273,brass,3),(264,enamel,6),(251,dark,8),(247,pale,2)]:
+        line(d,[curve(i*pi/300,radius) for i in range(601)],c,width)
+    for j in range(64):
+        t=pi*j/32
+        a1,a2=curve(t,274),curve(t,292)
+        line(d,[a1,a2],bronze,3)
+        if j%4==0:
+            pts=[curve(t-.093,238),curve(t,285),curve(t+.093,238),curve(t,189)]
+            poly(d,pts,dark)
+            line(d,pts+[pts[0]],pale,2)
+            poly(d,[curve(t-.044,238),curve(t,266),curve(t+.044,238),curve(t,199)],(142,71,78))
+    crest((x,y),1.85,8)
+    for i,(u,v,r) in enumerate(NESTS):
+        crest(iso(u,v),.97,5+i)
+    crest(iso(0,920),1.04,5)
+    # The king's broken steps have a raised riser to catch the light.
+    for j in range(6):
+        w=244-13*j
+        p=y-198-15*j
+        for off,c,width in [(2,dark,4),(0,bronze,2),(-2,pale,1),(-5,oak,1)]:
+            line(d,[(x-w,p+off),(x+w,p+off)],c,width)
+        for side in (-1,1):
+            line(d,[(x+w*side,p),(x+(w-13)*side,p-15)],bronze,2)
+
+
+
 def deck():
-    surface=Image.new("RGB",(W,H),(42,39,47))
+    surface=Image.new("RGB",(W,H),(51,49,59))
     d=ImageDraw.Draw(surface)
     mask=Image.new("L",(W,H))
     m=ImageDraw.Draw(mask)
@@ -273,8 +414,13 @@ def deck():
                 if k<b and s<h:
                     if l<a<j: a=j+1
                     if l<r<j: r=l-1
-        for y,z in cells(b,s,15,25):
-            for x,q in cells(a,r,17,36):
+        # Roman bond on the sun terrace, long slate in the vault, larger
+        # hand-set slabs in the choir and the coronation hall.
+        courses=[(20,31,28,47),(21,31,41,57),(24,30,30,45),
+                 (25,34,32,55),(26,35,38,57),(19,29,25,42)]
+        low,high,short,long=courses[i] if i<6 else ((21,27,36,49) if area in BRIDGES else (19,29,25,44))
+        for y,z in cells(b,s,low,high):
+            for x,q in cells(a,r,short,long):
                 slab(d,x,y,q,z,turn)
     # Shade in horizontal bands to bound memory while retaining continuous
     # noise over the whole scene. The seam mask lets moss collect in joints.
@@ -289,38 +435,62 @@ def deck():
         region=(0,y,W,y+128)
         a=np.s_[y:y+128,:]
         data=np.asarray(surface.crop(region)).astype(np.float32)
-        joints=np.clip((67-data[:,:,0])/16,0,1)
-        edge=np.clip((255-distance[a].astype('f'))/107.,0,1)
-        # Cool stone, aged ochre, pockets of darker forest moss.
-        shade=((broad[a]-.5)*28+(mid[a]-.5)*17+(small[a]-.5)*7+(fine[a]-.5)*4)
-        veins=((cover[a]-.5)*.49+(mid[a]-.5)*.28+(small[a]-.5)*.25+(fine[a]-.5)*.145)
-        density=veins+edge*.25+joints*.089
-        moss=np.clip((density-.093)*10,0,1)
-        luma=(shade+veins*19+fine[a]*5)-edge*6
-        under=data+(shade-edge*18)[:,:,None]
-        under[:,:,0]+=(cover[a]-.5)*11
-        under[:,:,1]+=(cover[a]-.5)*8
-        under[:,:,2]+=(.5-cover[a])*15
-        alpha=moss[:,:,None]
-        mossy=np.array([47,60,33],np.float32)+luma[:,:,None]-joints[:,:,None]*13
-        design=np.asarray(marks.crop(region))
-        wear=np.clip(mid[a]*.48+small[a]*.44+.4*fine[a]-.23,0,.7)
-        wear*=np.minimum(1,np.maximum(.1,(data[:,:,0]-48)/22))
-        wear*=design[:,:,0]>0
-        under=under*(1-wear[:,:,None])+(design+shade[:,:,None])*wear[:,:,None]
-        result=(1-alpha)*under+alpha*mossy
-        # A gentle center-to-edge rolloff and reflected color separate
-        # the lamplit courtyards even where the environment is in shadow.
+        # A separate palette, light direction and vegetation for each court.
+        # Large shapes first. Fine weathering is clustered on the high values
+        # of those shapes to leave a clean quiet backdrop under the actors.
         X=np.arange(W,dtype='f')[None,:]-ANCHOR[0]
         Y=np.arange(y,y+128,dtype='f')[:,None]-ANCHOR[1]
-        colors=[(4,3,1),(3,-2,7),(8,3,-4),(-4,-1,3),(1,-4,4),(-4,4,0)]
-        result+=np.array([-19,-18,-16],dtype='f')
-        for (c1,c2,r),col in zip(COURTS,colors):
-            dd=((X-c1+c2)/(r*1.41))**2+((2*Y-c1-c2)/(r*1.39))**2
-            q=np.maximum(0,(1.75-dd)*.63)
-            result+=q[:,:,None]*(np.array(col,dtype='f')+12.)
-        band=np.clip(np.sin(X*.008+Y*.018+broad[a]*.72)*1.6+.1,-.95,.76)
-        result+=band[:,:,None]*np.array([4.5,4.,1.],dtype='f')
+        joints=np.clip((70-data[:,:,0])/17,0,1)
+        edge=np.clip((255-distance[a].astype('f'))/106.,0,1)
+        grain=small[a]*.64+fine[a]*.36
+        veins=(cover[a]-.5)*.49+(mid[a]-.5)*.25+(grain-.5)*.4
+        shade=(broad[a]-.5)*21+(mid[a]-.5)*12+(np.floor(grain*5)-2)*3
+        shade+=np.maximum(0,(mid[a]-.72))*14
+        density=veins+edge*.28+joints*.067
+        luma=(shade+veins*19+fine[a]*5)-edge*6
+        under=data+(shade-edge*14)[:,:,None]
+        # Midnight blue to one side of the stones, rose and honey in the light.
+        under+=np.array([-18,-19,-10],dtype='f')
+        under+=(cover[a]-.5)[:,:,None]*np.array([17,11,-9],dtype='f')
+        mossy=np.zeros_like(under)+np.array([39,56,35],np.float32)
+        floor_palettes=[(6,6,0), (1,-5,18),(22,7,-4),(-6,7,9),(-19,-20,-7),(-5,12,-2)]
+        plants=[(7,5,-4),(2,-14,20),(26,-5,-9),(-9,2,9),(20,-24,8),(-7,7,-4)]
+        for i,(u,v,r) in enumerate(COURTS):
+            dx=X-u+v
+            dy=Y*2.-u-v
+            dd=np.abs(dx)+np.abs(dy)
+            q=np.minimum(1,np.maximum(0,(3.27-dd/r)*.88))
+            under+=q[:,:,None]*np.array(floor_palettes[i],dtype='f')
+            mossy+=q[:,:,None]*np.array(plants[i],'f')
+            density+=q*[.002,-.026,-.058,-.04,-.099,.147][i]
+            # Shafts of light catch individual facets in the floor.
+            if i==4:
+                carpet=np.clip((127.-np.abs(dx))*.19+veins,0,1)*np.clip((625.-np.abs(dy))*.05,0,1)
+                under+=carpet[:,:,None]*np.array([32,-9,-5],dtype='f')
+            if i==5:
+                # The garden has worn stepping stones across the fern meadow.
+                trail=np.minimum(np.abs(dx+.84*dy+42*np.cos(dy*.012)),np.abs(dx-.96*dy))
+                density-=q*.29*np.clip(1.-trail/111,0,1)
+                density-=q*.45*np.clip(1.-(dx*dx+dy*dy)/18600,0,1)
+            spot=np.maximum(0,1.08-(dx*dx+dy*dy)/(r**2*2.7))
+            under+=spot[:,:,None]*np.array([14,12,9],dtype='f')
+            mossy+=spot[:,:,None]*np.array([6,8,1],dtype='f')
+        # Shadows of the old clerestory. A torn blue veil moves out of the
+        # sapphire end of the church, amber at the opposite end of the glass.
+        light=np.sin(X*.008+Y*.018+broad[a]*.62+small[a]*.05)*1.62
+        light=np.clip(light,-.97,.78)
+        under+=light[:,:,None]*np.array([7.,5.2,2.1],dtype='f')
+        moss=np.clip((density-.116)*12,0,1)
+        alpha=moss[:,:,None]
+        mossy+=luma[:,:,None]-joints[:,:,None]*11.
+        mossy+=np.clip((grain-.69)*7,0,1)[:,:,None]*np.array([11,9,0],dtype='f')
+        design=np.asarray(marks.crop(region))
+        wear=np.clip(mid[a]*.25+small[a]*.32+.34*fine[a]+.265,0,.91)
+        wear*=np.minimum(1,np.maximum(.24,(data[:,:,0]-42)/28))
+        wear*=design[:,:,0]>0
+        under=under*(1-wear[:,:,None])+(design+shade[:,:,None]+light[:,:,None]*7)*wear[:,:,None]
+        result=(1-alpha)*under+alpha*mossy
+        result-=edge[:,:,None]*np.array([8.,7.,6.],np.float32)
         surface.paste(Image.fromarray(np.uint8(result.clip(0,255))),region)
     surface.putalpha(mask)
     d=ImageDraw.Draw(surface)
@@ -390,6 +560,100 @@ def arch(e,d,lo,hi):
         line(d,[pts[0],pts[3]],rgb(c,-8))
 
 
+def undercroft(e,d):
+    """Eroded basalt tapers into the sky below the remaining brick courses."""
+    if e.bridge or e.n<7: return
+    base=(18,23,39) if e.axis else (23,30,42)
+    # A scalloped lower contour, including a few more distant splinters.
+    size=U(30,65)
+    swell=U(11,24)
+    curve=U(0,6)
+    def height(s):
+        return 121+sin(s/size+curve)*swell+sin(s/22.45-curve)*16
+    for layer in (1,0):
+        for a,b in cells(0,e.n,9+layer*7,41+layer*9):
+            c=mix(base,(33,28,69),.76*layer)
+            r=b-a
+            l=R(65,90)
+            z=height(a)+R(-13,15)+layer*15
+            if R(0,7)==0: z+=R(20,46)
+            def p(t,y): return e.point(a+r*t,y)
+            pts=[p(0,l),p(1,l),p(1,z-19),p(.83,z-14),p(.61,z),p(.3,z-3),p(.25,z-13),p(0,z-21)]
+            poly(d,pts,rgb(c,-10))
+            poly(d,[p(0,l+13),p(.57,l),p(.44,z-15),p(.28,z-5),p(.21,z-16),p(0,z-22)],c)
+            poly(d,[p(.60,l+3),p(.88,l+6),p(.85,z-18),p(.56,z-3)],rgb(c,-4))
+            line(d,[p(.83,z-14),p(.61,z),p(.32,z-5)],rgb(c,5))
+            if R(0,2): line(d,[p(.14,z-29),p(.26,z-22),p(.36,z-10)],rgb(c,5),2)
+            for i in range(R(0,4)):
+                off=R(4,26)
+                s=U(.12,.89)
+                t=U(.03,.16)
+                poly(d,[p(s-t,z+off),p(s,z+off-3),p(s+t,z+off),p(s,z+off+R(3,10))],c)
+    # Small glyph lights on the colder, deeper stone.
+    if e.n>63 and R(0,2):
+        c=R(33,e.n-21)
+        for i in range(R(1,3)):
+            c+=R(-14,14)
+            z=height(c)+R(7,28)
+            a=e.point(c,70)
+            b=e.point(c-1,z)
+            line(d,[a,e.point(c+1,96),b],(11,16,30),2)
+            x,y=b
+            poly(d,[(x,y-6),(x+3,y),(x,y+8),(x-3,y)],(43,54,76))
+            line(d,[(x,y-5),(x-1,y),(x,y+3)],(72,113,141))
+
+
+def recesses(e,d):
+    if e.bridge or e.n<115: return
+    # Deep lancets beneath the sanctuary. Some have a single lit pane.
+    fade=(9,14,25)
+    for x in range(R(28,78),e.n-24,R(66,78)):
+        r=R(7,11)
+        def lancet(dx,dy):
+            return [e.point(x+(r+dx)*s,y+dy) for s,y in
+                    [(-1,84),(-1,42),(-.83,37),(0,28),(.83,37),(1,42),(1,84)]]
+        for c0,w in [((8,13,22),6),((37,45,54),4),((66,68,67),1)]:
+            line(d,lancet(2,0),c0,w)
+        poly(d,lancet(-1,3),fade)
+        line(d,lancet(0,0),(12,17,25),2)
+        line(d,lancet(-2,3)[:4],(46,45,54))
+        e.quad(d,x-r-3,x+r+3,84,86,(46,50,53))
+        if not R(0,4):
+            flame=R(66,111)
+            for i in range(0,25):
+                a=mix((flame,round(flame*.67),36),fade,i/24)
+                line(d,[e.point(x-2,45+i),e.point(x+3,45+i)],a)
+            line(d,[e.point(x,38),e.point(x,77)],fade,2)
+            line(d,[e.point(x-r+2,52),e.point(x+r-2,52)],fade,2)
+    for z,col,w in [(16,(10,18,30),3),(18,(59,61,61),1),(20,(13,21,32),1)]:
+        line(d,[e.point(0,z),e.point(e.n,z)],col,w)
+
+
+def garland(e,d):
+    # Swags of tiny dark glossy leaves clinging below the coping. Intermittent
+    # long strings are reserved for piers so the open arch silhouette survives.
+    if e.n<28: return
+    for i in range(max(1,e.n//80)):
+        s=R(10,e.n-9)
+        length=R(27,91) if not e.bridge else R(15,35)
+        n=R(6,14)
+        for j in range(n):
+            pos=min(max(s+round(rng.gauss(0,11)),2),e.n-2)
+            h=int(length*U(.22,1.15))
+            points=[e.point(pos+sin(q*.13+i+j)*3+sin(q*.08)*3,q-6) for q in range(0,h+1,3)]
+            if len(points)<2:continue
+            line(d,points,(13,21,24),2)
+            for k,(x,y) in enumerate(points):
+                if not R(0,2): continue
+                sign=(-1)**k
+                r=R(2,5) if k<len(points)*.55 else 2
+                t=k/len(points)
+                c=mix(rng.choice([(55,65,41),(46,65,49),(67,75,43)]),(10,22,32),t)
+                poly(d,[(x,y+1),(x+sign*r,y),(x+sign*(r+1),y+r),(x+sign,y+r-1)],c)
+                line(d,[(x,y+1),(x+sign*r,y)],rgb(c,11))
+                if h>40 and R(0,24)==0: chip(d,x,y,(121,129,86),1)
+
+
 def brickwork(e,d):
     if e.n<=2:return
     # Pier depth varies in broad ledges. Short missing courses break the
@@ -403,7 +667,7 @@ def brickwork(e,d):
         radius=(every-64)*.5
         arches=[((j+.5)*every,radius) for j in range(count) if radius>36]
     else: arches=[]
-    heights=[R(83,161) for j in range(e.n//step+2)]
+    heights=[R(71,122) for j in range(e.n//step+2)]
     def floor_y(x):
         if not e.bridge: return heights[int(x//step)]
         for center,r in arches:
@@ -615,7 +879,9 @@ def render():
     d=ImageDraw.Draw(sides)
     for e in pieces:
         if e.front:
+            undercroft(e,d)
             brickwork(e,d)
+            recesses(e,d)
             if e.bridge:
                 growth(e,d)
                 for s in (16,e.n-16):support(e,d,s)
@@ -623,6 +889,9 @@ def render():
                 for s in range(R(66,160),e.n-34,186):
                     if R(0,2): support(e,d,s)
     surface=deck()
+    from dressing import emit, gild
+    emit()
+    gild(surface)
     sides.paste(surface,mask=surface)
     for e in pieces:
         coping(e,d)
@@ -635,6 +904,7 @@ def render():
             e.quad(ImageDraw.Draw(guard),-16,e.n+16,-110,26,0)
             alpha=np.minimum(np.asarray(roots.getchannel("A")),255-np.asarray(guard))
             sides.paste(roots,mask=Image.fromarray(alpha))
+        if e.front:garland(e,d)
         if e.bridge:
             post(e,d,7)
             post(e,d,e.n-7)
