@@ -73,10 +73,16 @@ def run():
     table=[lut.getpixel((x,0)) for x in range(lut.width)]
     assert table==hero.pal
     relief=materials()
+    front=Image.open(ART/'embers.png')
+    ink=Image.open(ART/'fire_ink.png')
+    assert front.mode=='L' and front.size==(1440,82*21)
+    assert ink.size==(14,1) and ink.getpixel((0,0))[3]==0
+    assert front.getextrema()==(0,13)
     for other in ART.glob("*.png"):
         if other.stem in names:continue
         with Image.open(other) as tex:
-            for im in pages+([relief] if other.stem!='relief' else []):
+            for im in pages+[relief,front]:
+                if Path(im.filename)==other:continue
                 assert max(abs(1.-im.width/tex.width),abs(1.-im.height/tex.height))>.004,other
     size=sum(p.width*p.height for p in pages)
     print('Indexed %.2f MiB, expanded %.2f MiB'%(size/1048576,size/262144),flush=True)

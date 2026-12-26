@@ -28,6 +28,8 @@ func set_ink(node:Node2D):
 	ink.set_shader_parameter("second_page",pages[mini(1,pages.size()-1)].get_size())
 	ink.set_shader_parameter("third_page",pages[-1].get_size())
 	ink.set_shader_parameter("relief_page",preload("res://art/relief.png").get_size())
+	ink.set_shader_parameter("fire_page",preload("res://art/embers.png").get_size())
+	ink.set_shader_parameter("fire_ink",preload("res://art/fire_ink.png"))
 	ink.set_shader_parameter("swatches",preload("res://art/swatches.png"))
 	node.material=ink
 

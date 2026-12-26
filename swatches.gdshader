@@ -8,6 +8,8 @@ uniform vec2 first_page;
 uniform vec2 second_page;
 uniform vec2 third_page;
 uniform vec2 relief_page;
+uniform vec2 fire_page;
+uniform sampler2D fire_ink : source_color, filter_nearest, repeat_disable;
 uniform vec4 view_span;
 uniform vec4 lantern;
 uniform vec4 strike;
@@ -27,6 +29,7 @@ void vertex() {
 				   matches_page(TEXTURE_PIXEL_SIZE, second_page) ||
 				   matches_page(TEXTURE_PIXEL_SIZE, third_page));
 	if (matches_page(TEXTURE_PIXEL_SIZE, relief_page)) { lookup = 2.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, fire_page)) { lookup = 3.0; }
 	tint = COLOR;
 }
 
@@ -41,7 +44,15 @@ float glancing(vec2 normal, vec2 ray, float reach) {
 }
 
 void fragment() {
-	if (lookup > 1.5) {
+	if (lookup > 2.5) {
+		// Red is the phase between two consecutive cels on the fire
+		// strip. Mix heat before looking up the color of the flame.
+		vec2 next_uv = vec2(UV.x, fract(UV.y + 1.0 / 21.0));
+		float heat = mix(texture(TEXTURE, UV).r, texture(TEXTURE, next_uv).r, tint.r);
+		int slot = clamp(int(heat * 255.0 + 0.5), 0, 13);
+		vec4 ember = texelFetch(fire_ink, ivec2(slot, 0), 0);
+		COLOR = vec4(ember.rgb, ember.a * tint.a);
+	} else if (lookup > 1.5) {
 		vec4 surface = texture(TEXTURE, UV);
 		float code = max(0.0, floor(surface.a * 255.0 + 0.5) - 1.0);
 		vec3 dye = surface.rgb * tint.rgb;

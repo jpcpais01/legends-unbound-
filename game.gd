@@ -135,6 +135,7 @@ var mix=preload("res://audio.gd").new(self)
 var click_lock=0.
 var hud
 var arena=TACTICS.new()
+var vows=preload("res://omens.gd").new(self)
 var bestiary=preload("res://beasts.gd").new()
 var painter=preload("res://hero.gd").new()
 var impacts=preload("res://impacts.gd").new(self)
@@ -387,6 +388,7 @@ func restart():
 	blessing_delay=.0
 	active.fill(false)
 	cooldown.fill(0.)
+	vows.reset()
 	arena.new_run(self)
 	arena.populate()
 	companions.start()

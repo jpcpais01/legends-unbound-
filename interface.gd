@@ -222,11 +222,33 @@ func boss_bar():
 	label(p-Vector2(0,16),title,22,c)
 	if broken:
 		label(p+Vector2(0,41),"Guard broken",21,TEAL)
+	elif chief.vow and a.vows.active:
+		incantation(p+Vector2(0,34))
 	elif chief.enraged:
 		for s in [-1,1]:
 			var mark=p+Vector2(s*(.5*size_of(title,22)+17.),-24)
 			gem(mark,8.,Color("7e262e"))
 			gem(mark,4.,Color("ffb53d"))
+func incantation(p):
+	var s=a.vows.active
+	var opacity=smoothstep(.0,.116,s.age)*(1.-smoothstep(.096,.331,s.age-s.delay))
+	if opacity<.01:return
+	var text=a.vows.NAMES[s.room]
+	var hue=s.hue.lightened(.31)
+	var fraction=clampf(s.age/s.delay,.0,1.)
+	var pad=ceil(size_of(text,19)*.5)+14.
+	glow(p,400.,71.,Color("080416"),.9*opacity)
+	centered(p,text,19,Color(hue.lightened(.55*fraction),opacity))
+	for side in [-1,1]:
+		var pen=p+Vector2(side*pad,0)
+		var end=p+Vector2(side*154.,0)
+		var tip=end.lerp(pen,fraction)
+		draw_line(pen,end,Color("10061a",opacity),4.)
+		draw_line(pen,end,Color(hue,.36*opacity),1.)
+		draw_line(end,tip,Color(hue,opacity),2.)
+		gem(tip,6.,Color(hue,opacity))
+		gem(tip,3.,Color(PEARL,opacity))
+
 func desktop_hud():
 	dock.draw(self,dock_pos,a.time,a.hero_hp/a.maximum(),a.energy*.01,a.xp/75.,cd,a.potions,a.controller.active)
 	var p=dock_pos-dock.OFFSET

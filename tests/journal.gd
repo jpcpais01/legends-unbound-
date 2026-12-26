@@ -43,6 +43,7 @@ func run():
 	for m in a.enemies:
 		if m.room==2:old.append(m)
 	old[0].hp-=597
+	old[0].vowed=1
 	old[1].hp=0.
 	a.kill(old[1])
 	a.hero=a.aeries[0]
@@ -63,12 +64,18 @@ func run():
 	var count=0
 	for m in a.enemies:
 		if m.room==2:
-			if m.boss:assert(absf(hp-m.hp)<.01)
+			if m.boss:assert(absf(hp-m.hp)<.01 and m.vowed==1)
 			count+=1
 	assert(count==old.size()-1)
 	a.save()
 	a.retry()
 	assert(a.survivors.has(2) and a.survivors[2].size()==old.size()-1)
+	# Previous roster entries ended at "enraged". Reopen that layout
+	# and leave the guardian's special attack available.
+	for e in a.survivors[2]:e.resize(4)
+	a.restart()
+	for m in a.enemies:
+		if m.room==2 and m.boss:assert(m.vowed==0 and absf(hp-m.hp)<.01)
 	a.started=true
 	for i in [2,1]:
 		var parent=a.WORLD.PARENTS[i]

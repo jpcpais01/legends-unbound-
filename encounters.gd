@@ -49,7 +49,7 @@ func create(i:int,kind:int,delta:Vector2,chief:bool):
 		"id":serial,"phase":-1.,"target":p,"wait":.52+fposmod(serial*.31,.86),
 		"hit":0.,"speed":0.,"seed":serial*1.732,"push":Vector2.ZERO,"cycle":0,
 		"stun":0.,"pattern":0,"stride":fposmod(serial*.367,1.),"motion":.0,
-		"enraged":false,"crack":.0,"broken":.0,"recovery":.0,"entered":false,
+		"enraged":false,"crack":.0,"vow":false,"vowed":0,"broken":.0,"recovery":.0,"entered":false,
 		"speed_vec":Vector2.ZERO,"arrival":.0,"trails":[],"connected":false}
 	serial+=1
 	a.enemies.append(m)
@@ -94,12 +94,32 @@ func populate():
 			var m=create(room,state[0],state[1],state[0]==CHIEF)
 			m.hp=clampf(state[2],1.,m.max)
 			m.enraged=state[3]
+			m.vowed=int(state[4]) if state.size()>4 else 0
 			if m.enraged and m.room==4:m.cycle=1
 
 func footing(room:int,q:Vector2)->Vector2:
 	var r=a.floors[room]
-	var v=a.plane(a.grid(q).clamp(r.position,r.end))
-	return a.plane(a.grid(a.clear_bases(v)).clamp(r.position,r.end))
+	var foot=a.plane(a.grid(q).clamp(r.position,r.end))
+	var clear=a.clear_bases(foot)
+	if clear==foot:return foot
+	var stop=a.plane(a.grid(clear).clamp(r.position,r.end))
+	if stop.distance_squared_to(a.clear_bases(stop))<.000021:return stop
+	# A pedestal crossed the edge of this court. Take the nearest clear
+	# patch on the way in, without passing a creature through a column.
+	var home:Vector2=a.centers[room]
+	var inbound=stop.direction_to(home)
+	var bad=stop
+	for j in 18:
+		var step=stop+inbound*(j+1)*9.
+		if step.distance_squared_to(a.clear_bases(step))>.000021:
+			bad=step
+			continue
+		for i in 7:
+			var mid=(bad+step)*.5
+			if mid.distance_squared_to(a.clear_bases(mid))<.000021:step=mid
+			else:bad=mid
+		return step
+	return home
 
 static func ray(heading:Vector2)->Vector2:
 	return (heading*DIRECT).normalized()*FLAT
@@ -209,12 +229,12 @@ func commit(m):
 			if m.boss:m.duration=1.24
 		SLAM:
 			m.duration=1.54
-			m.target=m.p+m.aim*(184. if m.room==4 else 108.)
+			m.target=m.p+m.aim*184. if m.room==4 else footing(m.room,m.p+m.aim*108.)
 		BITE:
 			if is_sweep(m):
 				m.duration=1.33
 				m.target=m.p
-			elif m.boss and m.room==2:m.target=m.p+m.aim*108.
+			elif m.boss and m.room==2:m.target=footing(m.room,m.p+m.aim*108.)
 			else:
 				m.target=along(m.p,a.hero,156. if m.boss else 138.)
 				m.landing=footing(m.room,along(m.p,m.target,
@@ -487,6 +507,7 @@ func stagger(m,amount:float,crit:bool,blade:bool,answer:bool):
 	a.sound("shatter",-5.,1.,m.p)
 
 func tick(dt:float):
+	a.vows.tick(dt)
 	var preparing=0
 	next_windup=maxf(.0,next_windup-dt)
 	for m in a.enemies:
@@ -510,14 +531,18 @@ func tick(dt:float):
 			m.broken=maxf(.0,m.broken-dt)
 			if m.broken==.0:m.wait=.24
 		elif m.phase>=.0:
-			attack(m,dt)
+			if not m.vow:attack(m,dt)
 		elif not a.active[m.room] or distance>675. or a.region!=m.room:
 			patrol(m,dt)
 		else:
 			if not m.entered:enter(m)
 			var pattern=kind_of(m)
 			var ready=m.wait<=.0 and m.stun<=.0 and next_windup<=.0 and preparing<2
-			if ready and distance<=reach(m,pattern):
+			if ready and distance<=375. and a.vows.eligible(m):
+				a.vows.begin(m)
+				next_windup=.624
+				preparing+=1
+			elif ready and distance<=reach(m,pattern):
 				commit(m)
 				preparing+=1
 			else:
@@ -529,7 +554,7 @@ func tick(dt:float):
 			if m.p!=old:m.p=footing(m.room,m.p)
 		else:m.push=Vector2.ZERO
 		motion(m,old,dt)
-		if m.boss and m.room!=0 and not m.enraged and m.hp<m.max*.51:
+		if m.boss and m.room!=0 and not m.enraged and m.hp<m.max*.51 and not m.vow:
 			reinforcements.append(m)
 		if a.panel!="":break
 	for m in reinforcements:awaken(m)

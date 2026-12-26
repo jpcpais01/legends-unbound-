@@ -61,6 +61,7 @@ func lighting_pass():
 	bounce_materials.clear()
 	companions.light()
 	threshold.light()
+	if vows.active:vows.art.light(vows.active)
 	for item in items:
 		if hero.distance_squared_to(item.p)>696960.:continue
 		bounce(item.p,item.hue,127. if item.grade else 98.,.14 if item.grade else .079)
@@ -81,7 +82,7 @@ func lighting_pass():
 	for shot in shots:
 		bounce(shot.p,FX_COLORS[shot.get("ink",3)],132.,.21)
 	for m in enemies:
-		if m.phase<=.0 or m.phase>=.69:continue
+		if m.phase<=.0 or m.phase>=.69 or m.vow:continue
 		var strength=smoothstep(.04,.33,m.phase)*(1.-smoothstep(.565,.69,m.phase))
 		bounce(m.p,RED,140. if m.boss else 97.,.36*strength)
 		if m.pattern==TACTICS.THORNS:
@@ -255,6 +256,8 @@ func shot_view(s):
 	pool(s.p,tint,67.,.34*opacity)
 	halo(q,tint,45.,.71*opacity)
 	rune(MISSES[id],p,Vector2(192,96)*v,a,Color(1.17,1.14,1.2,opacity),Vector2(.984375,.5))
+	if s.get("needle",false):
+		vows.art.glyph("needle",0,p,Vector2(.94,.94),Color(1.23,1.12,1.38,opacity),a)
 	flare(q,IVORY,17.,a,opacity*.72)
 
 func energy_view():
@@ -342,7 +345,8 @@ func project_lights():
 	# Project the warning rims last. A shadow cast by another enemy
 	# should never punch a hole in the safe/unsafe boundary.
 	for m in enemies:
-		if m.hp>0 and m.phase>=.0 and view.has_point(m.p):tells.warn_ground(m)
+		if m.hp>0 and m.phase>=.0 and not m.vow and view.has_point(m.p):tells.warn_ground(m)
+	if vows.active:vows.art.danger(vows.active)
 	paper=self
 
 func ground_fx(f):
