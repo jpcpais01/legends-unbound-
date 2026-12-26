@@ -72,6 +72,7 @@ class Shade:
         self.circle(c,5)
 
     def body(self,hips,neck,head,wind,beat,run):
+        self.knot_height=head[2]-8.
         a,b,c=map(self.xy,(hips,neck,head))
         self.taper(a,b,11,14)
         self.circle(a,11)

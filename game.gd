@@ -446,7 +446,7 @@ func restart():
 	swing=-1.
 	cast=0
 	cast_progress=0.
-	painter.initialized=false
+	painter.fabric.set_up=false
 	linking=false
 	settle=0.
 	carry=0.

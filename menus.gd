@@ -44,7 +44,8 @@ func refresh(dt):
 	if not actor:actor=preload("res://hero.gd").new(ui.a.painter.book)
 	actor.costume=ui.a.wardrobe.preview if ui.a.panel=="wardrobe" else ui.a.costume
 	var face=Vector2.from_angle(PI*angle/8.)
-	actor.stream(minf(dt,.07),Vector2.ZERO,face,Vector2.ZERO,-1.,.0,0)
+	var key=actor.pose(face,ui.clock,.0,0,-1.,0,.0)
+	actor.stream(minf(dt,.07),Vector2.ZERO,face,Vector2.ZERO,-1.,.0,0,key)
 	var frame=likeness.keys[20*angle+floori(fposmod(ui.clock*.61,1.)*20.)]
 	var tip=Vector2(frame[0],frame[1]+152.)
 	for i in 3:
@@ -111,22 +112,15 @@ func gallery(at,won):
 	ui.glow(foot,162.,39.,INK,.86)
 	ui.glow(foot-Vector2(0,125),335.,350.,light,.23)
 	if not actor:refresh(.016)
-	var facing=Vector2.from_angle(PI*angle/8.)
 	var index=20*angle+floori(fposmod(time*.61,1.)*20.)
 	var frame=likeness.keys[index]
 	var col=Color(1.19,1.12,1.16) if won else Color(1.13,1.11,1.22)
 	var knot=foot+Vector2(frame[4],frame[5])
 	# The hero is drawn natively at two pixels per combat pixel. Keep
 	# space at either side of the alcove as the scarf swings past a turn.
-	if facing.y>=-.45:
-		ui.draw_set_transform(knot,.0,Vector2.ONE*1.91)
-		actor.scarf(ui,Vector2.ZERO,col)
-		ui.draw_set_transform(Vector2.ZERO)
+	actor.fabric.show(ui,knot,col,false,1.91)
 	likeness.draw(ui,index,foot,col)
-	if facing.y<-.45:
-		ui.draw_set_transform(knot,.0,Vector2.ONE*1.91)
-		actor.scarf(ui,Vector2.ZERO,col)
-		ui.draw_set_transform(Vector2.ZERO)
+	actor.fabric.show(ui,knot,col,true,1.91)
 	var tip=foot+Vector2(frame[0],frame[1])
 	ui.glow(tip,86.,86.,light,.48+.073*sin(time*4.))
 	for i in 3:

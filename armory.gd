@@ -194,7 +194,7 @@ func refresh(dt):
 	if not moving or old!=stroke or swing>.673 or swing<previous:course.clear()
 	var link=moving and stroke<2 and swing>=.57
 	pose=demo.pose(facing,a.overlay.clock,.0,0,swing,stroke,.0,0,.0,link)
-	demo.stream(minf(dt,.06),Vector2.ZERO,facing,Vector2.ZERO,swing,.0,stroke)
+	demo.stream(minf(dt,.06),Vector2.ZERO,facing,Vector2.ZERO,swing,.0,stroke,pose)
 	if swing>=.175 and swing<.675:
 		var from=maxf(.168,course[-1][2] if course else swing-.315)
 		var count=maxi(1,ceili(27.*(swing-from)))
@@ -230,15 +230,9 @@ func sample(ui,at:Vector2):
 	silk.layout(a,course,selector,stroke,swing,.0,demo.hood(pose),true,amount)
 	gleam(ui,foot,silk.path_behind)
 	var wash=Color(1.11,1.08,1.21,amount)
-	if facing.y>=-.45:
-		ui.draw_set_transform(knot,.0,Vector2.ONE*zoom)
-		demo.scarf(ui,Vector2.ZERO,wash)
-		ui.draw_set_transform(Vector2.ZERO)
+	demo.fabric.show(ui,knot,wash,false,zoom)
 	plate.draw(ui,pose,foot,wash,zoom)
-	if facing.y<-.45:
-		ui.draw_set_transform(knot,.0,Vector2.ONE*zoom)
-		demo.scarf(ui,Vector2.ZERO,wash)
-		ui.draw_set_transform(Vector2.ZERO)
+	demo.fabric.show(ui,knot,wash,true,zoom)
 	gleam(ui,foot,silk.path_front)
 	var edge=foot+tip*zoom
 	var glow=amount*(.38+.53*float(moving)*exp(-108.*(swing-.38)*(swing-.38)))

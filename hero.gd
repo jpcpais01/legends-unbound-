@@ -1,17 +1,14 @@
 extends RefCounted
 
 # Each of the 16 facings is drawn from the right-handed skeleton. The scarf
-# follows a set of independent springs, even when the carrier changes clips.
+# is simulated at the joint even while the wearer changes clips.
 const INDEX=preload("res://frame_index.gd")
 const BOOK=preload("res://poses.gd")
 var shadow=[]
 var gallery
 var weapon=0
-const SILK = [preload("res://art/sky_silk.png"),preload("res://art/ribbon1.png"),preload("res://art/ribbon2.png"),
-	preload("res://art/ribbon3.png"),preload("res://art/ribbon4.png")]
-const LENGTH=[1.,1.078,1.022,.933,1.06]
-const BREADTH=[1.,1.085,1.19,1.16,1.12]
-const WEIGHT=[1.,1.07,.914,1.18,.864]
+const CLOTH=preload("res://windcloth.gd")
+const SILK=CLOTH.SILK
 var costume=0
 const IDLE = 40
 const WALK = 28
@@ -40,20 +37,9 @@ const GREETING = THROUGH + FOLLOW
 const KNEEL = 33
 const STRIDE = GREETING + KNEEL
 const CONTACT = .38
-const SEGMENTS = 24
 var book
 var frames:Array
-var tail=PackedVector2Array()
-var texcoords=PackedVector2Array()
-var silk_indices=PackedInt32Array()
-var ribbon=PackedVector2Array()
-var hues=PackedColorArray()
-var tail_sign:=-1.
-var last:=Vector2.ZERO
-var wind:=0.
-var bearing:=0.
-var flutter:=0.
-var initialized:=false
+var fabric=CLOTH.new()
 
 func wear(data:Dictionary):
 	assert(not data.is_empty())
@@ -70,16 +56,6 @@ func _init(source=null):
 	else:
 		book=source
 		frames=book.keys
-	tail.resize(SEGMENTS+1)
-	ribbon.resize(2*(SEGMENTS+1))
-	hues.resize(2*(SEGMENTS+1))
-	for i in SEGMENTS+1:
-		var u:float=float(i)/SEGMENTS
-		texcoords.append(Vector2(u,.0))
-		texcoords.append(Vector2(u,1.))
-		if i<SEGMENTS:
-			var k:=i*2
-			silk_indices.append_array(PackedInt32Array([k,k+1,k+2,k+2,k+1,k+3]))
 
 func _row(dir: Vector2) -> int:
 	return posmod(roundi(dir.angle()*8./PI),16)*STRIDE
@@ -167,67 +143,27 @@ func pose(dir:Vector2,t:float,gait:float,mode:int,phase:float,combo:int,dash:flo
 		index+=floori(fposmod(t*.61,1.)*IDLE)
 	return index
 
-func stream(dt:float,p:Vector2,dir:Vector2,velocity:Vector2,swing:float,dash:float,combo:int):
-	# A crest starts at the collar and runs towards the tip. Use the actual
-	# displacement to avoid a tail blowing in front of a wall during a dash.
-	var reset:=not initialized or last.distance_squared_to(p)>240.*240.
-	var turn_rate:=1.-exp(-dt*14.)
-	var wave:=smoothstep(.17,.43,swing)*(1.-smoothstep(.57,.98,swing))
-	var desired:=maxf(wave*.89,clampf(velocity.length()/265.,0.,1.))
-	if dash>0.:desired=1.36
-	var travel:=dir
-	if velocity.length()>107. and swing<0.:travel=velocity.normalized()
-	if travel.x<-.34:tail_sign=1.
-	elif travel.x>.12 or reset:tail_sign=-1.
-	var target=Vector2(tail_sign*maxf(.69,absf(travel.x)),-travel.y*(.43+.16*wind)-.085-.12*desired).angle()
-	if reset:
-		bearing=target
-		initialized=true
-		wind=desired
-	else:
-		bearing=lerp_angle(bearing,target,turn_rate)
-		wind=lerpf(wind,desired,1.-exp(-dt*8.))
-	flutter=fposmod(flutter+dt*(4.08+wind*3.2)*WEIGHT[costume],TAU)
-	var extension:float=(87.+22.*wind)*LENGTH[costume]
-	var sweep:float=wave*(.22 if combo!=1 else -.25)
-	var axis:=Vector2.from_angle(bearing)
-	for i in range(1,SEGMENTS+1):
-		var u:=float(i)/SEGMENTS
-		var lag:=u*u*.86
-		var width:float=(sin(u*8.17-flutter)*13.+sin(u*4.8-flutter)*7.5)*u
-		var aim:=axis.rotated(sweep*sin(u*PI*.72)*1.6)
-		var desired_point:=aim*u*extension+aim.orthogonal()*width
-		desired_point.y+=u*(u*16.-8.-wind*13.)
-		if reset:tail[i]=desired_point
-		else:
-			var local_velocity:Vector2=(last-p).limit_length(10.)*lag
-			var response:=1.-exp(-dt*(42.-29.*u))
-			tail[i]=(tail[i]+local_velocity).lerp(desired_point,response)
-		# Bound segment stretch on sudden direction changes.
-		var delta:Vector2=tail[i]-tail[i-1]
-		var step:=extension/SEGMENTS
-		tail[i]=tail[i-1]+delta.limit_length(step*1.35)
-	last=p
+# The two opposing projections share a skeleton. Their ground-depth
+# terms cancel, leaving twice the height of the actual collar pin.
+func clasp(index:int)->Vector2:
+	var knot=frames[index]
+	var reverse=frames[(index+8*STRIDE)%(16*STRIDE)]
+	var height=-.5*(knot[5]+reverse[5])
+	return Vector2(knot[4]+.48*height,knot[5]+1.31*height)
 
-func scarf(a:Node2D,base:Vector2,col:Color):
-	for i in SEGMENTS+1:
-		var u:=float(i)/SEGMENTS
-		var tangent:Vector2=(tail[mini(i+1,SEGMENTS)]-tail[maxi(0,i-1)]).normalized()
-		var width:=5.5+5.9*sin(u*2.52)+1.4*sin(u*10.-flutter)
-		width*=BREADTH[costume]*(1.-(.56 if costume==1 else .86)*smoothstep(.84,1.,u))
-		var light:=.91+.135*sin(11.*u-flutter+.6)
-		var normal:=tangent.orthogonal()*width
-		var pos:Vector2=base+tail[i]
-		ribbon[i*2]=(pos+normal).round()
-		ribbon[i*2+1]=(pos-normal).round()
-		hues[i*2]=Color(col.r*light,col.g*light,col.b*light,col.a)
-		hues[i*2+1]=hues[i*2]
-	RenderingServer.canvas_item_add_triangle_array(a.get_canvas_item(),silk_indices,ribbon,hues,texcoords,PackedInt32Array(),PackedFloat32Array(),SILK[costume].get_rid())
+func stream(dt:float,p:Vector2,dir:Vector2,velocity:Vector2,swing:float,dash:float,combo:int,index:int=-1,assemble:bool=true):
+	if index<0:index=_row(dir)
+	var key=frames[index]
+	var knot=Vector2(key[4],key[5])
+	# Use the angle represented by the drawing for the pin and visor.
+	var heading=Vector2.from_angle(PI*(index/STRIDE)/8.)
+	fabric.advance(dt,p,knot,heading,velocity,swing,dash,combo,weapon,costume)
+	if assemble:fabric.shape()
 
-func draw(a:Node2D,p:Vector2,dir:Vector2,index:int,hurt:float,light:Color):
+func draw(a:Node2D,p:Vector2,_dir:Vector2,index:int,hurt:float,light:Color):
 	var key:PackedInt32Array=frames[index]
 	var collar:=p+Vector2(key[4],key[5])
 	var tint:=light.lerp(Color(1.95,.76,.93),clampf(hurt,0.,1.))
-	if dir.y>=-.45:scarf(a,collar,light)
+	fabric.show(a,collar,light,false)
 	book.draw(a,index,p,tint)
-	if dir.y<-.45:scarf(a,collar,light)
+	fabric.show(a,collar,light,true)

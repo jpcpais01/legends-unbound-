@@ -50,8 +50,13 @@ func _process(dt):
 	var remain=minf(.086,dt)
 	while remain>.00001:
 		var step=minf(remain,1./60.)
+		var live=panel==""
 		play_tick(step)
 		remain-=step
+		if live:
+			# Sample the collar with each motion update. Only assemble
+			# the mesh for the final visible pose of a rendered frame.
+			painter.stream(step,hero,face,velocity,swing,dash,stroke(),hero_key(),remain<=.00001 or panel!="")
 	overlay.refresh(dt)
 	frozen_scene=panel!=""
 	if threshold.crossing():threshold.advance(minf(.086,dt))
@@ -59,7 +64,6 @@ func _process(dt):
 		breathe(dt)
 		pond.tick(minf(.086,dt))
 		music_box.singer.tick(minf(.086,dt))
-		painter.stream(minf(dt,.086),hero,face,velocity,swing,dash,combo)
 	focus=camera
 	if not calm and shake>0: focus+=Vector2(sin(time*164.),cos(time*215.))*shake
 	position=(center-focus).round()

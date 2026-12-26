@@ -38,7 +38,7 @@ func begin():
 	a.face=Vector2.from_angle(WEST)
 	compose()
 	a.camera=a.hero+a.camera_bias()+backing
-	a.painter.initialized=false
+	a.painter.fabric.set_up=false
 
 func cancel(interrupt:=false):
 	if not interrupt:
@@ -158,7 +158,7 @@ func paint():
 func delivered(t:float,feet:Vector2,gate:Vector2):
 	if t>=.976:return
 	var u=smoothstep(.0,.926,t)
-	var sign_x=-a.painter.tail_sign
+	var sign_x=-a.painter.fabric.leeward
 	var p=feet+Vector2(sign_x*28.,-64.)
 	var at=p.bezier_interpolate(gate+Vector2(134.*sign_x,-85.),gate+Vector2(-17.*sign_x,-207.),gate-Vector2(0,193.),u)
 	var alpha=smoothstep(.0,.142,t)*(1.-smoothstep(.633,.967,t))

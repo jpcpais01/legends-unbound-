@@ -63,7 +63,8 @@ func advance(dt):
 	a.camera=framing.lerp(a.exit_point()-Vector2(0,145.),u*(.54 if a.calm else .93))
 	step=fposmod(step+dt*1.63,1.)
 	var p=a.hero-Vector2(0,age*192.)
-	a.painter.stream(dt,p,Vector2.UP,Vector2(0,-201),-1.,.0,0)
+	var pose=a.painter.pose(Vector2.UP,a.time,step,2,-1.,0,.0)
+	a.painter.stream(dt,p,Vector2.UP,Vector2(0,-201),-1.,.0,0,pose)
 
 func layer(id:int,offset:float,alpha:float):
 	if alpha<=.001:return
@@ -129,10 +130,10 @@ func walk():
 	var knot=actor.frames[pose]
 	var tint=Color(1.05,1.,1.05).lerp(Color(1.64,1.42,.96),d)
 	a.pool(foot,a.INK,59.*scale,.83)
+	var collar=foot+Vector2(knot[4],knot[5])*scale
+	actor.fabric.show(a,collar,tint,false,scale)
 	actor.book.draw(a,pose,foot,tint,scale)
-	a.draw_set_transform(foot+Vector2(knot[4],knot[5])*scale,.0,Vector2.ONE*scale)
-	actor.scarf(a,Vector2.ZERO,tint)
-	a.draw_set_transform(Vector2.ZERO)
+	actor.fabric.show(a,collar,tint,true,scale)
 	a.dispatch.delivered(age,foot,post)
 	for j in 3:
 		if not a.rescued[j]:continue

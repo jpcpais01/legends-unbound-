@@ -133,6 +133,7 @@ func courier():
 	var source:=Rect2(Vector2(frame[10],frame[11]),size)
 	var target:=Rect2(game.hero.round()+Vector2(frame[14],frame[15]),size*3.)
 	draw_texture_rect_region(game.painter.shadow[key/game.painter.STRIDE],target,source,Color(1.,1.,1.,.55))
+	game.painter.fabric.cast_on(self,game.hero.round()+game.painter.clasp(key))
 
 func _draw():
 	if game==null:return

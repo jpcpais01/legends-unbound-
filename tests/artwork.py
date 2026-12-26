@@ -68,7 +68,10 @@ def validate(style):
     occupancy=np.zeros((600,660),dtype=np.bool_)
     study=np.zeros((600,660),dtype=np.bool_)
     hand=[]
+    opposite=[]
     for i,((paint,shadow,close),data) in enumerate(folio.read(ART,style)):
+        opposite.append([])
+        key=0
         assert paint.width==close.width==folio.WIDTH and shadow.width==768
         size+=sum(p.width*p.height for p in (paint,shadow,close))
         k=0
@@ -85,6 +88,11 @@ def validate(style):
                         _,tip,grip,knot,*more=hero.paint(i*pi/8,state,t)
                     else:
                         _,tip,grip,knot,*more=hero.paint(i*pi/8,state,t,shade,hand)
+                        opposite[i].append(round(knot[1]))
+                        if i>=8:
+                            height=-.5*(opposite[i-8][key]+round(knot[1]))
+                            assert abs(height-shade.knot_height)<=.500001, (style,i,state,t,height,shade.knot_height)
+                        key+=1
                     expected=[round(a*density) for xy in (tip,grip,knot) for a in xy]
                     assert data[k:k+6]==expected,(style,state,t)
                     k+=6
