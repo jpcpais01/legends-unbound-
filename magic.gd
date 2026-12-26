@@ -13,6 +13,7 @@ var etchings={}
 var plates=[]
 var sky_layer:=Node2D.new()
 var paint_layer:=Node2D.new()
+var mirror_layer:=Node2D.new()
 var shadow_layer=preload("res://shadows.gd").new()
 var floor_ink:=ShaderMaterial.new()
 var chord_lengths:=PackedFloat32Array()
@@ -23,7 +24,8 @@ var path_indices=PackedInt32Array()
 
 func prepare_fx():
 	paper=self
-	sky_layer.z_index=-3
+	sky_layer.z_index=-4
+	mirror_layer.z_index=-3
 	shadow_layer.z_index=-2
 	shadow_layer.game=self
 	paint_layer.z_index=-1
@@ -34,6 +36,12 @@ func prepare_fx():
 	paint_layer.material=floor_ink
 	shadow_layer.material=floor_ink.duplicate()
 	shadow_layer.material.set_shader_parameter("silhouette",true)
+	var silver=ShaderMaterial.new()
+	silver.shader=preload("res://reflection.gdshader")
+	silver.set_shader_parameter("field",preload("res://art/surface.png"))
+	mirror_layer.material=silver
+	mirror_layer.draw.connect(floor_reflections)
+	add_child(mirror_layer)
 	add_child(shadow_layer)
 	add_child(sky_layer)
 	add_child(paint_layer)
@@ -307,6 +315,53 @@ func energy_view():
 	if cast==3:
 		var at=hero+painter.cast_tip(face,cast,CAST_RELEASE[cast])
 		threads(at,GOLD,u*.71,62.,94.,16,contact)
+
+func graze(p:Vector2,c:Color,r:float,gain:float):
+	if gain<.005:return
+	var size=Vector2(r,r*.617)
+	var extent=Rect2(p-size,size*2.)
+	if not extent.intersects(Rect2(-position,bounds)):return
+	mirror_layer.draw_texture_rect(SOFT,extent,false,Color(c,gain))
+
+func floor_reflections():
+	var soft=.57 if soft_light else 1.
+	for i in bounce_points.size():
+		var ink=bounce_materials[i]
+		var strength=maxf(ink.r,maxf(ink.g,ink.b))
+		if strength<.03:continue
+		var r=1./sqrt(bounce_radii[i])
+		graze(bounce_points[i],ink/strength,r,strength*(.25 if r<300 else .12))
+	# Continue the blade down onto the stone at the actual sword point.
+	# In profile the ribbon is longest. A high guard breaks it up.
+	var key=painter.frames[hero_key()]
+	var hilt=hero+Vector2(key[6],key[7])
+	var point=hero+Vector2(key[8],key[9])
+	var tint=MAUVE if cast==2 or swing>=.0 and combo==1 else GOLD if cast==3 or swing>=.0 and combo==2 else AQUA
+	var charge=(.49 if dash>.0 else .44 if swing>=.0 and swing<=.6 or cast else .25)*soft
+	var lo=point.y-hero.y-key[1]
+	var gain=1.-clampf(lo/163.,.0,.73)
+	graze(hero-Vector2(0,7),Color("68abff"),132.,.16*soft)
+	graze(hilt.lerp(point,.67),tint,86.,charge*gain)
+	graze(point,tint,41.,charge*.67*gain)
+	var d=point-hilt
+	if d.length_squared()>332.:
+		var w=d.length()
+		var base=hilt.lerp(point,.64)
+		mirror_layer.draw_set_transform(base,d.angle())
+		mirror_layer.draw_texture_rect(SOFT,Rect2(-.61*w,-13.,1.22*w,26.),false,Color(tint,charge*gain*.73))
+		mirror_layer.draw_set_transform(Vector2.ZERO)
+	# Discreet warm pulses from the instruments and lamps that face
+	# polished stone. Their larger vertical reflections are prepainted.
+	var fringe=Rect2(-position,bounds).grow(180.)
+	for s in scenery:
+		if not fringe.has_point(s.p) or s.key not in ["lamp","reactor","choir","brazier","orrery","moon","shroom","spill","kiln"]:continue
+		var z=s.s
+		var lamp=s.lamps[0]
+		var u=.41+.28*sin(s.phase+time*2.35)
+		if s.key in ["brazier","kiln"]:u+=.18*sin(time*10.+s.phase)
+		var pos=Vector2(lamp[0].x,s.p.y+34.*z)
+		graze(pos,lamp[1],lamp[2]*z,u*.21*soft)
+
 
 func project_lights():
 	paper=paint_layer

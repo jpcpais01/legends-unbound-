@@ -52,11 +52,12 @@ func _process(dt):
 	var visible_box=Rect2(focus-center,bounds).grow(298)
 	for m in enemies:
 		if m.hp>0. and visible_box.has_point(m.p):bestiary.pose(m,time)
-	for ink in [floor_ink,shadow_layer.material]:
+	for ink in [floor_ink,shadow_layer.material,mirror_layer.material]:
 		ink.set_shader_parameter("span",bounds/PAVING.get_size())
 		ink.set_shader_parameter("offset",(WORLD.ORIGIN-position)/PAVING.get_size())
 	sky_layer.queue_redraw()
 	shadow_layer.queue_redraw()
+	mirror_layer.queue_redraw()
 	paint_layer.queue_redraw()
 	glaze.queue_redraw()
 	queue_redraw()

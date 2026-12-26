@@ -985,10 +985,12 @@ def render():
     from dressing import emit, gild
     emit()
     gild(surface)
+    from polish import bind
+    glaze=bind(surface,noise)
     # Ground lights follow deck edges. A second channel carries crevices
     # and worn stone into the moving sigils without a screen copy.
     small=surface.resize((W//4,H//4), Image.Resampling.BOX)
-    field=Image.merge("RGB",(small.getchannel("A"),small.convert("L"),Image.new("L",small.size)))
+    field=Image.merge("RGB",(small.getchannel("A"),small.convert("L"),glaze))
     field.save(ART/'surface.png',compress_level=7)
     sides.paste(surface,mask=surface)
     for e in pieces:
