@@ -12,6 +12,7 @@ func _ready():
 	add_child(front)
 	overlay=UI.new()
 	overlay.a=self
+	overlay.book.likeness=painter.gallery
 	front.add_child(overlay)
 	painter.book.set_ink(self)
 	overlay.book.likeness.set_ink(overlay)

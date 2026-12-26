@@ -268,7 +268,7 @@ def ribs(img):
         d.line([p(t,21),p(t-.39,5)],high,1)
     for k,c in [(9,ink),(7,light),(5,'#256880'),(3,jade),(1,high)]:disk(232,15,k,c)
 
-def balcony(im,dawn):
+def balcony(im,dawn,stage=0):
     d=ImageDraw.Draw(im)
     r=Random(68)
     dark='#110e1e'
@@ -283,7 +283,7 @@ def balcony(im,dawn):
     # Open balustrade with paired lancets.
     for i in range(-9,9):
         x=W//2+i*29
-        y=386+round(abs(i+.5)**1.89*.57)
+        y=386-stage+round(abs(i+.5)**1.89*.57)
         long=[(x,y+41),(x,y+12),(x+14,y+3),(x+29,y+12),(x+29,y+41)]
         for j,c in [(8,dark),(6,shadow),(4,copper),(1,wheat)]:d.line(long,c,j)
         d.line((x,y-2,x+29,y-2),dark,6)
@@ -296,14 +296,14 @@ def balcony(im,dawn):
             d.polygon([(x-5,y-21),(x,y-32),(x+5,y-21),(x,y-14)],copper,outline=dark)
             d.polygon([(x-3,y-21),(x,y-27),(x+3,y-21),(x,y-17)],soft)
             halo(im,(x,y-22),'#ffb84c',13,.58)
-    d.rectangle((0,424,W,570),dark)
+    d.rectangle((0,424-stage,W,570),dark)
     for k,j in enumerate((0,2,7,9,10,14,20,22)):
-        d.line((0,428+j,W,428+j),curb[k],2)
+        d.line((0,428+j-stage,W,428+j-stage),curb[k],2)
     for x in range(-90,560,39):
-        d.line((W*.5+(x-W*.5)*.49,428,x,583),shadow)
+        d.line((W*.5+(x-W*.5)*.49,428-stage,x,583),shadow)
     for i in range(9):
-        d.line((0,457+i*i*2,W,457+i*i*2),shadow)
-    x,y=232,434
+        d.line((0,457+i*i*2-stage,W,457+i*i*2-stage),shadow)
+    x,y=232,434-stage
     def rim(rad,h,fill=None,border=None,width=1):
         d.ellipse((x-rad,y+h-round(rad*.25),x+rad,y+h+round(rad*.25)),fill,outline=border,width=width)
     for z in range(34,-1,-1):
@@ -332,7 +332,7 @@ def balcony(im,dawn):
     for sign in (-1,1):
         for j in range(4):
             px=round(W/2+sign*(183+18*j))
-            py=477+r.randint(-8,8)
+            py=477-stage+r.randint(-8,8)
             h=r.randint(52,101)
             rr=r.randint(6,10)
             d.ellipse((px-rr-3,py-2,px+rr+3,py+5),dark)
@@ -348,21 +348,53 @@ def balcony(im,dawn):
             d.point((px,py-h-13),'#ffffff')
     for i in range(160):
         px=r.uniform(12,W-12)
-        py=r.gauss(468,11)
-        if abs(px-W*.5)<141 and py<478:continue
+        py=r.gauss(468-stage,11)
+        if abs(px-W*.5)<141 and py<478-stage:continue
         color=r.choice(['#ab293b','#481627','#c15f39','#663321'])
         d.polygon([(px,py),(px+5,py-1),(px+7,py+1),(px+3,py+2)],color)
         d.point((px+3,py),wheat)
+    if stage:
+        # A copper armillary at the rim. Four tracery windows echo
+        # the sword rack in the little room beyond the landing.
+        for side in (-1,1):
+            for j in range(3):
+                sx=232+side*(111+38*j)
+                sy=499-(2-j)*2
+                d.line((sx-18,sy-7,sx-12,sy-12,sx,sy-14,sx+12,sy-12,sx+18,sy-7),edge,2)
+                for dx in (-17,17):
+                    d.line((sx+dx,sy-7,sx+dx,sy+19),copper,2)
+                    d.line((sx+dx+1,sy-7,sx+dx+1,sy+19),edge)
+                for rw,rh,c in [(14,20,copper),(11,17,shadow),(7,13,edge),(5,11,dark),(2,6,gold)]:
+                    d.polygon([(sx-rw,sy+3),(sx,sy+4-rh),(sx+rw,sy+3),(sx,sy+rh+4)],c)
+                d.line((sx-2,sy+3,sx,sy-2),soft)
+                halo(im,(sx,sy+2),'#f38e48',13,.23)
+        for t in range(14):
+            angle=.26+(pi-.52)*t/13
+            sx=x+165*cos(angle)
+            sy=y+41*sin(angle)+19
+            d.line((sx-3,sy,sx,sy+5,sx+3,sy,sx,sy-5,sx-3,sy),copper)
+            d.line((sx-2,sy,sx,sy-4,sx+2,sy),wheat)
+            d.line((sx,sy-2,sx,sy+2),'#66efd2')
+        rim(159,1,None,wheat,1)
+        rim(150,0,None,'#2c5355')
+        for side in (-1,1):
+            for t in range(9):
+                angle=.27+.134*t
+                x0=x+side*148*cos(angle)
+                y0=y+37*sin(angle)
+                d.line((x0-4,y0,x0+4,y0),'#55a2aa')
+                d.point((x0,y0),'#d0fff2')
+        halo(im,(x,y),'#3284cf',76,.11)
     # A quiet area for the live name of the court.
     mask=np.minimum(1,np.maximum(.0,(Y-418)/101.))**2.4
     im.paste('#080713',mask=Image.fromarray(np.uint8(mask*224)))
 
 
-def alcove(dawn):
+def alcove(dawn,stage=0):
     out=evening(dawn)
     horizon(out,dawn)
     ribs(out)
-    balcony(out,dawn)
+    balcony(out,dawn,stage)
     # Quantised values with restrained texture bind fine cuts and large
     # expanses of velvet without dither in the sky.
     raw=np.array(out.convert("RGB"),dtype=float)
@@ -372,6 +404,7 @@ def alcove(dawn):
 
 
 if __name__=='__main__':
-    img=Image.new("RGB",(W*2,H))
+    img=Image.new("RGB",(W*3,H))
     for k in (0,1):img.paste(alcove(k),(k*W,0))
+    img.paste(alcove(False,33),(W*2,0))
     img.save(OUT/"alcove.png")

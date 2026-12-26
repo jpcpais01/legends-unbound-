@@ -17,9 +17,6 @@ uniform vec4 ensemble_b;
 uniform sampler2D swatches : source_color, filter_nearest, repeat_disable;
 uniform int costume;
 uniform vec2 fox_page;
-uniform vec2 first_page;
-uniform vec2 second_page;
-uniform vec2 third_page;
 uniform vec2 relief_page;
 uniform vec2 spell_page;
 uniform vec4 flight_pages;
@@ -42,9 +39,9 @@ bool matches_page(vec2 texel, vec2 extent) {
 }
 
 void vertex() {
-	lookup = float(matches_page(TEXTURE_PIXEL_SIZE, first_page) ||
-				   matches_page(TEXTURE_PIXEL_SIZE, second_page) ||
-				   matches_page(TEXTURE_PIXEL_SIZE, third_page));
+	// Every hero page and portrait is 1408px wide, with only the
+	// required rows per facing. The art test reserves the width.
+	lookup = float(abs(TEXTURE_PIXEL_SIZE.x * 1408.0 - 1.) < .0015);
 	if (matches_page(TEXTURE_PIXEL_SIZE, relief_page)) { lookup = 2.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, fire_page)) { lookup = 3.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(256.0, 4096.0))) { lookup = 3.25; }

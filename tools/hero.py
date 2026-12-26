@@ -4,6 +4,8 @@ from random import Random
 from PIL import Image, ImageDraw
 from pathlib import Path
 import sys
+import edgework
+WEAPON=0
 ROOT=Path(__file__).resolve().parents[1]
 # Violet-black contour, hammered brass, amethyst silk, reflected starlight.
 colors="090713 181023 241630 392348 533264 79508d 946bb1 cca3df 34202e 633641 9e5751 d89061 f2c783 fff2b0 4d475d 8a8295 cfcad2 fffff1 322257 39267e 5832a2 8040c8 b963ee eda0fc fcdefd 1b6193 1f9ce0 43eafa 77ffff 143163 9c296c f555b0 ef6199 19182b 2c2540 493a65 78599a".split()
@@ -419,6 +421,7 @@ def stroke(n,t):
     torso coil, weight transfer and support-foot pivot change together.
     t is shared with the collision sweep and the trail at export time.
     """
+    if WEAPON:return edgework.action(WEAPON,n,t,sys.modules[__name__])
     wind=pulse(t,.0,.20,.37)
     load=pulse(t,.22,.46,.985)
     strike=pulse(t,.23,.38,.77)
@@ -649,6 +652,14 @@ def travel_grip(t,run,s,c):
     forward-=14.9*behind*run
     lateral-=12.*behind*run
     pitch=(.154-.138*lag)*(1.-run)+(-.082+.113*sin(beat-.65))*run-.245*sin(run*pi)
+    if WEAPON==1:
+        yaw-=.224*(1.-run)
+        pitch-=.164*(1.-run)
+        pitch+=.087*run
+    if WEAPON==2:
+        yaw+=.36*(1.-run)
+        pitch+=.24*(1.-run)
+        pitch-=.065*run
     twist=(.32+.17*run)*stride+.09*run
     return forward,lateral,lift,yaw,pitch,twist,2.05*sin(beat+.67)
 
@@ -664,6 +675,10 @@ def slant(yaw,up,a,guard,run,travel):
     yaw+=run*(.15*s*s-.36*s*c-toward*across*(.69-1.42*min(0,c)))
     up-=run*(.21*s*s+toward*(.11+.12*max(0,-c))+.19*(1-across)*max(s,0))
     up-=.37*run*max(0.,-2.*c*s)*smooth(s/.61)
+    if WEAPON:
+        # Keep a free lane beside the mask. Only the guard and idle
+        # hand may compensate for the camera, never a contact pose.
+        yaw,up=edgework.parade(WEAPON,yaw,up,a,guard,run,travel,DENSITY>1)
     return yaw,up
 
 
@@ -748,7 +763,8 @@ def paint(angle,state,phase,shade=None,glove=None):
     beat=phase*tau
     breath=sin(beat) if state=='idle' else 0
     stride=cos(beat+.06) if travel else 0
-    hf,hr,lift,yaw,up,twist,drive=READY
+    waiting=READY if greeting else (READY,edgework.RILL,edgework.KEEL)[WEAPON]
+    hf,hr,lift,yaw,up,twist,drive=waiting
     wind=lunge=stream=dip=0.
     sway=-.5+1.12*breath
     cut=swing or transfer
@@ -771,6 +787,10 @@ def paint(angle,state,phase,shade=None,glove=None):
                 arm_time=.27
                 guard=0.
             hf,hr,lift,yaw,up,twist,drive=ease_keys(track,arm_time)
+            if WEAPON:
+                amount=1.-smooth(phase/.102)+smooth((phase-.837)/.163)
+                arm=(hf,hr,lift,yaw,up,twist)
+                hf,hr,lift,yaw,up,twist=[k+amount*(target-p) for k,target,p in zip(arm,waiting,READY)]
             wind=pulse(phase,.0,.20,.37)
             lunge=pulse(phase,.22,.46,.985)
             stream=.18*wind+.95*pulse(phase,.20,.53,1.)
@@ -849,7 +869,7 @@ def paint(angle,state,phase,shade=None,glove=None):
         sway+=1.84*twist+2.35*wind-2.85*lunge
     elif travel:
         own=travel_grip(phase,run,s,c)
-        rest=(*READY[:6],-.5)
+        rest=(*waiting[:6],-.5)
         hf,hr,lift,yaw,up,twist,sway=[q+(p-q)*travel for p,q in zip(own,rest)]
     else:
         hf+=1.46*cos(beat-.15)
@@ -1068,7 +1088,7 @@ def paint(angle,state,phase,shade=None,glove=None):
         if j==1:
             grip=(drive+hf,hr,lift)
             grip=reach(upper,grip)
-            length=79.
+            length=edgework.LENGTHS[WEAPON]
             # Keep the actual tip out of the deck. The Sunburst plunge
             # sinks the blade progressively to its rune, then draws it out.
             if state=="nova" and up<-.1:
@@ -1125,7 +1145,9 @@ def paint(angle,state,phase,shade=None,glove=None):
         pauldron(p,j,s,twist)
         if j==1:
             roll=.29+1.03*sin(a+yaw)*.49+.54*twist+.82*wind-.4*lunge
-            steel(h,tip,roll,swing and .245<=phase<.61)
+            light=swing and .245<=phase<.61
+            if WEAPON: (edgework.reed if WEAPON==1 else edgework.keel)(sys.modules[__name__],h,tip,roll,light)
+            else:steel(h,tip,roll,light)
             f=frame(h,atan2(tip[1]-h[1],tip[0]-h[0]))
             poly(8,f(-5,-3),f(2,-4),f(4,1),f(1,5),f(-5,3),b=0)
             for x in [-3,-1,1]:
@@ -1192,26 +1214,11 @@ def at_time(state,n,j):
 
 
 def atlas():
-    import json
-    from sheets import Sheets
-    from penumbra import Shade
-    from catchlight import stitch
-    shade=Shade()
-    glove=[]
-    atlas=Sheets(ROOT/'art/hero.png',width=4032,pal=pal,strip=21)
-    for i in range(16):
-        for state,n in STATES:
-            for j in range(n):
-                t=at_time(state,n,j)
-                image,tip,grip,knot,h_ground,t_ground=paint(i*pi/8,state,t,shade,glove)
-                shade.crop()
-                atlas.append(stitch(im,pal),ORIGIN,list(map(round,tip+grip+knot+h_ground+t_ground)))
-    poses=atlas.store()
-    shadows=shade.store(ROOT/'art/footfall.png')
-    for pose,box in zip(poses,shadows,strict=True):
-        pose[-1:-1]=box
-    (ROOT/'art/glove.json').write_text(json.dumps(glove,separators=(',',':')))
-    (ROOT/'art/hero.json').write_text(json.dumps(poses,separators=(',',':')))
+    # Keep one source of truth for the game, portraits, contacts and shade.
+    import folio
+    from vestments import loom
+    loom(pal)
+    folio.build(ROOT/'art')
 
 
 def silk():

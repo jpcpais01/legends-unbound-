@@ -2,7 +2,11 @@ extends RefCounted
 
 # Each of the 16 facings is drawn from the right-handed skeleton. The scarf
 # follows a set of independent springs, even when the carrier changes clips.
-const ATLAS = [preload("res://art/hero.png"),preload("res://art/hero1.png"),preload("res://art/hero2.png")]
+const INDEX=preload("res://frame_index.gd")
+const BOOK=preload("res://poses.gd")
+var shadow=[]
+var gallery
+var weapon=0
 const SILK = [preload("res://art/sky_silk.png"),preload("res://art/ribbon1.png"),preload("res://art/ribbon2.png"),
 	preload("res://art/ribbon3.png"),preload("res://art/ribbon4.png")]
 const LENGTH=[1.,1.078,1.022,.933,1.06]
@@ -51,9 +55,24 @@ var bearing:=0.
 var flutter:=0.
 var initialized:=false
 
-func _init(source=null):
-	book=source if source!=null else preload("res://poses.gd").new(ATLAS,"res://art/hero.json")
+func wear(data:Dictionary):
+	assert(not data.is_empty())
+	var pages=[]
+	for layers in data.sheets:
+		var frameset=[]
+		for im in layers:frameset.append(ImageTexture.create_from_image(im))
+		pages.append(frameset)
+	shadow=pages[1]
+	book=BOOK.new(pages[0],data.parts,data.keys)
+	gallery=BOOK.new(pages[2],data.large,data.faces)
+	weapon=data.slot
 	frames=book.keys
+
+func _init(source=null):
+	if source==null:wear(INDEX.read())
+	else:
+		book=source
+		frames=book.keys
 	tail.resize(SEGMENTS+1)
 	ribbon.resize(2*(SEGMENTS+1))
 	hues.resize(2*(SEGMENTS+1))

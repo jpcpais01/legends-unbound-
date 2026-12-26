@@ -20,8 +20,8 @@ var touch:=false
 # Large atlases provide actual loading landmarks. Reading their cache
 # state never initiates a load or hands the renderer an incomplete key.
 const LANDMARKS=["relief","paving","sea","deep2","surface","spells","guides",
-	"omens","beasts","hero","hero1","hero2","pilgrims","casts","footfall",
-	"panels","chart","portrait","filigree","lit","incidence","facets","fletching"]
+	"omens","beasts","pilgrims","casts",
+	"panels","chart","filigree","lit","incidence","facets","fletching"]
 var marks:=0
 var cancelled:=false
 var turn:=.0
@@ -62,10 +62,7 @@ static func unpack():
 	# Use one worker for the preload graph. The engine's threaded scene
 	# request would re-read nested script preloads on some builds. The
 	# scene tree and the live sound players stay on the main thread.
-	var data={}
-	for key in ["hero","portrait"]:
-		var path="res://art/"+key+".json"
-		data[path]=INDEX.decode(path)
+	var data=INDEX.decode(INDEX.preferred())
 	var bank=SOUND.library()
 	var game=load(GAME)
 	return [data,bank,game]
@@ -101,7 +98,7 @@ func get_page():
 		return
 	var data=worker.wait_to_finish() if worker.is_started() else unpack()
 	var scene=data[2]
-	if not scene:
+	if not scene or data[0].is_empty():
 		fail()
 		return
 	INDEX.prepared=data[0]

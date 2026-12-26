@@ -6,19 +6,15 @@ var pages: Array
 var regions: Array = []
 var keys: Array = []
 
-func _init(atlases: Array,path: String):
+func _init(atlases:Array,rects:Array,index:Array):
 	pages=atlases
-	var data=preload("res://frame_index.gd").read(path)
-	regions=data[0]
-	keys=data[1]
+	regions=rects
+	keys=index
 
 func set_ink(node:Node2D):
-	assert(pages.size()<=3 and not pages.is_empty())
+	assert(pages.size()==16)
 	var ink:=ShaderMaterial.new()
 	ink.shader=preload("res://swatches.gdshader")
-	ink.set_shader_parameter("first_page",pages[0].get_size())
-	ink.set_shader_parameter("second_page",pages[mini(1,pages.size()-1)].get_size())
-	ink.set_shader_parameter("third_page",pages[-1].get_size())
 	var beasts:=preload("res://art/beasts.png").get_size()
 	var omens:=preload("res://art/omens.png").get_size()
 	var guides:=preload("res://art/guides.png").get_size()

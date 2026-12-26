@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ct00inhc6o0vv"
-path="res://.godot/imported/footfall.png-8edd8d60c393b8c08e04af6f1c3493ae.ctex"
+uid="uid://c3j5d7thgpkrk"
+path="res://.godot/imported/thunderhead.png-e345327384bac1baf7c00c3938b6320f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/footfall.png"
-dest_files=["res://.godot/imported/footfall.png-8edd8d60c393b8c08e04af6f1c3493ae.ctex"]
+source_file="res://art/thunderhead.png"
+dest_files=["res://.godot/imported/thunderhead.png-e345327384bac1baf7c00c3938b6320f.ctex"]
 
 [params]
 

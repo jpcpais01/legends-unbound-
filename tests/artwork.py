@@ -8,6 +8,7 @@ from pathlib import Path
 from math import pi
 import json
 import sys
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image,ImageFilter
 
@@ -18,35 +19,8 @@ import hero
 import vestments
 import pigment
 import catchlight
-
-
-def verify(name,pages,poses,table):
-    entries=json.loads((ART/(name+'.json')).read_text())
-    assert len(entries)==len(poses)
-    anchor=hero.xy((0,0))
-    for ix,(spec,entry) in enumerate(zip(poses,entries,strict=True)):
-        image,tip,grip,knot,*more=hero.paint(*spec)
-        expected=[round(a*hero.DENSITY) for xy in (tip,grip,knot) for a in xy]
-        assert entry[:6]==expected,(ix,spec)
-        if name=='hero':
-            assert entry[6:10]==[round(a) for xy in more for a in xy]
-        dest=Image.new("L",image.size)
-        data=entry[-1]
-        assert len(data)>0 and len(data)%7==0
-        for start in range(0,len(data),7):
-            x,y,w,h,dx,dy,index=data[start:start+7]
-            src=pages[index]
-            assert x>=1 and y>=1 and x+w<src.width and y+h<src.height
-            dest.paste(src.crop((x,y,x+w,y+h)),(anchor[0]+dx,anchor[1]+dy))
-        assert dest.getextrema()[1]<len(table)
-        if name=="hero":
-            assert dest.tobytes()==catchlight.stitch(hero.im,hero.pal).tobytes(),(ix,spec)
-            # Decode every fold back to its unlit ink. Each pose still
-            # reproduces the drawing exactly in all five sets of clothes.
-            indices=catchlight.STITCHES[np.asarray(dest)]
-            assert indices.tobytes()==hero.im.tobytes(),(ix,spec)
-        else:assert dest.tobytes()==hero.im.tobytes(),(ix,spec)
-    print(len(entries),name,'poses matched exactly',flush=True)
+import folio
+from penumbra import Shade
 
 
 def materials():
@@ -87,17 +61,75 @@ def materials():
     return sheet
 
 
-def gallery():
-    """Every visible costume pixel must clear every pet pose, at any yaw."""
+def validate(style):
+    """Assemble exported regions over a blank slate as the game does."""
+    hero.WEAPON=style
+    size=0
     occupancy=np.zeros((600,660),dtype=np.bool_)
-    hero=Image.open(ART/'portrait.png')
-    frames=json.loads((ART/'portrait.json').read_text())
-    for item in frames:
-        strips=item[-1]
-        for j in range(0,len(strips),7):
-            x,y,w,h,dx,dy,index=strips[j:j+7]
-            assert index==0
-            occupancy[360+dy:360+dy+h,330+dx:330+dx+w]|=np.array(hero.crop((x,y,x+w,y+h)))>0
+    study=np.zeros((600,660),dtype=np.bool_)
+    hand=[]
+    for i,((paint,shadow,close),data) in enumerate(folio.read(ART,style)):
+        assert paint.width==close.width==folio.WIDTH and shadow.width==768
+        size+=sum(p.width*p.height for p in (paint,shadow,close))
+        k=0
+        shade=Shade()
+        for density,states in [(1,hero.STATES),(2,[("idle",folio.PORTRAITS)])]:
+            hero.DENSITY=density
+            anchor=hero.xy((0,0))
+            portrait=density==2
+            src=close if portrait else paint
+            for state,n in states:
+                for j in range(n):
+                    t=hero.at_time(state,n,j)
+                    if portrait:
+                        _,tip,grip,knot,*more=hero.paint(i*pi/8,state,t)
+                    else:
+                        _,tip,grip,knot,*more=hero.paint(i*pi/8,state,t,shade,hand)
+                    expected=[round(a*density) for xy in (tip,grip,knot) for a in xy]
+                    assert data[k:k+6]==expected,(style,state,t)
+                    k+=6
+                    if not portrait:
+                        assert data[k:k+4]==[round(a) for xy in more for a in xy]
+                        k+=4
+                        shade.crop()
+                        piece,coords=shade.pieces[-1]
+                        x,y,w,h=data[k:k+4]
+                        assert coords[2:]==data[k+2:k+12]
+                        assert shadow.crop((x,y,x+w,y+h)).tobytes()==piece.tobytes()
+                        k+=12
+                    dest=Image.new("L",hero.im.size)
+                    count=data[k]
+                    assert count>0
+                    k+=1
+                    for part in range(count):
+                        x,y,w,h,dx,dy=data[k:k+6]
+                        assert x>=1 and y>=1 and x+w<src.width and y+h<src.height
+                        portion=src.crop((x,y,x+w,y+h))
+                        dest.paste(portion,(anchor[0]+dx,anchor[1]+dy))
+                        if portrait or state in ('idle',0,1,2,"link0","link1"):
+                            target=occupancy if portrait else study
+                            target[360+dy:360+dy+h,330+dx:330+dx+w]|=np.asarray(portion)>0
+                        k+=6
+                    if portrait:
+                        assert dest.tobytes()==hero.im.tobytes()
+                    else:
+                        assert dest.tobytes()==catchlight.stitch(hero.im,hero.pal).tobytes()
+                        indices=catchlight.STITCHES[np.asarray(dest)]
+                        assert indices.tobytes()==hero.im.tobytes()
+        assert k==len(data)
+    assert hand==json.loads((ART/"glove.json").read_text())
+    gallery(occupancy,study)
+    print(folio.NAMES[style],folio.MOVES*folio.FACINGS,'drawings and shadows,',
+          folio.FACINGS*folio.PORTRAITS,'portraits, %.2f MiB'%(size/1048576),flush=True)
+
+
+def gallery(occupancy,study):
+    """Every visible costume pixel must clear every pet pose, at any yaw."""
+    y,x=np.nonzero(occupancy)
+    assert (abs(x-330)<=215).all() and (y-360<=36).all() and (y-360>=-280).all()
+    y,x=np.nonzero(study)
+    assert (abs(x-330)*1.30<203).all()
+    assert ((y-360)*1.30+116<238).all() and ((y-360)*1.30+116>-151).all()
     animal=np.zeros((120,220),dtype=np.bool_)
     hides=Image.open(ART/'lumen.png')
     pages=json.loads((ART/'lumen.json').read_text())
@@ -108,14 +140,12 @@ def gallery():
     dx,dy=-139,25
     assert not np.any(animal & margin[360+dy-80:360+dy+40,330+dx-110:330+dx+110])
     assert len(pages['evening'])==44
-    print(len(frames)*len(pages['evening']),'gallery pairs clear of one another',flush=True)
+    print(folio.FACINGS*folio.PORTRAITS*len(pages['evening']),'gallery pairs clear of one another',flush=True)
 
 
 def run():
-    gallery()
-    names=['hero','hero1','hero2','portrait']
-    pages=[Image.open(ART/(n+'.png')) for n in names]
-    assert all(im.mode=='L' for im in pages)
+    with ProcessPoolExecutor(max_workers=3) as pool:
+        list(pool.map(validate,range(len(folio.NAMES))))
     lut=Image.open(ART/'swatches.png')
     table=[lut.getpixel((x,0)) for x in range(lut.width)]
     assert table==[hero.pal[i] for i in catchlight.STITCHES]
@@ -153,27 +183,15 @@ def run():
     assert ink.size==(14,1) and ink.getpixel((0,0))[3]==0
     assert front.getextrema()==(0,13)
     for other in ART.glob("*.png"):
-        if other.stem in names:continue
         with Image.open(other) as tex:
+            assert abs(1.-folio.WIDTH/tex.width)>.004,other
             if max(abs(1.-384/tex.width),abs(1.-384/tex.height))<.004:
-                assert other.stem in ("arcs","arcs1","arcs2","arcs3","arcs4"),other
+                assert other.stem in ("arcs","arcs1","arcs2","arcs3","arcs4","undertow","thunderhead"),other
             if max(abs(1.-256/tex.width),abs(1.-256/tex.height))<.004:
-                assert other.stem in ("bloom","lightning","sunlace"),other
-            for im in pages+flight+[relief,front,spell,hearth]:
+                assert other.stem in ("bloom","lightning","sunlace","fracture"),other
+            for im in flight+[relief,front,spell,hearth]:
                 if Path(im.filename)==other:continue
                 assert max(abs(1.-im.width/tex.width),abs(1.-im.height/tex.height))>.004,other
-    size=sum(p.width*p.height for p in pages)
-    print('Indexed %.2f MiB, expanded %.2f MiB'%(size/1048576,size/262144),flush=True)
-    records=[]
-    for i in range(16):
-        for state,n in hero.STATES:
-            for j in range(n):
-                phase=hero.at_time(state,n,j)
-                records.append((i*pi/8,state,phase))
-    verify("hero",pages[:-1],records,table)
-    hero.DENSITY=2
-    poses=[(i*pi/8,'idle',j/20.) for i in range(16) for j in range(20)]
-    verify("portrait",pages[-1:],poses,table)
 
 
 if __name__=="__main__":

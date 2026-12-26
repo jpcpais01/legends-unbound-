@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dtx7twdfpsnn7"
-path="res://.godot/imported/hero2.png-3a3573fccdc5d3a6c7eb8501581c9a41.ctex"
+uid="uid://c1kbhp8762ab6"
+path="res://.godot/imported/undertow.png-b5ef264b6b4da111909ded9a71f73984.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/hero2.png"
-dest_files=["res://.godot/imported/hero2.png-3a3573fccdc5d3a6c7eb8501581c9a41.ctex"]
+source_file="res://art/undertow.png"
+dest_files=["res://.godot/imported/undertow.png-b5ef264b6b4da111909ded9a71f73984.ctex"]
 
 [params]
 

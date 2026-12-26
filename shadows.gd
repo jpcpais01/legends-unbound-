@@ -2,7 +2,6 @@ extends Node2D
 # One monochrome mask per sampled heading and clip. Interpolation holds
 # the opacity of the overlap steady, including a wing crossing its own body.
 const CASTS=preload("res://art/casts.png")
-const COURIER=preload("res://art/footfall.png")
 const CASTER=preload("res://anatomy.gd")
 var clips:PackedInt32Array
 var spans:PackedInt32Array
@@ -61,11 +60,12 @@ func branch(form:int,facing:int,pattern:int)->int:
 func courier():
 	# One unified body and sword mask. Feet use their projected position
 	# on the paving, including the heel roll on the return cut.
-	var frame:PackedInt32Array=game.painter.frames[game.hero_key()]
+	var key:int=game.hero_key()
+	var frame:PackedInt32Array=game.painter.frames[key]
 	var size:=Vector2(frame[12],frame[13])
 	var source:=Rect2(Vector2(frame[10],frame[11]),size)
 	var target:=Rect2(game.hero.round()+Vector2(frame[14],frame[15]),size*3.)
-	draw_texture_rect_region(COURIER,target,source,Color(1.,1.,1.,.55))
+	draw_texture_rect_region(game.painter.shadow[key/game.painter.STRIDE],target,source,Color(1.,1.,1.,.55))
 
 func outline(m,weight:float):
 	if weight<.018:return

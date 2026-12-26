@@ -22,7 +22,7 @@ const COMBAT=[
 ]
 var ui
 var actor
-var likeness=preload("res://poses.gd").new([preload("res://art/portrait.png")],"res://art/portrait.json")
+var likeness
 var angle=2
 var turn_id=-99
 var turn_at=.0
@@ -34,6 +34,9 @@ func _init(canvas):
 	ui=canvas
 
 func refresh(dt):
+	if ui.a.panel=="armory":
+		ui.a.armory.refresh(dt)
+		return
 	if ui.a.panel not in ["pause","victory","death","records","wardrobe"]:return
 	if not actor:actor=preload("res://hero.gd").new(ui.a.painter.book)
 	actor.costume=ui.a.wardrobe.preview if ui.a.panel=="wardrobe" else ui.a.costume
@@ -75,7 +78,7 @@ func let_go():
 func gallery(at,won):
 	var a=ui.a
 	var rect=Rect2(at-Vector2(232,285),Vector2(464,570))
-	ui.draw_texture_rect_region(GALLERY,rect,Rect2(464*int(won),0,464,570))
+	ui.draw_texture_rect_region(GALLERY,rect,Rect2(928 if a.panel=="armory" else 464*int(won),0,464,570))
 	var light=SUN if won else ui.a.wardrobe.THREAD[ui.a.wardrobe.preview] if ui.a.panel=="wardrobe" else BLUE
 	var time=ui.clock
 	var origin=rect.position
@@ -87,9 +90,13 @@ func gallery(at,won):
 		ui.gem(p,2.4,Color(ui.PEARL,pulse))
 	for k in [-1,1]:
 		var intensity=.48+.061*sin(10.*time+4*k)+.04*sin(17.*time)
-		var p=at+Vector2(k*195,116)
+		var p=at+Vector2(k*195,83 if a.panel=="armory" else 116)
 		ui.glow(p,179.,168.,Color("ff974e"),intensity)
 		ui.glow(at+Vector2(k*190.,38.),69.,76.,Color("69ffd7"),intensity*.78)
+	if a.panel=="armory":
+		a.armory.sample(ui,at)
+		ui.nine("gilt",rect.grow(6.))
+		return
 	var foot=at+Vector2(-1,152)
 	ui.glow(foot+Vector2(-13,8),335.,59.,INK,.94)
 	ui.glow(foot,162.,39.,INK,.86)
@@ -152,10 +159,13 @@ func side():
 		ui.button(m+Vector2(88,47),170,"Wardrobe",13,"button",21)
 		ui.button(m+Vector2(-88,113),170,"How to play",1,"button",21)
 		ui.button(m+Vector2(88,113),170,"Settings",7,"button",21)
-		ui.button(m+Vector2(0,183),342,"New journey",4,"danger",21)
+		ui.button(m+Vector2(-88,183),170,"Armory",14,"button",21)
+		ui.button(m+Vector2(88,183),170,"New journey",4,"danger",21)
 		var rest="Clear the stair to save a checkpoint."
 		if a.cleared[0]:rest="Checkpoint   ·   "+ui.chart.name_of(a.checkpoint if a.roost<0 else a.roost+a.WORLD.FIRST_AERIE)
 		ui.centered(m+Vector2(0,245),rest,19,ui.PALE)
+	elif a.panel=="armory":
+		a.armory.paint(ui,m)
 	elif a.panel=="wardrobe":
 		a.wardrobe.paint(ui,m)
 	elif a.panel=="records":
@@ -358,7 +368,7 @@ func reset_dialog():
 
 func paint():
 	match ui.a.panel:
-		"pause","victory","death","records","wardrobe":side()
+		"pause","victory","death","records","wardrobe","armory":side()
 		"settings":settings()
 		"boon":choices()
 		"map":ui.chart.detail()

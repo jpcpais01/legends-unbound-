@@ -260,6 +260,7 @@ def atlas():
     fg=vines()
     at.alpha_composite(fg,(0,H))
     for j in range(5):at.alpha_composite(icon(j),(202+j*50,276))
+    for j in (1,2):at.alpha_composite(icon(7+j),(202+50*j,332))
     fresh(450,60)
     for i,name in enumerate(['J','SPACE','K','L','Q']):
         width=48 if i==1 else 21

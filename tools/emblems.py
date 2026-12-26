@@ -28,7 +28,9 @@ COLOURS=[
     ('240921','7b1342','fc6a69','fff3cb'),
     ('160a1d','ac2818','ff963d','ffe788'),
     ('0c1641','196ab6','41ffef','ccffff'),
-    ('1e0e43','7544c9','d56aff','ffea82')
+    ('1e0e43','7544c9','d56aff','ffea82'),
+    ('041c30','09736b','72f7ed','fffee9'),
+    ('170f30','4440a5','849bfd','e7fcff')
 ]
 
 
@@ -335,9 +337,82 @@ class Illuminator:
             self.ray(p,10,WHITE)
             self.ray(p,5,GOLD,1.,.24,.61)
 
+    def blade(self):
+        reed=self.idx==8
+        ang=-.807 if reed else -.923
+        x,y=(44,78) if reed else (45,79)
+        def p(t,u=0.):return x+cos(ang)*t-sin(ang)*u,y+sin(ang)*t+cos(ang)*u
+        def v(*points):return [p(*pt) for pt in points]
+        frost='#65fff1' if reed else '#77bcff'
+        deep='#103856' if reed else '#21134a'
+        glow='#2cf4ff' if reed else '#af7dff'
+        self.glow(p(24),45.,glow,.59)
+        if reed:
+            for i in [0,1,2]:
+                path=[p(j,(-1)**i*(16+5*i+5*sin(j*.069+i))) for j in range(-9,55)]
+                self.line(path,deep,3.8)
+                self.line(path,frost,1.4)
+                self.line(path[6:23],WHITE,1.)
+            for i in range(13):
+                q=p(self.r.uniform(-11.,58.),self.r.choice((-1,1))*self.r.uniform(19.,33.))
+                self.disk(q,self.r.uniform(1.,3.),None,edge=frost,width=1.)
+        else:
+            for i in range(5):
+                s=1 if i%2 else -1
+                path=[p(j,s*(12+4*i+self.r.uniform(-6.,6.))) for j in range(-5,47,5)]
+                self.line(path,deep,5.)
+                self.line(path,glow,2.)
+                self.line(path[1:-1],WHITE,1.)
+        for k,r in [(INK,10),(OLD,7),(GOLD,3)]:self.line([p(-28),p(3)],k,r)
+        for t in range(-23,2,4):self.line([p(t,-3),p(t+2,3)],INK,2.)
+        self.jewel(p(-24),4.3,deep,frost,glow)
+        if reed:
+            arr=v((1,-6),(23,-5),(69,0),(23,4),(1,5))
+            self.shape(arr,deep,INK,2.4)
+            self.shape([arr[0],arr[1],arr[2],p(30),p(10)],'#b6fffa')
+            self.shape(v((10,-4),(22,-2),(69,.0),(22,2)),'#409cc1')
+            self.line(v((7,-4),(23,-4),(69,.0)),WHITE,2.)
+            self.line(v((12,.0),(23,-1),(67,0)),frost,1.4)
+            self.line(v((25,3),(66,0)),WHITE,1.6)
+            curl=v((-19,2),(-17,11),(-11,15),(0,15),(3,11),(0,5))
+            self.line(curl,INK,7)
+            self.line(curl,GOLD,4.)
+            self.line(curl[1:4],SUN,1.7)
+            for s in (-1,1):
+                horn=v((-5,0),(-2,s*9),(12,s*17),(23,s*17),(14,s*13),(8,s*4),(8,0))
+                self.shape(horn,OLD,INK,2.2)
+                self.line(horn[:4],GOLD,3.)
+                self.line(horn[1:4],WHITE,1.)
+                self.shape(v((1,s*5),(9,s*9),(12,s*14),(6,s*10)),frost)
+                self.line(v((11,s*7),(25,s*7),(33,s*2)),SUN,1.5)
+            self.ray(p(61,-.3),12,WHITE,.6,.18,.22)
+        else:
+            form=v((0,-9),(21,-12),(33,-12),(42,-18),(50,-12),(64,-10),
+                   (67,-2),(55,12),(44,17),(31,17),(8,11),(0,9))
+            self.shape(form,deep,INK,3.)
+            self.shape(form[1:6]+[p(40,-5),p(24,-6),p(7,-2)],STEEL)
+            self.line(form[1:6],WHITE,2.)
+            self.shape(form[6:11]+[p(32,10),p(46,8)],'#445ccf')
+            self.line(form[6:11],frost,4.7)
+            self.line(form[6:11],WHITE,1.9)
+            self.line(v((9,0),(27,-3),(22,3),(39,-4),(35,1),(57,-6)),glow,4.)
+            self.line(v((13,-1),(26,-3),(22,3),(39,-4),(35,1),(57,-6)),WHITE,1.6)
+            for s in (-1,1):
+                horn=v((-5,0),(-3,s*12),(-8,s*18),(-12,s*14),(-8,s*23),(-3,s*21),
+                       (6,s*14),(14,s*5),(14,.0))
+                self.shape(horn,OLD,INK,2.)
+                self.line(horn[4:8],GOLD,4.)
+                self.line(horn[4:8],SUN,1.7)
+            self.ray(p(50,13),11,WHITE,.65,.16,.41)
+        self.disk(p(3),9,OLD,edge=INK,width=2.)
+        self.loop(p(3),7,GOLD,2.5)
+        self.jewel(p(3),4.5,deep,frost,glow)
+        self.ray(p(1,-2),5.5,WHITE,.85,.21,.23)
+
+
     def make(self):
         [self.starcut,self.step,self.shards,self.sunburst,self.bottle,
-         self.sunsteel,self.moonwell,self.meteor][self.idx]()
+         self.sunsteel,self.moonwell,self.meteor,self.blade,self.blade][self.idx]()
         # Set the enamel beneath a single smooth convex surface. The
         # brightest flecks sit just under the rim, with dark lead between.
         result=self.art.resize((SIZE,)*2,Image.Resampling.LANCZOS)

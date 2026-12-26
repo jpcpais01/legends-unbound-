@@ -1,28 +1,102 @@
 extends RefCounted
 
-# Pure data, so the two large frame tables can be unpacked in a worker.
-# Consume a warmed table just once. Direct scene loads and previews still
-# work without the opening scene.
+# A facing contains the source drawing, its projection onto the ground,
+# the double-size painted portrait and their common joint index. A change
+# of sword never loads the other two sets of textures into video memory.
+const FOLIO="res://art/courier.folio"
+const STYLES=3
+const HEADINGS=16
+const CELL_COUNT=477
+const PORTRAITS=20
+const WIDTH=1408
+const VERSION=2
+const TRACK="user://spire.dat"
 static var prepared:Dictionary={}
 
-static func decode(path:String) -> Array:
-	var sheet:Array=JSON.parse_string(FileAccess.get_file_as_string(path))
-	var regions=[]
-	var keys=[]
-	for entry in sheet:
-		var strips: Array=entry.pop_back()
-		var group=[]
-		for i in range(0,strips.size(),7):
-			var size=Vector2(strips[i+2],strips[i+3])
-			var dst=Rect2(Vector2(strips[i+4],strips[i+5]),size)
-			var src=Rect2(Vector2(strips[i],strips[i+1]),size)
-			group.append([int(strips[i+6]),dst,src])
-		regions.append(group)
-		keys.append(PackedInt32Array(entry))
-	return [regions,keys]
+static func owns(slot:int,records:Dictionary)->bool:
+	return slot==0 or (slot==1 and records.get("bellwater",false)==true) or (slot==2 and records.get("wreck",false)==true)
 
-static func read(path:String) -> Array:
-	if not prepared.has(path):return decode(path)
-	var result=prepared[path]
-	prepared.erase(path)
+static func preferred()->int:
+	var cfg:=ConfigFile.new()
+	if cfg.load(TRACK)!=OK:return 0
+	var choice=cfg.get_value("play","sword",0)
+	var feats=cfg.get_value("play","records",{})
+	if choice is int and feats is Dictionary and owns(choice,feats):return choice
+	return 0
+
+static func group(data:PackedInt32Array,start:int,count:int,fields:int,id:int,keys:Array,regions:Array)->int:
+	var k=start
+	for j in count:
+		keys.append(data.slice(k,k+fields))
+		k+=fields
+		var m:=data[k]
+		k+=1
+		var strips=[]
+		for strip in m:
+			var size=Vector2(data[k+2],data[k+3])
+			var dst=Rect2(Vector2(data[k+4],data[k+5]),size)
+			var src=Rect2(Vector2(data[k],data[k+1]),size)
+			strips.append([id,dst,src])
+			k+=6
+		regions.append(strips)
+	return k
+
+static func unpack(page:PackedByteArray,id:int,book:Dictionary)->bool:
+	if page.size()<28:return false
+	var header:=page.slice(0,28).to_int32_array()
+	if header[0]!=WIDTH or header[2]!=768 or header[4]!=WIDTH:return false
+	var start:=28+4*header[6]
+	if start<28 or start>page.size():return false
+	var data:=page.slice(28,start).to_int32_array()
+	var next:=group(data,0,CELL_COUNT,22,id,book.keys,book.parts)
+	next=group(data,next,PORTRAITS,6,id,book.faces,book.large)
+	if next!=data.size():return false
+	for i in 3:
+		var w:=header[i*2]
+		var h:=header[i*2+1]
+		if h<=0 or h>4096:return false
+		var stop=start+w*h
+		if stop>page.size():return false
+		var image:=Image.create_from_data(w,h,false,Image.FORMAT_L8,page.slice(start,stop))
+		if image==null or image.is_empty():return false
+		book.sheets[i].append(image)
+		start=stop
+	return start==page.size()
+
+static func decode(slot:int)->Dictionary:
+	if slot<0 or slot>=STYLES:return {}
+	var file:=FileAccess.open(FOLIO,FileAccess.READ)
+	if file==null:return {}
+	var spec:=file.get_buffer(20).to_int32_array()
+	if spec!=PackedInt32Array([VERSION,STYLES,HEADINGS,CELL_COUNT,PORTRAITS]):return {}
+	var result={"slot":slot,"keys":[],"parts":[],"faces":[],"large":[],"sheets":[[],[],[]]}
+	for i in HEADINGS:
+		# Each compressed facing carries a checksum and one chunk for
+		# each blade. Keep the requested ink and discard the other two
+		# before the next facing. No second atlas goes to the GPU.
+		var header:=file.get_buffer(20).to_int32_array()
+		if header.size()!=5:return {}
+		var size:=header[0]
+		var packed:=header[1]
+		if size<64 or size>25165824 or packed<1 or packed>size:return {}
+		var start:=0
+		var length:=0
+		for j in STYLES:
+			if header[j+2]<28:return {}
+			if j==slot:start=length
+			length+=header[j+2]
+		if length!=size:return {}
+		var bytes:=file.get_buffer(packed)
+		if bytes.size()!=packed:return {}
+		var pages:=bytes.decompress(size,FileAccess.COMPRESSION_ZSTD)
+		if pages.size()!=size:return {}
+		if not unpack(pages.slice(start,start+header[slot+2]),i,result):return {}
+	if file.get_position()!=file.get_length():return {}
 	return result
+
+static func read()->Dictionary:
+	if not prepared.is_empty():
+		var result=prepared
+		prepared={}
+		return result
+	return decode(preferred())

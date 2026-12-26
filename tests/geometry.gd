@@ -70,14 +70,14 @@ func run():
 		for k in [16,19]:
 			assert(abs(frame[k])<92 and abs(frame[k+1])<70)
 			assert(frame[k+2]>=0 and frame[k+2]<51)
-		var umbra=a.shadow_layer.COURIER
+		var umbra=body.shadow[i/body.STRIDE]
 		assert(frame[10]>=1 and frame[11]>=1 and frame[12]>0 and frame[13]>0)
 		assert(frame[10]+frame[12]<umbra.get_width() and frame[11]+frame[13]<umbra.get_height())
 		var span=Vector2(frame[0]-frame[2],frame[1]-frame[3]).length()
 		assert(span>=22. and span<98.)
 		assert(not body.book.regions[i].is_empty())
 		for strip in body.book.regions[i]:
-			var texture=body.ATLAS[strip[0]]
+			var texture=body.book.pages[strip[0]]
 			assert(texture.get_width()<=4096 and texture.get_height()<=4096)
 			assert(strip[2].position.x>=1 and strip[2].position.y>=1)
 			assert(strip[2].end.x<texture.get_width() and strip[2].end.y<texture.get_height())

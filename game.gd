@@ -138,6 +138,8 @@ var roost=-1
 var survivors={}
 var feats={"steps":0,"returns":0,"breaks":0,"flasks":0,"damage":0,"darts":0}
 var costume=0
+var sword=0
+var armory=preload("res://armory.gd").new(self)
 var wardrobe=preload("res://wardrobe.gd").new(self)
 var records={"wins":0,"ascent":0,"fastest":.0,"rescued":0,"full":0}
 var companions=preload("res://guides.gd").new(self)
@@ -407,6 +409,7 @@ func prepare():
 	for area in WORLD.TERRACES: floors.append(area.grow(-26))
 	navigator.prepare()
 	var complete=journal.load_file()
+	sword=painter.weapon
 	mix.setup()
 	restart()
 	if complete:set_panel("victory")
@@ -994,6 +997,7 @@ func update_hero(dt):
 		linking=false
 		swing=-1.
 	if cast_progress>=1.:cast=0
+	if not armory.ready.is_empty():armory.activate()
 	if swing<0 and dash<=0 and not cast:
 		var desired_dir=face
 		if walk.length()>.08:
@@ -1300,6 +1304,8 @@ func reset_input():
 func set_panel(name):
 	if panel!=name:mix.menu(name)
 	reset_input()
+	if panel=="armory" and name!="armory":armory.leave()
+	if name=="armory":armory.begin()
 	if name=="map":map_parent="pause" if panel=="pause" else ""
 	var fitting=(panel=="wardrobe" or name=="wardrobe")
 	panel=name
@@ -1313,7 +1319,7 @@ func toggle():
 	match panel:
 		"":set_panel("pause")
 		"pause":set_panel("")
-		"settings","records","help","reset","wardrobe":set_panel("pause")
+		"settings","records","help","reset","wardrobe","armory":set_panel("pause")
 		"map":set_panel(map_parent)
 
 func choose(index):
@@ -1331,6 +1337,7 @@ func choose(index):
 				8: soft_light=not soft_light
 				9: hints=not hints
 				13: set_panel("wardrobe")
+				14: set_panel("armory")
 				11:
 					muted=false
 					calm=false
@@ -1347,6 +1354,7 @@ func choose(index):
 			if index==0:set_panel("pause")
 			else:fresh(false)
 		"wardrobe":wardrobe.choose(index)
+		"armory":armory.choose(index)
 		"help","records":set_panel("pause")
 		"map":
 			if index>=40 and index<40+WORLD.SITE_COUNT:
@@ -1388,6 +1396,9 @@ func fresh(harder):
 	potions=3
 	restart()
 	save()
+
+func _exit_tree():
+	armory.finish()
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:

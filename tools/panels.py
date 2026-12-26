@@ -306,7 +306,7 @@ def make():
     button('danger',WINE,'48132a','240f25')
     for i,t in enumerate((GILT,AMBER,MOON,FIRES,WINE)):
         shell('rim'+str(i),t,i==0)
-    for i in range(8):
+    for i in range(10):
         emblem=painted(i)
         size=emblem.size[0]
         mask=Image.new("L",(size,size))

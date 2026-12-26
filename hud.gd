@@ -65,7 +65,9 @@ func orb(a:Node2D,i:int,t:float,fraction:float):
 func action(a:Node2D,i:int,cooldown:float,potions:int,touch:bool):
 	var x:float=ACTIONS[i]
 	var empty:=i==4 and potions<=0
-	paint(a,x-25,64,202+50*i,276,50,50,Color(.37,.32,.4) if empty else Color.WHITE)
+	if not i and a.a.painter.weapon>0:
+		paint(a,x-25,64,202+50*a.a.painter.weapon,332,50,50)
+	else:paint(a,x-25,64,202+50*i,276,50,50,Color(.37,.32,.4) if empty else Color.WHITE)
 	var amount:=roundf(50.*clampf(cooldown,0.,1.))
 	if amount>0.:
 		a.draw_rect(Rect2(x-25,64,50,amount),Color("080515cb"))
