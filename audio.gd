@@ -44,15 +44,16 @@ func player(bus):
 	a.add_child(p)
 	return p
 
-func load_bank(keys,format):
-	for key in keys:
-		var path="res://sound/"+key+format
-		var stream=load(path)
-		if stream:sounds[key]=stream
+static func library()->Dictionary:
+	var bank={}
+	for data in [[STREAMS+PLACES,".ogg"],[SHORT+ALERTS,".wav"]]:
+		for key in data[0]:
+			var stream=load("res://sound/"+key+data[1])
+			if stream:bank[key]=stream
+	return bank
 
 func setup():
-	load_bank(STREAMS+PLACES,".ogg")
-	load_bank(SHORT+ALERTS,".wav")
+	if sounds.is_empty():sounds=library()
 	for key in ["theme","pulse","wind"]+PLACES:sounds[key].loop=true
 	for i in 12:
 		var p=AudioStreamPlayer2D.new()

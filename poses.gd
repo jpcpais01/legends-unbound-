@@ -8,17 +8,9 @@ var keys: Array = []
 
 func _init(atlases: Array,path: String):
 	pages=atlases
-	var sheet: Array=JSON.parse_string(FileAccess.get_file_as_string(path))
-	for entry in sheet:
-		var strips: Array=entry.pop_back()
-		var group=[]
-		for i in range(0,strips.size(),7):
-			var size=Vector2(strips[i+2],strips[i+3])
-			var dst=Rect2(Vector2(strips[i+4],strips[i+5]),size)
-			var src=Rect2(Vector2(strips[i],strips[i+1]),size)
-			group.append([int(strips[i+6]),dst,src])
-		regions.append(group)
-		keys.append(PackedInt32Array(entry))
+	var data=preload("res://frame_index.gd").read(path)
+	regions=data[0]
+	keys=data[1]
 
 func set_ink(node:Node2D):
 	assert(pages.size()<=3 and not pages.is_empty())

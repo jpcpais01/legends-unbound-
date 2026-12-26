@@ -1,0 +1,189 @@
+extends Node
+
+# The cover and the game have separate canvases and clocks. Nothing in
+# this bootstrap preloads the game scene, a creature atlas or a hero sheet.
+const INDEX=preload("res://frame_index.gd")
+const SOUND=preload("res://audio.gd")
+const GAME="res://Starfall.tscn"
+const OPEN=.83
+const RETRY=.35
+var cover
+var page
+var glass
+var picture
+var world
+var worker:=Thread.new()
+var requested:=false
+var accepted:=false
+var pad:=-1
+var touch:=false
+# Large atlases provide actual loading landmarks. Reading their cache
+# state never initiates a load or hands the renderer an incomplete key.
+const LANDMARKS=["relief","paving","sea","deep2","surface","spells","guides",
+	"omens","beasts","hero","hero1","hero2","pilgrims","casts","footfall",
+	"panels","chart","portrait","filigree","lit"]
+var marks:=0
+var cancelled:=false
+var turn:=.0
+var retry_delay:=.0
+var warmed:=false
+
+func _ready():
+	cover=CanvasLayer.new()
+	cover.layer=30
+	add_child(cover)
+	page=SubViewport.new()
+	page.disable_3d=true
+	page.handle_input_locally=false
+	page.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	page.canvas_item_default_texture_filter=Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	cover.add_child(page)
+	picture=load("res://frontispiece.gd").new()
+	page.add_child(picture)
+	glass=TextureRect.new()
+	glass.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	glass.texture=page.get_texture()
+	glass.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	glass.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	glass.material=ShaderMaterial.new()
+	glass.material.shader=load("res://turning.gdshader")
+	cover.add_child(glass)
+	get_viewport().size_changed.connect(resized)
+	resized()
+
+func resized():
+	var size=get_viewport().get_visible_rect().size.max(Vector2.ONE)
+	page.size=Vector2i(size.round())
+	glass.size=size
+	picture.arrange(Vector2(page.size))
+	glass.material.set_shader_parameter("shape",size/size.y)
+
+static func unpack():
+	# Use one worker for the preload graph. The engine's threaded scene
+	# request would re-read nested script preloads on some builds. The
+	# scene tree and the live sound players stay on the main thread.
+	var data={}
+	for key in ["hero","portrait"]:
+		var path="res://art/"+key+".json"
+		data[path]=INDEX.decode(path)
+	var bank=SOUND.library()
+	var game=load(GAME)
+	return [data,bank,game]
+
+func open_book():
+	requested=true
+	worker.start(unpack)
+
+func fail():
+	if worker.is_started():worker.wait_to_finish()
+	picture.failed=true
+	retry_delay=RETRY
+	accepted=false
+	requested=false
+
+func get_page():
+	if not requested:
+		if picture.failed:
+			if not accepted or retry_delay>.0:return
+			picture.failed=false
+		open_book()
+		return
+	if worker.is_alive():
+		if ResourceLoader.has_cached("res://sound/theme.ogg"):
+			picture.target=maxf(.08,picture.target)
+		while marks<LANDMARKS.size() and ResourceLoader.has_cached("res://art/"+LANDMARKS[marks]+".png"):
+			marks+=1
+			picture.target=.12+.83*float(marks)/LANDMARKS.size()
+		return
+	if cancelled:
+		if worker.is_started():worker.wait_to_finish()
+		get_tree().quit()
+		return
+	var data=worker.wait_to_finish() if worker.is_started() else unpack()
+	var scene=data[2]
+	if not scene:
+		fail()
+		return
+	INDEX.prepared=data[0]
+	world=scene.instantiate()
+	world.mix.sounds=data[1]
+	world.under_title=true
+	add_child(world)
+	INDEX.prepared.clear()
+	world.set_process(false)
+	world.overlay.set_process_input(false)
+	picture.mobile=world.touch or touch
+	picture.returning=world.cleared[0] or world.ascension>0
+	picture.calm=world.calm
+	picture.dim=world.soft_light
+	picture.target=1.
+	world._process(.0)
+
+func _process(dt):
+	var step=minf(dt,.085)
+	retry_delay=maxf(.0,retry_delay-step)
+	if world==null:
+		if picture.age>.0:get_page()
+	elif not warmed:
+		# First draw primes the actual game materials behind the painting.
+		# Stop drawing covered pixels if the player stays on this page.
+		warmed=true
+		world.visible=false
+		world.overlay.visible=false
+	elif accepted:
+		if turn<=.0:
+			world.visible=true
+			world.overlay.visible=true
+			if touch:world.touch=true
+			if pad>=0:world.controller.take(pad)
+			world.sound("unfold",-7.,.87)
+			world.sound("pin",-10.,1.16)
+		turn=minf(1.,turn+step/OPEN)
+		world._process(step)
+		if turn>=1.:
+			finish()
+			return
+	else:world.mix.update(step)
+	picture.advance(step,turn,accepted)
+	if turn>.0:
+		glass.material.set_shader_parameter("origin",picture.door())
+		glass.material.set_shader_parameter("reveal",turn)
+		glass.material.set_shader_parameter("soft",picture.calm or picture.dim)
+
+func finish():
+	set_process(false)
+	set_process_input(false)
+	get_viewport().size_changed.disconnect(resized)
+	world.under_title=false
+	world.overlay.set_process_input(true)
+	world.set_process(true)
+	cover.queue_free()
+	cover=null
+	picture=null
+	page=null
+	glass=null
+
+func _input(e):
+	if accepted:return
+	if e is InputEventScreenTouch:
+		if not e.pressed or e.canceled:return
+		touch=true
+	elif e is InputEventMouseButton:
+		if not e.pressed or e.device==-1 or e.button_index!=MOUSE_BUTTON_LEFT:return
+	elif e is InputEventJoypadButton:
+		if not e.pressed or e.button_index not in [JOY_BUTTON_A,JOY_BUTTON_X,JOY_BUTTON_START]:return
+		pad=e.device
+	elif e is InputEventKey:
+		if not e.pressed or e.echo or e.keycode in [KEY_ESCAPE,KEY_BACK,KEY_SHIFT,KEY_ALT,KEY_CTRL,KEY_META,KEY_VOLUMEUP,KEY_VOLUMEDOWN]:return
+	else:return
+	accepted=true
+	get_viewport().set_input_as_handled()
+
+func _notification(id):
+	if id==NOTIFICATION_WM_GO_BACK_REQUEST and cover:
+		# Allow the render thread to finish an upload before shutdown.
+		if worker.is_alive():cancelled=true
+		else:get_tree().quit()
+
+func _exit_tree():
+	if worker.is_started():worker.wait_to_finish()

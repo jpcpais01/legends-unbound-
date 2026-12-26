@@ -131,6 +131,7 @@ var hints=true
 var soft_light=false
 var calm=false
 var ready_to_save=false
+var under_title=false
 var mix=preload("res://audio.gd").new(self)
 var click_lock=0.
 var hud
@@ -996,6 +997,7 @@ func play_tick(dt):
 			set_panel("boon")
 			return
 	companions.tick(dt)
+	if under_title:return
 	# Keep the time left in this slice. An impact must not cost an
 	# extra frame on a slower display or an extra turn of input latency.
 	if stop>0.:
@@ -1139,4 +1141,4 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		if overlay:overlay.cancel_gestures()
 		if started and panel=="" and ready_to_save: set_panel("pause")
-	if what==NOTIFICATION_WM_GO_BACK_REQUEST and ready_to_save: toggle()
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and ready_to_save and not under_title:toggle()
