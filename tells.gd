@@ -244,6 +244,7 @@ func sightlines(master):
 
 func draw_body(m):
 	var tint=a.light_at(m.p)
+	if a.dispatch.rest>.0:tint=tint.lerp(tint*Color(.55,.58,.72),a.dispatch.sleepy(m))
 	if m.arrival>.0:
 		var amount=a.GATE.solid(m)
 		tint.a*=amount

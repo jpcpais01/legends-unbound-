@@ -6,6 +6,7 @@ const GATE=preload("res://procession.gd")
 var gates=GATE.new(self)
 const PARRY=preload("res://parry.gd")
 var parry=PARRY.new(self)
+var dispatch=preload("res://dispatch.gd").new(self)
 var firebird=preload("res://firebird.gd").new(self)
 var silk=preload("res://silk.gd").new(self)
 const WORLD = preload("res://world.gd")
@@ -441,6 +442,7 @@ func retry():
 	else:restart()
 
 func restart():
+	dispatch.cancel()
 	mix.clear()
 	reset_input()
 	navigator.reset()
@@ -811,12 +813,15 @@ func attack_held():
 
 func trigger(k):
 	if panel!="" or k<0 or k>4: return
+	if k==4 and not started and (hero_hp>=maximum() or potions<=0):return
+	dispatch.cancel(true)
 	started=true
 	orders.queue(k)
 
 # When a hold ends during a transfer there is still momentum in the
 # weapon. Fold out of the next windup while returning control immediately.
 func hero_key():
+	if dispatch.kneel>.0:return painter.kindle(face,dispatch.kneel)
 	if lumen.offer>.0 and dash<=.0 and swing<.0 and not cast and hurt<=.0:return painter.kindle(face,lumen.offer)
 	if hurt>.062 and swing<0. and not cast and dash<=0. and not locomotion and settle<=0.:
 		return painter.recoil(face,(.27-hurt)/.208)
@@ -1042,6 +1047,7 @@ func update_hero(dt):
 	if controller.active:walk=controller.moving()
 	if stick_id>=0: walk=stick
 	if walk.length()>.08:
+		if dispatch.age>=.0:dispatch.cancel(true)
 		started=true
 	if not started: return
 	for k in 5: cooldown[k]=maxf(0.,cooldown[k]-dt)
@@ -1295,7 +1301,10 @@ func play_tick(dt):
 			set_panel("boon")
 			return
 	companions.tick(dt)
-	if under_title:return
+	if dispatch.age>=.0 or dispatch.rest>.0:dispatch.advance(dt)
+	if under_title:
+		if dispatch.age>=.0:camera=hero+camera_bias()+dispatch.backing
+		return
 	# Keep the time left in this slice. An impact must not cost an
 	# extra frame on a slower display or an extra turn of input latency.
 	if stop>0.:
@@ -1348,7 +1357,7 @@ func play_tick(dt):
 		extra=approach*clampf(reveal,.0,116. if touch else 103.)
 	room_side=move_toward(room_side,side_near,dt*134.)
 	headroom=move_toward(headroom,extra,dt*(219. if extra>headroom else 101.))
-	camera=camera.lerp(hero+velocity.limit_length(255.)*.057+camera_bias(),1.-exp(-dt*11.4))
+	camera=camera.lerp(hero+velocity.limit_length(255.)*.057+camera_bias()+dispatch.backing,1.-exp(-dt*11.4))
 
 func camera_bias():
 	# Favor the tall skyline and reserve space for the thumb cluster.

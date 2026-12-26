@@ -3,23 +3,24 @@ extends "res://anatomy.gd"
 const SILK=preload("res://silk.gd")
 const HUNT=preload("res://hunt.gd")
 
-func pose(m,clock:float):
+func pose(m,clock:float,asleep:=.0):
 	begin(m,clock)
+	if asleep>.0:breath=lerpf(breath,sin(t*1.52)*.69,asleep)
 	match m.kind:
-		0:nightjaw(m)
-		1:firecaster(m)
+		0:nightjaw(m,asleep)
+		1:firecaster(m,asleep)
 		2:
 			match m.room:
 				1:weaver()
 				2:warden(m)
 				3:keeper()
 				4:royal_guard(m,true)
-				_:bramble(m)
+				_:bramble(m,asleep)
 		3:spindle()
 		4:royal_guard(m,false)
 	finish(m)
 
-func nightjaw(m):
+func nightjaw(m,asleep):
 	var leg=step*TAU
 	var trot=drift*sin(leg*2.-.63)
 	var bound=drift*absf(sin(leg))
@@ -33,7 +34,11 @@ func nightjaw(m):
 	var shoulder_z=41.+2.*breath+3.4*trot-crouch+7.*flinch_back-26.*collapse
 	var hip_z=35.+breath-2.8*trot+2.6*bound-2.7*load_up-19.*settle+7.*entering-4.*land
 	hip_z+=27.*lift_off-6.*pulse(phase,.687,.779,.796,.952)*force-6.*force*load_up
-	thrust+=5.*collapse-6.*flinch_back
+	# Crouch between the front paws. The forelegs stretch while the
+	# haunches tuck in. The head lifts a beat before the rest of the spine.
+	shoulder_z-=21.*asleep
+	hip_z-=15.*asleep
+	thrust+=5.*collapse-6.*flinch_back+6.*asleep
 	var neck=p(25.+thrust,.0,shoulder_z+3.)
 	var hip=p(-26.+thrust*.47,.0,hip_z)
 	var middle=hip.lerp(neck,.55)
@@ -43,7 +48,7 @@ func nightjaw(m):
 	sprite("hound",.0,middle,incline,Vector2(1.05+.19*absf(s),1.))
 	var bob=sin(leg-.36)*drift*2.+3.7*hurt-.92*breath+5.*flinch_back+2.7*collapse
 	var side_turn=(1.-pulse(phase,.0,.27,.745,.99))*1.2*sin(t*2.3)
-	var head=p(41.+thrust+5.*strike,side_turn,shoulder_z-4.1+bob-4.*strike-8.*lift_off)
+	var head=p(41.+thrust+5.*strike,side_turn,shoulder_z-4.1+bob-4.*strike-8.*lift_off-6.*asleep*asleep)
 	var turn=0 if phase>=0. or drift>.4 else roundi(.65*sin(t*1.17))
 	var lift=(.14+.073*breath-.24*load_up+.19*strike-.22*hurt-.31*flinch_back+.23*settle)*c
 	var z_head=2. if s>=-.56 else -2.
@@ -73,7 +78,7 @@ func nightjaw(m):
 		var point=25.+side*10.+strike*14.-5.*load_up+22.*collapse+6.*land
 		var lead=pulse(phase,.38,.564,.639,.847)*force
 		var fore_z=fore.y+spring*17.+lift_off*26.
-		point+=14.*lead-9.*lift_off+4.*settle_down
+		point+=14.*lead-9.*lift_off+4.*settle_down+19.*asleep
 		var hand=p(point,head_side*(1.25+.23*collapse),fore_z)+track*fore.x
 		var elbow=start.lerp(hand,.51)+p(-6.-4.*spring,1.8*side,-1.)
 		line_part("shoulder",z,start,elbow,20.,color,1.21)
@@ -85,7 +90,7 @@ func nightjaw(m):
 		start=hip+p(1.,side*11.,.0)
 		var rear_z=rear.y+strike*4.+pulse(phase,.352,.497,.524,.761)*force*26.
 		var kick=18.*lift_off-12.*settle_down
-		hand=p(-27.-side*7.-7.*strike-8.*settle-kick,side*(14.+7.*settle),rear_z)+track*rear.x
+		hand=p(-27.-side*7.-7.*strike-8.*settle-kick+9.*asleep,side*(14.+7.*settle),rear_z)+track*rear.x
 		var bend=start.lerp(hand,.42)+p(10.,side*2.,1.5)
 		var ankle=start.lerp(hand,.76)+p(-4.,side,.0)
 		line_part("haunch",z,start,bend,18.,color)
@@ -94,16 +99,19 @@ func nightjaw(m):
 		planted(hand+p(4.),rear_z,14.)
 		sprite("paw",z+.068,hand,(-.017*rear.y+.72*lift_off)*c,Vector2.ONE,color)
 
-func firecaster(m):
+func firecaster(m,asleep):
 	var hawk=m.get("falcon",false)
 	var gait=step*TAU
 	var sway=drift*sin(gait)
 	var bob=absf(cos(gait))*drift
 	var push=8.*strike-7.*load_up-hurt*5.-15.*flinch_back+14.*collapse
 	var height_hip=35.+bob*4.-load_up*6.+1.2*breath+3.*strike-25.*collapse
+	height_hip-=16.*asleep
 	var hip=p(-3.+push*.4,0.,height_hip)
 	var pitch=(.23+.16*load_up+.24*strike-.35*hurt-.04*breath-.43*flinch_back+.87*settle)*c
 	var center=hip+p(5.+push,0.,18.+1.2*breath-.8*bob-6.*settle)
+	pitch+=asleep*.31*c
+	center+=p(5.*asleep,.0,-3.*asleep)
 	sprite("whip",-6.,hip,pitch*(1.-collapse)-(.23*cos(t*3.2+drift)+.14*settle)*c)
 	sprite("imp",.0,center,pitch)
 	for side in [-1,1]:
@@ -151,6 +159,7 @@ func firecaster(m):
 		fist+=flinch_back*(26. if arm else -16.)
 		raise+=flinch_back*(31. if arm else 19.)
 		var wrist=start+p(fist,outward*side,raise-31.)
+		if asleep>.0:wrist=wrist.lerp(p(28.+side*5.,side*6.,18.+side*3.),asleep)
 		if collapse>.0:wrist=wrist.lerp(p(35.+side*14.,side*32.,6.),collapse)
 		var elbow=start.lerp(wrist,.45)+p(reach*.7,6.*side,-7.+2.*strike)
 		line_part("bicep",z,start,elbow,22.,color,1.14)
@@ -160,13 +169,14 @@ func firecaster(m):
 			raw_muzzle=wrist+(p(8.,.0,9.) if hawk else p(6.,.0,1.))
 			glow(raw_muzzle,FIRE,42.,flare_up*.89+.12)
 	var head=center+p(16.+push*.46,.0,14.+1.5*sin(t*2.5)+3.*hurt-3.*strike-21.*settle)
+	head+=p(6.*asleep,.0,-9.*asleep)
 	var expression=pitch*.8-.14*c*load_up+.08*cos(t*3.9)*c
 	var swivel=roundi(.62*sin(t*.71)) if drift<.5 and phase<.0 else 0
 	sprite("grin",3. if s>=-.53 else -1.6,head,expression,Vector2(.94,.94),Color.WHITE,frame+swivel)
 	guard_portrait()
 	if s>=-.38:glow(head+p(11.,.0,2.),FIRE,22.,.28+.31*flare_up)
 
-func bramble(m):
+func bramble(m,asleep):
 	var sway=drift*sin(step*TAU)
 	var rise=drift*absf(sin(step*TAU))
 	var launch=strike*(1. if m.pattern!=1 else .58)
@@ -177,6 +187,14 @@ func bramble(m):
 	var center=base+p(4.+rush*.56+lean*.42,.0,31.+1.8*breath+6.*load_up-14.*launch-8.*collapse)
 	var head=center+p(18.+rush*.37,0.,26.+lean*.52+5.*load_up-6.*launch+7.*flinch_back-29.*settle)
 	var rotation=.1*c+.49*slope+c*(.067*sin(t*3.)+.39*settle)
+	# A rooted mass of branches uncurls from the crown down. Brace
+	# each hand against the paving while the upper boughs rise.
+	if asleep>.0:
+		base+=p(.0,.0,-22.*asleep)
+		center+=p(9.*asleep,.0,-32.*asleep)
+		head+=p(18.*asleep,.0,-55.*asleep*asleep)
+		slope+=c*.39*asleep
+		rotation+=c*.63*asleep*asleep
 	var front=-2. if s<-.54 else 3.
 	# Open one shoulder to the camera. The unbroken bough draws back
 	# while the short arm braces the forward foot.
@@ -210,6 +228,7 @@ func bramble(m):
 		var hand_at=Vector3(grab-brace*39.,side*(11.+4.*breath+12.*high-reach*18.),
 			-54.+brace*103.+reach*(lifting-47.)+4.*sin(t*2.+side)+4.*absf(wave))
 		var grip=shoulder+plane(hand_at)+p(-17.*flinch_back,side*10.*flinch_back,27.*flinch_back)
+		if asleep>.0:grip=grip.lerp(p(39.-13.*sweep,side*52.,23.),sqrt(asleep))
 		if collapse>.0:grip=grip.lerp(p(55.-sweep*8.,side*54.,14.),collapse)
 		var elbow=shoulder.lerp(grip,.48)+p(-17.-brace*11.+reach*19.,7.*side,-7.+reach*17.)
 		z=1. if near else -4.
@@ -217,7 +236,7 @@ func bramble(m):
 		if s>.58 and high>.35:z=3.12
 		if s>.1 and reach>.41:z=4.
 		line_part("branch",z+.06,elbow,grip,36.,color,1.16)
-		var angle=c*(brace*2.24-.4*reach+.17*breath+.43*collapse)
+		var angle=c*(brace*2.24-.4*reach+.17*breath+.43*collapse+.37*asleep)
 		sprite("talons",z+.12,grip,angle,Vector2(1.14,1.09),color)
 		if high>.1 or reach>.1:glow(grip,ORCHID,52.,high*.26+reach*.24)
 		if side>0:raw_muzzle=grip+p(17.,.0,-6.)

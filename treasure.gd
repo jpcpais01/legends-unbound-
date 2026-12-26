@@ -205,6 +205,7 @@ func captions(prepared:bool):
 		it.last=a.time
 		var gap=it.p.distance_to(a.hero)
 		var aim=smoothstep(.08,.375,it.t-it.air)
+		if a.dispatch.age>=.0:aim*=smoothstep(2.923,3.587,a.dispatch.age)
 		if it.k!=2:aim*=smoothstep(130.,201.,gap)
 		if it.k==1:
 			aim*=1.-smoothstep(225.,419.,gap)

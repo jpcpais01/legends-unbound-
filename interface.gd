@@ -89,7 +89,7 @@ func refresh(dt):
 			if a.panel=="armory":key_focus=a.armory.FIRST+a.armory.selector
 		book.refresh(dt)
 		return
-	help_time=help_time+dt if not a.started else .0
+	help_time=help_time+dt if not a.started and a.dispatch.age<.0 else .0
 	for k in 5:
 		if a.touch:clear_pad(k,dt)
 		cd[k]=clampf(a.cooldown[k]/a.DUR[k],0.,1.)
@@ -325,6 +325,7 @@ func caption(p,text,tint,size=23,alpha=1.):
 func lower():
 	var p=Vector2(a.center.x,a.bounds.y-(62 if a.touch else 168))
 	if a.touch:p.x=minf(p.x,button_center(4).x-radius(4)-264.)
+	if a.dispatch.age>=.0:return
 	if a.counter>0.:
 		caption(p,"Strike to counter",TEAL,22,clampf(a.counter*7.,.0,1.))
 	elif a.message_time>0.:
@@ -342,6 +343,20 @@ func lower():
 			var title=a.armory.NAMES[a.painter.weapon] if k==0 else LABELS[k]
 			if a.COST[k]>0:title+="   ·   %d energy"%int(a.COST[k])
 			caption(p,title,GOLD,21)
+
+func prologue():
+	var t=a.dispatch.age
+	var show=smoothstep(.329,.863,t)*(1.-smoothstep(3.07,3.54,t))
+	var p=Vector2(a.center.x,67.-9.*smoothstep(.31,1.128,t)).round()
+	glow(p,565.,133.,Color("080614"),.94*show)
+	sprite("heading",p,.0,Color(1.,1.,1.,show))
+	centered(p-Vector2(0,8),"The Broken Stair",28,Color(GOLD,show),0,TITLE)
+	for s in [-1,1]:
+		var pen=p+Vector2(145.*s,-6.)
+		gem(pen,6.,Color(GOLD,show*.84))
+		draw_line(pen,pen+Vector2(28.*s,0),Color(GOLD,show*.58),1.)
+	var alpha=smoothstep(.76,1.24,t)*(1.-smoothstep(3.14,3.59,t))
+	centered(p+Vector2(0,24),"Carry the last sunrise home.",23,Color(PEARL,alpha))
 
 func _draw():
 	if not a:return
@@ -363,7 +378,8 @@ func _draw():
 		joystick()
 		for k in 5:button_face(k)
 	else:desktop_hud()
-	boss_bar()
+	if a.dispatch.age>=.0:prologue()
+	else:boss_bar()
 	a.renown.banner(self)
 	a.music_box.concert(self)
 	chart.miniature()

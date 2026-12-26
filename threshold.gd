@@ -133,6 +133,7 @@ func walk():
 	a.draw_set_transform(foot+Vector2(knot[4],knot[5])*scale,.0,Vector2.ONE*scale)
 	actor.scarf(a,Vector2.ZERO,tint)
 	a.draw_set_transform(Vector2.ZERO)
+	a.dispatch.delivered(age,foot,post)
 	for j in 3:
 		if not a.rescued[j]:continue
 		var offset=Vector2(73.*sin(j*3.4+1.+u*1.93),-41.+j*23.-sin(a.time*5.+j)*9.)

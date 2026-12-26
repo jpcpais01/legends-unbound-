@@ -68,7 +68,7 @@ func _process(dt):
 	surface_light()
 	var visible_box=Rect2(focus-center,bounds).grow(298)
 	for m in enemies:
-		if m.room!=WRECK and m.hp>0. and visible_box.has_point(m.p):bestiary.pose(m,time)
+		if m.room!=WRECK and m.hp>0. and visible_box.has_point(m.p):bestiary.pose(m,time,dispatch.sleepy(m))
 	for f in effects:
 		if f.type=="fall" and visible_box.has_point(f.p):aftermath.pose(f)
 	if storm.m and visible_box.grow(208.).has_point(storm.m.p):
@@ -110,6 +110,7 @@ func foe_bars():
 		var dy=center_pt.y-hero.y
 		var across_hero=(1.-smoothstep(36.,76.,near))*smoothstep(-162.,-122.,dy)
 		room*=1.-across_hero*(1.-smoothstep(26.,59.,dy))
+		if dispatch.age>=.0:room*=smoothstep(2.825,3.49,dispatch.age)
 		if room<=.02:continue
 		for other in enemies:
 			if is_same(other,m) or other.room!=m.room or not can_hit(other):continue
@@ -231,6 +232,7 @@ func _draw():
 	music_box.singer.trace()
 	rites.traces(view)
 	garden_air(view,figures)
+	if dispatch.age>=.0:dispatch.paint()
 	if threshold.age<.0:companions.draw_flock()
 	else:threshold.walk()
 	for s in shots:

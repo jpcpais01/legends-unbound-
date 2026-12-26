@@ -77,6 +77,7 @@ func pass_in(dt):
 	for i in 152:
 		intro._process(dt)
 		assert(a.hero==start and not a.started and a.hero_hp==a.maximum())
+		if intro.turn>=.702:assert(a.overlay.is_processing_input() and not a.under_title)
 		if intro.cover==null:break
 	assert(not a.under_title and a.is_processing() and a.overlay.is_processing_input())
 	assert(a.visible and a.overlay.visible and not intro.is_processing_input())
@@ -88,7 +89,7 @@ func run():
 	var source=ProjectSettings.get_setting("application/run/main_scene")
 	scene=load(source)
 	assert(scene.resource_path=="res://Arrival.tscn")
-	for key in ["beasts","regrowth","tide","squall","canticle","paving","relief"]:
+	for key in ["beasts","regrowth","tide","squall","dispatch","canticle","paving","relief"]:
 		assert(not ResourceLoader.has_cached("res://art/"+key+".png"),key+" slows first paint")
 	press.position=Vector2(1151,563)
 	press.index=1
@@ -108,7 +109,7 @@ func run():
 	assert(not intro.picture.returning and intro.picture.sword==0 and intro.picture.costume==0)
 	check_dress()
 	pass_in(1./90.)
-	assert(intro.world.touch)
+	assert(intro.world.touch and intro.world.dispatch.kneel>.0)
 	intro.world.cleared[0]=true
 	intro.world.cleared[1]=true
 	intro.world.checkpoint=1
@@ -134,7 +135,7 @@ func run():
 	assert(intro.world.mix.elapsed>=3.4)
 	intro._input(controller)
 	pass_in(1./24.)
-	assert(intro.world.controller.active)
+	assert(intro.world.controller.active and intro.world.dispatch.age<.0)
 	assert(intro.world.panel=="" and intro.world.hero==intro.world.centers[1])
 	intro.queue_free()
 	await process_frame
@@ -142,7 +143,25 @@ func run():
 	start()
 	intro._input(key)
 	await wait_cover()
-	pass_in(1./144.)
+	# The skill pressed on the uncovered page must arrive before the
+	# last glint of the title has faded. The release follows into play.
+	var live=intro.world
+	while intro.turn<.75:intro._process(1./144.)
+	assert(live.overlay.is_processing_input() and not live.under_title)
+	# Input.parse_input_event expects window pixels, even on a headless
+	# 64px display. Exercise the engine's viewport conversion as well.
+	press.position=root.get_final_transform()*live.overlay.button_center(2)
+	Input.parse_input_event(press)
+	Input.flush_buffered_events()
+	intro._process(1./144.)
+	assert(live.cast==2 and live.touch_ids.get(1,-1)==2 and intro.cover!=null, str([live.touch_ids,live.cast,live.panel,live.cooldown,live.touch,press.position]))
+	while intro.cover!=null:intro._process(1./144.)
+	live.set_process(false)
+	press=press.duplicate()
+	press.pressed=false
+	Input.parse_input_event(press)
+	Input.flush_buffered_events()
+	assert(live.touch_ids.is_empty() and not live.down.has(true))
 	assert(pin.can_instantiate())
 	intro.queue_free()
 	await process_frame

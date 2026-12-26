@@ -153,9 +153,15 @@ func _process(dt):
 			world.overlay.visible=true
 			if touch:world.touch=true
 			if pad>=0:world.controller.take(pad)
+			world.dispatch.begin()
 			world.sound("unfold",-7.,.87)
 			world.sound("pin",-10.,1.16)
 		turn=minf(1.,turn+step/OPEN)
+		# The opening tap belongs to the cover. Once the controls are
+		# visible the next gesture belongs to the game, including releases.
+		if turn>=.702 and world.under_title:
+			world.under_title=false
+			world.overlay.set_process_input(true)
 		world._process(step)
 		if turn>=1.:
 			finish()

@@ -61,6 +61,7 @@ func lighting_pass():
 	lumen.lighting()
 	storm.light()
 	threshold.light()
+	dispatch.lighting()
 	if vows.active:
 		if vows.active.has("wheel"):vows.crown.light(vows.active)
 		else:vows.art.light(vows.active)
@@ -336,6 +337,7 @@ func project_lights():
 		if s.has("falcon") and view.has_point(s.p):firebird.shadow(s)
 	lumen.contact(view)
 	if threshold.age<.0:pool(hero,INK,67.,.86)
+	dispatch.shadow()
 	if swing>=0:pool(hero+face*58,swords.tint(stroke()),141.,.28*sin(swing*PI))
 	# Project the warning rims last. A shadow cast by another enemy
 	# should never punch a hole in the safe/unsafe boundary.
