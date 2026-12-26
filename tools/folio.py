@@ -32,7 +32,12 @@ BOOK="courier.folio"
 def shelve(parts,width):
     x=y=1
     high=0
-    for part,at in sorted(parts,key=lambda p:-p[0].height):
+    def rank(item):
+        # Expose repeated trim, boot and shadow rows to the compressor
+        # without touching the palette or changing a texture lookup.
+        index,(image,at)=item
+        return -image.height,at[5]//11,index//17,at[4]//12,index
+    for _,(part,at) in sorted(enumerate(parts),key=rank):
         if x+part.width+1>width:
             y+=high+2
             x=1

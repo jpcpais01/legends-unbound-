@@ -820,7 +820,10 @@ func trigger(k):
 func hero_key():
 	if dispatch.kneel>.0:return painter.kindle(face,dispatch.kneel)
 	if post.courtesy>.0 or post.offer>.0:
-		if dash<=.0 and swing<.0 and not cast and hurt<=.0:return painter.kindle(face,maxf(post.courtesy,post.offer))
+		if dash<=.0 and swing<.0 and not cast and hurt<=.0:
+			if post.courtesy==post.LOWER and post.offer<=post.LOWER:
+				return painter.resting(face,post.breath)
+			return painter.kindle(face,maxf(post.courtesy,post.offer))
 	if lumen.offer>.0 and dash<=.0 and swing<.0 and not cast and hurt<=.0:return painter.kindle(face,lumen.offer)
 	if hurt>.062 and swing<0. and not cast and dash<=0. and not locomotion and settle<=0.:
 		return painter.recoil(face,(.27-hurt)/.208)
@@ -848,7 +851,7 @@ func launch_cut():
 	# Use the matching windup when already partway through the draw.
 	# In a full sprint the first two frames are replaced by the running entry.
 	swing=.222*momentum if combo==0 else transition
-	if drive_foot>=0:swing=.076 if combo==0 else .0
+	if drive_foot>=0:swing=.076 if combo==0 and drive_foot!=painter.ROOTED else .0
 	length_sec=CUT.BEATS[id][band]
 	swords.spent=false
 	if empowered:swing=.0
@@ -889,7 +892,10 @@ func action(k):
 	energy=minf(100.,energy+refund)-COST[k]
 	cooldown[k]=DUR[k]
 	if k!=4:
-		drive_foot=posmod(roundi(2.*(gait-.071)),2) if carry>=.73 and settle<=.0 else -1
+		if post.courtesy>=.18 and chain<=.0 and counter<=.0 and settle<=.0 and swing<.0 and not cast:
+			drive_foot=painter.ROOTED
+		else:
+			drive_foot=posmod(roundi(2.*(gait-.071)),2) if carry>=.73 and settle<=.0 else -1
 		pace=.0
 		locomotion=0
 		gait=.0
@@ -1372,6 +1378,7 @@ func camera_bias():
 
 func reset_input():
 	controller.release()
+	walk=Vector2.ZERO
 	touch_ids.clear()
 	down.fill(false)
 	stick_id=-1

@@ -679,6 +679,19 @@ def slant(yaw,up,a,guard,run,travel):
         # Keep a free lane beside the mask. Only the guard and idle
         # hand may compensate for the camera, never a contact pose.
         yaw,up=edgework.parade(WEAPON,yaw,up,a,guard,run,travel,DENSITY>1)
+    if DENSITY==1 and guard>0.:
+        # Clear the far shoulder before turning to walk uphill.
+        slope=smooth((-s-.49)/.311)*smooth((-c-.23)/.25)
+        quarter=smooth((s-.85)/.1)*smooth(c/.26)
+        settle=guard*(1.-run)
+        if WEAPON==0:
+            yaw+=settle*(.4*quarter+slope*(.93+.055*travel))
+            up-=settle*(.094*quarter+.122*slope)
+        elif WEAPON==1:
+            yaw+=settle*(slope*(1.374-.133*travel)-.249*quarter)
+            up+=settle*slope*(.537-.174*travel)
+        else:
+            yaw+=settle*slope*.152*travel
     return yaw,up
 
 
@@ -710,6 +723,39 @@ def overstep(t,run,travel,stagger,spread,side,s,c):
 
 
 
+# A relaxed blade trails the hip. The heavy back of Stormkeel pulls
+# down on the wrist. The stiffer estoc can be held farther from the boot.
+REST=32
+EASED=(0,4,5,6)
+CARRY_BACK=[
+    (-11.,17.2,40.,2.83,-.34),
+    (-13.,18.5,42.,2.74,-.30),
+    (-10.,19.5,39.,2.88,-.414),
+]
+
+
+def resting_grip(s,c,breath,rock):
+    hf,hr,lift,yaw,up=CARRY_BACK[WEAPON]
+    rear=smooth((-c-.26)/.298)*smooth((s-.07)/.49)
+    low=smooth((s-.47)/.41)*(1.-rear)
+    lift+=1.29*breath+.4*rock-3.1*rear
+    # Draw back the elbow behind the descending shoulder. In this
+    # quarter-turn the near pauldron otherwise hides hilt AND tip.
+    hf+=2.6*rock-12.*rear
+    hr+=1.27*breath-11.*rear
+    yaw+=.09*rock-.62*low+.48*rear-.163*low*smooth(-c/.27)
+    up+=.053*breath-.078*rear-.036*low
+    return hf,hr,lift,yaw,up
+
+
+def salute(base,amount,s,c,breath=.0,rock=.0):
+    end=resting_grip(s,c,breath,rock)
+    hf,hr,lift,yaw,up=[q+(p-q)*amount for q,p in zip(base,end)]
+    hr+=15.*sin(amount*pi)
+    return hf,hr,lift,yaw,up
+
+
+
 def paint(angle,state,phase,shade=None,glove=None):
     global im,d
     if isinstance(state,str) and state.startswith("link"):
@@ -730,6 +776,12 @@ def paint(angle,state,phase,shade=None,glove=None):
 
     # A running entry uses the same rig as its grounded counterpart.
     # Interpolate targets first, solve the two-bone chains only once.
+    uncoil=False
+    at_ease=state=='rest'
+    rest_phase=phase*tau if at_ease else .0
+    if at_ease:
+        phase=.25
+        state='kindle'
     through=state=='through'
     if through:
         # The last five steps carry the original stride through the
@@ -743,11 +795,13 @@ def paint(angle,state,phase,shade=None,glove=None):
     arriving=isinstance(state,tuple)
     if arriving:
         action_index,support=state
+        uncoil=support==2
+        if uncoil and phase==0.:return paint(angle,'rest',0.,shade)
         state=MOVES[action_index]
         entry=phase
         runner=.071+.5*support+entry*.152
         phase=(OFFSET[action_index]+entry*STEPS[action_index])*RATE[action_index]
-        blend=1.-smooth(entry)
+        blend=0. if uncoil else 1.-smooth(entry)
     elif not through:
         blend=0.
     getting=isinstance(state,str) and state.startswith("step")
@@ -762,6 +816,8 @@ def paint(angle,state,phase,shade=None,glove=None):
     pose=swing or spell or dash or transfer
     beat=phase*tau
     breath=sin(beat) if state=='idle' else 0
+    if at_ease:breath=.92*sin(rest_phase)
+    rock=.5*(1.-cos(rest_phase))
     stride=cos(beat+.06) if travel else 0
     waiting=READY if greeting else (READY,edgework.RILL,edgework.KEEL)[WEAPON]
     hf,hr,lift,yaw,up,twist,drive=waiting
@@ -878,6 +934,30 @@ def paint(angle,state,phase,shade=None,glove=None):
         up+=.082*sin(beat-.8)
         twist+=.061*sin(beat-.47)
     yaw,up=slant(yaw,up,a,guard,run,travel)
+    if DENSITY==1 and guard>0.:
+        if WEAPON==1:
+            hf-=1.9*guard*(1.-travel)
+            lift-=.9*guard*(1.-travel)
+        # Bring the pommel out beside the hood, taking the weight
+        # closer to the hip for the two straight blades.
+        forward=smooth((-s-.49)/.311)*smooth((-c-.23)/.25)*guard*(1.-run)
+        hf-=forward*((9.,16.,3.)[WEAPON]*(1.-travel)+3.*travel)
+        hr+=forward*((7.,13.,3.)[WEAPON]*(1.-travel)+6.5*travel)
+        lift-=forward*((5.,8.,1.)[WEAPON]*(1.-travel)+3.*travel)
+    if transition:
+        # Lead with the elbow as the blade passes the far shoulder.
+        # Keep the inside wrist clear even at a held half-stick jog.
+        arc=max(0.,-sin(a+yaw))**2*smooth((-c-.20)/.25)
+        arc*=sin(run*pi)**.41
+        arc*=1.-smooth((-s-.52)/.283)
+        back=smooth((.39-s)/.49)
+        lift+=4.65*arc
+        hf+=(2.-6.*back-5.*smooth((run-.20)/.63)*(1.-back))*arc
+        hr+=(2.3*back-.7)*arc
+        # The point drops a fraction later than the hand on the last
+        # half-step, clearing the trailing shoulder on the way down.
+        late=(.273+.096*stride)*smooth((run-.694)/.163)
+        up+=(.47+(.461+late)*max(.0,s)+.162*smooth(-s/.5))*arc
     if not cut:
         free=(6.7+3.3*travel)-24*lunge+stride*(14+6*run)*travel+wind*11
         side=-16-6*(lunge+wind*.62)
@@ -897,13 +977,17 @@ def paint(angle,state,phase,shade=None,glove=None):
         lower=smooth((phase-.279)/.349)
         caress=smooth((phase-.65)/.35)
         reach_out=smooth((phase-.271)/.387)
-        yield_arm=smooth(phase/.286)
+        yield_arm=smooth(phase/.25)
         brace=0.
-        hf+=(-11.-hf)*yield_arm
-        hr+=(16.-hr)*yield_arm+15.*sin(yield_arm*pi)
-        yaw+=(2.89-yaw)*yield_arm
-        up+=(-.34-up)*yield_arm
-        lift+=(40.-lift)*yield_arm-11.*lower
+        if WEAPON and yield_arm<1.:
+            rest=edgework.RILL if WEAPON==1 else edgework.KEEL
+            hf+=rest[0]-READY[0]
+            hr+=rest[1]-READY[1]
+            lift+=rest[2]-READY[2]
+            yaw+=rest[3]-READY[3]
+            up+=rest[4]-READY[4]
+        hf,hr,lift,yaw,up=salute((hf,hr,lift,yaw,up),yield_arm,s,c,breath,rock)
+        lift-=11.*lower
         twist+=(.24-twist)*yield_arm+.27*lower+.09*caress
         nod=.23*yield_arm+.24*lower+.086*caress
         drive=2.75*lower-3.1*pulse(phase,.238,.335,.455)+1.2*caress
@@ -912,6 +996,39 @@ def paint(angle,state,phase,shade=None,glove=None):
         side=-16.+7.75*reach_out+1.4*caress
         height2=48.+4.4*sin(pi*reach_out)+.4*reach_out-1.6*caress
         beat*=.83
+        if at_ease:
+            beat+=rest_phase
+            # Exhale into the supporting hip. The off arm swings in a
+            # smaller arc than the laden wrist. Both boots stay planted.
+            sway-=1.51*breath+1.23*rock
+            drive-=2.2*rock
+            free+=3.86*breath-1.6*rock
+            side-=1.64*rock
+            height2-=2.1*breath+2.6*rock
+            twist-=.119*breath+.04*rock
+            nod+=.072*sin(2.*rest_phase)-.14*rock
+            turn+=.062*breath
+    if uncoil:
+        # A first cut, a step, a fan or a ground strike can start from
+        # low guard without visiting the high, forward pointing idle.
+        u=1.-smooth(entry)
+        hf,hr,lift,yaw,up=salute((hf,hr,lift,yaw,up),u,s,c)
+        if state=='nova':
+            lift+=10.*sin(entry*pi)
+            up+=.56*sin(entry*pi)
+        twist+=(.24-twist)*u
+        sway+=(-.5-sway)*u
+        free+=(6.7-free)*u
+        side+=(-16.-side)*u
+        height2+=(48.-height2)*u
+        nod+=(.23-nod)*u
+        drive*=1.-u
+        lunge*=1.-u
+        turn*=1.-u
+        dip*=1.-u
+        brace*=1.-u
+        stream*=1.-u
+        wind*=1.-u
     if blend:
         form=travel_grip(runner,1.,s,c)
         ty,tu=slant(form[3],form[4],a,1.,1.,1.)
@@ -941,6 +1058,7 @@ def paint(angle,state,phase,shade=None,glove=None):
     elif state=='recoil':lean-=11.*wind
     elif dash:lean+=4.5*lunge+3.*wind
     rise=43.6+1.74*travel-4.5*strain-12.4*dip+breath*.56
+    if at_ease:lean-=1.8*rock
     if greeting:
         # Rest on the trailing knee. The final eight cels are a small
         # returnable caress from just above the nose to the near ear.
@@ -1123,7 +1241,7 @@ def paint(angle,state,phase,shade=None,glove=None):
                     axis=tuple(v/max(1.,hypot(*stroke_axis)) for v in stroke_axis)
                 target=tuple(t+(k-8.6*d-t)*brace for t,k,d in zip(target,fist,axis))
             grip=reach(upper,target)
-            if greeting and glove is not None:
+            if greeting and not at_ease and glove is not None:
                 # Palm centre as drawn on screen plus the actual height.
                 glove.append(list(map(round,(*proj(*grip),grip[2]))))
         pole=(-1.,-.77,-.32) if greeting and j<0 else (-1.,.52*j,-.85)
@@ -1203,13 +1321,14 @@ STATES=([('idle',40),('walk',28),('run',28),(0,26),(1,26),(2,26),(3,26),
         +[('carry'+str(i),12) for i in range(1,7)]
         +[('step1',12),('step2',12),('link0',9),('link1',9),('recoil',9)]
         +[((action,foot),count) for foot in range(2) for action,count in enumerate(STEPS)]
-        +[('through',5),('kindle',33)])
+        +[('through',5),('kindle',33),('rest',REST)]
+        +[((action,2),STEPS[action]) for action in EASED])
 
 
 def at_time(state,n,j):
     if isinstance(state,int):
         return CONTACT*j/10 if j<=10 else CONTACT+(1-CONTACT)*(j-10)/(n-11)
-    cyclic=state in ('idle','walk','run') or str(state).startswith(('carry','step'))
+    cyclic=state in ('idle','walk','run','rest') or str(state).startswith(('carry','step'))
     return j/n if cyclic or isinstance(state,tuple) else j/(n-1)
 
 

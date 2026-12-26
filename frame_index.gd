@@ -6,7 +6,7 @@ extends RefCounted
 const FOLIO="res://art/courier.folio"
 const STYLES=3
 const HEADINGS=16
-const CELL_COUNT=477
+const CELL_COUNT=525
 const PORTRAITS=20
 const WIDTH=1408
 const VERSION=2

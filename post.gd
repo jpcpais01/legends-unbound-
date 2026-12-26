@@ -24,6 +24,8 @@ const OUT=.61
 const IN=1.43
 const SPAN=2.21
 const REST=5.94
+# Eighth frame of the greeting shares the first pose of low guard.
+const LOWER=.25
 const END=7.68
 const OFFSET=19
 const BREATH=[.487,.411,.528]
@@ -40,6 +42,8 @@ var idle:=PackedFloat32Array()
 var showing:=-1
 var age:=.0
 var courtesy:=.0
+var still:=.0
+var breath:=.0
 var route:=0
 var offer:=.0
 var forward:=.0
@@ -72,6 +76,8 @@ func reset():
 	showing=-1
 	age=.0
 	courtesy=.0
+	still=.0
+	breath=.0
 	offer=.0
 	hold=.0
 	target=-1
@@ -200,14 +206,23 @@ func advance(dt:float):
 	if before<1.8 and age>=1.8:a.sound("leaf",-6.,1.07,point(i,0))
 
 func listening(dt:float):
+	# A courier need not threaten a bystander. Out on the road wait
+	# for a longer pause, and never yield the blade in a live court.
 	var i:int=a.region
-	if not active(i) or light[i]<.13 or a.swing>=.0 or a.cast or a.dash>.0 or a.hurt>.0 or a.settle>.0:
+	if not a.cleared[i] or a.hero_hp<=.0 or a.chain>.0 or a.counter>.0 or a.unspent_blessings>0 or a.lumen.offer>.0 or a.dispatch.kneel>.0 or a.swing>=.0 or a.cast or a.dash>.0 or a.hurt>.0 or a.settle>.0:
 		courtesy=.0
+		still=.0
+		breath=.0
 		return
-	var near=a.ground_distance(a.hero,spots[i])
-	var attention=(1.-smoothstep(148.,208.,near)) if a.pace<.21 and a.walk.length_squared()<.0064 else .0
-	var rest=.287+.014*cos(2.94*a.time)+.007*sin(a.time*4.2)
-	courtesy=move_toward(courtesy,attention*rest,dt*(1.81 if attention>.5 else 3.7))
+	var near=active(i) and light[i]>.13 and a.ground_distance(a.hero,spots[i])<=188.
+	var quiet=a.started and a.walk.length_squared()<=.0064 and a.pace<.21 and not a.attack_held()
+	still=still+dt if quiet else .0
+	var lower=quiet and (near or still>.92) and not (a.lumen.safe() and not a.lumen.visited)
+	var rate=1.36 if near else .85
+	courtesy=move_toward(courtesy,LOWER if lower else .0,dt*(rate if lower else 3.75))
+	if courtesy==LOWER and offer<=LOWER:
+		breath=fposmod(breath+dt*.394,1.)
+	else:breath=.0
 
 func tick(dt:float):
 	target=-1

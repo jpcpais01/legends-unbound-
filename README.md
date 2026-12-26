@@ -47,7 +47,7 @@ After importing, run `bash tests/run.sh` on Linux. Each Godot check uses its own
 
 The original artwork and audio are included. Rebuilding them is optional. The generators in `tools/` run from the project root and use Python, Pillow, NumPy, SciPy, zstandard, DejaVu Sans Condensed Bold and FFmpeg with libvorbis.
 
-- `tools/folio.py` projects the courier rig into 22,896 combat and movement poses across three blades and sixteen directions. Every pose records the sword point and grip. Runtime attacks sweep the moving edge and the trail uses the same points.
+- `tools/folio.py` projects the courier rig into 25,200 combat, movement and resting poses across three blades and sixteen directions. Every pose records the sword point and grip. Runtime attacks sweep the moving edge and the trail uses the same points.
 - `tools/beasts.py` paints directional creature parts. The live skeleton supplies the ink, the projected shadows, the weapon grips and the spell origins.
 - `tools/fieldbook.py` binds the six stages and ten enamel portraits. The interactive field guide renders the combat rigs with a separate clock.
 - `tools/post.py` paints the three keepers. `tools/dispatch.py` folds the letters into paper swallows. `tools/letters.py` draws the stationery, signatures and three scenes from the letters.

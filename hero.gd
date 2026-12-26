@@ -35,7 +35,13 @@ const THROUGH = DRIVE + LEADS[7]*2
 const FOLLOW = 5
 const GREETING = THROUGH + FOLLOW
 const KNEEL = 33
-const STRIDE = GREETING + KNEEL
+const REST = GREETING + KNEEL
+const BREATH = 32
+# The last set of lead-ins starts from low guard with both feet planted.
+# A counter or the middle of a chain can never originate at rest.
+const ROOTED = 2
+const LOWERED = REST + BREATH
+const STRIDE = LOWERED + LEADS[1] + LEADS[7] - LEADS[4]
 const CONTACT = .38
 var book
 var frames:Array
@@ -93,6 +99,9 @@ func ground(dir: Vector2, phase: float, combo:int) -> Rect2:
 func kindle(dir:Vector2,t:float)->int:
 	return _row(dir)+GREETING+roundi(clampf(t,.0,1.)*(KNEEL-1))
 
+func resting(dir:Vector2,t:float)->int:
+	return _row(dir)+REST+posmod(roundi(t*BREATH),BREATH)
+
 func recoil(dir:Vector2,age:float)->int:
 	return _row(dir)+RECOIL+roundi(clampf(age,.0,1.)*(FLINCH-1))
 
@@ -111,6 +120,12 @@ func cast_pose(dir:Vector2,kind:int,phase:float)->int:
 
 func entry(action:int,step:int,foot:int,native:int)->int:
 	if foot<0 or step>=LEADS[action+1]-LEADS[action]:return native
+	if foot==ROOTED:
+		# From a standstill the first cut has its full six-frame
+		# preparation. A running cut already starts two frames in.
+		if action==0:return LOWERED+clampi(roundi(float(step+2)*LEADS[1]/(LEADS[1]+2)),0,LEADS[1]-1)
+		if action>=4:return LOWERED+LEADS[1]+LEADS[action]-LEADS[4]+maxi(0,step)
+		return native
 	return DRIVE+foot*LEADS[7]+LEADS[action]+maxi(0,step)
 
 func leap(dir:Vector2,remaining:float,foot:int,running:bool)->int:

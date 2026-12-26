@@ -65,6 +65,30 @@ def materials():
     return sheet
 
 
+def blade_visible(style,angle,state,t,tip,grip):
+    """Measure exposed length in the projected blade's own direction.
+
+    Use a second render without steel so that bright cloth, the gauntlet
+    and glints on the hood cannot be mistaken for an unobstructed sword.
+    """
+    painted=np.asarray(hero.im)
+    module,key=((hero,'steel'),(hero.edgework,'reed'),(hero.edgework,'keel'))[style]
+    draw=getattr(module,key)
+    try:
+        setattr(module,key,lambda *unused:None)
+        hero.paint(angle,state,t)
+        y,x=np.nonzero(painted!=np.asarray(hero.im))
+    finally:
+        setattr(module,key,draw)
+    x=x-hero.ORIGIN[0]-grip[0]
+    y=y-hero.ORIGIN[1]-grip[1]
+    axis=np.subtract(tip,grip)
+    u=axis/np.linalg.norm(axis)
+    along=x*u[0]+y*u[1]
+    # The first seven pixels include the hilt.
+    return np.unique(np.rint(along[along>7])).size
+
+
 def validate(style):
     """Assemble exported regions over a blank slate as the game does."""
     hero.WEAPON=style
@@ -73,6 +97,7 @@ def validate(style):
     study=np.zeros((600,660),dtype=np.bool_)
     hand=[]
     opposite=[]
+    visible=1000
     for i,((paint,shadow,close),data) in enumerate(folio.read(ART,style)):
         opposite.append([])
         key=0
@@ -136,11 +161,16 @@ def validate(style):
                         assert dest.tobytes()==catchlight.stitch(hero.im,hero.pal).tobytes()
                         indices=catchlight.STITCHES[np.asarray(dest)]
                         assert indices.tobytes()==hero.im.tobytes()
+                        if state in ("idle","walk","run","rest","kindle") or str(state).startswith(("step","carry")):
+                            length=blade_visible(style,i*pi/8,state,t,tip,grip)
+                            assert length>=(16 if state=="kindle" else 28),(style,i,state,j,length)
+                            if state!="kindle":visible=min(visible,length)
         assert k==len(data)
     assert hand==json.loads((ART/"glove.json").read_text())
     gallery(occupancy,study)
     print(folio.NAMES[style],folio.MOVES*folio.FACINGS,'drawings and shadows,',
-          folio.FACINGS*folio.PORTRAITS,'portraits, %.2f MiB'%(size/1048576),flush=True)
+          folio.FACINGS*folio.PORTRAITS,'portraits, %.2f MiB'%(size/1048576),
+          visible,'exposed pixels at minimum carry',flush=True)
 
 
 def gallery(occupancy,study):
