@@ -14,10 +14,11 @@ func _initialize():
 	var forms=int(args[1])
 	# Spend most of the attack samples around the impact and follow-through.
 	var marks=[.0,.13,.256,.373,.459,.505,.547,.586,.62,.654,.689,.743,.809,.895,1.]
-	var slots=[4,8,marks.size()]
+	var rests=[.236,.417]
+	var slots=[4,8,marks.size(),rests.size()]
 	var extra=[[2,1],[4,1],[6,1],[6,2]]
 	extra=extra.filter(func(k):return k[0]<forms)
-	f.store_line(JSON.stringify({"steps":slots,"marks":marks,"extras":extra}))
+	f.store_line(JSON.stringify({"steps":slots,"marks":marks,"rests":rests,"extras":extra}))
 	for series in (forms+extra.size()):
 		var variant=series>=forms
 		var id=extra[series-forms][0] if variant else series
@@ -27,13 +28,14 @@ func _initialize():
 			var a=angle*PI/8.
 			var ray=Vector2(cos(a),sin(a)*.695)
 			var dir=ray.normalized()
-			for track in range(2 if variant else 0,3):
+			for track in range(2 if variant else 0,3 if variant else 4):
 				for i in slots[track]:
 					var u=float(i)/slots[track]
 					var m={"kind":id if id<2 else (2 if big else id-4),"dir":dir,"p":Vector2.ZERO,
 						"seed":.0,"hit":.0,"boss":big,"pattern":pattern,
 						"room":id-2 if big else 0,"phase":marks[i] if track==2 else -1.,
 						"stride":u,"speed":float(track==1),"target":ray*108.}
+					if track==3:m.fallen=rests[i]
 					r.pose(m,u*TAU/2.83)
 					# The alpha runs of each referenced part and its affine map
 					# are sufficient. Keep this scratch file out of the APK.

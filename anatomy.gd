@@ -43,6 +43,13 @@ var screen_dir:Vector2
 var scale:float=1.
 var shift:=Vector2.ZERO
 var recoil:=Vector2.ZERO
+# Follow-through and yielding joints share one time axis, independent of
+# the strike we interrupted. A zero value is the unmodified living rig.
+var falling:=.0
+var flinch_back:=.0
+var collapse:=.0
+var settle:=.0
+var action:=1.
 
 func _init():
 	var book=JSON.parse_string(FileAccess.get_file_as_string("res://art/beasts.json"))
@@ -145,7 +152,7 @@ func drape(key:String,layer:float,at:Vector2,angle:float,tone:Color=Color.WHITE)
 	var region=table[key][frame]
 	var source:Rect2=region[1]
 	var origin:Vector2=region[0].position
-	var turn=Transform2D(angle,Vector2(1.09,1.),.0,at)
+	var turn=Transform2D(angle,Vector2(1.09+.18*collapse,1.-.347*collapse),.0,at)
 	if projecting:
 		var fall=Transform2D(Vector2.RIGHT,Vector2(-.48,-.31),Vector2.ZERO)
 		turn.x=fall*turn.x
@@ -159,7 +166,7 @@ func drape(key:String,layer:float,at:Vector2,angle:float,tone:Color=Color.WHITE)
 		var y=roundi((j+1)*source.size.y/n)
 		var u=(j+1.)/n
 		var wave=sin(t*(4.47+drift)-u*4.63)
-		var x=u*u*(affinity*breeze+wave*(3.74+6.6*breeze))
+		var x=u*u*((affinity*breeze+wave*(3.74+6.6*breeze))*(1.-.76*collapse)-c*23.*collapse*u)
 		var h=y-last
 		var box=Rect2(Vector2.ZERO,Vector2(source.size.x,h))
 		var uv=Rect2(source.position+Vector2(0,last),box.size)
@@ -188,7 +195,7 @@ func begin(m,clock:float):
 	# Feet stay in place as the spine takes the blow. Never move a
 	# committed weapon off the line used to test a hit.
 	recoil=Vector2.ZERO
-	if m.hit>.0 and m.phase<.0 and m.has("recoil"):
+	if m.hit>.0 and (m.phase<.0 or m.has("fallen")) and m.has("recoil"):
 		var age=clampf(1.-m.hit/.15,.0,1.)
 		recoil=m.recoil*(sin(age*PI)*(1.-age)*1.61)
 	priority=0
@@ -196,6 +203,11 @@ func begin(m,clock:float):
 	view(facing(screen_dir))
 	t=clock+m.seed
 	phase=m.phase
+	falling=m.get("fallen",.0)
+	flinch_back=pulse(falling,.0,.091,.114,.268)
+	collapse=smoothstep(.094,.381,falling)
+	settle=smoothstep(.226,.432,falling)-.142*pulse(falling,.414,.478,.48,.57)
+	action=1.-smoothstep(.0,.236,falling)
 	hurt=maxf(pow(clampf(m.hit/.15,0.,1.),1.3),smoothstep(.0,.3,m.get("broken",.0))*.74)
 	load_up=pulse(phase,.0,.36,.44,.60)
 	strike=pulse(phase,.409,.616,.654,.96)
@@ -204,6 +216,13 @@ func begin(m,clock:float):
 	drift=clampf(m.get("motion",m.speed),0.,1.)*(1.-pulse(phase,.0,.2,.79,.99))
 	step=m.get("stride",t*.97)
 	breath=sin(t*2.83)
+	if falling>.0:
+		drift*=action
+		strike*=action
+		flare_up*=action
+		load_up*=action
+		breath*=1.-collapse
+		hurt*=action
 	raw_muzzle=Vector2(0,-46)
 
 static func higher(a:Array,b:Array)->bool:
@@ -219,30 +238,27 @@ func finish(m):
 	m.head_box=head_box
 	m.muzzle=raw_muzzle*scale+shift
 
-func shadow(a:Node2D,m):
+func shadow(a:Node2D,m,gain:=1.):
 	var color=Color(.028,.021,.09)
 	for contact in m.contacts:
 		var size=Vector2(contact[1]*1.7,contact[1]*.65)
-		a.draw_texture_rect(SOFT,Rect2(m.p+contact[0]-size,size*2.),false,Color(color,.88*contact[2]))
+		a.draw_texture_rect(SOFT,Rect2(m.p+contact[0]-size,size*2.),false,Color(color,.88*contact[2]*gain))
 
 func draw(a:Node2D,m,tint:Color,fade:=.0):
 	var wash=clampf(m.hit/.15,0.,1.)
 	var at=m.p.round()
 	var color=tint+Color(.66,.38,.26,0.)*wash
-	if fade>0.:
-		color=color.lerp(Color(1.62,1.,2.08),fade)
-		at.y-=smoothstep(.0,1.,fade)*31.
 	for cell in m.paint:
 		var r=cell[2]
 		var xform:Transform2D=cell[3]
 		var hue=cell[4]*color
-		if fade>0:
-			# Dissolve from the feet up. Fragments lift off along the
-			# direction the body received the hit.
-			var delay=clampf(-xform.origin.y/m.top,.0,1.)*.22
-			hue.a*=1.-smoothstep(delay,delay+.57,fade)
-			if hue.a<.02:continue
-			xform.origin+=Vector2(sin(cell[1]*9.13)*26.,-28.-11.*cos(cell[1]))*fade*fade
+		if fade>.0:
+			# The whole piece burns away in small cuts fastened to its
+			# own pigment. Farther up the body, the fire catches later.
+			var lag=clampf(-xform.origin.y/maxf(30.,m.top),.0,1.)*.37
+			var ash=(fade-lag)/.63
+			if ash>=1.:continue
+			if ash>.0:hue.b=3.+m.cinder*2.+ash
 		# Preserve subpixel continuity for adjoining strips of cloth.
 		xform.origin+=at
 		a.draw_set_transform_matrix(xform)

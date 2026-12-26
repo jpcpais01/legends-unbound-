@@ -68,6 +68,8 @@ func _process(dt):
 	var visible_box=Rect2(focus-center,bounds).grow(298)
 	for m in enemies:
 		if m.room!=WRECK and m.hp>0. and visible_box.has_point(m.p):bestiary.pose(m,time)
+	for f in effects:
+		if f.type=="fall" and visible_box.has_point(f.p):aftermath.pose(f)
 	if storm.m and visible_box.grow(208.).has_point(storm.m.p):storm.ink.pose(storm.m)
 	for ink in [floor_ink,shadow_layer.material,mirror_layer.material]:
 		ink.set_shader_parameter("span",bounds/PAVING.get_size())
@@ -80,20 +82,6 @@ func _process(dt):
 	glaze.queue_redraw()
 	queue_redraw()
 	overlay.queue_redraw()
-
-func departing(f):
-	var u=f.t/f.len
-	var m=f.m
-	var t=1.-u
-	var c=HUES[m.room] if m.boss else MAUVE
-	var high=smoothstep(.03,1.,u)
-	var p=m.p-Vector2(0,27.*high)
-	pool(m.p,c,115.*t,.46*t)
-	if u<.66:
-		if not m.has("paint"):bestiary.pose(m,time)
-		bestiary.draw(self,m,light_at(m.p),u)
-	threads(p,c,u*.47,53.,138.,18,.78*t)
-	halo(p-Vector2(0,46),c,78.+u*17.,.46*t)
 
 func foe_bars():
 	# Feet are stable anchors. Raised spears, unfurling wings and tall
@@ -147,7 +135,8 @@ func _draw():
 		if f.type=="echo" or f.type=="wake":ground_fx(f)
 		if f.type=="nova" or f.type=="pillar":effect(f)
 		if f.type=="thorn":stack.append({"z":f.p.y-12.,"thorn":f})
-		if f.type=="fall":stack.append({"z":f.p.y,"fall":f})
+		if f.type=="regrowth" and f.t>.0 and view.grow(140.).has_point(f.p):stack.append({"z":f.p.y-8.,"bud":f})
+		if f.type=="fall" and view.grow(275.).has_point(f.p):stack.append({"z":f.p.y,"fall":f})
 	var hero_pose=hero_key()
 	if counter>0.:
 		halo(hero-Vector2(0,65),AQUA,109.,.51)
@@ -165,7 +154,7 @@ func _draw():
 		var s=stack[i]
 		if s.z<hero.y:break
 		var m=s.get("m") if not s.has("fall") else s.fall.m
-		if m==null or m.room==WRECK:continue
+		if m==null or m.room==WRECK or m.get("fallen",.0)>.74:continue
 		var span=m.p-hero
 		if absf(span.x)>(181. if m.boss else 116.):continue
 		if span.y>m.get("top",195.)+26.:continue
@@ -185,7 +174,8 @@ func _draw():
 		elif s.has("tether"):storm.tether()
 		elif s.has("rescue"):storm.body()
 		elif s.has("m") and s.m.room==WRECK:storm.body()
-		elif s.has("fall"):departing(s.fall)
+		elif s.has("bud"):aftermath.blossom(s.bud)
+		elif s.has("fall"):aftermath.draw(s.fall)
 		elif s.has("thorn"):tells.thorn(s.thorn)
 		elif s.has("m"):
 			var m=s.m
@@ -215,7 +205,7 @@ func _draw():
 	if threshold.age<.0:finish_ribbon()
 	foe_bars()
 	for f in effects:
-		if f.type not in ["text","ring","echo","wake","fall","rift","thorn","pillar","nova"]:effect(f)
+		if f.type not in ["text","ring","echo","wake","fall","regrowth","rift","thorn","pillar","nova"]:effect(f)
 	var ready=false
 	for f in effects:
 		if f.type!="text":continue

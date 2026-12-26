@@ -22,8 +22,9 @@ func nightjaw():
 	var bound=drift*absf(sin(leg))
 	var crouch=load_up*8.-4.*strike
 	var thrust=12.*strike-8.*load_up-6.*hurt
-	var shoulder_z=41.+2.*breath+3.4*trot-crouch
-	var hip_z=35.+breath-2.8*trot+2.6*bound-2.7*load_up
+	var shoulder_z=41.+2.*breath+3.4*trot-crouch+7.*flinch_back-26.*collapse
+	var hip_z=35.+breath-2.8*trot+2.6*bound-2.7*load_up-19.*settle
+	thrust+=5.*collapse-6.*flinch_back
 	var neck=p(25.+thrust,.0,shoulder_z+3.)
 	var hip=p(-26.+thrust*.47,.0,hip_z)
 	var middle=hip.lerp(neck,.55)
@@ -31,12 +32,12 @@ func nightjaw():
 	sprite("scruff",-9.,hip+p(-4,0,1.4*breath),c*(sin(t*3.1)*.19+.23*drift*cos(leg)+load_up*.34-.32*strike),Vector2.ONE,SHADE,
 		frame+roundi(sin(t*2.7+1)*.83))
 	sprite("hound",.0,middle,incline,Vector2(1.05+.19*absf(s),1.))
-	var bob=sin(leg-.36)*drift*2.+3.7*hurt-.92*breath
+	var bob=sin(leg-.36)*drift*2.+3.7*hurt-.92*breath+5.*flinch_back+2.7*collapse
 	var head=p(41.+thrust+5.*strike,1.2*sin(t*2.3),shoulder_z-4.1+bob-4.*strike)
 	var turn=0 if phase>=0. or drift>.4 else roundi(.65*sin(t*1.17))
-	var lift=(.14+.073*breath-.24*load_up+.19*strike-.22*hurt)*c
+	var lift=(.14+.073*breath-.24*load_up+.19*strike-.22*hurt-.31*flinch_back+.23*settle)*c
 	var z_head=2. if s>=-.56 else -2.
-	var bite=pulse(phase,.12,.43,.48,.635)
+	var bite=pulse(phase,.12,.43,.48,.635)*action+.71*flinch_back
 	var spread=sin(t*5.)*.50+4.*bite
 	if s>=-.59:
 		sprite("jaw",z_head-.04,head+p(6.,0.,-7.-spread),lift+c*(.01+.54*bite))
@@ -56,8 +57,8 @@ func nightjaw():
 		var z=1. if front_near else -4.
 		var head_side=side*17.
 		var start=neck+p(-4.,head_side,0.)
-		var spring=maxf(.0,sin((phase-.36)*PI/.34)) if phase>.36 and phase<.7 else .0
-		var hand=p(25.+side*10.+fore.x+strike*14.-5.*load_up,head_side*1.25,fore.y+spring*17.)
+		var spring=maxf(.0,sin((phase-.36)*PI/.34))*action if phase>.36 and phase<.7 else .0
+		var hand=p(25.+side*10.+fore.x+strike*14.-5.*load_up+22.*collapse,head_side*(1.25+.23*collapse),fore.y+spring*17.)
 		var elbow=start.lerp(hand,.51)+p(-6.-4.*spring,1.8*side,-1.)
 		line_part("shoulder",z,start,elbow,20.,color,1.21)
 		line_part("hock",z+.07,elbow,hand-p(2.,0.,-4.),20.,color)
@@ -66,7 +67,7 @@ func nightjaw():
 		color=Color.WHITE if rear_near else FAR
 		z=1. if rear_near and s<.67 else -3.
 		start=hip+p(1.,side*11.,.0)
-		hand=p(-27.-side*7.+rear.x-7.*strike,side*14.,rear.y+strike*4.)
+		hand=p(-27.-side*7.+rear.x-7.*strike-8.*settle,side*(14.+7.*settle),rear.y+strike*4.)
 		var bend=start.lerp(hand,.42)+p(10.,side*2.,1.5)
 		var ankle=start.lerp(hand,.76)+p(-4.,side,.0)
 		line_part("haunch",z,start,bend,18.,color)
@@ -79,12 +80,12 @@ func firecaster():
 	var gait=step*TAU
 	var sway=drift*sin(gait)
 	var bob=absf(cos(gait))*drift
-	var push=8.*strike-7.*load_up-hurt*5.
-	var height_hip=35.+bob*4.-load_up*6.+1.2*breath+3.*strike
+	var push=8.*strike-7.*load_up-hurt*5.-15.*flinch_back+14.*collapse
+	var height_hip=35.+bob*4.-load_up*6.+1.2*breath+3.*strike-25.*collapse
 	var hip=p(-3.+push*.4,0.,height_hip)
-	var pitch=(.23+.16*load_up+.24*strike-.35*hurt-.04*breath)*c
-	var center=hip+p(5.+push,0.,18.+1.2*breath-.8*bob)
-	sprite("whip",-6.,hip,pitch-.23*cos(t*3.2+drift)*c)
+	var pitch=(.23+.16*load_up+.24*strike-.35*hurt-.04*breath-.43*flinch_back+.87*settle)*c
+	var center=hip+p(5.+push,0.,18.+1.2*breath-.8*bob-6.*settle)
+	sprite("whip",-6.,hip,pitch*(1.-collapse)-(.23*cos(t*3.2+drift)+.14*settle)*c)
 	sprite("imp",.0,center,pitch)
 	for side in [-1,1]:
 		var u=.5 if side>0 else .0
@@ -119,7 +120,10 @@ func firecaster():
 			reach+=15.*load_up-19.*strike
 			fist+=12.*load_up-29.*strike
 			raise-=15.-13.*load_up+2.*strike
+		fist+=flinch_back*(26. if arm else -16.)
+		raise+=flinch_back*(31. if arm else 19.)
 		var wrist=start+p(fist,outward*side,raise-31.)
+		if collapse>.0:wrist=wrist.lerp(p(35.+side*14.,side*32.,6.),collapse)
 		var elbow=start.lerp(wrist,.45)+p(reach*.7,6.*side,-7.+2.*strike)
 		line_part("bicep",z,start,elbow,22.,color,1.14)
 		line_part("sleeve",z+.06,elbow,wrist,22.,color)
@@ -127,7 +131,7 @@ func firecaster():
 		if arm:
 			raw_muzzle=wrist+p(6.,.0,1.)
 			glow(raw_muzzle,FIRE,42.,flare_up*.89+.12)
-	var head=center+p(16.+push*.46,.0,14.+1.5*sin(t*2.5)+3.*hurt-3.*strike)
+	var head=center+p(16.+push*.46,.0,14.+1.5*sin(t*2.5)+3.*hurt-3.*strike-21.*settle)
 	var expression=pitch*.8-.14*c*load_up+.08*cos(t*3.9)*c
 	var swivel=roundi(.62*sin(t*.71)) if drift<.5 and phase<.0 else 0
 	sprite("grin",3. if s>=-.53 else -1.6,head,expression,Vector2(.94,.94),Color.WHITE,frame+swivel)
@@ -138,13 +142,13 @@ func bramble(m):
 	var sway=drift*sin(step*TAU)
 	var rise=drift*absf(sin(step*TAU))
 	var launch=strike*(1. if m.pattern!=1 else .58)
-	var rush=launch*18.-load_up*14.-5.*hurt
+	var rush=launch*18.-load_up*14.-5.*hurt-12.*flinch_back+13.*collapse
 	var lean=breath*1.77+4.*cos(1.84*t)
-	var base=p(1.,sway*5.,50.+rise*5.-3.*load_up)
-	var slope=c*(.102*sway-.17*load_up+.32*launch-.115*hurt)
-	var center=base+p(4.+rush*.56+lean*.42,.0,31.+1.8*breath+6.*load_up-14.*launch)
-	var head=center+p(18.+rush*.37,0.,26.+lean*.52+5.*load_up-6.*launch)
-	var rotation=.1*c+.49*slope+c*.067*sin(t*3.)
+	var base=p(1.,sway*5.,50.+rise*5.-3.*load_up-29.*collapse)
+	var slope=c*(.102*sway-.17*load_up+.32*launch-.115*hurt-.19*flinch_back+.51*collapse)
+	var center=base+p(4.+rush*.56+lean*.42,.0,31.+1.8*breath+6.*load_up-14.*launch-8.*collapse)
+	var head=center+p(18.+rush*.37,0.,26.+lean*.52+5.*load_up-6.*launch+7.*flinch_back-29.*settle)
+	var rotation=.1*c+.49*slope+c*(.067*sin(t*3.)+.39*settle)
 	var front=-2. if s<-.54 else 3.
 	# Open one shoulder to the camera. The unbroken bough draws back
 	# while the short arm braces the forward foot.
@@ -156,7 +160,7 @@ func bramble(m):
 		var color=Color.WHITE if side*c>=-.26 else FAR
 		var twig=head+p(-6.-side*8.,12.*side,13.)
 		sprite("antler_l" if side<0 else "antler_r",front-.7,twig,
-			rotation*.72+side*.046*sin(t*2.7+side*.3),Vector2(1.09,.93),color,frame+roundi(1.62*absf(c)) if s>=-.45 else frame)
+			rotation*.72+side*(.046*sin(t*2.7+side*.3)+.34*settle),Vector2(1.09,.93),color,frame+roundi(1.62*absf(c)) if s>=-.45 else frame)
 		var walk=foot(step+(.5 if side>0 else .0),43.,13.,.65)
 		var near=near_leg(side)
 		var fk=base+p(0.,15.*side,6.)
@@ -177,14 +181,15 @@ func bramble(m):
 		var brace=high*(.56+.44*maxf(sweep,.0))
 		var hand_at=Vector3(grab-brace*39.,side*(11.+4.*breath+12.*high-reach*18.),
 			-54.+brace*103.+reach*(lifting-47.)+4.*sin(t*2.+side)+4.*absf(wave))
-		var grip=shoulder+plane(hand_at)
+		var grip=shoulder+plane(hand_at)+p(-17.*flinch_back,side*10.*flinch_back,27.*flinch_back)
+		if collapse>.0:grip=grip.lerp(p(55.-sweep*8.,side*54.,14.),collapse)
 		var elbow=shoulder.lerp(grip,.48)+p(-17.-brace*11.+reach*19.,7.*side,-7.+reach*17.)
 		z=1. if near else -4.
 		line_part("bough",z,shoulder,elbow,35.,color,1.21)
 		if s>.58 and high>.35:z=3.12
 		if s>.1 and reach>.41:z=4.
 		line_part("branch",z+.06,elbow,grip,36.,color,1.16)
-		var angle=c*(brace*2.24-.4*reach+.17*breath)
+		var angle=c*(brace*2.24-.4*reach+.17*breath+.43*collapse)
 		sprite("talons",z+.12,grip,angle,Vector2(1.14,1.09),color)
 		if high>.1 or reach>.1:glow(grip,ORCHID,52.,high*.26+reach*.24)
 		if side>0:raw_muzzle=grip+p(17.,.0,-6.)
@@ -195,7 +200,7 @@ func bramble(m):
 
 func moth_wings(at:Vector2,small:bool,beat:float):
 	var base=.51 if small else .99
-	var sweep=.715+.19*beat+.26*load_up-.11*strike
+	var sweep=.715+.19*beat+.26*load_up-.11*strike+.36*settle
 	var tilt=.11+.12*sin(t*1.35)
 	for side in [-1,1]:
 		var suffix="_r" if side==1 else "_l"
@@ -209,7 +214,7 @@ func moth_wings(at:Vector2,small:bool,beat:float):
 			var key=("dart" if small else "orchid")+("_high" if upper else "_low")+suffix
 			var wingbeat=beat if upper else beat*.55+.21*sin(t*3.2)
 			var fold=sweep*(.84 if upper else 1.07)
-			var ray=p(-fold,(.9-.18*beat)*side,.11+.084*beat)
+			var ray=p(-fold,(.9-.18*beat-.63*settle)*side,.11+.084*beat-.31*settle)
 			var across=Vector2(ray.x,.35*ray.y-.12*wingbeat-.13*(1.-absf(s)))
 			across=across.limit_length(1.02)
 			var along=Vector2(.065*c,.97-.13*wingbeat)
@@ -219,7 +224,7 @@ func moth_wings(at:Vector2,small:bool,beat:float):
 			var span=absf(across.cross(along))
 			if span<.031:continue
 			var amount=(1.03 if upper else .86)*base
-			var fold_angle=(.19*wingbeat+tilt-.04)*side
+			var fold_angle=(.19*wingbeat+tilt-.04)*side+(.74*settle-.33*flinch_back)*c
 			var matrix=Transform2D(across.rotated(fold_angle)*amount,along.rotated(fold_angle)*amount,attachment)
 			var color=Color(tone,smoothstep(.03,.18,span))
 			add_piece(rear+.21*index,table[key][0],matrix,color)
@@ -227,10 +232,10 @@ func moth_wings(at:Vector2,small:bool,beat:float):
 			glow(eye,BLUE if not small else FIRE,33.*amount,.23*color.a*(1.-.44*beat))
 
 func weaver():
-	var beat=sin(t*5.26+.18*sin(t*1.62))
-	var flight=4.*cos(t*3.+1.3)+beat*2.
+	var beat=sin(t*5.26+.18*sin(t*1.62))*(1.-collapse)+flinch_back
+	var flight=4.*cos(t*3.+1.3)+beat*2.+15.*flinch_back-27.*collapse+6.*settle
 	var focus=p(3.*breath+strike*12.,sin(t*1.7)*3.,93.+flight+load_up*13.-strike*12.+hurt*3.)
-	var slope=c*(-.14*load_up+.24*strike-.17*hurt+.06*sin(t*1.83))
+	var slope=c*(-.14*load_up+.24*strike-.17*hurt+.06*sin(t*1.83)+.39*collapse)
 	moth_wings(focus,false,beat)
 	var fold=focus+p(-4.,.0,-17.)
 	sprite("skirt",-.61,fold,slope+.071*sin(t*1.46))
@@ -242,6 +247,9 @@ func weaver():
 		var shoulder=focus+p(2.,side*17.,10.)
 		var elbow=shoulder+p(-5.+strike*21.,side*(11.+6.*side_turn),-20.+load_up*18.+strike*14.)
 		var hand=shoulder+p(24.+strike*24.-load_up*8.+side*5.,side*(18.+19.*load_up-17.*strike),-22.+8.*sin(t*2.42+side)-side*6.+46.*load_up+22.*strike)
+		if collapse>.0:
+			hand=hand.lerp(focus+p(15.,side*7.,6.),collapse)
+			elbow=elbow.lerp(focus+p(2.,side*25.,-13.),collapse)
 		var z=1. if near_leg(side) else -.92
 		line_part("silkarm",z,shoulder,elbow,26.,tint)
 		line_part("spindle",z+.051,elbow,hand,26.,tint)
@@ -249,16 +257,17 @@ func weaver():
 		glow(hand,ORCHID,44.,.18+.63*flare_up)
 		if side>0:raw_muzzle=hand+p(5.,.0,-5.)
 	sprite("loom",.0,focus,slope)
-	var q=focus+p(7.-load_up*4.,1.+.8*breath,33.+breath)
+	var q=focus+p(7.-load_up*4.+9.*settle,1.+.8*breath,33.+breath-11.*settle)
 	sprite("mask",2.,q,slope+.045*sin(t*1.62))
 	guard_portrait()
 	if s>=-.45:glow(q+p(15.),ORCHID,23.,.24+.19*load_up)
 	glow(focus+p(14.,.0,4.),BLUE,33.,.19+.23*load_up)
 
 func spindle():
-	var beat=sin(t*21.)
+	var beat=sin(t*21.+falling*13.)*(1.-settle)
 	var point=p(2.*breath+9.*strike,.0,55.+sin(t*3.3)*7.+1.45*beat+load_up*20.-strike*22.)
-	var pitch=(.11+.12*breath+.23*drift+.57*strike-.38*load_up)*c
+	point+=p(17.*collapse,21.*sin(collapse*PI),7.*flinch_back-36.*collapse)
+	var pitch=(.11+.12*breath+.23*drift+.57*strike-.38*load_up+.97*settle)*c
 	moth_wings(point,true,beat)
 	sprite("drone",.0,point,pitch)
 	guard_portrait()
@@ -271,11 +280,11 @@ func warden(m):
 	var lift=drift*absf(lean)
 	var slam=load_up if m.pattern!=1 else .27*load_up
 	var beat=strike if m.pattern!=1 else .20*strike
-	var thrust=20.*beat-10.*slam-6.*hurt
-	var pelvis=p(.0,5.*lean,54.+lift*5.-3.*slam-7.*beat)
-	var center=pelvis+p(2.+thrust*.64,.0,37.+1.78*breath+slam*6.-beat*8.)
-	var tilt=c*(.05*lean-.13*slam+.26*beat-.06*hurt)
-	var head=center+p(12.+thrust*.29,0.,51.+1.2*breath-4.*beat)
+	var thrust=20.*beat-10.*slam-6.*hurt-12.*flinch_back+13.*collapse
+	var pelvis=p(.0,5.*lean,54.+lift*5.-3.*slam-7.*beat-34.*collapse)
+	var center=pelvis+p(2.+thrust*.64,.0,37.+1.78*breath+slam*6.-beat*8.-7.*collapse)
+	var tilt=c*(.05*lean-.13*slam+.26*beat-.06*hurt-.12*flinch_back+.29*collapse)
+	var head=center+p(12.+thrust*.29+17.*settle,0.,51.+1.2*breath-4.*beat-22.*settle)
 	sprite("engine",.0,center,tilt)
 	for side in [-1,1]:
 		var color=Color.WHITE if near_leg(side) else FAR
@@ -283,7 +292,7 @@ func warden(m):
 		var walk=foot(clock,42.,12.,.67)
 		var hip=pelvis+p(0.,18*side,3.)
 		var where=p(-20.*side+walk.x,side*27.,walk.y)
-		var knee=hip.lerp(where,.52)+p(14.+4.*beat,5.*side,6.)
+		var knee=hip.lerp(where,.52)+p(14.+4.*beat+8.*collapse,5.*side,6.-10.*collapse)
 		var z=-1. if near_leg(side) else -5.
 		line_part("lever",z,hip,knee,34.,color,1.28)
 		line_part("piston",z+.05,knee,where+Vector2(0,-6),34.,color,1.26)
@@ -293,7 +302,7 @@ func warden(m):
 		var chimney_tilt=tilt*.46+side*s*.12
 		sprite("funnel",-3.,boiler,chimney_tilt,Vector2.ONE,color)
 		var mouth=boiler+Vector2(0,-28.).rotated(chimney_tilt)
-		vents.append([mouth,.43+.23*flare_up,side*3.1])
+		vents.append([mouth,.43+.23*flare_up+.34*flinch_back-.38*collapse,side*3.1])
 		glow(mouth,FIRE,46.,.23+.16*flare_up)
 		var shoulder=center+p(-c*side*9.+thrust*.21,36.*side,16.-lean*side*4.)
 		var grip:Vector2
@@ -302,6 +311,7 @@ func warden(m):
 			grip=shoulder+p(24.+lean*9.+35.*beat+7.*slam,10.+6.*slam-35.*beat,-42.+79.*slam+13.*beat+breath*2.7)
 		else:
 			grip=shoulder+p(37.-13.*lean-12.*slam-13.*beat,-9.-13.*beat,-41.+13.*slam+6.*beat+breath*2.)
+		if collapse>.0:grip=grip.lerp(p(35.,side*50.,25. if side>0 else 31.),collapse)
 		var elbow=grip.lerp(shoulder,.56)+p(-17.-slam*7.,14.*side,-7.+17.*beat)
 		z=1. if near_leg(side) else -2.
 		line_part("lever",z,shoulder,elbow,34.,color,1.05)
@@ -316,6 +326,27 @@ func warden(m):
 			if phase>=.0 and m.pattern!=1 and m.has("target"):
 				var destination=m.target-m.p
 				aim=aim.lerp(destination,smoothstep(.48,.62,phase)*(1.-smoothstep(.72,.96,phase)))
+			if falling>.0:
+				# Recover the height of this exact wrist before rotating
+				# the mallet out of the interrupted swing. Its iron head
+				# describes a full arc instead of folding through the arm.
+				var wrist_z=54.+lift*5.-3.*slam-7.*beat-34.*collapse
+				wrist_z+=37.+1.78*breath+slam*6.-beat*8.-7.*collapse
+				wrist_z+=16.-lean*4.-42.+79.*slam+13.*beat+breath*2.7
+				wrist_z=lerpf(wrist_z,25.,collapse)
+				var h=98.*cos(swing_angle)
+				if phase>=.0 and m.pattern!=1 and m.has("target"):
+					h=lerpf(h,-wrist_z,smoothstep(.48,.62,phase)*(1.-smoothstep(.72,.96,phase)))
+				var ray=aim-grip
+				var along=Vector2(ray.x,(ray.y+h)/FLOOR_RATIO).rotated(-frame*PI/8.)
+				var drop=smoothstep(.0,.398,falling)
+				var length=lerpf(sqrt(along.length_squared()+h*h),91.,drop)
+				var down=asin(clampf((31.-wrist_z)/maxf(1.,length),-1.,1.))
+				var pitch=lerpf(atan2(h,along.length()),down,drop)
+				var yaw=lerp_angle(along.angle(),.09,drop)
+				var flat=length*cos(pitch)
+				aim=grip+p(flat*cos(yaw),flat*sin(yaw),length*sin(pitch))
+				m.mallet_height=wrist_z+length*sin(pitch)
 			var hot=implement("hammer",z+.25,grip,aim,90.,1.,color)
 			m.mallet=hot
 			glow(hot,FIRE,58.,.18+.36*flare_up)
@@ -334,11 +365,11 @@ func pinion(side:int,joint:Vector2,lift:float):
 	var top=side*c
 	var z=2. if top>-.34 else -6.
 	var tint=Color.WHITE if top>-.09 else SHADE
-	var rise=.76*load_up-.19*strike+lift
+	var rise=.76*load_up-.19*strike+lift+.72*flinch_back-.33*settle
 	# Spread on the upstroke. Stagger the long flight feathers so the
 	# tips lag behind the leading joint.
-	var elbow=joint+p(-18.+6.*load_up,side*(17.+14.*rise),33.+rise*13.-5.*s)
-	var cusp=elbow+p(-21.,side*(19.+27.*rise),.0+rise*16.-5.*s)
+	var elbow=joint+p(-18.+6.*load_up,side*(17.+14.*rise+24.*collapse),33.+rise*13.-5.*s-18.*collapse)
+	var cusp=elbow+p(-21.,side*(19.+27.*rise+37.*collapse),.0+rise*16.-5.*s-8.*settle)
 	var edge=joint+p(-56.,side*6.,8.)
 	var spread=sin(t*2.7+side*.41)*.05
 	for i in 9:
@@ -346,7 +377,7 @@ func pinion(side:int,joint:Vector2,lift:float):
 		var v=(1.-u)
 		var a=cusp.lerp(edge,u*.76)
 		var open=u*1.57+.14*spread
-		var b=a+p(-69.+u*31.+rise*24.,side*(19.+61.*rise)*v,44.*cos(open)-65.*u+6.+v*(6.*rise-18.*s))
+		var b=a+p(-69.+u*31.+rise*24.,side*(19.+61.*rise+62.*collapse)*v,44.*cos(open)-65.*u+6.+v*(6.*rise-18.*s)-56.*settle*v+13.*settle*u)
 		line_part("primary",z,a,b,68.,tint,1.15)
 	for i in 7:
 		var u=i/6.
@@ -366,18 +397,18 @@ func keeper():
 	var stride=drift*sin(step*TAU)
 	var rise=drift*absf(stride)
 	var beat=sin(t*2.32+.06*sin(t*4.82))
-	var spring=pulse(phase,.29,.49,.56,.67)
+	var spring=pulse(phase,.29,.49,.56,.67)*action
 	var thrust=strike*19.-load_up*13.-hurt*7.
-	var hip=p(-35.+thrust*.25,.0,59.+rise*7.+2.*breath-6.*load_up+14.*spring)
-	var front=p(34.+thrust,.0,68.+2.*breath+strike*3.-load_up*13.+15.*spring-4.*rise)
+	var hip=p(-35.+thrust*.25,.0,59.+rise*7.+2.*breath-6.*load_up+14.*spring-33.*settle)
+	var front=p(34.+thrust,.0,68.+2.*breath+strike*3.-load_up*13.+15.*spring-4.*rise+9.*flinch_back-45.*collapse)
 	var center=hip.lerp(front,.5)
-	var bow=c*(.05-.13*spring+.12*load_up+.03*beat)
+	var bow=c*(.05-.13*spring+.12*load_up+.03*beat+.16*collapse)
 	sprite("pelt",.0,center,bow,Vector2(1.05,1.))
 	# Three independently curved sections maintain the weight of the tail.
 	var root=hip+p(-11.,.0,2.)
 	var base=root+p(-29.,6.+8.*sin(t*2.45),-9.+6.*breath)
 	var mid=base+p(-19.,-6.+18.*sin(t*2.45-.85),17.+7.*beat)
-	var last=mid+p(4.,11.+5.*breath,38.+2.*stride)
+	var last=mid+p(4.-23.*settle,11.+5.*breath,38.+2.*stride-41.*settle)
 	line_part("tail",-2.5,root,base,42.,SHADE,1.1)
 	line_part("tail",-2.4,base,mid,42.,SHADE,.79)
 	line_part("wisp",-2.3,mid,last,44.,Color.WHITE,.91)
@@ -391,6 +422,7 @@ func keeper():
 			var slide=foot(step+start+(.0 if fore else .41),47.,21.,.55)
 			var joint=(front if fore else hip)+p(-5. if fore else 4.,side*(21. if fore else 18.),1.)
 			var offset=(41.+17.*strike if fore else -42.-9.*strike)
+			offset+=22.*collapse if fore else -8.*settle
 			var up=slide.y+spring*(33. if fore else 17.)
 			var paw=p(offset+side*(11. if fore else -10.)+slide.x,side*23.,up)
 			var knee=joint.lerp(paw,.46)+p(-9. if fore else 16.,side*3.,spring*13.)
@@ -399,8 +431,8 @@ func keeper():
 			planted(paw+p(8.),up,21.)
 			sprite("clutch",z+.14,paw,-c*up*.012,Vector2.ONE,color)
 		pinion(side,center+p(12.,17.*side,17.+beat),.132*beat)
-	var head=front+p(17.+5.*strike,1.7*breath,33.+3.*sin(t*2.1)-23.*strike+5.*load_up)
-	var pose=bow+.13*c+.25*c*strike
+	var head=front+p(17.+5.*strike,1.7*breath,33.+3.*sin(t*2.1)-23.*strike+5.*load_up+7.*flinch_back-29.*settle)
+	var pose=bow+.13*c+.25*c*strike+.53*c*settle
 	var gaze=frame+roundi(.67*sin(t*.71)) if phase<0. and drift<.4 else frame
 	sprite("raptor",4. if s>=-.55 else -1.,head,pose,Vector2.ONE,Color.WHITE,gaze)
 	guard_portrait()
@@ -469,17 +501,19 @@ func royal_guard(m,king:bool):
 	var high=king and m.pattern==2 and phase>=0.
 	var lean=load_up*(.0 if spell else 1.)
 	var charge=strike*(.35 if spell else 1.)
-	var thrust=21.*charge-10.*lean-5.*hurt
+	var thrust=21.*charge-10.*lean-5.*hurt-14.*flinch_back+15.*collapse
 	var weight=6.*lean+8.*charge
-	var pelvis=p(0.,2.*walk,67.+4.*stomp+1.6*breath-weight)
-	var center=pelvis+p(5.+.68*thrust,1.6*walk,34.+2.4*breath-weight*.47)
-	var sway=(.06-.078*walk-.13*lean+.24*charge-.12*hurt)*c
-	var head=center+p(6.+.23*thrust,.0,41.+sin(t*2.83+.41)-3.*charge)
+	var pelvis=p(0.,2.*walk,67.+4.*stomp+1.6*breath-weight-36.*collapse)
+	var center=pelvis+p(5.+.68*thrust,1.6*walk,34.+2.4*breath-weight*.47-6.*settle)
+	var sway=(.06-.078*walk-.13*lean+.24*charge-.12*hurt-.17*flinch_back+.31*collapse)*c
+	var head=center+p(6.+.23*thrust+16.*settle,.0,41.+sin(t*2.83+.41)-3.*charge-15.*settle)
 	var crest=head+Vector2(0,-29.-2.*cos(t*3.1))
-	var cant=sway+.08*c*sin(t*1.83)
+	var cant=sway+c*(.08*sin(t*1.83)+.39*settle)
 	if king:
-		var azimuth=t*.18+.67*load_up+.14*charge
-		var disc=head+p(-13.,0.,4.)
+		var unbind=smoothstep(.245,.78,falling)
+		crest+=Vector2(-13.*c,-86.)*unbind
+		var azimuth=t*.18+.67*load_up+.14*charge-1.6*unbind
+		var disc=head+p(-13.,0.,4.)+Vector2(-22.*c,-71.)*unbind
 		var bright=1. if m.get("enraged",false) else .79
 		sprite("halo",-8.,disc,azimuth,Vector2(.94,.94),Color(1.3,1.,1.,bright))
 		glow(crest,Color("ff63a4"),77.,.09+.18*flare_up)
@@ -493,14 +527,14 @@ func royal_guard(m,king:bool):
 		var gait=foot(step+(.5 if side>0 else .0),47.,16.)
 		var hip=pelvis+p(.0,side*12.,0.)
 		var shoe=p(side*(15.+8.*charge)+gait.x,side*18.,gait.y)
-		var knee=hip.lerp(shoe,.51)+p(11.+6.*charge+4.*lean,side*5.,5.)
+		var knee=hip.lerp(shoe,.51)+p(11.+6.*charge+4.*lean+10.*collapse,side*5.,5.+(10. if side>0 else -15.)*collapse)
 		var z=-1. if near_leg(side) else -4.
 		line_part(palette+"leg",z,hip,knee,35.,color,1.16)
 		line_part(palette+"cuff",z+.05,knee,shoe+p(0.,.0,6.),33.,color,.98)
 		sprite(palette+"foot",z+.1,shoe,-.016*c*gait.y,Vector2.ONE,color)
 		planted(shoe+p(6.),gait.y,23.)
-	var knee_angle=c*(.13*walk+.08*breath-.33*charge)
-	sprite(palette+"tabard",.3 if s>=-.13 else -2.,pelvis+p(13.,.0,4.),knee_angle,Vector2(.86,.95))
+	var knee_angle=c*(.13*walk+.08*breath-.33*charge+.66*collapse)
+	sprite(palette+"tabard",.3 if s>=-.13 else -2.,pelvis+p(13.,.0,4.),knee_angle,Vector2(.86,.95-.27*collapse))
 	sprite(palette+"helm",2.5 if s>-.44 else -1.7,head,cant)
 	guard_portrait()
 	if king:
@@ -509,6 +543,7 @@ func royal_guard(m,king:bool):
 		if s>=-.47:glow(head+p(16.,.0,4.),RUBY,24.,.29+.17*load_up)
 	var ready=phase>=.0 and phase<.95
 	var data=armament(king,m.pattern,phase,walk,breath)
+	if falling>.0:yield_weapon(data,king,collapse,settle,flinch_back)
 	var grip=plane(data[0])
 	var tip=plane(data[1])
 	var yaw=data[2]
@@ -522,16 +557,17 @@ func royal_guard(m,king:bool):
 	var tip_drawn=implement("sword" if king else "spear",sword_layer,grip,tip,edge_len,1.,Color.WHITE,frame+roundi(yaw*8./PI))
 	m.edge=tip_drawn*scale+shift
 	m.hilt=grip*scale+shift
-	m.cutting=not spell and phase>.472 and phase<.76
+	m.cutting=not spell and phase>.472 and phase<.76 and not m.has("fallen")
 	for side in [-1,1]:
 		var color=Color.WHITE if near_leg(side) else SHADE
 		var shoulder=center+p(-6.*side*walk+4.*side*lean,side*27.,18.-6.*charge)
 		var wrist=grip
 		var open=.0
 		if side<0:
-			open=pulse(phase,.0,.39,.61,.92) if spell else .0
+			open=pulse(phase,.0,.39,.61,.92)*action if spell else .0
 			wrist=shoulder+p(13.+walk*12.-14.*charge+9.*lean+26.*open,-10.-2.*breath-10.*open,-49.+82.*open+11.*lean)
 			if not king:wrist=wrist.lerp(grip.lerp(tip,.28),backhand)
+			if collapse>.0:wrist=wrist.lerp(p(45.,-34.,9.),collapse)
 			raw_muzzle=wrist+p(6.,.0,4.)
 			if open>.0:glow(raw_muzzle,RUBY,62.,open*.76)
 		var elbow=shoulder.lerp(wrist,.46)+p(-17.-7.*lean,10.*side,-7.+9.*charge)
@@ -544,3 +580,21 @@ func royal_guard(m,king:bool):
 		sprite(palette+"hand",z+.16,wrist,c*(-.46*load_up+.32*charge),Vector2.ONE,color)
 	if king and ready:
 		glow(tip_drawn,RUBY,43.,.66*load_up+.15*charge)
+
+# The spear slips outwards. The greatsword locks into the flags as
+# the king sinks to one knee. Keep the point above the floor even
+# when the last hit interrupts a committed overhead attack.
+static func yield_weapon(data:Array,king:bool,drop:float,dip:float,rock:float):
+	var span=136. if king else 126.
+	var original:Vector3=data[0]
+	var axis:Vector3=(data[1]-original)/span
+	var hand=original.lerp(Vector3(38.,32.,37.) if king else Vector3(24.,39.,13.),drop)
+	hand+=Vector3(-6.,9.,12.)*rock
+	var yaw=lerp_angle(atan2(axis.y,axis.x),.25 if king else .72,drop)
+	var floor_pitch=-asin(clampf((hand.z-1.)/span,.0,1.))
+	var tilt=lerpf(asin(clampf(axis.z,-1.,1.)),floor_pitch,dip)
+	tilt=maxf(floor_pitch,tilt+.23*rock)
+	data[0]=hand
+	data[1]=hand+Vector3(cos(yaw)*cos(tilt),sin(yaw)*cos(tilt),sin(tilt))*span
+	data[2]=yaw
+	data[3]*=1.-drop

@@ -5,6 +5,7 @@ render_mode unshaded;
 // alternating layers of silk, metal, skin and scenery at native depth.
 uniform sampler2D pigment : source_color, filter_nearest, repeat_disable;
 uniform sampler2D facets : filter_nearest, repeat_disable;
+uniform sampler2D fracture : filter_nearest, repeat_enable;
 uniform sampler2D incidence : filter_linear, repeat_disable;
 uniform vec4 court;
 uniform vec4 wick;
@@ -60,6 +61,7 @@ void vertex() {
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(512., 2912.))) { lookup = 11.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152., 1392.))) { lookup = 12.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, fox_page)) { lookup = 13.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1264.,630.))) { lookup = 14.0; }
 	// Pack four moving relief masks in the same order as catchlight.py.
 	bevel_uv = vec2(0.);
 	basis = vec4(1.,0.,0.,1.);
@@ -125,12 +127,37 @@ vec2 chased(int slot) {
 }
 
 
+// Split the puppet into chips in the material's own space. The b channel
+// has headroom in canvas modulate. Only a falling part ever encodes a
+// surface number and a burn fraction here. Preserve coverage on thin silk.
+vec4 shed(vec4 pigment_ink, vec4 shade, vec2 st) {
+	float kind = floor((shade.b-3.)*.5);
+	float ash = shade.b-3.-kind*2.;
+	vec3 rim = vec3(.79,.39,1.);
+	if (kind==1. || kind==4.) rim=vec3(1.,.51,.115);
+	if (kind==2.) rim=vec3(.63,1.,.27);
+	if (kind==3.) rim=vec3(1.,.44,.85);
+	if (kind==5.) rim=vec3(.24,1.,.81);
+	if (kind==6.) rim=vec3(1.,.68,.22);
+	if (kind>=7.) rim=vec3(.31,.77,1.);
+	float cut=texture(fracture,st/256.).r-ash*1.14+.063;
+	float blaze=1.-smoothstep(-.012,.084,cut);
+	float bright=1.-smoothstep(.0,.029,cut);
+	vec3 dye=pigment_ink.rgb*vec3(shade.rg,shade.g);
+	dye=mix(dye,dye*vec3(.45,.39,.61),ash);
+	dye=mix(dye,rim+bright*vec3(.48,.44,.49),blaze*.91);
+	return vec4(dye,pigment_ink.a*shade.a*smoothstep(-.027,.007,cut));
+}
+
 void fragment() {
 	if (lookup > 4.5) {
 		if (lookup > 5.5) {
 			int slot = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
-			COLOR = tint * texelFetch(pigment, ivec2(slot, int(lookup) - 6), 0);
-			if (bevel_uv.x > 0. && slot > 0) {
+			vec4 dye = texelFetch(pigment, ivec2(slot, int(lookup) - 6), 0);
+			COLOR = tint * dye;
+			if (lookup==6. && tint.b>=3.) {
+				COLOR = shed(dye, tint, UV/TEXTURE_PIXEL_SIZE);
+			} else if (bevel_uv.x > 0. && slot > 0) {
 				float code = floor(255.*texture(facets,bevel_uv).r+.5);
 				float row = floor(code / 15.);
 				vec2 n = (vec2(code - 15.*row,row)-vec2(7.))/7.;

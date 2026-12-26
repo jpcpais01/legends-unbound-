@@ -154,6 +154,7 @@ var hud
 var arena=TACTICS.new()
 var vows=preload("res://omens.gd").new(self)
 var bestiary=preload("res://beasts.gd").new()
+var aftermath=preload("res://aftermath.gd").new(self)
 var painter=preload("res://hero.gd").new()
 var impacts=preload("res://impacts.gd").new(self)
 var overlay
@@ -524,12 +525,10 @@ func kill(m):
 	if m.room==WRECK:
 		storm.free_ray()
 		return
+	if m.has("fallen"):return
 	kills+=1
-	sound("collapse" if m.boss else "perish",-8. if m.boss else -12.,.99-.026*m.kind,m.p)
-	var release=m.p-Vector2(0,51 if m.boss else 33)
-	sparks(release,MAUVE,23 if m.boss else 12,1.3 if m.boss else .83)
+	aftermath.begin(m)
 	finds.scatter(m,m.boss or kills%5==0)
-	effects.append({"type":"fall","p":m.p,"t":0.,"len":.78 if m.boss else .50,"m":m})
 	xp+=32 if m.boss else 18
 	if xp>=75:
 		xp-=75
@@ -1189,6 +1188,7 @@ func fx_tick(dt):
 		if f.t>=f.len:
 			effects.remove_at(i)
 			continue
+		if f.type=="fall":aftermath.advance(f)
 		if f.has("v"):
 			f.p+=f.v*dt
 			if f.type=="spark":

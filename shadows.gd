@@ -8,6 +8,7 @@ var clips:PackedInt32Array
 var spans:PackedInt32Array
 var stride:int
 var contact_marks:PackedFloat32Array
+var rest_marks:PackedFloat32Array
 var variant_offset:Dictionary={}
 var areas:Array[Rect2]=[]
 var offsets:Array[Rect2]=[]
@@ -22,7 +23,9 @@ func _init():
 		offsets.append(Rect2(Vector2(entry[4],entry[5]),size*info.ratio))
 	clips=PackedInt32Array(info.steps)
 	spans=PackedInt32Array([0,clips[0],clips[0]+clips[1]])
-	stride=spans[2]+clips[2]
+	spans.append(spans[2]+clips[2])
+	stride=spans[3]+clips[3]
+	rest_marks=PackedFloat32Array(info.rests)
 	contact_marks=PackedFloat32Array(info.marks)
 	for i in info.extras.size():
 		var pair=info.extras[i]
@@ -64,21 +67,37 @@ func courier():
 	var target:=Rect2(game.hero.round()+Vector2(frame[14],frame[15]),size*3.)
 	draw_texture_rect_region(COURIER,target,source,Color(1.,1.,1.,.55))
 
+func outline(m,weight:float):
+	if weight<.018:return
+	var form=m.kind if m.kind<=1 else (m.room+2 if m.kind==2 else m.kind+4)
+	var facing=CASTER.facing(m.dir)
+	var base=(form*16+facing)*stride
+	var pos=m.p.round()
+	if m.has("fallen"):
+		# Begin with the exact shadow which was already on the ground.
+		# Transfer its weight to the two contact poses as the knees fold.
+		var old=smoothstep(.04,rest_marks[0],m.fallen)
+		var lower=smoothstep(rest_marks[0],rest_marks[1],m.fallen)
+		var first=base+spans[3]
+		sample(pos,first,weight*old*(1.-lower))
+		sample(pos,first+1,weight*lower)
+		weight*=1.-old
+		if weight<.018:return
+	if m.phase>=.0:
+		blend(pos,branch(form,facing,m.pattern),2,m.phase,weight)
+	else:
+		var move=smoothstep(.03,.93,m.get("motion",m.speed))
+		blend(pos,base,0,(game.time+m.seed)*2.83/TAU,(1.-move)*weight)
+		blend(pos,base,1,m.get("stride",.0),move*weight)
+
 func _draw():
 	if game==null:return
 	if game.threshold.age<.0:courier()
 	var view=Rect2(game.focus-game.center,game.bounds).grow(246.)
 	game.storm.shadow(self,view)
 	game.lumen.shadow(self,view)
+	for f in game.effects:
+		if f.type=="fall" and view.has_point(f.p):outline(f.m,game.aftermath.opacity(f))
 	for m in game.enemies:
 		if m.room==game.WRECK or m.hp<=0. or not view.has_point(m.p):continue
-		var form=m.kind if m.kind<=1 else (m.room+2 if m.kind==2 else m.kind+4)
-		var facing=CASTER.facing(m.dir)
-		var base=(form*16+facing)*stride
-		var pos=m.p.round()
-		if m.phase>=.0:
-			blend(pos,branch(form,facing,m.pattern),2,m.phase,1.)
-		else:
-			var move=smoothstep(.03,.93,m.get("motion",m.speed))
-			blend(pos,base,0,(game.time+m.seed)*2.83/TAU,1.-move)
-			blend(pos,base,1,m.get("stride",.0),move)
+		outline(m,1.)

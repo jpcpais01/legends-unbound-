@@ -77,6 +77,8 @@ func lighting_pass():
 	rites.bounce()
 	for f in effects:
 		match f.type:
+			"fall":aftermath.reflect(f)
+			"regrowth":bounce(f.p,aftermath.TINT[2],165.,aftermath.growth(f)*(.09+.2*(1.-smoothstep(.72,2.,f.t))))
 			"wake":
 				var mid=f.p.lerp(f.end,.56)
 				bounce(mid,GOLD if f.fire else AQUA,128.,.23*sin(PI*f.t/f.len))
@@ -98,7 +100,7 @@ func lighting_pass():
 			bounce(shot.p,GLASS[absi(shot.id)],106.,intensity)
 		else:bounce(shot.p,FX_COLORS[shot.get("ink",3)],132.,.21)
 	for m in enemies:
-		if m.room==WRECK or m.phase<=.0 or m.phase>=.69 or m.vow:continue
+		if m.hp<=0. or m.room==WRECK or m.phase<=.0 or m.phase>=.69 or m.vow:continue
 		var strength=smoothstep(.04,.33,m.phase)*(1.-smoothstep(.565,.69,m.phase))
 		bounce(m.p,RED,140. if m.boss else 97.,.36*strength)
 		if m.pattern==TACTICS.THORNS:
@@ -384,6 +386,8 @@ func project_lights():
 		if view.has_point(item.p):finds.shadow(item)
 	for f in effects:
 		if f.type=="ring" or f.type=="nova":ground_fx(f)
+		if f.type=="fall" and view.has_point(f.p):aftermath.base(f)
+		if f.type=="regrowth" and f.t>.0 and view.has_point(f.p):pool(f.p,INK,65.,.9*aftermath.growth(f))
 		if f.type=="cut":impacts.floor_view(f)
 		if f.type in ["thorn","arrival","rift"]:tells.floor_impact(f)
 	for m in enemies:

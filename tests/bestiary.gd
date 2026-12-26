@@ -7,7 +7,7 @@ func _initialize():
 		quit(1)
 		return
 	var size=0
-	var pigments=["beasts","omens","guides","iona","oryn","zephyr","fletching","lumen"]
+	var pigments=["beasts","omens","guides","iona","oryn","zephyr","fletching","lumen","regrowth"]
 	for key in pigments:
 		var page=load("res://art/"+key+".png").get_image()
 		assert(page.get_format()==Image.FORMAT_L8, key+" should stay one byte per pixel on import")
@@ -24,6 +24,8 @@ func _initialize():
 	var hammer_error=0.
 	var count=9*16*shadows.stride+4*16*shadows.clips[2]
 	assert(count==shadows.areas.size())
+	assert(shadows.clips[3]==2 and shadows.rest_marks.size()==2)
+	assert(shadows.spans[3]+shadows.clips[3]==shadows.stride)
 	for rect in shadows.areas:assert(plate.encloses(rect))
 	for cells in anatomy.table.values():
 		assert(cells.size()==16)
@@ -32,9 +34,12 @@ func _initialize():
 		var big=form in [2,3,4,5,6]
 		for angle in 16:
 			var ray=Vector2.from_angle(PI*angle/8.)*Vector2(1.,anatomy.FLOOR_RATIO)
+			var end_of_rest=(form*16+angle)*shadows.stride+shadows.spans[3]+shadows.clips[3]
+			assert(end_of_rest<=9*16*shadows.stride)
 			for pattern in ([0,1,2,3] if big else [4] if form==8 else [0]):
 				var symbol=shadows.branch(form,angle,pattern)
-				assert(symbol+shadows.spans[2]>=0 and symbol+shadows.stride<=count)
+				var start=symbol+shadows.spans[2]
+				assert(start>=0 and start+shadows.clips[2]<=count)
 				var m={"kind":form if form<2 else (2 if big else form-4),"dir":ray.normalized(),
 					"p":Vector2.ZERO,"seed":.22,"hit":.0,"boss":big,"pattern":pattern,
 					"room":form-2 if big else 0,"phase":-1.,"stride":.26,"speed":.0,"target":ray*108.}
