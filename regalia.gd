@@ -234,15 +234,19 @@ func hinge(m,k:int):
 func leaf(m,h:Array,k:int,j:int):
 	var u=j/7.
 	var t=a.time*3.1+(.224*k-.32*j)
-	var gliding=sin(t)*.083
+	# Motion travels outward along the spar. The first vane leads,
+	# and the short lower vanes tuck together on the return stroke.
+	var gliding=sin(t)*(.029+.023*u)+.014*cos(t*.62+u)
 	var bend=h[5]*(.86+.25*sin(u*PI))
 	var step=smoothstep(.262+j*.034,.821+j*.022,m.mantle)
-	var angle=lerpf(-1.16,-.688+u*1.911+gliding-.67*bend,step)
-	var size=1.26-.47*u+.126*sin(u*PI)+.049*sin(t*1.14)
+	var span=-.69+u*1.878+.028*sin(PI*u*2.)
+	var angle=lerpf(-1.16,span+gliding-.67*bend,step)
+	var size=1.24-.51*u+.136*sin(u*PI)+.021*sin(t*1.14)
+	if j==0 or j==5:size+=.084
 	var reach=size*(1.-absf(h[6])*.133-.11*h[6])*step
 	var cant=angle if k>0 else PI-angle
 	var at=h[1]+Vector2.from_angle(h[2])*(12.-5.*j)
-	var width=step*(1.13+.09*cos(t*1.12))
+	var width=step*(1.01+.045*cos(t*1.12))
 	var cell=mini(4,floori(j*.66))+(0 if k>0 else 5)
 	return [at,cant,Vector2(reach,width),cell]
 
@@ -280,7 +284,7 @@ func wings(m):
 		if m.mantle<.894:fly_in(m,k,center)
 		if x<.012:continue
 		a.halo(center,RED,141.,x*life*(.45+.16*h[5]))
-		var pigment=Color(.973,.997,1.201,life)
+		var pigment=Color(.944,.937,1.044,life)
 		if h[6]>.0:pigment*=Color(.89,.82,.86,1.)
 		var cool=smoothstep(.0,.31,m.broken)
 		pigment=Color(pigment.lerp(Color(.82,.83,1.13),cool),life)
@@ -307,10 +311,13 @@ func wings(m):
 				sc*=1.-.52*u
 			var tip=at+Vector2.from_angle(angle)*LEAF*sc.x
 			var brightness=.5+.5*sin(j*.823-a.time*5.)
-			var c=pigment*Color(1.,.96+.167*brightness,.97+.134*brightness,dim(at.lerp(tip,.68)))
+			var c=pigment*Color(1.,.854+.227*brightness,.912+.154*brightness,dim(at.lerp(tip,.68)))
 			art.glyph("plume",shape,at,sc,c,angle)
-			if brightness>.5:
-				a.flare(tip,PALE,34.,angle,clampf(brightness*2.-1.,.0,1.)*life*x)
+			if brightness>.72:
+				var glint=clampf((brightness-.72)/.28,.0,1.)*life*x
+				var lit=at.lerp(tip,.68+.23*brightness)
+				a.halo(lit,GLASS,51.,glint*.49)
+				a.flare(lit,PALE,29.,angle,glint*.84)
 			if brightness>.76 or u>.0:
 				a.halo(tip,RED,44.,life*x*(brightness-.47+u))
 		for j in range(5,-1,-1):
@@ -326,7 +333,7 @@ func wings(m):
 			art.glyph("covert",j%3+(3 if k<0 else 0),joint,size,pigment,turn if k>0 else PI-turn)
 		art.glyph("strut",int(k<0),h[0],Vector2(h[3],x),pigment,h[2])
 		art.glyph("rose",int(k<0),center,Vector2.ONE*x,pigment,h[5]*k*.273)
-		a.halo(center,RED,47.,life*x*.61)
+		a.halo(center,RED,40.,life*x*.35)
 		a.flare(center,GLASS,36.,a.time*.96,life*x*.57)
 
 func cast(m):

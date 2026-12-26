@@ -17,69 +17,94 @@ LAVENDER=palette('180f27 2b1646 4c216a 853175 bb4584 ff789a ffc5b2')
 METAL=palette('31182b 5a2635 853a2c b85b33 f59744 ffb663 fffad3')
 
 
+# The two warm windows at the top are long and canted like a falcon's.
+# The violet and wine panes drop away below them, catching the cold sky.
+DAMSON=palette('1a1126 30132f 501947 822461 b1387b ec6886 ffd298')
+GRENADINE=palette('21142b 481433 791833 af243f ed464d ff795e ffdca0')
+CLARET=palette('171126 301732 571333 861f44 ba3346 e15652 ffb075')
+TWILIGHT=palette('121127 211838 361c4d 5c3263 8b447f cc689a ffb287')
+PRISM=palette('140e23 231835 402448 614069 7b608f af86b2 efc79f')
+
+
 def blade(f):
     i=f.slot%5
     k=-1 if f.slot>=5 else 1
-    glass=(ROSE,HEART,MULBERRY,LAVENDER,PORT)[i]
-    # The distal end is swept back. The two middle shapes carry
-    # a fork like the high windows at either side of the gate.
+    glass=(GRENADINE,CLARET,DAMSON,TWILIGHT,CLARET)[i]
+    arc=(7.,2.4,-3.3,-7.2,-11.)[i]
+    width=(.84,.93,1.,.98,.83)[i]
+    lean=(4.,2.,-2.,-3.,-8.)[i]
     def p(x,y=0):
-        return x,k*(y+6.6*sin(pi*x/132.)+x*.013*(i-2))
-    edge=[p(3,6),p(4,-9),p(32,-13),p(70,-17),p(89,-13),
-          p(97,-8),p(132),p(111,7),p(89,9),p(66,15),p(36,15)]
-    poly(OBSIDIAN[1],*edge,edge=INK)
-    for side in (-1,1):
-        col=METAL[6 if side*k<0 else 4]
-        points=[p(11,side*3),p(38,side*13),p(66,side*13),p(91,side*8),p(128)]
-        line(AURUM[2],*points,w=4)
-        line(col,*points,w=2)
-        line(METAL[7],*points[-2:])
-    # Two tall bays, two shades per facet and a dark leading strip.
-    for s in (-1,1):
-        lit=1 if s*k==-1 else 0
-        q=lambda x,y:p(x,s*y)
-        poly(glass[2+lit],q(16,0),q(41,11),q(68,11),q(90,6),q(118,0),edge=INK)
-        poly(glass[5-i//3],q(30,1),q(49,10),q(67,10),q(58,3),q(88,1))
-        poly(glass[6],q(59,1),q(68,9),q(79,6),q(90,1))
-        poly(glass[4+lit],q(70,1),q(80,6),q(99,4),q(115,0))
-        poly(glass[6],q(77,2),q(89,6),q(112,1))
-        line(glass[7],q(87,2),q(95,4),q(114,1))
-        line(OBSIDIAN[2],q(47,1),q(60,9),q(76,1))
-        line(METAL[5],q(48,1),q(60,8),q(75,1))
-        line(OBSIDIAN[1],q(66,1),q(79,7),q(96,1))
-        line(METAL[6],q(68,1),q(79,6),q(93,1))
-        if i in (0,2):
-            poly(AURUM[2],q(41,12),q(62,16),q(97,14),q(77,10),edge=INK)
-            line(METAL[6],q(44,12),q(62,14),q(93,14))
-            line(METAL[7],q(67,14),q(73,14))
-        line(glass[7],q(44+k,5),q(51+k,9),q(56+k,9))
-        dot(CHALK,q(83+k,8))
-    # Golden keel and the point through which the light breaks.
-    line(METAL[2],p(28),p(69),p(130),w=3)
-    line(METAL[6],p(27),p(70),p(128),w=2)
-    line(CHALK,p(75),p(111),p(131))
-    # Crimped leaves holding the pane in the dark wing rib.
-    for s in (-1,1):
-        q=lambda x,y:p(x,s*y)
-        poly(OBSIDIAN[2],q(2,1),q(15,9),q(43,15),q(68,12),
-             q(48,9),q(37,6),q(54,0),edge=INK)
-        poly(AURUM[3],q(7,3),q(34,11),q(58,13),q(46,8),q(29,2))
-        poly(OBSIDIAN[4],q(12,2),q(27,8),q(44,10),q(32,6),q(36,2))
-        line(AURUM[6],q(14,7),q(33,12),q(55,12))
-        line(METAL[7],q(31-2*k,12),q(38-2*k,13))
-        line(METAL[5],q(17,2),q(37,6),q(51,1))
-        dot(CHALK,q(46+2*k,11))
-    roundel(AURUM,glass,p(29),8,8)
-    diamond(AURUM,p(58),4,5)
-    line(CHALK,p(57,-3),p(57,1))
-    # A broken tip on the two lowest leaves. Stagger the lights so
-    # they travel across the wing instead of firing in identical rows.
-    x=91+2*i+6*k
-    line(CHALK,p(x-7,-3),p(x+5,-1))
-    dot(CHALK,p(x,0),1.25)
-    if i<2:
-        dot(METAL[7],p(122),1.)
-        line(ROSE[6],p(123,-2),p(133),p(123,2))
+        return x,k*(y*width+arc*sin(pi*x/132.)+x*lean/132.)
+    # One dark lead rim shared by three pieces of glass. Keep the
+    # reflections broad, leaving space between the two brightest cuts.
+    upper=[p(0,-6),p(29,-15),p(65,-20),p(91,-17),p(112,-11),p(132)]
+    lower=[p(109,6),p(82,14),p(58,20),p(26,16),p(4,9),p(0,-6)]
+    poly(OBSIDIAN[2],*upper,*lower,edge=INK,l=2)
+    poly(PRISM[3],p(27,-12),p(65,-17),p(91,-15),p(127,-2),p(132),
+         p(91,5),p(54,16),p(22,11))
+    # A lap of blue-black enamel at the root and a ring of brass
+    # partway along the shaft. Lead widens where the facets meet.
+    poly(PRISM[1],p(2,-3),p(22,-12),p(48,-14),p(63,-9),p(54,4),p(61,14),
+         p(33,16),p(6,7),edge=INK)
+    poly(PRISM[3],p(15,-7),p(48,-13),p(69,-14),p(47,-5),p(30,-3))
+    poly(PRISM[4],p(15,9),p(44,11),p(54,16),p(35,14))
+    for sign in (-1,1):
+        q=lambda x,y:p(x,sign*y)
+        edge=[q(13,9),q(41,15),q(63,18 if sign<0 else 17),q(88,15 if sign<0 else 10)]
+        line(AURUM[2],*edge,w=4)
+        line(AURUM[5 if sign<0 else 3],*edge,w=2)
+        line(AURUM[6 if sign<0 else 4],edge[1],edge[2])
+    poly(INK,p(31,-3),p(58,-13),p(84,-14),p(112,-8),p(130),
+         p(88,9),p(53,15),p(30,8))
+    # The long outside lancet. One reflected band crosses all the
+    # glass, changing sides with the bank of the wing.
+    poly(glass[3],p(37,3),p(61,-11),p(81,-12),p(110,-6),p(128),
+          p(87,7),p(52,13),p(43,9))
+    poly(glass[4],p(41,5),p(62,-10),p(81,-12),p(92,-8),p(81,1),p(52,11))
+    poly(glass[5],p(53,7),p(80,-10),p(97,-8),p(111,-5),p(88,-2),p(73,5))
+    poly(glass[6],p(70,4),p(93,-7),p(107,-5),p(123),
+         p(97,-2),p(89,2),p(81,1))
+    poly(glass[2],p(64,10),p(81,1),p(99,-3),p(124),
+         p(80,7),p(79,6))
+    poly(glass[4],p(86,5),p(100,-1),p(126),p(109,2))
+    # Two curved black mullions and one broken reflection. A bright
+    # silhouette is reserved for the leading edge and the last glass chip.
+    line(glass[1],p(53,-7),p(76,-8),p(93,-3),p(96,4),w=2)
+    line(glass[1],p(68,10),p(75,0),p(87,-9),w=2)
+    line(METAL[4],p(77,1),p(87,-8))
+    line(glass[7],p(89,-7),p(102,-5),p(110,-4),w=2)
+    if i in (0,2):
+        poly(glass[6],p(56,-1),p(63,-4),p(70,-4),p(67,1),p(57,4))
+        line(glass[7],p(60,-1),p(66,-3))
+        line(METAL[7],p(96,-6),p(103,-5))
+    if i==4:
+        line(PRISM[5],p(88,8),p(98,5),p(110,3))
+    line(INK,p(85,-14),p(106,-10),p(131,0),w=3)
+    line(METAL[5],p(83,-15),p(106,-10),p(131,0),w=2)
+    line(METAL[6 if i!=0 else 7],p(106,-10),p(121,-4))
+    line(PRISM[6],p(87,10),p(109,4),p(131,0))
+    line(glass[6],p(104,4),p(119,1))
+    poly(METAL[5],p(114,-3),p(132,0),p(117,2))
+    line(PRISM[7],p(119,-2),p(131,0))
+    # A folded socket, identifiable even as adjacent plumes overlap.
+    poly(INK,p(14,-4),p(52,-11),p(70,-7),p(49,4),p(45,12),p(12,9))
+    poly(OBSIDIAN[2],p(17,-4),p(50,-10),p(65,-7),p(47,1),p(34,9),p(15,7))
+    poly(PRISM[4],p(26,-2),p(42,-7),p(60,-7),p(46,-4),p(35,2))
+    line(AURUM[4],p(49,5),p(60,0),p(68,-7),w=3)
+    line(AURUM[6],p(48,4),p(60,-1),p(66,-6))
+    line(INK,p(47,6),p(57,11),p(72,10),w=3)
+    line(METAL[4],p(47,7),p(57,11),p(71,10))
+    diamond(METAL,p(51,1),5,7)
+    diamond(glass,p(51,1),3,5)
+    dot(glass[7],p(50,-1))
+    if i==0:
+        poly(PRISM[3],p(37,-16),p(69,-26),p(54,-16),edge=INK)
+        line(AURUM[6],p(39,-16),p(68,-26))
+    elif i in (3,4):
+        poly(PRISM[3],p(39,16),p(79,24),p(60,13),edge=INK)
+        line(METAL[5],p(41,16),p(76,23))
+        line(PRISM[5],p(45,16),p(60,15),p(70,20))
+
 
 
 def beam(f):
@@ -158,38 +183,31 @@ def glass(f):
 
 
 def inlay(f):
-    # The smaller inside row bends with the hinge. Blue cathedral
-    # enamel separates the polished gold from the scarlet glass.
+    # Three rows of rounded coverts knit the long vanes to the hinge.
+    # Only the upper rim catches the reflected sky.
     k=-1 if f.slot>=3 else 1
     i=f.slot%3
-    cobalt=palette('100b22 16122e 211738 3b2356 5a3666 775294 c9a7f3')
-    glass=(LAVENDER,HEART,MULBERRY)[i]
+    jewel=(CLARET,TWILIGHT,DAMSON)[i]
     def p(x,y=0):
-        return x,k*(y+3.1*sin(pi*x/76.))
-    rim=[p(0,-6),p(14,-16),p(34,-17),p(46,-12),p(57,-6),p(78),
-         p(60,4),p(38,14),p(13,15),p(1,8)]
-    poly(cobalt[2],*rim,edge=INK)
-    for s in (-1,1):
-        q=lambda x,y=0:p(x,s*y)
-        ridge=[q(0,5),q(14,14),q(33,14),q(55,6),q(74)]
-        poly(cobalt[5 if s*k<0 else 3],*ridge,q(49,4),q(34,9),q(19,12))
-        line(METAL[4 if s*k>0 else 6],*ridge)
-        line(cobalt[1],q(16,12),q(33,12),q(54,4))
-        line(cobalt[6],q(17,11),q(26,11))
-        line(METAL[6],q(33,13),q(47,8))
-        line(METAL[7],q(46,8),q(50,7))
-        line(OBSIDIAN[2],q(21),q(35,9),q(52,0),w=3)
-        line(AURUM[5],q(21),q(35,9),q(52,0))
-        poly(glass[3 if s>0 else 5],q(24),q(35,7),q(48,0))
-        line(glass[6],q(30),q(35,6),q(42,1))
-        dot(METAL[5],q(31,13),1.2)
-        dot(CHALK,q(31,13))
-    line(INK,p(22),p(58),p(78),w=3)
-    line(METAL[5],p(22),p(58),p(77))
-    line(METAL[7],p(47),p(57))
-    diamond(METAL,p(14),4,7)
-    diamond(glass,p(34),5,7)
-    dot(CHALK,p(35,-2),1.1)
+        return x,k*(y+4.9*sin(pi*x/76.))
+    poly(PRISM[1],p(0,-6),p(14,-17),p(34,-17),p(46,-13),p(58,-5),p(78),
+         p(60,4),p(38,14),p(13,15),p(1,8),edge=INK,l=2)
+    poly(PRISM[4],p(2,-3),p(17,-14),p(33,-14),p(45,-10),p(55,-4),
+         p(37,-7),p(23,-5),p(14,1))
+    poly(PRISM[3],p(6,5),p(26,-2),p(51,-3),p(73),p(51,5),p(35,12),p(18,9))
+    poly(PRISM[2],p(31,8),p(47,1),p(73),p(50,5),p(37,10))
+    line(PRISM[6],p(16,-14),p(33,-14),p(45,-10))
+    line(AURUM[3],p(6,-6),p(21,-10),p(44,-10),p(58,-4),p(74),w=3)
+    line(AURUM[5],p(17,-10),p(39,-11),p(52,-7),p(65,-3),w=2)
+    line(AURUM[6],p(25,-11),p(32,-12))
+    line(AURUM[3],p(28,13),p(50,6),p(74),w=2)
+    line(PRISM[4],p(35,9),p(50,5),p(59,4))
+    line(INK,p(17,1),p(33,-7),p(48),p(32,9),p(16,3),w=3)
+    poly(jewel[3],p(18,1),p(33,-6),p(46),p(32,7))
+    poly(jewel[5],p(24,2),p(34,-5),p(41,-1),p(30,3))
+    line(jewel[6],p(28,-1),p(33,-4),p(36,-2))
+    line(METAL[5],p(28,8),p(33,8),p(48,1))
+    dot(jewel[7],p(33,-3),1.2)
 
 
 
