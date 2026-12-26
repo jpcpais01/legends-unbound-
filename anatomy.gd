@@ -191,7 +191,7 @@ func begin(m,clock:float):
 	height=0.
 	head_box=Rect2()
 	scale=1.
-	shift=Vector2.ZERO
+	shift=Vector2(0,-m.get("aloft",.0))
 	# Feet stay in place as the spine takes the blow. Never move a
 	# committed weapon off the line used to test a hit.
 	recoil=Vector2.ZERO

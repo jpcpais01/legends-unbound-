@@ -233,6 +233,11 @@ func boss_bar():
 			draw_line(q-Vector2(0,7),q+Vector2(0,7),a.INK,4.)
 			gem(q,6.,a.INK)
 			gem(q,3.,TEAL if chief.loose<3-j else Color("4b3b58"))
+	elif chief.room==4:
+		var q=x+Vector2(roundf(356.*.59),7.)
+		draw_line(q-Vector2(0,7),q+Vector2(0,7),a.INK,3.)
+		gem(q,7.,a.INK)
+		gem(q,4.6,Color("ffe5a0") if not chief.enraged else Color("97334e"))
 	else:
 		for j in [1,2,3]:
 			draw_line(x+Vector2(89*j,0),x+Vector2(89*j,5),Color("2a0812d0"),2.)
@@ -257,7 +262,7 @@ func boss_bar():
 	elif chief.vow and a.vows.active:
 		var s=a.vows.active
 		var opacity=smoothstep(.0,.116,s.age)*(1.-smoothstep(.096,.331,s.age-s.delay))
-		announcement(cue,a.vows.NAMES[s.room],s.hue.lightened(.31),clampf(s.age/s.delay,.0,1.),opacity)
+		announcement(cue,s.name,s.hue.lightened(.31),clampf(s.age/s.delay,.0,1.),opacity)
 	elif chief.enraged:
 		for signum in [-1,1]:
 			var mark=p+Vector2(signum*(.5*size_of(title,22)+17.),-24)

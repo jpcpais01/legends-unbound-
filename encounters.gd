@@ -17,7 +17,7 @@ const CONTACT:=.62
 const THORN_RADIUS:=74.
 const FLAT:=Vector2(1.,.695)
 const DIRECT:=Vector2(1.,1./.695)
-const CHIEF_HEALTH=[2760,9650,11200,15200,28990,0,0,23200]
+const CHIEF_HEALTH=[2760,9650,11200,15200,44680,0,0,23200]
 const CHIEF_DMG=[79.,112.,126.,137.,159.,0.,0.,132.]
 const CHIEF_SEQUENCES=[
 	[BITE,THORNS,BITE,VOLLEY],
@@ -26,7 +26,7 @@ const CHIEF_SEQUENCES=[
 	[DIVE,VOLLEY,THORNS,BITE],
 	[THORNS,BITE,VOLLEY,SLAM,BITE],
 ]
-const FRACTURE=[2260.,3980.,4380.,5560.,6980.,0.,0.,4930.]
+const FRACTURE=[2260.,3980.,4380.,5560.,8250.,0.,0.,4930.]
 const WALK=[164.,91.,89.,179.,129.]
 const BODY=[49.,34.,64.,33.,36.]
 const DUEL=[105.,96.,112.,132.,108.,.0,.0,127.]
@@ -99,7 +99,9 @@ func populate():
 			m.hp=clampf(state[2],1.,m.max)
 			m.enraged=state[3]
 			m.vowed=int(state[4]) if state.size()>4 else 0
-			if m.enraged and m.room==4:m.cycle=1
+			if m.enraged and m.room==4:
+				m.mantle=1.5
+				m.cycle=1
 
 func footing(room:int,q:Vector2)->Vector2:
 	var r=a.floors[room]
@@ -566,8 +568,16 @@ func approach(p:Vector2,v:Vector2)->Vector2:
 func give_room(m,dt):
 	if a.dash>.0:return
 	var away=(m.p-a.hero)*DIRECT
-	var gap=space(m)+7.
-	if away.length_squared()>=gap*gap:return
+	var room=space(m)
+	# The approach solver has already left the required space. A larger
+	# second clearance here would push a stationary opponent backward
+	# every frame while the player simply held the stick towards them.
+	var edge=room+.63 if m.get("resolving",false) else room-.47
+	if away.length_squared()>=edge*edge:
+		m.resolving=false
+		return
+	m.resolving=true
+	var gap=room+4.3
 	var dir=away.normalized() if away!=Vector2.ZERO else -ray(m.dir)*DIRECT
 	# A landing, knockback or guard break can leave the feet crossed.
 	# Absorb the overlap over a few steps without pushing the player.
@@ -579,6 +589,7 @@ func give_room(m,dt):
 			var around=footing(m.room,m.p+dir.rotated(side*.98)*FLAT*amount)
 			if a.ground_distance(around,a.hero)>a.ground_distance(next,a.hero):next=around
 	m.p=next
+	if a.ground_distance(next,a.hero)>room+.04:m.resolving=false
 
 func avoid(m,dt):
 	for b in a.enemies:
@@ -639,7 +650,10 @@ func summon(room:int,kind:int,d:Vector2):
 
 func awaken(m):
 	m.enraged=true
-	if m.room==4:m.cycle=0
+	if m.room==4:
+		m.cycle=0
+		m.wait=.0
+		m.mantle=.0
 	match m.room:
 		1:
 			for side in [-1,1]:summon(1,SPINDLE,Vector2(213.*side,-32))
@@ -647,7 +661,7 @@ func awaken(m):
 		3:
 			for side in [-1,1]:summon(3,JAW,Vector2(204.*side,-22))
 		4:
-			for side in [-1,1]:summon(4,JAW,Vector2(252.*side,-33))
+			a.sound("hinge",-7.,.69,m.p,2)
 		_:return
 	a.ring_fx(m.p,a.HUES[m.room],232.,.64)
 	a.sound("boss",-9.,.85,m.p)
@@ -679,6 +693,7 @@ func tick(dt:float):
 	for m in a.enemies:
 		if m.room!=a.WRECK and m.hp>0. and m.phase>=.0 and m.phase<CONTACT:preparing+=1
 	var reinforcements=[]
+	var veiled=false
 	for m in a.enemies:
 		if m.hp<=0.:continue
 		var old=m.p
@@ -697,6 +712,10 @@ func tick(dt:float):
 			m.arrival=maxf(.0,m.arrival-dt)
 			continue
 		var distance=a.ground_distance(m.p,a.hero)
+		if m.has("mantle"):
+			veiled=m.room==a.region
+			m.mantle=minf(2.,m.mantle+dt)
+			if not m.vow and m.get("aloft",.0)>.0:m.aloft=maxf(.0,m.aloft-dt*378.)
 		if m.broken>0.:
 			m.broken=maxf(.0,m.broken-dt)
 			if m.broken==.0:m.wait=.24
@@ -731,9 +750,14 @@ func tick(dt:float):
 				m.p=footing(m.room,m.p)
 			give_room(m,dt)
 		motion(m,old,dt)
-		if m.boss and m.room!=0 and not m.enraged and m.hp<m.max*.51 and not m.vow:
-			reinforcements.append(m)
+		if m.boss and m.room!=0 and not m.enraged and not m.vow:
+			if m.room==4:
+				# Complete a committed strike and honour the full opening
+				# earned by a guard break before raising the mantle.
+				if m.hp<=m.max*.59 and m.phase<.0 and m.broken<=.0:reinforcements.append(m)
+			elif m.hp<m.max*.51:reinforcements.append(m)
 		if a.panel!="":break
+	a.vows.crown.dusk=move_toward(a.vows.crown.dusk,float(veiled),dt*(1.9 if veiled else .91))
 	for m in reinforcements:awaken(m)
 	for n in range(a.enemies.size()-1,-1,-1):
 		if a.enemies[n].hp<=0:a.enemies.remove_at(n)
@@ -750,13 +774,14 @@ func deflect(hand:Vector2,point:Vector2,previous:Vector2):
 		var dir=shot.p.direction_to(shot.source+Vector2(0,42))
 		if dir==Vector2.ZERO:dir=-shot.v.normalized()
 		var target=a.nearest(476.,shot.p)
+		if shot.has("glass") and shot.glass.hp>.0:target=shot.glass
 		if target!=null:dir=shot.p.direction_to(target.p)
 		shot.foe=false
 		shot.returned=true
 		a.feats.returns+=1
 		shot.v=dir*731.
 		shot.ink=1
-		shot.damage=287.
+		shot.damage=405. if shot.has("glass") else 287.
 		shot.len=.69
 		shot.erase("from")
 		shot.offset=Vector2.ZERO

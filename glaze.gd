@@ -39,7 +39,7 @@ func _draw():
 		if s.room<a.ISLES.size():gain+=a.illuminated[s.room]*.125
 		# When looking through a large painting its buried source must
 		# not flood the visible character in front of it with light.
-		var c=1.
+		var c=1.-a.vows.crown.dusk*.71 if s.room==4 else 1.
 		for lamp in s.lamps:
 			var d=lamp[0].distance_to(a.hero-Vector2(0,55))
 			c=minf(c,.24+.76*smoothstep(29.,92.,d))

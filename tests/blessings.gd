@@ -197,7 +197,7 @@ func run():
 	cover()
 	var saved=a.obstacles
 	a.obstacles=[]
-	a.solid_cells.clear()
+	a.build_index()
 	for i in 16:
 		var unit=Vector2.from_angle(PI*i/8.)
 		for hz in [24,30,60,90,120,165]:
@@ -207,6 +207,7 @@ func run():
 			pass_through(unit,hz,r)
 		await process_frame
 	a.obstacles=saved
+	a.build_index()
 	reset()
 	a.skills.fill(0)
 	var f=dummy(Vector2(50,0))

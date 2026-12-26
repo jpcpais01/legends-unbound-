@@ -518,6 +518,7 @@ func royal_guard(m,king:bool):
 		sprite("halo",-8.,disc,azimuth,Vector2(.94,.94),Color(1.3,1.,1.,bright))
 		glow(crest,Color("ff63a4"),77.,.09+.18*flare_up)
 	var back=center+p(-14.,.0,25.)
+	if king:m.socket_back=back*scale+shift
 	var cloak=sway*.4+c*(.074+.046*sin(t*1.71)+.15*drift+.15*charge)
 	var cape_z=2.1 if s<-.39 else -5.
 	drape(palette+"cape",cape_z,back,cloak)
@@ -526,13 +527,14 @@ func royal_guard(m,king:bool):
 		var color=Color.WHITE if near_leg(side) else SHADE
 		var gait=foot(step+(.5 if side>0 else .0),47.,16.)
 		var hip=pelvis+p(.0,side*12.,0.)
-		var shoe=p(side*(15.+8.*charge)+gait.x,side*18.,gait.y)
+		var fold=m.get("aloft",.0)*.43
+		var shoe=p(side*(15.+8.*charge)+gait.x-fold,side*18.,gait.y+fold*(1.3 if side==1 else .27))
 		var knee=hip.lerp(shoe,.51)+p(11.+6.*charge+4.*lean+10.*collapse,side*5.,5.+(10. if side>0 else -15.)*collapse)
 		var z=-1. if near_leg(side) else -4.
 		line_part(palette+"leg",z,hip,knee,35.,color,1.16)
 		line_part(palette+"cuff",z+.05,knee,shoe+p(0.,.0,6.),33.,color,.98)
 		sprite(palette+"foot",z+.1,shoe,-.016*c*gait.y,Vector2.ONE,color)
-		planted(shoe+p(6.),gait.y,23.)
+		if fold<.7:planted(shoe+p(6.),gait.y,23.)
 	var knee_angle=c*(.13*walk+.08*breath-.33*charge+.66*collapse)
 	sprite(palette+"tabard",.3 if s>=-.13 else -2.,pelvis+p(13.,.0,4.),knee_angle,Vector2(.86,.95-.27*collapse))
 	sprite(palette+"helm",2.5 if s>-.44 else -1.7,head,cant)

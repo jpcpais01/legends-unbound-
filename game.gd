@@ -28,6 +28,8 @@ const TRACK = "user://spire.dat"
 var floors=[]
 var obstacles=[]
 var solid_cells={}
+var stroke_cells={}
+var reach_cells={}
 var deck_cells={}
 const NONE=[]
 const CELL=128.
@@ -75,6 +77,7 @@ var hero=Vector2.ZERO
 var face=Vector2.RIGHT
 var camera=Vector2.ZERO
 var headroom=.0
+var room_side=.0
 var velocity=Vector2.ZERO
 var dodge=Vector2.RIGHT
 var swing=-1.
@@ -177,11 +180,21 @@ static func occupy(index:Dictionary,area:Rect2,value):
 			index[k].append(value)
 
 func build_index():
+	deck_cells.clear()
+	solid_cells.clear()
+	stroke_cells.clear()
+	reach_cells.clear()
 	for area in floors:occupy(deck_cells,area.grow(34.),area)
 	for base in obstacles:
 		# A dash travels at most 18 units in one simulation slice.
 		var size=base[1]+Vector2(24,24)
 		occupy(solid_cells,Rect2(base[0]-size,2.*size),base)
+		# Every part of a line is within half its span of its midpoint.
+		# Two larger margins keep a sword cut or a long cast local even
+		# when the end and the beginning lie in different rooms.
+		var footprint=Rect2(base[0]-base[1],2.*base[1])
+		occupy(stroke_cells,footprint.grow(129.),base)
+		occupy(reach_cells,footprint.grow(385.),base)
 
 func solids(p:Vector2)->Array:
 	return solid_cells.get(bucket(p),NONE)
@@ -199,15 +212,25 @@ func gate_edge(p:Vector2)->Vector2:
 	p.y=maxf(p.y,edge)
 	return p
 
+func screened(q:Vector2,end:Vector2)->Array:
+	var delta=(end-q).abs()
+	var span=maxf(delta.x,delta.y)
+	if span<24.:return solids(q)
+	if span>768.:return obstacles
+	var bin=bucket((q+end)*.5)
+	return stroke_cells.get(bin,NONE) if span<=256. else reach_cells.get(bin,NONE)
+
 func prop_distance(q:Vector2,d:Vector2,reach:float)->float:
 	# Return the first contact with a column along the whole maneuver.
 	# d is a velocity (or a projected unit direction), never renormalized.
 	# A per-frame projectile step only needs the starting cell's margin.
 	if reach<=.0 or d.length_squared()<.00000001:return .0
+	return first_contact(q,d,reach,screened(q,q+d*reach))
+
+func first_contact(q:Vector2,d:Vector2,reach:float,local:Array)->float:
 	var end=q+d*reach
 	var low=q.min(end)
 	var high=q.max(end)
-	var local=solids(q) if end.distance_squared_to(q)<24.*24. else obstacles
 	for base in local:
 		var r:Vector2=base[1]
 		var c:Vector2=base[0]
@@ -446,6 +469,7 @@ func restart():
 	hero=centers[checkpoint] if roost<0 else aeries[roost]+Vector2(0,42)
 	region=checkpoint
 	headroom=.0
+	room_side=.0
 	camera=hero+camera_bias()
 	face=Vector2.from_angle(PI/8.)
 	enemies.clear()
@@ -1229,14 +1253,24 @@ func play_tick(dt):
 		navigator.check()
 	lumen.tick(dt)
 	var extra=.0
+	var side_near=.0
 	if not cleared[region] and (region<5 or region==WRECK):
 		for m in enemies:
 			if not m.boss or m.hp<=0. or m.room!=region:continue
 			# Preserve upper-body space under the fixed boss gauge. This
 			# uses the standing height, never the moving tips of the wings.
-			var ceiling=m.p.y-hero.y-CROWN_HEIGHT[region]+center.y+(47. if touch else 24.)
+			var span=CROWN_HEIGHT[region]
+			if m.has("mantle"):
+				var f=smoothstep(.0,.54,m.mantle)
+				span+=79.*f
+				# Ease a little toward the remote side of the fight. Keep
+				# both hands away from a phone’s upper corner controls.
+				var x=m.p.x-hero.x
+				var safe=maxf(52.,center.x-(472. if touch else 432.))
+				side_near=signf(x)*clampf(absf(x)-safe,.0,94.)*f
+			var ceiling=m.p.y-hero.y-span+center.y+(47. if touch else 24.)
 			var near=1.-smoothstep(258.,471.,absf(m.p.x-hero.x))
-			extra=clampf(121.-ceiling,.0,78.)*near
+			extra=clampf(121.-ceiling,.0,116. if m.has("mantle") else 78.)*near
 			break
 	if cleared[4] and region==4:
 		# Ease the rose window into frame when approaching the open stair.
@@ -1244,13 +1278,14 @@ func play_tick(dt):
 		var approach=1.-smoothstep(149.,324.,distance.length())
 		var reveal=distance.y+439.-center.y-(47. if touch else 24.)
 		extra=approach*clampf(reveal,.0,116. if touch else 103.)
+	room_side=move_toward(room_side,side_near,dt*134.)
 	headroom=move_toward(headroom,extra,dt*(219. if extra>headroom else 101.))
 	camera=camera.lerp(hero+velocity.limit_length(255.)*.057+camera_bias(),1.-exp(-dt*11.4))
 
 func camera_bias():
 	# Favor the tall skyline and reserve space for the thumb cluster.
 	# Hold this bias steady across a turn, including diagonal dodges.
-	return Vector2((42. if touch else 21.) if region==0 else .0,(-47. if touch else -24.)-headroom)
+	return Vector2((42. if touch else 21.) if region==0 else room_side,(-47. if touch else -24.)-headroom)
 
 func reset_input():
 	controller.release()

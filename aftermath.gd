@@ -25,7 +25,7 @@ func begin(m):
 	m.cutting=false
 	var hue:Color=TINT[form]
 	var fall={"type":"fall","p":m.p,"t":.0,"len":SPAN[form],"m":m,"c":hue,
-		"id":form,"start":a.time,"wash":m.hit,"parts":[],"ash":.0}
+		"id":form,"start":a.time,"wash":m.hit,"parts":[],"ash":.0,"lift":m.get("aloft",.0)}
 	var n:int=PIECES[form]
 	# Anchor the colour and bearing of each splinter once. Decorative
 	# randomness must never change where a future enemy walks.
@@ -55,6 +55,7 @@ func advance(f):
 	if m.fallen<CONTACT[f.id] and u>=CONTACT[f.id]:
 		a.sound(CUES[f.id],-6.1 if m.boss else -9.4,.983+.053*sin(m.seed),f.p,2 if m.boss else 1)
 	m.hit=maxf(.0,f.wash-f.t)
+	if f.lift>.0:m.aloft=f.lift*(1.-smoothstep(.0,.13,u))
 	m.fallen=u
 	f.ash=smoothstep(.312,.743,u)
 

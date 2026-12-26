@@ -18,19 +18,25 @@ const HUES=[Color("bf85ff"),Color("fa8fff"),Color("ff852a"),Color("6fe9eb"),Colo
 var a
 var active={}
 var art
+var crown
 
 func _init(world):
 	a=world
 	art=preload("res://apparitions.gd").new(world)
+	crown=preload("res://regalia.gd").new(world,art)
 
 func reset():
 	active={}
+	crown.dusk=.0
 
 func eligible(m)->bool:
 	if active or not m.boss:return false
 	if m.room==0 and m.cycle==0:return false
-	if m.vowed==0:return m.hp<=m.max*SIGNS[m.room]
-	return m.room==4 and m.vowed==1 and m.hp<m.max*.32
+	if m.room==4 and m.enraged:
+		if m.vowed<2:return true
+		if m.vowed==2:return m.hp<=m.max*.32 or m.cycle>=1
+		return m.cycle>=3
+	return m.vowed==0 and m.hp<=m.max*SIGNS[m.room]
 
 func line(from:Vector2,to:Vector2,width:float,delay:float,length:float):
 	var course=(to-from)*DIRECT
@@ -85,7 +91,7 @@ func hunt(call,aim:Vector2,side:float):
 	choice.cel=posmod(roundi(choice.axis.angle()*8./PI),16)
 	call.paths.append(choice)
 
-func crown(call,m):
+func verdict(call,m):
 	var mark=call.mark
 	for i in [0,4,8,12,2,6,10,14,1,5,9,13,3,7,11,15]:
 		# Preserve the four-way pattern in open space. At a corner
@@ -105,7 +111,13 @@ func crown(call,m):
 
 func begin(m):
 	m.duration=DURATIONS[m.room]*(.95 if m.enraged else 1.)
-	m.pattern=POSE[m.room]
+	var coronation=m.room==4 and m.enraged
+	var wheel=coronation and m.vowed>=2 and m.vowed%2==0
+	if coronation:
+		m.duration=1.75 if wheel else 2.273
+		m.vowed=maxi(1,m.vowed)
+		m.cycle=0
+	m.pattern=1 if coronation else POSE[m.room]
 	m.connected=false
 	m.phase=.0
 	m.vow=true
@@ -124,9 +136,12 @@ func begin(m):
 	m.thorns=[]
 	m.rays=[]
 	var call={"m":m,"room":m.room,"age":.0,"delay":m.duration*CAST,"end":m.duration,
-		"paths":[],"points":[],"hue":HUES[m.room],"origin":m.p,"aim":aim,"mark":mark,
+		"paths":[],"points":[],"name":NAMES[m.room],"hue":HUES[m.room],"origin":m.p,"aim":aim,"mark":mark,
 		"power":roundf(a.arena.power(m)*1.12),"dealt":false,"released":false}
 	active=call
+	if coronation:
+		crown.begin(call,wheel)
+		return
 	match m.room:
 		0:
 			# One hooked briar, the width of a single stride. Keep
@@ -186,13 +201,16 @@ func begin(m):
 		4:
 			# The four blades of the crown land from the outside in.
 			# The final blade strikes exactly where the King pointed.
-			crown(call,m)
+			verdict(call,m)
 	a.mix.warning(m)
 	a.sound(["roots","fan_draw","bellows","alignment","hinge"][m.room],-12.,1.16,m.p)
 
 func cancel():
 	if not active:return
 	var m=active.m
+	if active.has("wheel") and not active.released:
+		# An interrupted call can be tried again once the King recovers.
+		m.vowed=maxi(1,m.vowed-1)
 	if m.vow:
 		m.vow=false
 		m.phase=-1.
@@ -226,19 +244,25 @@ func tick(dt:float):
 	if not active:return
 	var s=active
 	var m=s.m
-	if m.hp<=.0 or a.region!=s.room or (m.broken>.0 and not s.released):
+	if m.hp<=.0 or a.region!=s.room or (m.broken>.0 and (not s.released or s.get("wheel",false))):
 		cancel()
 		return
 	var before=s.age
 	s.age+=dt
 	var t=s.age-s.delay
 	if m.vow:
-		m.phase=s.age/m.duration
+		if s.get("wheel",false) and s.age>s.delay:
+			m.phase=CAST+(1.-CAST)*(s.age-s.delay)/(s.end-s.delay)
+		else:m.phase=s.age/m.duration
 		if m.phase>=1. or m.broken>.0:
 			m.vow=false
 			m.phase=-1.
 			m.wait=.46
 			m.recovery=.18
+	if s.has("wheel"):
+		crown.tick(s,before)
+		if s.age>=s.end:active={}
+		return
 	if t<.0:return
 	if not s.released:
 		s.released=true

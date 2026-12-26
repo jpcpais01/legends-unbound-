@@ -123,7 +123,9 @@ func _draw():
 	place_props(stack,view)
 	crossings.queue(stack,view)
 	finds.queue(view,stack)
-	if vows.active:vows.art.queue(vows.active,stack)
+	if vows.active:
+		if vows.active.has("wheel"):vows.crown.queue(vows.active,stack)
+		else:vows.art.queue(vows.active,stack)
 	storm.gather(stack,view)
 	blessings.queue(stack)
 	for m in enemies:
@@ -157,8 +159,8 @@ func _draw():
 		var m=s.get("m") if not s.has("fall") else s.fall.m
 		if m==null or m.room==WRECK or m.get("fallen",.0)>.74:continue
 		var span=m.p-hero
-		if absf(span.x)>(181. if m.boss else 116.):continue
-		if span.y>m.get("top",195.)+26.:continue
+		if absf(span.x)>(280. if m.has("mantle") else 181. if m.boss else 116.):continue
+		if span.y>(359. if m.has("mantle") else m.get("top",195.)+26.):continue
 		near_actor=s
 		break
 	for s in stack:
@@ -171,12 +173,15 @@ func _draw():
 		elif s.has("fox"):lumen.paint()
 		elif s.has("jewel"):finds.paint(s.jewel)
 		elif s.has("omen"):vows.art.paint(s)
+		elif s.has("pane"):vows.crown.paint(s)
 		elif s.has("chain"): waygates.paint(s)
 		elif s.has("tether"):storm.tether()
 		elif s.has("rescue"):storm.body()
 		elif s.has("m") and s.m.room==WRECK:storm.body()
 		elif s.has("bud"):aftermath.blossom(s.bud)
-		elif s.has("fall"):aftermath.draw(s.fall)
+		elif s.has("fall"):
+			if s.fall.m.has("mantle"):vows.crown.wings(s.fall.m)
+			aftermath.draw(s.fall)
 		elif s.has("sunsteel"):blessings.sunlight(s.sunsteel)
 		elif s.has("stone"):blessings.star(s.stone)
 		elif s.has("thorn"):tells.thorn(s.thorn)
@@ -185,6 +190,7 @@ func _draw():
 			# A fresh room can be drawn immediately after its scene opens,
 			# before the first simulation frame builds the visible poses.
 			if not m.has("paint"):bestiary.pose(m,time)
+			if m.has("mantle"):vows.crown.wings(m)
 			tells.draw_body(m)
 		else:
 			ribbon()

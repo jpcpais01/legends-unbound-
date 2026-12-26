@@ -8,6 +8,7 @@ from atelier import (
 from regent import AURUM, OBSIDIAN, HEART
 from aerie import feather
 from grove import cluster
+from rose import tracery
 
 
 def thorn(f):
@@ -231,6 +232,7 @@ def main():
             f.order=(-f.near,f.near)
             falcon(f)
         c.slot('kite%d'%angle,draw,12)
+    tracery(c)
     c.publish('omens',1616)
 
 

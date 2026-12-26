@@ -142,6 +142,36 @@ func sight():
 	print(clinks," volleys interrupted exactly once by the first stone.")
 	assert(count>45 and picks>33 and contacts>25 and clinks>25)
 
+func coverage():
+	var rng=RandomNumberGenerator.new()
+	rng.seed=1802923
+	var inspected=0
+	var total=0
+	var contacts=0
+	for k in 15360:
+		var base=a.obstacles[k%a.obstacles.size()]
+		var radius=base[1]
+		var height=[.0,.99997,1.00001,.83,.353][k%5]
+		var axes=Vector2.from_angle(rng.randf_range(-PI,PI))
+		var tangent=axes.orthogonal()
+		var dir=(axes*radius).normalized()
+		var p=base[0]+tangent*radius*height
+		var extent=[23.99,24.,24.01,80.,177.,255.99,256.,256.01,380.,436.,708.,768.,768.01,851.,1168.][k%15]
+		var length=extent/maxf(absf(dir.x),absf(dir.y))
+		var start=p-dir*length*rng.randf_range(.04,.97)
+		var reach=[1.,length,.03125][k%3]
+		var d=dir*(length/reach)
+		var expected=a.first_contact(start,d,reach,a.obstacles)
+		var actual=a.prop_distance(start,d,reach)
+		assert(absf(actual-expected)<.00001,str([k,actual,expected]))
+		if actual<reach:contacts+=1
+		if extent<=768.:
+			total+=a.obstacles.size()
+			inspected+=a.screened(start,start+d*reach).size()
+	assert(contacts>8900 and 5*inspected<total)
+	print("15360 rays matched the full scenery list. ",contacts," hits. ",inspected," candidates of ",total," on local rays.")
+
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -150,6 +180,7 @@ func run():
 	a.cleared.fill(true)
 	a.cleared[4]=false
 	a.active.fill(true)
+	coverage()
 	var rng=RandomNumberGenerator.new()
 	rng.seed=712678
 	for choice in [[1,AI.CHIEF,2],[3,AI.CHIEF,0],[4,AI.CHIEF,1],[3,AI.SPINDLE,0],

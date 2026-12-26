@@ -119,6 +119,7 @@ func dress():
 		scenery.append({"z":foot,"p":p,"s":z,"size":size,"flip":flip,"tex":tex,"key":key,
 			"rect":rect,"lamps":lights,"room":n,"phase":fposmod(p.x*.101+p.y*.23,TAU)})
 		if key.begins_with("carillon"):music_box.bind(scenery[-1])
+		if key=="chapel" and n==4:vows.crown.mount(scenery[-1])
 		if n==WRECK:storm.attach(scenery[-1])
 		if key.begins_with("perch"):companions.bind_pose(scenery[-1])
 		if key in rites.TOTEMS:rites.mount(scenery[-1])
@@ -240,7 +241,8 @@ func backdrop(layer:Node2D):
 		var corner=focus+Vector2(u*bounds.x*1.62-center.x*1.62,(fposmod(i*.381,1.)-.5)*bounds.y*1.4+sin(time*.36+i)*78)
 		paper.draw_texture_rect(HAZE,Rect2(corner-Vector2(321,161),Vector2(642,322)),false,Color(mist,.31*sin(u*PI)))
 
-	paper.draw_texture(PAVING,-WORLD.ORIGIN,Color(.953,.971,.993))
+	var exposure=Color(.953,.971,.993).lerp(Color(.761,.79,.959),vows.crown.dusk)
+	paper.draw_texture(PAVING,-WORLD.ORIGIN,exposure)
 	crossings.draw(layer,view)
 	paper=self
 
@@ -403,6 +405,8 @@ func set_piece(s):
 		gateway(s)
 		tint=Color(.87,.86,.97)
 	tint=reflected(p-Vector2(0,minf(64.,s.size.y*.23)),tint)
+	if s.room==4 and vows.crown.dusk>.0:
+		tint*=Color.WHITE.lerp(Color(.59,.66,.89),vows.crown.dusk)
 	var leaves=s.key in ["wisteria","sanctuary","coral"]
 	var large=leaves or s.key in ["standard","mainsail","foredeck"]
 	if large or not actors.is_empty():
@@ -418,6 +422,7 @@ func set_piece(s):
 	if s.key in rites.TOTEMS:rites.landmark(s,actors)
 	if s.lamps.is_empty():return
 	var intensity=1. if s.room>=ISLES.size() else .87+.2*illuminated[s.room]
+	if s.room==4:intensity*=1.-vows.crown.dusk*.61
 	for lamp in s.lamps:
 		var source=lamp[0]
 		var c=lamp[1]

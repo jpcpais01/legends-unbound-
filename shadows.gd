@@ -72,7 +72,7 @@ func outline(m,weight:float):
 	var form=m.kind if m.kind<=1 else (m.room+2 if m.kind==2 else m.kind+4)
 	var facing=CASTER.facing(m.dir)
 	var base=(form*16+facing)*stride
-	var pos=m.p.round()
+	var pos=(m.p+Vector2(.48,.31)*m.get("aloft",.0)).round()
 	if m.has("fallen"):
 		# Begin with the exact shadow which was already on the ground.
 		# Transfer its weight to the two contact poses as the knees fold.

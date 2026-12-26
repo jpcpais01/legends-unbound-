@@ -72,7 +72,9 @@ func lighting_pass():
 	lumen.lighting()
 	storm.light()
 	threshold.light()
-	if vows.active:vows.art.light(vows.active)
+	if vows.active:
+		if vows.active.has("wheel"):vows.crown.light(vows.active)
+		else:vows.art.light(vows.active)
 	for item in items:
 		if hero.distance_squared_to(item.p)>696960.:continue
 		bounce(item.p,item.hue,127. if item.grade else 98.,.14 if item.grade else .079)
@@ -307,6 +309,8 @@ func shot_view(s):
 		Rect2(144*id,58*posmod(phase,24),144,58),Color(1.11,1.07,1.12,opacity))
 	draw_set_transform(Vector2.ZERO)
 	if s.get("harpoon",false):storm.harpoon(s,p,a,opacity)
+	if s.has("glass"):
+		vows.art.glyph("pane",int(not s.foe),p,Vector2.ONE*.91,Color(1.3,1.14,1.16,opacity),a)
 	if s.get("needle",false):
 		vows.art.glyph("needle",0,p,Vector2(.94,.94),Color(1.23,1.12,1.38,opacity),a)
 	if not s.get("fan",false) or s.id==0:
@@ -396,6 +400,7 @@ func project_lights():
 	for m in enemies:
 		if m.room==WRECK or m.hp<=0 or not view.has_point(m.p):continue
 		if m.has("paint"):bestiary.shadow(paper,m)
+		if m.has("mantle"):vows.crown.cast(m)
 		pool(m.p,INK,90 if m.boss else 64,.94)
 	lumen.contact(view)
 	if threshold.age<.0:pool(hero,INK,67.,.86)
@@ -405,7 +410,9 @@ func project_lights():
 	for m in enemies:
 		if m.room!=WRECK and m.hp>0 and m.phase>=.0 and not m.vow and view.has_point(m.p):tells.warn_ground(m)
 	storm.warning()
-	if vows.active:vows.art.danger(vows.active)
+	if vows.active:
+		if vows.active.has("wheel"):vows.crown.danger(vows.active)
+		else:vows.art.danger(vows.active)
 	paper=self
 
 func wind_path(f,chord:Vector2,lift:float,width:float,gain:float,ink:Color,cel:int):

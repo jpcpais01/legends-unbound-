@@ -27,6 +27,11 @@ func step_at(room:int,kind:int,d:Vector2,hz:float):
 		a.hero+=v
 		assert(a.ground_distance(a.hero,m.p)>gap-.0005)
 	assert(absf(a.ground_distance(a.hero,m.p)-gap)<.001)
+	var first=m.p
+	for j in 17:
+		a.hero+=a.arena.approach(a.hero,axis*stride)
+		a.arena.give_room(m,1./hz)
+	assert(m.p.distance_to(first)<.002,"Sustained approach moved a resting opponent.")
 	# Tangential motion and withdrawal retain their full speed.
 	assert(a.arena.approach(a.hero,side*stride).distance_to(side*stride)<.001)
 	assert(a.arena.approach(a.hero,-axis*stride).distance_to(-axis*stride)<.001)
