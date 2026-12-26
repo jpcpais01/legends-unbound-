@@ -4,8 +4,10 @@ const TACTICS = preload("res://encounters.gd")
 const WORLD = preload("res://world.gd")
 const ISLES = WORLD.ISLES
 const ROADS = WORLD.ROADS
-const TITLES = ["The Broken Stair","Orchid Vault","The Ember Choir","The Crossing","The Shattered Spire","The Quiet Garden"]
-const HUES = [Color("81ffff"),Color("c57cff"),Color("ffbb57"),Color("a7f3ff"),Color("ff7cce"),Color("7bffe2")]
+const BELLWATER=6
+const WRECK=7
+const TITLES = ["The Broken Stair","Orchid Vault","The Ember Choir","The Crossing","The Shattered Spire","The Quiet Garden","Bellwater","The Wreck of Dawn"]
+const HUES = [Color("81ffff"),Color("c57cff"),Color("ffbb57"),Color("a7f3ff"),Color("ff7cce"),Color("7bffe2"),Color("ffb29c"),Color("a7baff")]
 const DUR = [.35,.36,1.65,5.,1.24]
 const COST = [0.,12.,23.,45.,0.]
 # World distances are measured on the paving, with the same vertical
@@ -36,15 +38,17 @@ var effects=[]
 var shots=[]
 var items=[]
 var finds=preload("res://treasure.gd").new(self)
+var pond=preload("res://estuary.gd").new()
+var music_box=preload("res://chimes.gd").new(self)
 var remains=[]
 var bursts=[]
 var portal_time=0.
 var unspent_blessings=0
 var blessing_delay=.0
 var rites=preload("res://rites.gd").new(self)
-var active=[false,false,false,false,false,false]
-var cleared=[false,false,false,false,false,false]
-var seen=[true,false,false,false,false,false]
+var active=[false,false,false,false,false,false,false,false]
+var cleared=[false,false,false,false,false,false,false,false]
+var seen=[true,false,false,false,false,false,false,false]
 var skills=[0,0,0]
 var down=[false,false,false,false,false]
 var cooldown=[0.,0.,0.,0.,0.]
@@ -218,7 +222,9 @@ func snap_floor(p:Vector2)->Vector2:
 	var cell=grid(p)
 	if not cleared[0]:
 		cell=closest_cell(cell,Vector2(-348.,-348.),Vector2(5000.,348.))
-	elif not cleared[1] or not cleared[2] or not cleared[3]:
+	# Only the royal stair closes at this latitude. The aft deck on
+	# the far side of the channel extends behind the same line.
+	elif cell.x>=-1450. and (not cleared[1] or not cleared[2] or not cleared[3]):
 		cell=closest_cell(cell,Vector2(-5000.,-1315.),Vector2(5000.,5000.))
 	var near=deck_cells.get(bucket(cell),NONE)
 	for area in near:
@@ -234,7 +240,7 @@ func snap_floor(p:Vector2)->Vector2:
 			if not cleared[0]:
 				low=low.max(Vector2(-348.,-348.))
 				high.y=minf(high.y,348.)
-			elif not cleared[1] or not cleared[2] or not cleared[3]:
+			elif high.x>=-1450. and (not cleared[1] or not cleared[2] or not cleared[3]):
 				low.y=maxf(low.y,-1315.)
 			if low.x>high.x or low.y>high.y:continue
 			if cell.distance_squared_to(cell.clamp(low,high))*.5>=best:continue
@@ -386,6 +392,8 @@ func restart():
 	bursts.clear()
 	portal_time=2. if cleared[4] else 0.
 	rites.reset()
+	music_box.reset()
+	if pond.a:pond.reset()
 	blessing_delay=.0
 	active.fill(false)
 	cooldown.fill(0.)
@@ -398,7 +406,7 @@ func restart():
 	remains.clear()
 	if not cleared[5]: drop(centers[5],2,false)
 	if cleared[0]: note(TITLES[region]+"   ·   Checkpoint")
-	if cleared[4]: note("The Spire   ·   Checkpoint")
+	if cleared[4] and checkpoint==4: note("The Spire   ·   Checkpoint")
 	if unspent_blessings>0:set_panel("boon")
 
 func maximum(): return 480.+(level-1)*60.
@@ -890,7 +898,8 @@ func update_hero(dt):
 			var cycle=lerpf(64.69,121.47,carry)*ground_factor
 			var old=gait
 			gait=fposmod(gait+dist/cycle,1.)
-			if (old<.5 and gait>=.5) or old>gait:mix.step_on(rate)
+			if (old<.5 and gait>=.5) or old>gait:
+				if not pond.step(hero,rate):mix.step_on(rate)
 
 
 func offer(i):
@@ -1011,6 +1020,7 @@ func play_tick(dt):
 		if cleared[4]:portal_time+=dt
 		update_bursts(dt)
 		check_rooms()
+		music_box.tick(dt)
 		if panel!="": return
 		arena.tick(dt)
 		if panel!="":return
@@ -1097,7 +1107,7 @@ func choose(index):
 			else:fresh(false)
 		"help","records":set_panel("pause")
 		"map":
-			if index in range(40,49):
+			if index>=40 and index<40+WORLD.SITE_COUNT:
 				navigator.selected=index-40
 				sound("pin",-9.,.95+(index-40)*.019)
 			elif index==10:

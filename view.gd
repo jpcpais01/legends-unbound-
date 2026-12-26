@@ -17,6 +17,8 @@ func _ready():
 	overlay.book.likeness.set_ink(overlay)
 	hud=overlay.dock
 	dress()
+	pond.bind(self)
+	add_child(pond)
 	filigree.bind(self)
 	add_child(filigree)
 	glaze.bind(self)
@@ -52,10 +54,13 @@ func _process(dt):
 	if threshold.crossing():threshold.advance(minf(.086,dt))
 	if panel=="":
 		breathe(dt)
+		pond.tick(minf(.086,dt))
+		music_box.singer.tick(minf(.086,dt))
 		painter.stream(minf(dt,.086),hero,face,velocity,swing,dash,combo)
 	focus=camera
 	if not calm and shake>0: focus+=Vector2(sin(time*164.),cos(time*215.))*shake
 	position=(center-focus).round()
+	pond.display()
 	lighting_pass()
 	surface_light()
 	var visible_box=Rect2(focus-center,bounds).grow(298)
@@ -121,6 +126,8 @@ func _draw():
 	var view=Rect2(focus-center,bounds)
 	var stack=[]
 	visible_scenery=[hero]
+	music_box.inlay(view)
+	music_box.singer.queue(stack,view)
 	place_props(stack,view)
 	finds.queue(view,stack)
 	if vows.active:vows.art.queue(vows.active,stack)
@@ -161,7 +168,8 @@ func _draw():
 	for s in stack:
 		if s.has("key"):
 			set_piece(s)
-			if s.key.begins_with("perch"):companions.draw_roost(s.room-6)
+			if s.key.begins_with("perch"):companions.draw_roost(s.room-WORLD.FIRST_AERIE)
+		elif s.has("singer"):music_box.singer.paint()
 		elif s.has("jewel"):finds.paint(s.jewel)
 		elif s.has("omen"):vows.art.paint(s)
 		elif s.has("chain"): waygates.paint(s)
@@ -176,12 +184,14 @@ func _draw():
 		else:
 			ribbon()
 			painter.draw(self,hero,face,hero_pose,hurt/.27,skin)
+			pond.boots(hero_pose)
 		if is_same(s,near_actor):
 			var cover=skin.lerp(Color(1.95,.76,.93),clampf(hurt/.27,.0,1.))
 			painter.book.draw(self,hero_pose,hero,Color(cover,.81))
 			if face.y<-.45:
 				var key=painter.frames[hero_pose]
 				painter.scarf(self,hero+Vector2(key[4],key[5]),Color(skin,.81))
+	music_box.singer.trace()
 	rites.traces(view)
 	garden_air(view)
 	if threshold.age<.0:companions.draw_flock()

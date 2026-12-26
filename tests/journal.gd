@@ -30,6 +30,8 @@ func run():
 	assert(a.checkpoint==1 and a.hero==a.centers[1] and a.run_time==54.)
 	assert(a.loot_count==5 and a.level==3 and a.skills==[0,1,0] and a.muted)
 	assert(a.roost==-1 and a.rescued.count(true)==0 and a.seen[1])
+	assert(a.cleared.size()==8 and a.seen.size()==8)
+	assert(not a.cleared[a.BELLWATER] and not a.cleared[a.WRECK])
 	assert(a.items.size()==2)
 	for cel in a.companions.cels:
 		assert(Rect2(Vector2.ZERO,a.companions.ART.get_size()).encloses(cel[1]))

@@ -30,7 +30,7 @@ func tick():
 	var cell=a.grid(a.hero)
 	for i in a.ROADS.size():
 		var road=a.ROADS[i]
-		var side=i>=6
+		var side=i>=6 and i<9
 		if not road.grow(26.).has_point(cell):continue
 		if i in trail and not side:continue
 		# The rays can be seen in the gaps *beside* the pier. Cross
@@ -40,6 +40,7 @@ func tick():
 		var pos=at+Vector2(-451.,249.) if not along else at-Vector2(554.,54.)
 		if i in [2,4]:pos=at+Vector2(-199.,403.)
 		if i==5:pos=Vector2(-982.,271.)
+		if i>=9:pos=at+Vector2(-460.,196.)
 		# Local currents carry a second, smaller school over each eyrie.
 		if side:
 			pos=a.aeries[i-6]+Vector2(-399.,44.)

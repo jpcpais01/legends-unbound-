@@ -60,6 +60,7 @@ func lighting_pass():
 	bounce_radii.clear()
 	bounce_materials.clear()
 	companions.light()
+	music_box.lighting()
 	threshold.light()
 	if vows.active:vows.art.light(vows.active)
 	for item in items:

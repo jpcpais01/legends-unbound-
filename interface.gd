@@ -321,6 +321,7 @@ func _draw():
 		for k in 5:button_face(k)
 	else:desktop_hud()
 	boss_bar()
+	a.music_box.concert(self)
 	chart.miniature()
 	lower()
 	if a.hurt>0:draw_rect(Rect2(Vector2.ZERO,a.bounds),Color(a.RED,a.hurt*(.11 if a.soft_light else .34)))

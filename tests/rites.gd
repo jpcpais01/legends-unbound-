@@ -12,8 +12,8 @@ func run():
 	root.add_child(a)
 	a.set_process(false)
 	a.muted=true
-	assert(a.filigree.frames.size()==9)
-	for i in 9:
+	assert(a.filigree.frames.size()==a.WORLD.SITE_COUNT)
+	for i in a.WORLD.SITE_COUNT:
 		assert(a.filigree.dest[i].get_center()==(a.centers+a.aeries)[i])
 		var whole=Rect2(Vector2.ZERO,a.filigree.INLAYS.get_size())
 		assert(whole.encloses(a.filigree.frames[i]))
@@ -64,7 +64,7 @@ func run():
 			assert(a.rites.since(court)>2.)
 			assert(a.rites.dates[court]<.0)
 			if court==5:assert(a.potions==6 and a.items.all(func(it):return it.k!=2))
-	print("Nine engraved inlays and nine blessing interruptions before, during and after the return of light passed.")
+	print("Eleven engraved inlays and nine blessing interruptions before, during and after the return of light passed.")
 	a.queue_free()
 	await create_timer(.32).timeout
 	quit()

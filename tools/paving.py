@@ -463,6 +463,8 @@ def ornaments(d):
     for i,(u,v,r) in enumerate(NESTS):
         crest(iso(u,v),.97,5+i)
     crest(iso(0,920),1.04,5)
+    crest(iso(*COURTS[6][:2]),1.17,6)
+    crest(iso(*COURTS[7][:2]),1.53,7)
     # The king's broken steps have a raised riser to catch the light.
     for j in range(6):
         w=244-13*j
@@ -495,14 +497,16 @@ def deck():
         # Roman bond on the sun terrace, long slate in the vault, larger
         # hand-set slabs in the choir and the coronation hall.
         courses=[(20,31,28,47),(21,31,41,57),(24,30,30,45),
-                 (25,34,32,55),(26,35,38,57),(19,29,25,42)]
-        low,high,short,long=courses[i] if i<6 else ((21,27,36,49) if area in BRIDGES else (19,29,25,44))
+                 (25,34,32,55),(26,35,38,57),(19,29,25,42),(19,27,42,50),(20,28,58,79)]
+        low,high,short,long=courses[i] if i<len(COURTS) else ((21,27,36,49) if area in BRIDGES else (19,29,25,44))
         for y,z in cells(b,s,low,high):
             for x,q in cells(a,r,short,long):
                 slab(d,x,y,q,z,turn)
     # Shade in horizontal bands to bound memory while retaining continuous
     # noise over the whole scene. The seam mask lets moss collect in joints.
     marks=details()
+    from filigree import gild as bake_inlays
+    bake_inlays(marks)
     broad=noise(W,H,172,1)
     cover=noise(W,H,87,2)
     mid=noise(W,H,22,3)
@@ -531,8 +535,8 @@ def deck():
         under+=np.array([-18,-19,-10],dtype='f')
         under+=(cover[a]-.5)[:,:,None]*np.array([17,11,-9],dtype='f')
         mossy=np.zeros_like(under)+np.array([39,56,35],np.float32)
-        floor_palettes=[(5,4,-1), (2,-6,16),(19,5,-4),(-8,6,9),(-19,-21,-8),(-7,12,-4)]
-        plants=[(7,5,-4),(2,-14,20),(26,-5,-9),(-9,2,9),(20,-24,8),(-7,7,-4)]
+        floor_palettes=[(5,4,-1), (2,-6,16),(19,5,-4),(-8,6,9),(-19,-21,-8),(-7,12,-4),(-2,16,19),(-14,-11,11)]
+        plants=[(7,5,-4),(2,-14,20),(26,-5,-9),(-9,2,9),(20,-24,8),(-7,7,-4),(-12,10,26),(-1,-16,13)]
         for i,(u,v,r) in enumerate(COURTS):
             dx=X-u+v
             dy=Y*2.-u-v
@@ -540,7 +544,7 @@ def deck():
             q=np.minimum(1,np.maximum(0,(3.27-dd/r)*.88))
             under+=q[:,:,None]*np.array(floor_palettes[i],dtype='f')
             mossy+=q[:,:,None]*np.array(plants[i],'f')
-            density+=q*[.005,-.017,-.052,-.026,-.099,.171][i]
+            density+=q*[.005,-.017,-.052,-.026,-.099,.171,.025,-.087][i]
             if i in (0,1,2,3):
                 # Feet polish the midline, plants intrude from the corners.
                 traffic=np.clip((1.-(.78*dx*dx+dy*dy)/(r*r))*.94,0,1)
@@ -953,7 +957,7 @@ def render():
             undercroft(e,d)
             hanging(e,d,lights)
             brickwork(e,d)
-            gallery(e,d)
+            gallery(e,d,lights)
             if e.bridge:
                 growth(e,d)
                 for s in (16,e.n-16):support(e,d,s)

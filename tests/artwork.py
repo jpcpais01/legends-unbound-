@@ -49,6 +49,7 @@ def materials():
     scene=json.loads((ART/'scenery.json').read_text())
     locks={'binding','emberseal','dewseal','kingseal'}
     locks.update(k+side for k in ['luna','ember','dew','king'] for side in ['west','east'])
+    locks.update(k+str(j) for k in ("voice","clapper") for j in range(3))
     assert {s[3] for s in scene['props']} | {'door','veil'} | locks == set(items)
     for name,(x,y,w,h) in items.items():
         assert x>1 and y>1 and x+w<sheet.width and y+h<sheet.height

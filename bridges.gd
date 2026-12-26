@@ -1,14 +1,15 @@
 extends RefCounted
 
-# Suspended votive lamps. All nine rings are set into the keystones of
+# Suspended votive lamps. All rings are set into the keystones of
 # the painted arches. Keep the pendulum pivot fixed as the chain sways.
 const FLAMES=[Color("c585ff"),Color("ffb55b"),Color("81c9ff"),
 	Color("81f3ea"),Color("ff7c54"),Color("78fedf"),Color("cc77fc"),
-	Color("ffbb57"),Color("57ffee")]
-const EYE_HEIGHT=[23,19,22,24,27,19,21,22,20]
+	Color("ffbb57"),Color("57ffee"),Color("ff9ba7"),Color("52eedf"),
+	Color("8698ff"),Color("ffceec")]
+const EYE_HEIGHT=[23,19,22,24,27,19,21,22,20,21,19,24,20]
 const LANTERNS=preload("res://art/lanterns.png")
 const UNDERLIGHT=[Color("a670ff"),Color("d276ff"),Color("ffa135"),
-	Color("45cede"),Color("f55f76"),Color("33edcc"),Color("db98ff"),
+	Color("45cede"),Color("f55f76"),Color("33edcc"),Color("ff9aac"),Color("8395fb"),Color("db98ff"),
 	Color("ffbb4e"),Color("69f2de")]
 var a
 var lamps=[]
@@ -34,7 +35,7 @@ func draw(layer,view):
 		if not nearby.has_point(tip):continue
 		var clock=a.time+lamp[3]
 		var power=.74+.15*sin(clock*1.14)+.08*cos(clock*2.85)
-		var gain=lamp[2]*(.82+.58*a.illuminated[lamp[1] if lamp[1]<6 else a.WORLD.PARENTS[lamp[1]-6]])
+		var gain=lamp[2]*(.82+.58*a.illuminated[lamp[1] if lamp[1]<a.WORLD.FIRST_AERIE else a.WORLD.PARENTS[lamp[1]-a.WORLD.FIRST_AERIE]])
 		var tint=UNDERLIGHT[lamp[1]]
 		a.halo(tip,tint,42.*gain,.37*power)
 		a.flare(tip,tint,13.*gain,clock*.27,power*gain*.91)

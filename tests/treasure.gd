@@ -79,6 +79,7 @@ func run():
 	a.potions=5
 	for k in 60:a.pickup(1./60.)
 	assert(a.potions==6 and a.items.is_empty())
+	# Simulate a six-isle in-memory checkpoint from before the expansion.
 	a.cleared=[true,true,false,false,false,false]
 	a.checkpoint=1
 	a.finds.place(a.centers[1]+Vector2(135,0),0,true,a.centers[1]-Vector2(83,51),2)
@@ -86,6 +87,7 @@ func run():
 	assert(a.items[0].home.distance_to(a.items[0].p)>60.)
 	a.save()
 	a.retry()
+	assert(a.cleared.size()==a.centers.size() and a.cleared[1] and not a.cleared[a.WRECK])
 	assert(a.items.size()==2)
 	var jewel=a.items[0]
 	assert(jewel.home.distance_to(a.centers[1]+Vector2(135,0))<.1)

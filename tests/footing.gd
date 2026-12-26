@@ -52,7 +52,7 @@ func run():
 						z+=1
 						if z<=4:print("Outside court ",i," from ",p," to ",next," floor ",a.snap_floor(next)," solid ",a.clear_bases(next))
 					p=next
-	print("Across 39,690 steps floor errors ",z," worst ",worst)
+	print("Across 48,510 steps floor errors ",z," worst ",worst)
 	var ok=z==0
 	a.queue_free()
 	await create_timer(.3).timeout

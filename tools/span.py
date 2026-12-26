@@ -17,7 +17,9 @@ HUES=[
     ('535073','798be4','b0f2ff'),('5b685c','5ed6cf','b3fdef'),
     ('876341','cc4759','ffc087'),('516f61','42d7bb','b0f7d1'),
     ('63436a','9a57dc','ecbbfc'),('805437','e38a2d','ffefa4'),
-    ('4c6963','4eb6b7','b6f9fd')]
+    ('4c6963','4eb6b7','b6f9fd'),('63475c','e77d9e','ffe2b7'),
+    ('47716d','32c7bd','c3ffd8'),('364766','5563d2','c2eefa'),
+    ('476785','989cdb','ffdbf4')]
 DARK=(9,11,25)
 COLD=(19,26,38)
 
@@ -62,7 +64,7 @@ def corbel(d,e,s,index,direction):
 
     # Thin cantilever first, then a shoulder with a fitted collar.
     y0=161+r.randint(-8,7)
-    tip=y0+[59,48,50,45,68,34,40,44,43][index]+r.randint(-6,6)
+    tip=y0+[59,48,50,45,68,34,40,44,43,45,58,66,54][index]+r.randint(-6,6)
     band(y0-23,tip-12,11,4,(18,24,44))
     d.polygon([p(-14,y0-7),p(14,y0-7),p(2,tip),p(-3,tip+7)],(22,28,48),DARK)
     d.polygon([p(-11,y0),p(0,y0),p(-3,tip+5)],(33,41,57))
@@ -276,14 +278,14 @@ def rail(e,d):
 def lanterns(pendants):
     # A distinct little housing for each district, compact enough to
     # sway from a chain with a single texture and no extra render target.
-    out=Image.new("RGBA",(420,280))
+    out=Image.new("RGBA",(420,4+92*((len(BRIDGES)+2)//3)))
     d=ImageDraw.Draw(out)
-    for i in range(9):
+    for i in range(len(BRIDGES)):
         bronze,fire,hot=palette(i)
         x=70+(i%3)*140
         y=40+(i//3)*92
-        r=[10,11,8,11,12,9,7,10,7][i]
-        hi=[20,16,19,21,24,16,18,19,17][i]
+        r=[10,11,8,11,12,9,7,10,7,9,10,9,8][i]
+        hi=[20,16,19,21,24,16,18,19,17,18,16,21,17][i]
         def p(dx,dy):return pin(x+dx,y+dy)
         def line(pts,c,width=1):d.line([p(*j) for j in pts],c,width,joint='curve')
         def oval(dx,dy,w,h,c,border=None):d.ellipse((p(dx-w,dy-h),p(dx+w,dy+h)),c,border)

@@ -14,7 +14,7 @@ from dressing import layout, LIGHTS, project, ART
 W, H = 736, 608
 CX, CY = 364, 399
 S = .176
-TINTS = ['76c4a4','bb82fd','ffac4f','62ddef','f27b99','6ddec7','d58cff','ffc361','7efee1']
+TINTS = ['76c4a4','bb82fd','ffac4f','62ddef','f27b99','6ddec7','ff9caa','8c98fe','d58cff','ffc361','7efee1']
 INK, DEEP, TRIM, GOLD, IVORY = '#0b0b17','#1a1726','#916448','#e7b775','#fff3bf'
 TAUPE, MINT = '#444043','#59e2ce'
 Y, X = np.ogrid[:H,:W]
@@ -177,7 +177,10 @@ def render():
             addr=here(dx+u*z*(-1 if flip else 1),dy+v*z)
             halo(out,addr,'#'+c,radius*S*.38,gain*.45)
             halo(out,addr,'#fff2bb',1.8,gain*.68)
-    rose(out,614,509)
+    # Leave room for the four compass points and the southern label.
+    compass=Image.new("RGBA",(160,160))
+    rose(compass,80,80)
+    out.alpha_composite(compass.resize((114,114), Image.Resampling.LANCZOS),(651-57,525-57))
     out.convert('RGB').save(ART/'chart.png')
     # A separate, higher-contrast engraving at 1/4 scale for in-play use.
     mini=plate(Random(904))

@@ -36,7 +36,9 @@ func restore():
 	if not cfg.has_section("run"):return false
 	var clear=cfg.get_value("run","cleared",[])
 	var spot=cfg.get_value("run","checkpoint",-1)
-	if typeof(clear)!=TYPE_ARRAY or clear.size()!=a.centers.size() or not (spot in range(6)):
+	# Original saves held a six-court survey. Extend it without renumbering
+	# any checkpoint or moving the three companion seats.
+	if typeof(clear)!=TYPE_ARRAY or clear.size() not in [6,a.centers.size()] or spot not in range(clear.size()):
 		return false
 	a.unspent_blessings=0
 	for key in FIELDS:
@@ -45,11 +47,17 @@ func restore():
 		var value=cfg.get_value("run",key)
 		var prev=a.get(field)
 		if typeof(value)!=typeof(prev):continue
-		if value is Array and value.size()!=prev.size():continue
+		if key in ["cleared","seen"]:
+			# Retry can start from an old in-memory survey too. Size both
+			# arrays against the floor plan, never the previous run.
+			if value.size() not in [6,a.centers.size()]:continue
+			value=value.duplicate()
+			while value.size()<a.centers.size():value.append(false)
+		elif value is Array and value.size()!=prev.size():continue
 		if value is Array or value is Dictionary:value=value.duplicate(true)
 		a.set(field,value)
 	a.unspent_blessings=clampi(a.unspent_blessings,0,3)
-	if not cfg.has_section_key("run","seen"):a.seen=clear.duplicate()
+	if not cfg.has_section_key("run","seen"):a.seen=a.cleared.duplicate()
 	a.seen[0]=true
 	a.remains=cfg.get_value("run","remains",[]).duplicate(true)
 	a.survivors=cfg.get_value("run","survivors",{}).duplicate(true)

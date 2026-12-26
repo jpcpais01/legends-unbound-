@@ -17,7 +17,7 @@ var cues=[]
 
 func _init(world):
 	a=world
-	dates.resize(9)
+	dates.resize(a.WORLD.SITE_COUNT)
 	reset()
 
 func reset():

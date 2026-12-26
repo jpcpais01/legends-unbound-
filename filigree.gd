@@ -23,12 +23,12 @@ func _draw():
 	var live=false
 	for i in dest.size():
 		if not view.intersects(dest[i]):continue
-		var awake=a.cleared[i] if i<6 else a.rescued[i-6]
+		var awake=a.cleared[i] if i<a.WORLD.FIRST_AERIE else a.rescued[i-a.WORLD.FIRST_AERIE]
 		if not awake:continue
 		if not live:
 			live=true
 			material.set_shader_parameter("tide",Vector2(fposmod(a.time*.27,1.),sin(a.time*2.9)))
 			material.set_shader_parameter("gain",.55 if a.soft_light else .86)
-		var hue=a.HUES[i] if i<6 else a.companions.HUES[i-6]
+		var hue=a.HUES[i] if i<a.WORLD.FIRST_AERIE else a.companions.HUES[i-a.WORLD.FIRST_AERIE]
 		var u=clampf((a.rites.since(i)-.12)/1.69,.0,1.)
 		draw_texture_rect_region(INLAYS,dest[i],frames[i],Color(hue,u))

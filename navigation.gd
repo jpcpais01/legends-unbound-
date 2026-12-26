@@ -3,7 +3,7 @@ extends RefCounted
 # Chart markers, compass and the trail on a bridge all refer to the same
 # nodes. Select a side quest without losing the main route to the King.
 const W=preload("res://world.gd")
-const SHORT=["Broken Stair","Orchid Vault","Ember Choir","The Crossing","The Spire","Quiet Garden","Vesper","Sol","Rill"]
+const SHORT=["Broken Stair","Orchid Vault","Ember Choir","The Crossing","The Spire","Quiet Garden","Bellwater","Wreck of Dawn","Vesper","Sol","Rill"]
 var a
 var sites=[]
 var paths=[]
@@ -20,7 +20,7 @@ func prepare():
 	# Crossing to immediately sending the player back to the first room.
 	var edges=[]
 	for i in sites.size():edges.append([])
-	for j in [2,3,4,0,1,5,6,7,8]:
+	for j in [2,3,4,0,1]+range(5,W.LINKS.size()):
 		var pair=W.LINKS[j]
 		edges[pair[0]].append(pair[1])
 		edges[pair[1]].append(pair[0])
@@ -49,7 +49,7 @@ func open(i):
 	return true
 
 func complete(i):
-	return a.cleared[i] if i<6 else a.rescued[i-6]
+	return a.cleared[i] if i<W.FIRST_AERIE else a.rescued[i-W.FIRST_AERIE]
 
 func nearest():
 	var p=a.grid(a.hero)
@@ -67,7 +67,7 @@ func start():
 	# When traversing a long bridge, keep the first leg attached to the
 	# actual entrance. A nest's parent stays the combat room throughout.
 	var id=nearest()
-	if id>=6 or not a.floors[a.region].grow(60.).has_point(a.grid(a.hero)):
+	if id>=W.FIRST_AERIE or not a.floors[a.region].grow(60.).has_point(a.grid(a.hero)):
 		return id if open(id) else a.region
 	return a.region
 
@@ -96,7 +96,7 @@ func story():
 
 func destination():
 	if pin<0:return story()
-	if pin>=6 and not a.cleared[W.PARENTS[pin-6]]:return W.PARENTS[pin-6]
+	if pin>=W.FIRST_AERIE and not a.cleared[W.PARENTS[pin-W.FIRST_AERIE]]:return W.PARENTS[pin-W.FIRST_AERIE]
 	return pin
 
 func path_to(id):
@@ -111,11 +111,14 @@ func step():
 	return path[1] if path.size()>=2 else path[0]
 
 func objective():
+	if a.music_box.nearby and not a.cleared[a.BELLWATER] and pin in [-1,a.BELLWATER]:return a.music_box.goal()
 	if pin<0:return a.quest()
 	var dest=destination()
 	if dest!=pin:return ("Find the Star Lotus" if dest==5 else "Clear "+SHORT[dest])
-	if dest>=6 and not complete(dest):return "Find "+SHORT[dest]
+	if dest>=W.FIRST_AERIE and not complete(dest):return "Find "+SHORT[dest]
 	if dest==5 and not complete(dest):return "Find the Star Lotus"
+	if dest==a.BELLWATER and not complete(dest):return "Play the bells"
+	if dest==a.WRECK and not complete(dest):return "Free the storm ray"
 	return ("Visit " if complete(dest) else "Clear ")+SHORT[dest]
 
 func waypoints():
@@ -125,6 +128,7 @@ func waypoints():
 	if not a.hints and pin<0:return []
 	if a.region<5 and a.active[a.region] and not complete(a.region):return []
 	if a.region==5 and not complete(5):return []
+	if a.music_box.nearby and not complete(a.BELLWATER) and pin in [-1,a.BELLWATER]:return []
 	if path.size()==1:
 		if path[0]==4 and complete(4):return [a.centers[4],a.exit_point()]
 		return []

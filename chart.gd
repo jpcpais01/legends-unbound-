@@ -13,6 +13,8 @@ const PROSE=[
 	["Two roads meet beneath the orrery.","The Keeper guards the final ascent."],
 	["Break the Hollow King’s guard.","Pass beneath the arch when it opens."],
 	["Find the Star Lotus under the lanterns.","It grants a blessing and fills every flask."],
+	["The water holds the last bell song.","Follow its notes across the pools."],
+	["A storm ray is bound to the old ship.","Break the chains of lightning."],
 	["Vesper echoes the last cut of your combo.","Restore the Moon Seal to set her free."],
 	["Sol attacks whenever you cast a spell.","Restore the Sun Seal to set him free."],
 	["Rill fetches shards and each heals 9 HP.","Take the Star Lotus to set her free."]
@@ -23,14 +25,17 @@ const RESTORED=[
 	["The Sun Seal burns again.","Sol’s shrine lies across the east bridge."],
 	["The Keeper rests beneath the orrery.","Both seals will open the last bridge."],
 	["The Hollow King is gone.","Enter the arch to finish your journey."],
-	["A petal rests in your flask.","Rill waits beyond the lantern tree."]
+	["A petal rests in your flask.","Rill waits beyond the lantern tree."],
+	["Bellwater sings again.","The pools remember your footsteps."],
+	["The storm has passed.","The ray is free to cross the sky."]
 ]
 const STATIONS=[
 	["shroom","reactor","mint"],["wisteria","moon","purple"],
 	["brazier","choir","kiln"],["pillar","orrery","lamp"],
 	["chapel","crown","chapel"],["kopje","sanctuary","spill"],
+	["carillon0","carillon1","carillon2"],["geode","pillar","fan"],
 	["foxglove","perch","purple"],["candle","perch_sun","amber"],["bells","perch_tide","waterlily"]]
-const OFFSETS=[Vector2(0,50),Vector2(-2,46),Vector2(2,44),Vector2(0,43),Vector2(0,42),Vector2(-4,39),Vector2(-13,-50),Vector2(25,38),Vector2(0,42)]
+const OFFSETS=[Vector2(0,50),Vector2(-2,46),Vector2(2,44),Vector2(0,43),Vector2(0,42),Vector2(-4,39),Vector2(2,48),Vector2(-1,46),Vector2(-13,-50),Vector2(25,38),Vector2(0,42)]
 var ui
 
 func _init(canvas):
@@ -38,11 +43,11 @@ func _init(canvas):
 
 func color(i):
 	var a=ui.a
-	return a.HUES[i] if i<6 else a.companions.HUES[i-6]
+	return a.HUES[i] if i<a.WORLD.FIRST_AERIE else a.companions.HUES[i-a.WORLD.FIRST_AERIE]
 
 func name_of(i):
 	var a=ui.a
-	return a.TITLES[i] if i<6 else a.companions.NESTS[i-6]
+	return a.TITLES[i] if i<a.WORLD.FIRST_AERIE else a.companions.NESTS[i-a.WORLD.FIRST_AERIE]
 
 func coord(at,world,scale):
 	return (at+(ORIGIN+world*SCALE)*scale).round()
@@ -104,11 +109,11 @@ func marker(p,i,large):
 		if last:
 			var flag=t+Vector2(-w*.5-7,-.5)
 			ui.gem(flag,5.,ui.TEAL)
-		if i>=6:
+		if i>=a.WORLD.FIRST_AERIE:
 			ui.draw_circle(p,14.,Color(INK,.74))
-			a.companions.portrait(ui,i-6,p,.409,-PI*.5,.13+.12*sin(ui.clock*2.+i),Color.WHITE)
+			a.companions.portrait(ui,i-a.WORLD.FIRST_AERIE,p,.409,-PI*.5,.13+.12*sin(ui.clock*2.+i),Color.WHITE)
 			return
-	var radius=12. if large else (4.1 if i<6 else 3.2)
+	var radius=12. if large else (4.1 if i<a.WORLD.FIRST_AERIE else 3.2)
 	var gain=.8+.15*sin(ui.clock*3.)
 	if i==nav.destination():
 		ui.glow(p,radius*6.,radius*5.,tint,.38*gain)
@@ -129,16 +134,16 @@ func map_at(at,large):
 	var goal=nav.selected if large and nav.open(nav.selected) else nav.destination()
 	if large or a.hints or nav.pin>=0:trail(at,goal,large)
 	if large:
-		var t=at+Vector2(30,57)
-		ui.label(t,"Isles of the Spire",28,ui.PEARL,-1,ui.TITLE)
-		ui.draw_line(t+Vector2(0,15),t+Vector2(264,15),Color("8e7757"))
-		ui.gem(t+Vector2(266,15),5,ui.GOLD)
-		ui.label(t+Vector2(0,43),"%d of 2 seals    ·    %d of 3 moths"%[int(a.cleared[1])+int(a.cleared[2]),a.rescued.count(true)],21,ui.GOLD,-1)
-		ui.centered(at+Vector2(614,425),"N",16,ui.GOLD,0,ui.TITLE)
-		ui.centered(at+Vector2(614,591),"S",16,ui.GOLD,0,ui.TITLE)
-		ui.centered(at+Vector2(698,509),"E",16,ui.GOLD,0,ui.TITLE)
-		ui.centered(at+Vector2(530,509),"W",16,ui.GOLD,0,ui.TITLE)
-	for i in 9:
+		var t=at+Vector2(30,43)
+		ui.label(t,"Isles of the Spire",26,ui.PEARL,-1,ui.TITLE)
+		ui.draw_line(t+Vector2(0,15),t+Vector2(226,15),Color("8e7757"))
+		ui.gem(t+Vector2(228,15),5,ui.GOLD)
+		ui.label(t+Vector2(0,41),"%d/2 seals    ·    %d/3 moths"%[int(a.cleared[1])+int(a.cleared[2]),a.rescued.count(true)],21,ui.GOLD,-1)
+		ui.centered(at+Vector2(651,465),"N",16,ui.GOLD,0,ui.TITLE)
+		ui.centered(at+Vector2(651,585),"S",16,ui.GOLD,0,ui.TITLE)
+		ui.centered(at+Vector2(713,525),"E",16,ui.GOLD,0,ui.TITLE)
+		ui.centered(at+Vector2(589,525),"W",16,ui.GOLD,0,ui.TITLE)
+	for i in nav.sites.size():
 		marker(coord(at,nav.sites[i],scale),i,large)
 	if a.cleared[4]:
 		var arch=coord(at,a.exit_point(),scale)
@@ -196,7 +201,7 @@ func miniature():
 	var text=right+Vector2(-7,50)
 	ui.glow(text-Vector2(w*.5,13),w*2.,104.,Color("070614"),.91)
 	var here=nav.nearest()
-	ui.label(text-Vector2(17,30),nav.SHORT[here] if here<6 else name_of(here),19,tint,1)
+	ui.label(text-Vector2(17,30),nav.SHORT[here] if here<a.WORLD.FIRST_AERIE else name_of(here),19,tint,1)
 	ui.gem(text-Vector2(2,36),6,tint)
 	ui.gem(text-Vector2(2,36),3,INK)
 	ui.draw_line(text-Vector2(w,23),text-Vector2(0,23),Color("958264"))
@@ -205,7 +210,7 @@ func miniature():
 func cameo(p,i):
 	var a=ui.a
 	var tint=color(i)
-	var nest=i>=6
+	var nest=i>=a.WORLD.FIRST_AERIE
 	var origin=p+Vector2(0,89)
 	ui.glow(p,398.,234.,tint,.29)
 	for r in [90.,97.,118.]:
@@ -218,6 +223,7 @@ func cameo(p,i):
 		var tex=a.timbers[STATIONS[i][j]]
 		var h=[79.,180.,71.][j]
 		if i==4 and j!=1:h=164.
+		if i==a.BELLWATER and j!=1:h=114.
 		if i==1 and j==0:h=124.
 		if nest and j==1:h=140.
 		var extent=(tex.get_size()*(h/tex.get_height())).round()
@@ -225,13 +231,15 @@ func cameo(p,i):
 		var upper=base-Vector2(extent.x*.5,extent.y)
 		ui.glow(base,extent.x,32,INK,.89)
 		ui.draw_texture_rect(tex,Rect2(upper.round(),extent),false,Color.WHITE if j==1 else Color("b3a3b7"))
+		if i==a.BELLWATER:
+			a.music_box.swing(ui,a,j,base,h/300.,ui.clock,Vector2(.126*sin(ui.clock*4.+j),.17*sin(ui.clock*4.-j)),1.)
 	ui.glow(origin+Vector2(0,11),336,44,Color("080813"),.83)
 	if nest:
 		var q=p-Vector2(0,41+4.*sin(ui.clock*2.7))
 		ui.glow(q,150,108,tint,.64)
-		a.companions.portrait(ui,i-6,q,1.04,-PI*.5,ui.clock*.64)
+		a.companions.portrait(ui,i-a.WORLD.FIRST_AERIE,q,1.04,-PI*.5,ui.clock*.64)
 	else:
-		var g=p-Vector2([19,0,1,1,0,44][i],[4,20,19,24,64,0][i])
+		var g=p-Vector2([19,0,1,1,0,44,0,0][i],[4,20,19,24,64,0,22,10][i])
 		ui.glow(g,82.,83.,tint,.3+.14*sin(ui.clock*2.))
 
 func detail():
@@ -249,7 +257,9 @@ func detail():
 	var done=nav.complete(i)
 	var locked=not nav.open(i)
 	var status="Cleared" if done else "Guardian" if i<5 else "Sanctuary" if i==5 else "Star moth"
-	if i>=6:status=a.companions.NAMES[i-6]+("   ·   Companion" if done else "   ·   Star moth")
+	if i==a.BELLWATER:status="Bell song" if not done else "Song restored"
+	elif i==a.WRECK:status="Storm ray" if not done else "Ray released"
+	elif i>=a.WORLD.FIRST_AERIE:status=a.companions.NAMES[i-a.WORLD.FIRST_AERIE]+("   ·   Companion" if done else "   ·   Star moth")
 	elif i<5 and not done:status=ui.BOSS[i]
 	elif done and i==5:status="Lotus claimed"
 	ui.centered(top+Vector2(0,53),name_of(i),26,ui.PEARL,0,ui.TITLE)
@@ -258,12 +268,12 @@ func detail():
 	ui.sprite("ornament",top+Vector2(0,331))
 	var body=PROSE[i]
 	if done:
-		if i>=6:body=["Flying at your side.",a.companions.TALENTS[i-6]+"."]
+		if i>=a.WORLD.FIRST_AERIE:body=["Flying at your side.",a.companions.TALENTS[i-a.WORLD.FIRST_AERIE]+"."]
 		else:body=RESTORED[i].duplicate()
 		if i in a.WORLD.PARENTS:
 			var slot=a.WORLD.PARENTS.find(i)
 			if a.rescued[slot]:body[1]=a.companions.NAMES[slot]+" now travels with you."
-	elif i>=6 and a.cleared[a.WORLD.PARENTS[i-6]]:
+	elif i>=a.WORLD.FIRST_AERIE and a.cleared[a.WORLD.PARENTS[i-a.WORLD.FIRST_AERIE]]:
 		body=body.duplicate()
 		body[1]="Approach the shrine to make a friend."
 	for k in 2:
@@ -273,7 +283,7 @@ func detail():
 	if i==here:context="You are here"
 	if locked:context="Restore both seals and the Crossing" if i==4 and a.cleared[0] else "First clear the Broken Stair"
 	elif nav.pin==i:context="Marked on your compass"
-	elif i==a.checkpoint and a.roost<0 or (i>=6 and a.roost==i-6):context="Last checkpoint"
+	elif i==a.checkpoint and a.roost<0 or (i>=a.WORLD.FIRST_AERIE and a.roost==i-a.WORLD.FIRST_AERIE):context="Last checkpoint"
 	ui.centered(top+Vector2(0,447),context,21,ink)
 	if locked or i==here:
 		if nav.pin<0:

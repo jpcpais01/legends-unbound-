@@ -34,7 +34,7 @@ var night_moths=[]
 var opening=0.
 var free_stair=0.
 var free_bridge=0.
-var illuminated=[0.,0.,0.,0.,0.,0.]
+var illuminated=[0.,0.,0.,0.,0.,0.,0.,0.]
 
 var paper:Node2D
 var bounce_points: Array[Vector2]=[]
@@ -80,7 +80,7 @@ func restart():
 	opening=float(cleared[4])
 	free_stair=float(cleared[0])
 	free_bridge=float(cleared[3] and cleared[1] and cleared[2])
-	for i in 6: illuminated[i]=float(cleared[i])
+	for i in ISLES.size(): illuminated[i]=float(cleared[i])
 
 func dress():
 	lightmap=AMBIENT.get_image()
@@ -116,10 +116,11 @@ func dress():
 		var rect=Rect2(p-Vector2(.5*size.x,size.y),size)
 		scenery.append({"z":foot,"p":p,"s":z,"size":size,"flip":flip,"tex":tex,"key":key,
 			"rect":rect,"lamps":lights,"room":n,"phase":fposmod(p.x*.101+p.y*.23,TAU)})
+		if key.begins_with("carillon"):music_box.bind(scenery[-1])
 		if key.begins_with("perch"):companions.bind_pose(scenery[-1])
 		if key in rites.TOTEMS:rites.mount(scenery[-1])
-		if key in ["foxglove","shroom","spill","bells","waterlily","rose","sanctuary","wisteria","candle"]:
-			var n_moths=3 if key in ["sanctuary","wisteria"] else 1
+		if key in ["foxglove","shroom","spill","bells","waterlily","rose","sanctuary","wisteria","coral","candle"]:
+			var n_moths=3 if key in ["sanctuary","wisteria","coral"] else 1
 			for i in n_moths:
 				var clock=fposmod(p.x*3.1+i*14.21,TAU)
 				var place=p-Vector2(0,minf(175.,size.y*.67))+Vector2(sin(clock)*size.x*.27,0)
@@ -136,7 +137,7 @@ func breathe(dt):
 	free_stair=move_toward(free_stair,float(cleared[0]),dt*1.38)
 	free_bridge=move_toward(free_bridge,float(cleared[3] and cleared[1] and cleared[2]),dt*1.05)
 	opening=move_toward(opening,float(cleared[4]),dt*.62)
-	for i in 6:
+	for i in ISLES.size():
 		illuminated[i]=move_toward(illuminated[i],float(cleared[i]),dt*.71)
 
 func surface_light():
@@ -223,13 +224,13 @@ func place_props(stack,view):
 	for s in scenery:
 		if fringe.intersects(s.rect): stack.append(s)
 	waygates.gather(stack,view)
-	for i in [1,2,3,4,5]:
+	for i in range(1,ISLES.size()):
 		if illuminated[i]<=0 or not view.grow(322.).has_point(centers[i]): continue
 		var power=illuminated[i]
-		var r=[0.,173.,174.,180.,301.,107.][i]
+		var r=[0.,173.,174.,180.,301.,107.,125.,165.][i]
 		var col=HUES[i]
 		pool(centers[i],col,r*1.49,power*(.19+.04*sin(time*1.6)))
-		var n=[0,7,12,8,16,5][i]
+		var n=[0,7,12,8,16,5,6,7][i]
 		for j in n:
 			var a=j*TAU/n-PI/2.
 			var peg=centers[i]+Vector2(r*cos(a),r*.5*sin(a))
@@ -273,7 +274,7 @@ func cutaway(s,tint,actors,wind):
 	vs.resize(atlas[1].size())
 	cs.resize(atlas[1].size())
 	var sway=s.key=="standard"
-	var tree=s.key in ["wisteria","sanctuary"]
+	var tree=s.key in ["wisteria","sanctuary","coral"]
 	var center_p=s.p-Vector2(w*.5,h)
 	var i=0
 	for uv in atlas[1]:
@@ -361,7 +362,7 @@ func set_piece(s):
 		gateway(s)
 		tint=Color(.87,.86,.97)
 	tint=reflected(p-Vector2(0,minf(64.,s.size.y*.23)),tint)
-	var large=s.key in ["wisteria","sanctuary","standard"]
+	var large=s.key in ["wisteria","sanctuary","standard","coral"]
 	if large or not actors.is_empty():
 		cutaway(s,tint,actors,wind)
 	else:
@@ -370,10 +371,11 @@ func set_piece(s):
 		draw_texture(s.tex,Vector2(-s.tex.get_width()*.5,-s.tex.get_height()),tint)
 		draw_set_transform(Vector2.ZERO)
 	if large and s.key!="standard": petals(s)
+	if s.key.begins_with("carillon"):music_box.shell(s,actors)
 	if s.key=="reactor":escapement(s,actors)
 	if s.key in rites.TOTEMS:rites.landmark(s,actors)
 	if s.lamps.is_empty():return
-	var intensity=1. if s.room>5 else .87+.2*illuminated[s.room]
+	var intensity=1. if s.room>=ISLES.size() else .87+.2*illuminated[s.room]
 	for lamp in s.lamps:
 		var source=lamp[0]
 		var c=lamp[1]
@@ -418,6 +420,7 @@ func set_piece(s):
 
 func petals(s):
 	var pal=Color("f6ac78") if s.key=="sanctuary" else Color("de85ff")
+	if s.key=="coral":pal=Color("ff8368")
 	for j in range(18):
 		var g=glimmers[23+j]
 		var u=fposmod(time*(.13+.16*g.z)+g.y,1.)

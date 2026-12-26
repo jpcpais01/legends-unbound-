@@ -68,13 +68,13 @@ func run():
 	mix.play("parry",-8.,1.,a.hero)
 	assert(mix.objects[1].p.stream==mix.sounds.hit)
 	a.started=true
-	for i in 6:
+	for i in a.centers.size():
 		a.region=i
 		a.hero=a.centers[i]
 		a.active[i]=true
 		a.cleared[i]=(i==5)
 		for frame in 110:mix.update(1./60.)
-		assert(mix.combat>.72 if i<5 else mix.combat<.06)
+		assert(mix.combat>.72 if i<5 or i==a.WRECK else mix.combat<.06)
 		var count=0
 		for v in mix.local:
 			if v.zone==-1:continue

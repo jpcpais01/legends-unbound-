@@ -121,6 +121,7 @@ def lightmap(images):
 def render():
     from locks import NAME
     names = {prop[3] for prop in dressing.layout()} | {"binding", "door", "veil"}
+    names.update(k+str(j) for k in ("voice","clapper") for j in range(3))
     names.update(k+"seal" for k in NAME[1:])
     names.update(k+side for k in NAME for side in ["west","east"])
     images = {k: plane(k) for k in sorted(names)}

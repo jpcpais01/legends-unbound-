@@ -20,6 +20,7 @@ class Shade:
         self.c=c
         self.s=s
         self.e=elevation
+        self.soles=[]
         self.im=Image.new("L",(CENTER*2,CENTER*2))
         self.pen=ImageDraw.Draw(self.im)
 
@@ -45,6 +46,9 @@ class Shade:
 
     def leg(self,hip,knee,foot,pitch):
         f,r,h=foot
+        # Sole contact and lift for each boot are in the same frame as the shadow.
+        sx,sy=self.xy((f+2,r,0))
+        self.soles.extend((sx-CENTER,sy-CENTER,max(0,round(h))))
         a=self.xy(hip)
         b=self.xy(knee)
         c=self.xy((f,r,h+5))
@@ -99,7 +103,7 @@ class Shade:
         h=(b-y)//STEP+3
         part=self.im.crop((x,y,x+w*STEP,y+h*STEP)).resize((w,h),Image.Resampling.BOX)
         part=part.filter(ImageFilter.GaussianBlur(.48))
-        self.pieces.append((part,[0,0,w,h,x-CENTER,y-CENTER]))
+        self.pieces.append((part,[0,0,w,h,x-CENTER,y-CENTER,*self.soles]))
 
     def store(self,path):
         width=3072

@@ -17,8 +17,8 @@ METAL=(101,82,62)
 BRASS=(161,119,72)
 RUBY=(146,57,79)
 COLORS=[(166,112,255),(210,118,255),(255,161,53),(69,206,222),(245,95,118),(51,237,204),
-        (219,152,255),(255,187,78),(105,242,222)]
-GROVES=[0,1,5,6,8]
+        (255,154,172),(131,149,251),(219,152,255),(255,187,78),(105,242,222)]
+GROVES=[0,1,5,6,8,10]
 
 
 def mix(a, b, q):
@@ -28,7 +28,7 @@ def mix(a, b, q):
 def local(e):
     mid=e.point(e.n*.5)
     point=(mid[0]-ANCHOR[0],mid[1]-ANCHOR[1])
-    index=min(range(9),key=lambda j:distance(point,(COURTS+NESTS)[j]))
+    index=min(range(len(COURTS)+len(NESTS)),key=lambda j:distance(point,(COURTS+NESTS)[j]))
     return index, Random(113+e.x*418+e.y*949+e.n*7)
 
 
@@ -50,7 +50,7 @@ def crown(e,d,spots):
     loc,R=local(e)
     tone=COLORS[loc]
     dim=mix(NIGHT,tone,.37)
-    if loc in GROVES and (loc!=6 and R.random()>.39):return
+    if loc in GROVES and (loc!=8 and R.random()>.39):return
     if loc not in GROVES and e.n<200 and R.random()<.54:return
     x,y=e.point(round(e.n*R.uniform(.36,.65)),0)
     width=min(R.randint(38,51),e.n*.24)
@@ -73,13 +73,13 @@ def crown(e,d,spots):
             if outline:d.line([l,a],col(color1,6))
     def band(y,z,c,r=1.):
         ring(y,z,r,r,c)
-    if loc in [2,7]:length=min(length, R.randint(193,232))
-    trans=length-(48. if loc in (2,7) else 81.)
+    if loc in [2,9]:length=min(length, R.randint(193,232))
+    trans=length-(48. if loc in (2,9) else 81.)
     ring(trans+15,length,.89,.02,core,True,False)
     for i in [1,3,5,7]:
         d.line([p(i,.96,trans+13),p(4,0,length)],NIGHT,5)
         d.line([p(i,.96,trans+13),p(4,0,length)],col(core,10),2)
-    if loc in (2,7):
+    if loc in (2,9):
         # The weight of a pendulum clock, suspended below a brass cage.
         for k,r in enumerate([1.,.96,.79,.53,.42]):
             band(trans+17+4*k,trans+23+4*k,col(METAL,-23-8*k),r)
@@ -101,7 +101,7 @@ def crown(e,d,spots):
         if trans<120:continue
         hi=82 if trans>136 else 68
         low=trans-5
-        lit=R.random()<.52 or (loc==7 and j%2==1)
+        lit=R.random()<.52 or (loc==9 and j%2==1)
         shape=[pane(q,hi+z) for q,z in [(.5,0),(.05,8),(.0,13),(.0,low-hi),(1.,low-hi),(1,13),(.95,8)]]
         d.polygon(shape,NIGHT)
         if lit:
@@ -198,7 +198,7 @@ def lancet(e,d,middle,at,r,hi,dye,light,trim):
         d.line([p(-r-3,hi+k),p(r+3,hi+k)],c,w)
 
 
-def gallery(e,d):
+def gallery(e,d,spots):
     if e.bridge or e.n<103:return
     loc,rng=local(e)
     dye=COLORS[loc]
@@ -210,8 +210,8 @@ def gallery(e,d):
         kind=loc
         r=rng.randint(9,11)
         h=rng.randint(47,64)
-        lit=rng.randint(0,5)>2
-        if kind in [2,3,4,7] and span>65:
+        lit=rng.randint(0,5)>2 or (loc in (0,9) and j==0)
+        if kind in [2,3,4,7,9] and span>65:
             # Trefoil arcade and clerestory set under a carved corbel.
             for k in (-1,1):
                 lancet(e,d,q+k*19,42,6,h-9,dye,not lit and k<0,trim)
@@ -230,6 +230,13 @@ def gallery(e,d):
             lozenge(d,a,b,4,7,METAL,NIGHT)
         else:
             lancet(e,d,q,27,r,h,dye,lit,trim)
+        if lit:
+            # The diamond at the head of the lit lancet is the actual
+            # light source. Match the three tracery heights above.
+            tall=kind in [2,3,4,7,9] and span>65
+            apex=(28 if tall else 31 if kind in [1,5,6,8] else 27)+r-1
+            a,b=e.point(q,apex)
+            flame(spots,a,b,loc,.49)
         if span>94:
             for k in (-1,1):
                 x,y=e.point(q+k*33,30)

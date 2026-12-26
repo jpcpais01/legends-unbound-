@@ -66,7 +66,10 @@ func run():
 	assert(body.frames.size()==16*body.STRIDE)
 	for i in body.frames.size():
 		var frame=body.frames[i]
-		assert(frame.size()==16)
+		assert(frame.size()==22)
+		for k in [16,19]:
+			assert(abs(frame[k])<92 and abs(frame[k+1])<70)
+			assert(frame[k+2]>=0 and frame[k+2]<51)
 		var umbra=a.shadow_layer.COURIER
 		assert(frame[10]>=1 and frame[11]>=1 and frame[12]>0 and frame[13]>0)
 		assert(frame[10]+frame[12]<umbra.get_width() and frame[11]+frame[13]<umbra.get_height())
@@ -130,6 +133,21 @@ func run():
 			var p=nodes[link[0]].lerp(nodes[link[1]],i/120.)
 			assert(a.snap_floor(p).distance_to(p)<.1)
 			assert(a.clear_bases(p).distance_to(p)<.1)
+	# A marker on the chart promises a continuous walk to its neighbour.
+	# Also validate actual movement, where sliding and gates are applied.
+	for link in a.WORLD.LINKS:
+		for direction in [0,1]:
+			var p=nodes[link[direction]]
+			var dest=nodes[link[1-direction]]
+			for i in 400:
+				p=a.move(p,(dest-p).limit_length(4.29))
+				if p.distance_to(dest)<1.:break
+			assert(p.distance_to(dest)<1.,"No crossing for "+str(link))
+	a.cleared.fill(false)
+	a.cleared[0]=true
+	var deck=a.centers[a.WRECK]+Vector2(12.,-308.)
+	assert(a.snap_floor(deck).distance_to(deck)<.01)
+	a.cleared.fill(true)
 	placements(a)
 	barriers(a)
 	var gates=0
@@ -138,7 +156,7 @@ func run():
 			gates+=1
 			assert((prop.p+Vector2(0,-45)*prop.s).distance_to(a.exit_point())<3.)
 	assert(gates==1)
-	print("Atlas bounds, all 16 directions, all three multi-target sweeps, nine bridges and exit passed.")
+	print("Atlas bounds, all 16 directions, all three multi-target sweeps, thirteen bridges and exit passed.")
 	a.queue_free()
 	await create_timer(.25).timeout
 	quit()

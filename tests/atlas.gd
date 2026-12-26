@@ -22,9 +22,9 @@ func tap(id):
 
 func paths():
 	var nav=a.navigator
-	assert(nav.sites.size()==9 and nav.paths.size()==9)
-	for first in 9:
-		for last in 9:
+	assert(nav.sites.size()==11 and nav.paths.size()==11)
+	for first in a.WORLD.SITE_COUNT:
+		for last in a.WORLD.SITE_COUNT:
 			var route=nav.paths[first][last]
 			assert(route[0]==first and route[-1]==last)
 			for i in range(1,route.size()):
@@ -35,7 +35,7 @@ func paths():
 		assert(Rect2(Vector2.ZERO,a.overlay.chart.MAP.get_size()).grow(-33).has_point(pin))
 		assert(a.overlay.chart.coord(Vector2.ZERO,nav.sites[first],.25).distance_to(pin*.25)<1.)
 	assert(nav.waypoints().is_empty())
-	for i in range(1,9):
+	for i in range(1,a.WORLD.SITE_COUNT):
 		assert(not nav.open(i))
 		nav.track(i)
 		assert(nav.pin==-1)
@@ -61,10 +61,10 @@ func paths():
 	for k in 3:
 		var parent=a.WORLD.PARENTS[k]
 		a.cleared[parent]=false
-		nav.track(6+k)
+		nav.track(a.WORLD.FIRST_AERIE+k)
 		assert(nav.destination()==parent)
 		a.cleared[parent]=true
-		assert(nav.destination()==k+6)
+		assert(nav.destination()==k+a.WORLD.FIRST_AERIE)
 		a.rescued[k]=true
 		nav.check()
 		assert(nav.pin==-1)
@@ -146,7 +146,7 @@ func run():
 	tap(5)
 	await wait_for_panel()
 	assert(a.panel=="map")
-	for k in 9:
+	for k in a.WORLD.SITE_COUNT:
 		tap(40+k)
 		assert(a.navigator.selected==k)
 	tap(0)
@@ -183,5 +183,5 @@ func run():
 	assert(is_equal_approx(a.music_level,.30) and is_equal_approx(a.pad_scale,1.22))
 	a.queue_free()
 	await create_timer(.3).timeout
-	print("81 routes, marked aeries, touch scales, animated menus, sliders, focus, resume and preference reload passed.")
+	print("121 routes, marked aeries, touch scales, animated menus, sliders, focus, resume and preference reload passed.")
 	quit()

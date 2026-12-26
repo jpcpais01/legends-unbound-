@@ -7,11 +7,11 @@ from paving import details, COURTS, NESTS, ART, iso, ANCHOR
 
 
 def gild(marks):
-    sheet = Image.new("RGB", (1516, 742))
+    sheet = Image.new("RGB", (1516, 1344))
     areas = [None]*len(COURTS+NESTS)
     px = py = 2
     extent = 0
-    radii = (364, 207, 204, 207, 318, 123, 116, 116, 116)
+    radii = (364, 207, 204, 207, 318, 123, 163, 209, 116, 116, 116)
     for i in sorted(range(len(radii)),key=lambda j:-radii[j]):
         r = radii[i]
         site = (COURTS+NESTS)[i]

@@ -13,6 +13,8 @@ ART=ROOT/'art'
 # Width and depth of the solid foot in screen pixels. Offset from bitmap bottom
 # accounts for the grass, steps or loose roots reaching past the actual base.
 BASES={
+    'coral':(66,31,44),
+    'carillon0':(105,37,43),'carillon1':(99,37,43),'carillon2':(92,36,43),
     'kiln':(113,52,48),'spill':(30,14,15),'kopje':(21,14,14),
     'perch':(68,31,34),'perch_sun':(68,31,34),'perch_tide':(68,31,34),
     'reactor':(118,53,49),'moon':(90,36,39),'pillar':(39,20,19),
@@ -23,6 +25,10 @@ BASES={
 # Emissive features measured from the front of the sprite. Some are animated
 # independently in landscape.gd. Radius, strength and tint describe the spill.
 LIGHTS={
+    'coral':[(119,-147,'54f4ff',96,.64),(-16,-78,'40ede2',68,.39),(25,-368,'ff7b55',150,.29)],
+    'carillon0':[(0,-212,'b97bff',78,.56),(0,-57,'be5fff',133,.6)],
+    'carillon1':[(0,-212,'ff8c70',78,.56),(0,-57,'ff716b',133,.6)],
+    'carillon2':[(0,-212,'6bffdf',78,.56),(0,-57,'52ffd5',133,.6)],
     'kiln':[(-18,-92,'ff5e1b',162,.83),(12,-308,'ff6d25',107,.62),(78,-276,'fa6b23',85,.59)],
     'spill':[(-24,-151,'ff8f5a',141,.74),(41,-112,'ff9451',103,.59)],
     'kopje':[(-9,-87,'ff8b55',124,.76)],'carpet':[(-5,-33,'ffa25d',83,.58)],
@@ -108,8 +114,23 @@ SETS=[
      (-86,56,'fern',.84),(45,64,'rose',.72)],
     [(51,-22,'perch_sun',.92),(-44,68,'candle',.85),(164,4,'flint',.78),(115,39,'brazier',.57),
      (-18,-87,'rose',.82),(113,-33,'bracken',.66)],
-    [(53,-18,'perch_tide',.92),(-103,34,'mint',.7),(144,22,'carpet',.96),(124,39,'waterlily',.68),
+    [(104,28,'perch_tide',.86),(-103,34,'mint',.7),(60,62,'carpet',.78),(114,48,'waterlily',.68),
      (-16,-83,'fern',.82),(27,75,'bracken',.68)],
+]
+
+
+# The two new landing sites are ordinary courts. Aeries keep their own
+# identity in saves and are appended after all courts in the navigation mesh.
+SETS[6:6]=[
+    [(-300,35,'carillon0',.95),(0,-91,'carillon1',1.),(290,40,'carillon2',.93),
+     (-214,-123,'waterlily',1.13),(311,-85,'waterlily',.97),
+     (-412,4,'fern',1.13),(-146,-139,'foxglove',.82),(-36,-209,'mint',.84),
+     (213,-151,'foxglove',.77),(119,212,'waterlily',.82),(-385,34,'bud',.78),
+     (-442,-11,'waterlily',.93),(457,87,'cap',.8),(540,79,'coral',.91),
+     (-230,69,'foxglove',.72),(332,163,'bracken',.75)],
+    [(-434,23,'pillar',.96),(-234,-172,'geode',1.1),(211,-107,'purple',.82),
+     (-112,-213,'lamp',.88),(-116,251,'bud',.72),
+     (-372,52,'fern',.91),(154,187,'fan',.96),(-368,153,'flint',.68)],
 ]
 
 
@@ -143,13 +164,13 @@ def layout():
         for sign in (-1,1):
             x,y=project((l+r)*.5+delta*sign*normal,(t+b)*.5+delta*sign*(1-normal))
             if i>=6 and sign==1:continue
-            name=['purple','flint','mint','amber','rose','cap','foxglove','candle','waterlily'][i]
+            name=['purple','flint','mint','amber','rose','cap','foxglove','candle','waterlily','bells','foxglove','geode','fan'][i]
             if sign<0:
-                name=['bud','lamp','bells','spinel','lamp','carpet','foxglove','candle','waterlily'][i]
+                name=['bud','lamp','bells','spinel','lamp','carpet','foxglove','candle','waterlily','bells','foxglove','geode','fan'][i]
             # The high lantern sits on the far rail only. On the near
             # rail a low crystal or rose cannot eclipse a level blade.
             scale=([.66,.59,.78,.62,.56,.67][i] if sign>0 else (.74 if i!=4 else .93))
-            prop(9+i,x,y,name,scale,sign==1)
+            prop(len(COURTS)+len(NESTS)+i,x,y,name,scale,sign==1)
     return out
 
 
@@ -195,12 +216,13 @@ def bedding(terrain):
         d.line([(x-2,y+2),(x+3,y+1)],colour(c,-50),2)
         d.polygon([(x-3,y+1),(x,y-1),(x+3,y-sign),(x+1,y+1)],c)
         d.line([(x,y-1),(x+1,y-1)],colour(c,25))
-    surfaces=[(65,73,43),(48,55,66),(86,64,43),(37,68,61),(57,37,48),(42,71,49)]
+    surfaces=[(65,73,43),(48,55,66),(86,64,43),(37,68,61),(57,37,48),(42,71,49),(39,73,71),(42,49,71)]
     petals=[[(159,107,80),(134,117,64)],[(167,98,156),(132,77,166)],[(182,93,42),(185,123,53)],
-            [(98,143,145),(132,125,94)],[(139,37,58),(168,64,67)],[(166,97,54),(178,133,66)]]
+            [(98,143,145),(132,125,94)],[(139,37,58),(168,64,67)],[(166,97,54),(178,133,66)],
+            [(231,118,144),(248,173,136)],[(98,134,173),(116,98,148)]]
     for room,dx,dy,k,z,flip in layout():
-        if room>=9:continue
-        region=room if room<6 else [1,2,5][room-6]
+        if room>=len(COURTS)+len(NESTS):continue
+        region=room if room<len(COURTS) else [1,2,5][room-len(COURTS)]
         cx=AX+dx
         cy=AY+dy
         r,h,off=BASES.get(k,(33,15,12))
@@ -232,7 +254,7 @@ def bedding(terrain):
             if 0<x<terrain.width and 0<y<terrain.height and terrain.getpixel((x,y))[3]:
                 flake(x,y,colour(C(petals[region]),R(-32,4)))
     # Petals blown across the roads nearest the tall trees.
-    for i,angle in [(1,.44),(2,2.4),(4,.77),(5,.33)]:
+    for i,angle in [(1,.44),(2,2.4),(4,.77),(5,.33),(6,-.52)]:
         u,v,w=COURTS[i]
         X,Y=project(u,v)
         for group in range(21):
@@ -253,6 +275,8 @@ def gild(terrain):
     from scipy.ndimage import gaussian_filter
     import math
     bedding(terrain)
+    from tidepool import paint as irrigate
+    irrigate(terrain)
     w,h=terrain.size
     ax,ay=ANCHOR
     covers=np.zeros((h,w),np.float32)
@@ -306,7 +330,7 @@ def gild(terrain):
             radius=size*z*1.43
             region,g=grid(centerx,centery,radius,radius*.61)
             col=np.array(tuple(bytes.fromhex(hexcol)),dtype='f')
-            power=1. if k not in ['wisteria','chapel','crown'] else .61
+            power=1. if k not in ['wisteria','chapel','crown','coral'] else .61
             light[region]+=np.maximum(0,1-g)[:,:,None]**3*col*gain*power*.39
     for y in range(0,h,128):
         span=np.s_[y:y+128,:]

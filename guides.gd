@@ -37,7 +37,7 @@ func start():
 			"dust":[],"beat":.0})
 
 func bind_pose(entry):
-	var i=entry.room-6
+	var i=entry.room-a.WORLD.FIRST_AERIE
 	altars[i]=[entry.p-Vector2(0,150.)*entry.s,entry.p-Vector2(0,102.)*entry.s]
 	if wings[i].pose==ROOST:wings[i].at=altars[i][0]
 
@@ -68,7 +68,7 @@ func greet(m):
 		return
 	unmet=false
 	a.rescued[slot]=true
-	a.rites.light(slot+6)
+	a.rites.light(slot+a.WORLD.FIRST_AERIE)
 	a.checkpoint=host
 	a.roost=slot
 	a.effects.append({"type":"arrival","p":a.aeries[slot],"t":.0,"len":1.04,"c":HUES[slot]})

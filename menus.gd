@@ -134,7 +134,7 @@ func side():
 		ui.button(m+Vector2(88,113),170,"Settings",7,"button",21)
 		ui.button(m+Vector2(0,183),342,"New journey",4,"danger",21)
 		var rest="Clear the stair to save a checkpoint."
-		if a.cleared[0]:rest="Checkpoint   ·   "+ui.chart.name_of(a.checkpoint if a.roost<0 else a.roost+6)
+		if a.cleared[0]:rest="Checkpoint   ·   "+ui.chart.name_of(a.checkpoint if a.roost<0 else a.roost+a.WORLD.FIRST_AERIE)
 		ui.centered(m+Vector2(0,245),rest,19,ui.PALE)
 	elif a.panel=="records":
 		title(m-Vector2(0,232),"Journey")
@@ -149,7 +149,7 @@ func side():
 			ui.button(m+Vector2(0,163),340,"Ascend   ·   %d"%(a.ascension+1),0,"primary")
 			ui.button(m+Vector2(0,230),340,"Fresh journey",1)
 		else:
-			var spot=a.roost+6 if a.roost>=0 else a.checkpoint
+			var spot=a.roost+a.WORLD.FIRST_AERIE if a.roost>=0 else a.checkpoint
 			ui.centered(m+Vector2(0,105),"Return to "+ui.chart.name_of(spot).replace("The ","the "),23,ui.TEAL)
 			ui.button(m+Vector2(0,181),340,"Rise again",0,"primary")
 

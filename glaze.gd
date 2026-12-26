@@ -36,7 +36,7 @@ func _draw():
 		if not view.intersects(data[3]):continue
 		var s=data[0]
 		var gain=.77+.082*sin(s.phase+a.time*2.35)
-		if s.room<=5:gain+=a.illuminated[s.room]*.125
+		if s.room<a.ISLES.size():gain+=a.illuminated[s.room]*.125
 		# When looking through a large painting its buried source must
 		# not flood the visible character in front of it with light.
 		var c=1.

@@ -2,11 +2,12 @@ extends RefCounted
 
 # A single clock for both score stems. Ambience follows the player across
 # thresholds, and only the nearest two areas can overlap at any one time.
-const PLACES=["clock","orchid","forge","belfry","summit","garden"]
+const PLACES=["clock","orchid","forge","belfry","summit","garden","bellwater","hull"]
 const STREAMS=[
 	"theme","pulse","wind","slash","hit","burst","dash","bolt","hurt",
 	"shard","heal","level","gate","victory","death","boss"]
-const SHORT=preload("res://rites.gd").CHIMES+[
+const SHORT=preload("res://rites.gd").CHIMES+preload("res://chimes.gd").NOTES+[
+	"song","wade","wade2","wade3",
 	"boot0","boot1","boot2","boot3","boot4","perish","collapse","spark",
 	"first_cut","cross_cut","last_cut","rend","shatter","parry","counter",
 	"leather","timber","carapace","steel","roots","hammer","spit",
@@ -101,12 +102,13 @@ func clear():
 
 func room_sound(dt):
 	var index:int=a.region
+	var location=index
 	var into=this_isle(index)
 	var slot=local[0] if local[0].gain<local[1].gain else local[1]
 	if local[0].zone!=index and local[1].zone!=index:
 		# A checkpoint reload can teleport across the map between frames.
 		# Discard the quieter voice and fade up from zero on the new island.
-		slot.p.stream=sounds[PLACES[index]]
+		slot.p.stream=sounds[PLACES[location]]
 		slot.p.volume_db=-80.
 		slot.zone=index
 		slot.gain=.0
@@ -128,13 +130,14 @@ func this_isle(index:int)->float:
 func update(delta):
 	var dt=minf(.16,delta)
 	elapsed+=dt
-	var busy=a.panel=="" and a.started and a.active[a.region] and not a.cleared[a.region]
+	var busy=a.panel=="" and a.started and a.active[a.region] and a.region not in [5,a.BELLWATER] and not a.cleared[a.region]
 	var energy=1. if busy and a.region==4 else .77 if busy else .0
 	quiet=maxf(.0,quiet-dt)
 	combat=move_toward(combat,energy,dt*(1.19 if busy else .54))
 	# Keep space for the cue that confirms a counter, a gate or a defeat.
 	var target=.37 if a.panel in ["victory","death"] else .79 if a.panel!="" else 1.
 	if quiet>.0:target*=.65
+	if a.music_box.nearby and not a.cleared[a.BELLWATER]:target*=.62
 	music_gain=move_toward(music_gain,target,dt*(3.25 if target<music_gain else .96))
 	room_gain=move_toward(room_gain,.31 if a.panel!="" else 1.-.52*combat,dt*1.71)
 	score.volume_db=-7.65+linear_to_db(maxf(.0001,music_gain))
