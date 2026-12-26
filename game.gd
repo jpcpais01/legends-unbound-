@@ -91,6 +91,8 @@ const CAST_RELEASE=[0.,0.,.40,.48]
 var linking=false
 var settle=0.
 var zephyr={}
+var grazed_stone=false
+var spell_mark=Vector2.INF
 var carry=0.
 var pace=.0
 var drive_foot=-1
@@ -233,6 +235,10 @@ func prop_distance(q:Vector2,d:Vector2,reach:float)->float:
 			else:leave=minf(leave,-edge/slope)
 		if leave>enter+.00001:reach=enter
 	return reach
+
+func visible_line(q:Vector2,p:Vector2)->bool:
+	var span=p-q
+	return span.length_squared()<.0001 or prop_distance(q,span,1.)>=.99994
 
 func clear_bases(p:Vector2)->Vector2:
 	# Projection on the normal of an ellipse. A radial push out of a wide,
@@ -441,6 +447,8 @@ func restart():
 	items.clear()
 	shots.clear()
 	zephyr={}
+	grazed_stone=false
+	spell_mark=Vector2.INF
 	effects.clear()
 	bursts.clear()
 	portal_time=2. if cleared[4] else 0.
@@ -584,26 +592,30 @@ func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,bo
 	m.last_impact=impact
 	if m.hp<=0:kill(m)
 
-func nearest(reach):
+func nearest(reach,eye=hero):
 	var target=null
 	var score=reach*1.25
 	for m in enemies:
 		if m.hp<=0. or not active[m.room]: continue
-		var d=m.p.distance_to(hero)
-		if d>=reach: continue
-		var rank=d*(1.-.24*face.dot(hero.direction_to(m.p)))
+		var d=m.p.distance_to(eye)
+		if d>=reach or not visible_line(eye,m.p):continue
+		var rank=d*(1.-.24*face.dot(eye.direction_to(m.p)))
 		if rank<score:
 			target=m
 			score=rank
 	return target
 func aim(reach):
+	spell_mark=Vector2.INF
 	var target=orders.lock(reach)
-	if target and hero.distance_to(target.p)>1.:return hero.direction_to(target.p)
 	var chosen=orders.bearing()
-	if chosen!=Vector2.ZERO and not touch:return chosen
-	var m=nearest(reach)
-	if m and hero.distance_to(m.p)>1: return hero.direction_to(m.p)
+	if target==null:
+		if chosen!=Vector2.ZERO and not touch:return chosen
+		target=nearest(reach)
+	if target and hero.distance_to(target.p)>1.:
+		spell_mark=target.p
+		return hero.direction_to(spell_mark)
 	return chosen if chosen!=Vector2.ZERO else face
+
 # Choose one stable heading per stroke. Favor groups inside a single cut
 # and a continuing duel, but give a deliberate change of direction priority.
 func sword_focus(reach):
@@ -616,7 +628,7 @@ func sword_focus(reach):
 	for m in enemies:
 		if m.hp<=0 or not active[m.room]:continue
 		var distance=hero.distance_to(m.p)
-		if distance>reach:continue
+		if distance>reach or not visible_line(hero,m.p):continue
 		var dir=hero.direction_to(m.p)
 		if is_same(picked,m):
 			target=m
@@ -630,7 +642,7 @@ func sword_focus(reach):
 		for b in enemies:
 			if is_same(m,b) or b.hp<=0. or not active[b.room]:continue
 			if hero.distance_squared_to(b.p)>161.*161.:continue
-			if dir.dot(hero.direction_to(b.p))>.30:value+=23.
+			if dir.dot(hero.direction_to(b.p))>.30 and visible_line(hero,b.p):value+=23.
 		if value>score:
 			score=value
 			target=m
@@ -660,6 +672,16 @@ func slash(prev,phase,origin=hero):
 		var hand=p+blade.position
 		var point=p+blade.end
 		if shots:arena.deflect(hand,point,p0)
+		if not grazed_stone:
+			var t=prop_distance(hand,point-hand,1.)
+			if t<.999 and t>.0:
+				var grip=painter.edge(face,instant,stroke())
+				var tip=painter.tip(face,instant,stroke())
+				var scuff=p+grip.lerp(tip,t)
+				var axis=(point-p0).normalized()
+				grazed_stone=true
+				sparks(scuff,GOLD,6,.71,axis)
+				sound("spark",-14.,.87,scuff)
 		for m in enemies:
 			if m.hp<=0. or not active[m.room] or cut_hits.has(m):continue
 			var dir=hero.direction_to(m.p)
@@ -681,6 +703,7 @@ func slash(prev,phase,origin=hero):
 				var center_blade=painter.ground(face,painter.CONTACT,stroke())
 				var middle=Geometry2D.get_closest_point_to_segment(m.p-hero,center_blade.position,center_blade.end)
 				if middle.distance_to(m.p-hero)<radius-3.5:continue
+			if not visible_line(p,m.p):continue
 			count+=1
 			cut_hits.append(m)
 			var critical=combo==2 or empowered
@@ -736,6 +759,7 @@ func launch_cut():
 	if empowered:swing=.0
 	cooldown[0]=length_sec*(1.-swing)
 	chain=cooldown[0]+.39
+	grazed_stone=false
 	cut_hits.clear()
 	blade_path.clear()
 	advance=clampf(hero.distance_to(target.p)-103.,0.,55.) if target else 22.
@@ -829,14 +853,36 @@ func release_spell():
 	companions.call_to(1)
 	var source=hero+painter.cast_tip(face,cast,CAST_RELEASE[cast])
 	if cast==2:
+		var release=painter.frames[painter.cast_pose(face,2,CAST_RELEASE[2])]
+		var origin=hero+Vector2(release[8],release[9])
+		var offset=source-(origin-Vector2(0,42))
+		var forward=face
+		var wall=prop_distance(hero,origin-hero,1.)
+		var blocked=wall<.99999
+		# Use the precise aim point captured on press. Compensate for
+		# the hand sitting a little to one side of the foot line.
+		if spell_mark.is_finite() and (spell_mark-origin).dot(face)>36.:
+			forward=face.rotated(clampf(face.angle_to(spell_mark-origin),-.24,.24))
 		drift.sweep(hero+face*48.,face,153.,1.24)
 		for i in range(-2,3):
-			var dir=face.rotated(i*.19)
-			shots.append({"p":source+Vector2(0,42),"v":dir*759.,"len":.81,"foe":false,"id":i,
-				"from":hero+face*16.,"age":0.,"source":source})
-		sparks(source,MAUVE,14,1.03)
-		effects.append({"type":"flash","p":source,"t":0.,"len":.18,"c":MAUVE,"val":.92})
-		sound("bolt")
+			var dir=forward.rotated(i*.19)
+			# The spearhead parts the centre. The two shorter pairs
+			# trail it in time as well as angle, preserving their range.
+			var speed=852.-71.*absi(i)
+			shots.append({"p":origin,"offset":offset,"v":dir*speed,"len":614.79/speed,"foe":false,"id":i,"fan":true,
+				"from":hero,"age":0.,"source":source})
+			if blocked:shots[-1].halt=hero.lerp(origin,wall)
+		if blocked:
+			# One impact along the steel. Still let the five blades
+			# strike anything in the space before the obstruction.
+			var mark=(hero-Vector2(0,51)).lerp(source,wall)
+			sparks(mark,GOLD,14,.91,-face)
+			effects.append({"type":"flash","p":mark,"t":.0,"len":.117,"val":.58,"c":GOLD})
+			sound("spark",-8.,.71,mark)
+		else:
+			sparks(source,MAUVE,9,.72,face)
+			effects.append({"type":"prism","p":source,"t":.0,"len":.152,"dir":face})
+			sound("bolt")
 	else:
 		drift.sweep(source,Vector2.ZERO,SUN_RADIUS,2.,.0,true)
 		sound("burst")

@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, PngImagePlugin
 
 ART=Path(__file__).resolve().parents[1]/'art'
-PAGES=('beasts','omens','guides','iona','oryn','zephyr')
+PAGES=('beasts','omens','guides','iona','oryn','zephyr','fletching')
 COLORS='StarfallPalette'
 CHECK='StarfallDrawingCRC'
 

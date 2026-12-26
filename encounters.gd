@@ -345,11 +345,11 @@ func crosses(p:Vector2,q:Vector2,r:float)->bool:
 	var last=q*DIRECT
 	var foot=a.hero*DIRECT
 	var nearest=Geometry2D.get_closest_point_to_segment(foot,first,last)
-	if foot.distance_squared_to(nearest)<r*r:return true
+	if foot.distance_squared_to(nearest)<r*r and a.visible_line(nearest*FLAT,a.hero):return true
 	if trailing():
 		var echo=a.takeoff*DIRECT
 		var point=Geometry2D.get_closest_point_to_segment(echo,first,last)
-		if echo.distance_squared_to(point)<r*r:a.perfect_step(a.takeoff)
+		if echo.distance_squared_to(point)<r*r and a.visible_line(point*FLAT,a.takeoff):a.perfect_step(a.takeoff)
 	return false
 
 func impact(m):
@@ -746,9 +746,10 @@ func deflect(hand:Vector2,point:Vector2,previous:Vector2):
 		var d=Geometry2D.get_closest_point_to_segment(shot.p,hand,point)
 		var e=Geometry2D.get_closest_point_to_segment(shot.p,previous,point)
 		if minf(shot.p.distance_squared_to(d),shot.p.distance_squared_to(e))>24.*24.:continue
+		if not a.visible_line(a.hero,shot.p):continue
 		var dir=shot.p.direction_to(shot.source+Vector2(0,42))
 		if dir==Vector2.ZERO:dir=-shot.v.normalized()
-		var target=a.nearest(476.)
+		var target=a.nearest(476.,shot.p)
 		if target!=null:dir=shot.p.direction_to(target.p)
 		shot.foe=false
 		shot.returned=true
@@ -775,9 +776,14 @@ func missiles(dt:float):
 		s.erase("from")
 		s.age=s.get("age",.0)+dt
 		var shift=s.p+s.v*minf(s.len,dt)-before
-		var percent=a.prop_distance(before,shift,1.) if shift.length_squared()>.000001 else 1.
-		s.p=before+shift*percent
-		s.len-=dt
+		var percent=1.
+		if s.has("halt"):
+			s.p=s.halt
+			s.len=.0
+		else:
+			if shift.length_squared()>.000001:percent=a.prop_distance(before,shift,1.)
+			s.p=before+shift*percent
+			s.len-=dt
 		if s.foe:
 			if crosses(before,s.p,29.):
 				a.damage(s.damage,s.v)
@@ -790,6 +796,7 @@ func missiles(dt:float):
 				if m.hp<=0 or not a.active[m.room]:continue
 				var q=Geometry2D.get_closest_point_to_segment(m.p,before,s.p)
 				if m.p.distance_to(q)>=36.+14.*int(m.boss):continue
+				if not a.visible_line(q,m.p):continue
 				var along_segment=before.distance_squared_to(m.p)
 				if along_segment<distance:
 					distance=along_segment

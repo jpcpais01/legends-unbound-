@@ -64,7 +64,11 @@ func missed_hit(dir:Vector2,hz:float,source:int):
 func cut(dir:Vector2,hz:float,reach:float):
 	reset()
 	a.counter=1.55
-	var m=a.spawn(0,a.TACTICS.CHIEF,reach*dir,true)
+	# Center the whole encounter on the open tiles. Starting every
+	# lunge at the origin puts the far target inside or past a pillar.
+	a.hero=-dir*reach*.5
+	var m=a.spawn(0,a.TACTICS.CHIEF,a.hero+reach*dir,true)
+	assert(a.visible_line(a.hero,m.p))
 	a.trigger(0)
 	var dt=1./hz
 	for j in ceili(hz*.65):

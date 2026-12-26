@@ -74,6 +74,74 @@ func projectiles():
 	assert(total>64)
 	print(total," long projectile steps stopped at the first blocker.")
 
+# A large target on the far side of a narrow lamp can overlap an
+# attack volume on this side. The body, not the overlap, owns the hit.
+func sight():
+	var count=0
+	var picks=0
+	var contacts=0
+	var clinks=0
+	a.started=true
+	a.touch=true
+	a.active_mouse=false
+	a.reset_input()
+	a.walk=Vector2.ZERO
+	a.skills=[0,0,0]
+	for block in a.obstacles:
+		for d in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+			var r=absf(d.dot(block[1]))
+			if r>65.:continue
+			a.hero=block[0]-d*(r+49.)
+			var back=block[0]+d*(r+6.)
+			if not a.supported(a.hero) or not a.supported(back):continue
+			a.enemies.clear()
+			a.shots.clear()
+			a.effects.clear()
+			a.cut_hits.clear()
+			var rival=a.spawn(0,AI.CHIEF,Vector2.ZERO,true)
+			rival.p=back
+			a.face=d
+			a.combo=0
+			a.empowered=false
+			a.grazed_stone=false
+			a.swing=.38
+			assert(not a.visible_line(a.hero,back))
+			assert(a.nearest(881.)==null and a.sword_focus(266.)==null)
+			a.slash(.248,.54)
+			assert(rival.hp==rival.max and a.cut_hits.is_empty())
+			if a.grazed_stone:contacts+=1
+			a.swing=-1.
+			a.cast=2
+			a.spell_mark=Vector2.INF
+			a.release_spell()
+			var wall_hits=a.shots.filter(func(s):return s.has("halt"))
+			if wall_hits:
+				var when=a.effects.filter(func(e):return e.type=="flash" and e.c==a.GOLD)
+				assert(when.size()==1)
+				assert(wall_hits.size()==5)
+				var mark=wall_hits[0].halt
+				assert(a.visible_line(a.hero,a.hero.lerp(mark,.99)))
+				assert((back-mark).dot(d)>r)
+				clinks+=1
+			for i in 12:a.arena.missiles(1./60.)
+			assert(rival.hp==rival.max)
+			a.cast=0
+			count+=1
+			for turn in [1.32,-1.32,2.1,-2.1,PI]:
+				var open=a.hero+d.rotated(turn)*218.
+				if not a.supported(open) or not a.visible_line(a.hero,open):continue
+				var next=a.spawn(0,AI.JAW,Vector2.ZERO)
+				next.p=open
+				assert(is_same(a.nearest(476.),next))
+				assert(is_same(a.sword_focus(245.),next))
+				assert(a.aim(620.).dot(a.hero.direction_to(open))>.999)
+				assert(a.spell_mark==open)
+				picks+=1
+				break
+	print(count," screened rivals, ",picks," alternative targets, ",contacts," stone contacts.")
+	print(clinks," volleys interrupted exactly once by the first stone.")
+	assert(count>45 and picks>33 and contacts>25 and clinks>25)
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -89,6 +157,7 @@ func run():
 		charges(rng,choice[0],choice[1],choice[2])
 		await process_frame
 	projectiles()
+	sight()
 	assert(tracks>2050 and turns>81)
 	print(tracks," swept attacks and approaches stayed clear, including ",turns," flanks.")
 	a.queue_free()

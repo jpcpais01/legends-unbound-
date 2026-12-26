@@ -68,7 +68,10 @@ func run():
 			var origin=a.hero+a.painter.cast_tip(a.face,k,a.CAST_RELEASE[k])
 			if k==2:
 				assert(a.shots.size()==5)
-				for s in a.shots:assert((s.p-Vector2(0,42)).is_equal_approx(origin))
+				for s in a.shots:
+					assert(a.shot_tip(s).is_equal_approx(origin))
+					var pose=a.painter.frames[a.hero_key()]
+					assert((s.p-a.hero).is_equal_approx(Vector2(pose[8],pose[9])))
 			else:
 				assert(a.bursts.size()==1)
 				assert(a.bursts[0].p.is_equal_approx(origin))

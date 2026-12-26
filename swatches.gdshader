@@ -50,6 +50,7 @@ void vertex() {
 	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_b.zw)) { lookup = 9.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.xy)) { lookup = 10.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(512., 2912.))) { lookup = 11.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152., 1392.))) { lookup = 12.0; }
 	tint = COLOR;
 }
 

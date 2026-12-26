@@ -7,7 +7,8 @@ const BLADES=[ARCS,preload("res://art/arcs1.png"),preload("res://art/arcs2.png")
 	preload("res://art/arcs3.png"),preload("res://art/arcs4.png")]
 const BLADE_STEPS = 32
 const FX_COLORS = [RED,AQUA,GOLD,MAUVE,Color("65ffe3")]
-const MISSES = ["missile0","missile1","missile2","missile3","missile4"]
+const FLETCHING = preload("res://art/fletching.png")
+const GLASS = [Color("8cf0ff"), Color("fca5ff"), Color("8ba3fc")]
 const IMPACTS = ["clash0","clash1","clash2","clash3","clash4"]
 var tells=preload("res://tells.gd").new(self)
 var etchings={}
@@ -79,6 +80,7 @@ func lighting_pass():
 				var mid=f.p.lerp(f.end,.56)
 				bounce(mid,GOLD if f.fire else AQUA,128.,.23*sin(PI*f.t/f.len))
 			"nova":bounce(f.p,GOLD,438.,.73*(1.-f.t/f.len))
+			"prism":bounce(f.p,MAUVE,132.,.27*(1.-f.t/f.len))
 			"flash":bounce(f.p,f.c,184.,.62*(1.-f.t/f.len))
 			"cut":
 				if f.t<.235:bounce(f.p,f.c.lerp(f.accent,.35),202.,.74*(1.-f.t/.235))
@@ -90,7 +92,10 @@ func lighting_pass():
 	if cast and cast_progress<CAST_RELEASE[cast]:
 		bounce(hero,MAUVE if cast==2 else GOLD,211.,cast_progress)
 	for shot in shots:
-		bounce(shot.p,FX_COLORS[shot.get("ink",3)],132.,.21)
+		if shot.get("fan",false):
+			var intensity=.075+.083*smoothstep(.03,.25,shot.age)
+			bounce(shot.p,GLASS[absi(shot.id)],106.,intensity)
+		else:bounce(shot.p,FX_COLORS[shot.get("ink",3)],132.,.21)
 	for m in enemies:
 		if m.room==WRECK or m.phase<=.0 or m.phase>=.69 or m.vow:continue
 		var strength=smoothstep(.04,.33,m.phase)*(1.-smoothstep(.565,.69,m.phase))
@@ -253,24 +258,54 @@ func warn_ground(p:Vector2,radius:float,u:float,many:=false):
 			flare(p+Vector2(cos(a),FLOOR_Y*sin(a))*radius,GOLD,27.,a,burn)
 		threads(p,RED,u,radius,56.,7,burn)
 
+func shot_tip(s)->Vector2:
+	var tip=s.p-Vector2(0,42)
+	return tip+s.get("offset",Vector2.ZERO)*(1.-smoothstep(.0,.206,s.get("age",.0)))
+
 func shot_view(s):
-	var p=s.p-Vector2(0,42)
+	var age:float=s.get("age",.0)
+	var p=shot_tip(s)
+	var v:Vector2=s.v.normalized()
+	var a=v.angle()
+	var opacity=smoothstep(.0,.107,s.len)
+	var phase=floori(age*47.)
 	var id=s.get("ink",0 if s.foe else 3)
-	p+=s.get("offset",Vector2.ZERO)*(1.-smoothstep(.0,.206,s.get("age",.0)))
-	var tint=FX_COLORS[id]
-	var k=smoothstep(.0,.068,s.get("age",.1))
-	var a=s.v.angle()
-	var w=(.27+.11*k if s.foe else .29+.32*k)
-	var v=Vector2(w,.55 if s.foe else .63)
-	var opacity=smoothstep(.0,.14,s.len)
-	var q=p-s.v.normalized()*(34.*w)
-	pool(s.p,tint,67.,.34*opacity)
-	halo(q,tint,45.,.71*opacity)
-	rune(MISSES[id],p,Vector2(192,96)*v,a,Color(1.17,1.14,1.2,opacity),Vector2(.984375,.5))
+	var shade:Color=FX_COLORS[id]
+	var warm=smoothstep(.0,.11,age)
+	var extent=Vector2(.59+.14*warm,.76)
+	var halo_size=46.
+	var power=.65
+	if s.get("fan",false):
+		var lane=absi(s.id)
+		id=5+lane
+		shade=GLASS[lane]
+		phase+=s.id*7
+		extent=Vector2(.18+.69*warm,.27+.60*warm)
+		# The separate tips arrive before their tails open. Retain the
+		# black edge between the facets in the first few frames.
+		extent*=1.-lane*.09
+		opacity*=.72+.28*warm
+		halo_size=29.+17.*warm
+		power=.18+.41*smoothstep(.05,.19,age)
+	elif s.get("returned",false):
+		extent=Vector2(.86,.95)
+		power=.87
+	elif s.get("harpoon",false) or s.get("needle",false):
+		extent=Vector2(.57,.61)
+		opacity*=.89
+	var center_point=p-v*(25.*extent.x)
+	var glow=power*opacity*(.56 if soft_light else 1.)
+	pool(s.p,shade,halo_size*1.35,.49*glow)
+	halo(center_point,shade,halo_size,glow)
+	draw_set_transform(p,a,extent)
+	draw_texture_rect_region(FLETCHING,Rect2(-140.,-29.,144.,58.),
+		Rect2(144*id,58*posmod(phase,24),144,58),Color(1.11,1.07,1.12,opacity))
+	draw_set_transform(Vector2.ZERO)
 	if s.get("harpoon",false):storm.harpoon(s,p,a,opacity)
 	if s.get("needle",false):
 		vows.art.glyph("needle",0,p,Vector2(.94,.94),Color(1.23,1.12,1.38,opacity),a)
-	flare(q,IVORY,17.,a,opacity*.72)
+	if not s.get("fan",false) or s.id==0:
+		flare(center_point,IVORY,17.,a+age*.72,glow)
 
 func energy_view(index:int):
 	if not cast or cast_progress>=CAST_RELEASE[cast]:return
@@ -466,6 +501,18 @@ func effect(f):
 			if f.val>1.91:
 				draw_rect(Rect2(f.p-Vector2.ONE,Vector2.ONE*2.),Color(IVORY,v))
 				halo(f.p,f.c,13.,.65*v)
+		"prism":
+			var d=f.dir
+			var axis=d.orthogonal()
+			var charge=v*v*light
+			halo(f.p,MAUVE,55.,charge*.69)
+			flare(f.p,IVORY,46.,d.angle()-.16+.26*u,charge)
+			# Reflections escape to either side. The centre stays clear
+			# as the eye transfers from the point to the five blades.
+			for side in [-1,1]:
+				var p=f.p+axis*side*lerpf(4.,33.,1.-v*v)+d*u*11.
+				draw_line(p,p-d*9.-axis*side*6.,Color(GLASS[0],v*.82),1.37)
+				flare(p,GLASS[1],16.+u*13.,d.angle()+u,.84*v)
 		"flash":
 			var index=FX_COLORS.find(f.c)
 			if index<0:index=1

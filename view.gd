@@ -213,7 +213,7 @@ func _draw():
 	if threshold.age<.0:finish_ribbon()
 	foe_bars()
 	for f in effects:
-		if f.type not in ["text","ring","echo","fall","rift","thorn","pillar","nova"]:effect(f)
+		if f.type not in ["text","ring","echo","wake","fall","rift","thorn","pillar","nova"]:effect(f)
 	var ready=false
 	for f in effects:
 		if f.type!="text":continue
