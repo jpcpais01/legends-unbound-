@@ -9,11 +9,10 @@ const BLUE=Color("77ceff")
 const NIGHT=Color("0c0a19fa")
 const INK=Color("090718")
 const BOON_HUES=[SUN,BLUE,LILAC]
-const BOON_TEXT=[
-	["Each sword hit deals","32% more damage."],
-	["Each sword hit restores","3 health and 4 extra energy."],
-	["Dashing through a foe","deals 288 base damage."]
-]
+const TRIPTYCH=preload("res://art/triptych.png")
+const WINDOW=Vector2(336,194)
+const CARD=Vector2(350,458)
+const CENTRE=[Vector2(168,76),Vector2(172,54),Vector2(146,84)]
 const COMBAT=[
 	["Starcut","Hold for three cuts. The last is critical."],
 	["Veil Step","Dodge a hit, then strike to leap back in."],
@@ -190,7 +189,7 @@ func records(p):
 		var m=p+Vector2((i-1)*131,-131)
 		ui.sprite("rim0",m,64.)
 		ui.sprite("glass"+str(i+5),m,50.,Color.WHITE if a.skills[i] else Color("524966"))
-		ui.centered(m+Vector2(0,46),a.BOONS[i][0]+"  "+str(a.skills[i]),19,ui.PEARL if a.skills[i] else ui.PALE)
+		ui.centered(m+Vector2(0,46),a.blessings.NAMES[i]+"  "+str(a.skills[i]),19,ui.PEARL if a.skills[i] else ui.PALE)
 	var fastest=ui.timecode(a.records.fastest) if a.records.wins else "–"
 	var rows=[
 		["Foes slain",str(a.kills)],["Perfect steps",a.feats.steps],["Shots returned",a.feats.returns],
@@ -199,40 +198,94 @@ func records(p):
 	table(p-Vector2(0,39),rows,339,33)
 	ui.button(p+Vector2(0,232),315,"Back",0)
 
+func promise(i:int,rank:int)->Array:
+	var b=ui.a.blessings
+	match i:
+		0:return ["+%d%% sword damage"%(rank*b.STEEL),"Finish a chain or counter to send","a wave of fire for %d damage."%(rank*b.CARVING)]
+		1:return ["+%d HP and +%d energy per sword hit"%[rank*b.SAP,rank*b.MANA],"Each foe hit by a spell sends","a swallow to restore %d HP."%(rank*b.HEAL)]
+		_:return ["%d base damage on contact"%(rank*b.EMBER),"Dash through foes to call a","comet for %d more damage."%(rank*b.METEOR)]
+
+func sanctuary(at:Vector2,i:int,tint:Color,on:bool):
+	var t=ui.clock
+	var pin=at+CENTRE[i]
+	var lamp=.22+.093*cos(t*1.83+i)
+	var pulse=smoothstep(.04+i*.06,.84+i*.06,ui.age)
+	var strength=.2 if on else -.09+.09*pulse
+	var ink=1.+strength*.67
+	ui.draw_texture_rect_region(TRIPTYCH,Rect2(at.round(),WINDOW),Rect2(Vector2(WINDOW.x*i,0.),WINDOW),Color(ink,ink,ink))
+	ui.glow(pin,151.,153.,tint,lamp*(.76 if ui.a.soft_light else 1.))
+	if i==1:
+		for j in 3:
+			var u=fposmod(t*.091+j*.103,1.)
+			var offset=Vector2(15.+303.*u,92.+17.*sin(4.5*u+j)-25.*u-13*j)
+			var pos=at+offset
+			var rect=Rect2(0,648+76*(floori(t*46.+j*3.)%16),80,76)
+			var extent=Vector2(23.,22.)*(1.-.219*j)
+			var color=Color(Color.WHITE,minf(1.,sin(PI*u)*1.6))
+			ui.draw_texture_rect_region(ui.a.blessings.INK,Rect2((pos-extent*.5).round(),extent.round()),rect,color)
+	if i==2:
+		for j in 4:
+			var u=fposmod(.51*t+.28*j,1.)
+			var origin=at+Vector2(104.+63*j,4.+j*6.)
+			var tip=origin+Vector2(-71.,53.)*u
+			var weight=sin(PI*u)
+			var end=tip+Vector2(17.,-13.)*weight
+			ui.draw_line(end,tip,Color(tint,.81*weight),1.)
+			ui.gem(tip,3.*weight,Color(ui.PEARL,weight))
+	for j in 22:
+		var u=fposmod(j*.63+t*(.15 if not i else .073),1.)
+		var pos=at+Vector2(168.+146.*sin(j*3.1+u*.44),22.+139.*(1.-u))
+		var glow=sin(PI*u)
+		if j%4==0:ui.glow(pos,21.,24.,tint,.6*glow)
+		ui.gem(pos,1.81+.85*sin(5.3*j),Color(tint,.84*glow))
+	var side_color=Color(tint,.51)
+	var edge=at+Vector2(168.,184.)
+	for side in [-1,1]:
+		var pen=edge+Vector2(42*side,0)
+		var end=edge+Vector2(side*149,0)
+		ui.draw_line(pen,end,side_color)
+		ui.gem(pen+Vector2(25*side,0),4.,tint)
+		ui.gem(end,3.,side_color)
+
+func card(i:int):
+	return Rect2(ui.a.center+Vector2((i-1)*365.,58.)-CARD*.5,CARD)
+
 func choices():
 	var a=ui.a
 	var p=a.center
 	var place=a.TITLES[a.checkpoint]
-	ui.plate(Rect2(p-Vector2(528,281),Vector2(1056,562)),NIGHT)
-	ui.sprite("crest",p-Vector2(0,279))
-	title(p-Vector2(0,217),"Choose a blessing",34)
-	ui.centered(p-Vector2(0,147),place+"   ·   Blessings stack until you start a fresh journey.",21,ui.PALE)
+	ui.plate(Rect2(p-Vector2(566,310),Vector2(1132,620)),NIGHT)
+	ui.sprite("crest",p-Vector2(0,308))
+	title(p-Vector2(0,257),"Choose a blessing",34)
+	ui.centered(p-Vector2(0,197),place+"   ·   Keep these blessings when you ascend.",21,ui.PALE)
 	for i in 3:
 		var tint=BOON_HUES[i]
-		var mid=p+Vector2((i-1)*330,70)
-		var b=Rect2(mid-Vector2(158,183),Vector2(316,366))
+		var b=card(i)
+		var mid=b.get_center()
 		ui.controls.append([b,i])
 		var on=ui.active(b,i)
-		ui.plate(b,Color("221833") if on else Color("100f20"),"gilt" if on else "edge")
-		var q=mid-Vector2(0,83+2*sin(1.7*ui.clock+i))
+		var skin="gilt" if on else "edge"
+		ui.plate(b,Color("0e0c1a"),skin)
+		if on:ui.glow(mid+Vector2(0,131),359.,244.,tint,.142)
+		sanctuary(b.position+Vector2(7,7),i,tint,on)
+		ui.nine(skin,b)
+		var q=mid-Vector2(0,39+2*sin(1.7*ui.clock+i))
 		ui.glow(q,273.,258.,tint,.21 if on else .16)
-		for j in 17:
-			var u=fposmod(j*.63+ui.clock*.137,.99)
-			var pos=q+Vector2(94.*sin(j*3.1+u*1.7),150*(.5-u))
-			ui.gem(pos,1.75+1.24*sin(j),Color(tint,.54*sin(u*PI)))
 		for j in 3:
 			var t=ui.clock*.22+TAU*j/3.
-			ui.draw_arc(q,75.,t,t+1.7,30,Color(tint,.49),1.,true)
-			ui.gem(q+Vector2.from_angle(t)*75.,4,tint)
-		ui.sprite("rim0",q,148.)
-		ui.sprite("glass"+str(i+5),q,116.)
-		ui.centered(mid+Vector2(0,14),a.BOONS[i][0],25,tint,0,ui.TITLE)
-		for j in 2:
-			ui.centered(mid+Vector2(0,51+27*j),BOON_TEXT[i][j],21,ui.PEARL)
+			ui.draw_arc(q,53.,t,t+1.79,30,Color(tint,.62),1.,true)
+			ui.gem(q+Vector2.from_angle(t)*53.,4,tint)
+		ui.sprite("rim0",q,105.)
+		ui.sprite("glass"+str(i+5),q,82.)
+		ui.centered(mid+Vector2(0,36),a.blessings.NAMES[i],26,tint,0,ui.TITLE)
 		var next=a.skills[i]+1
-		var text="Rank "+str(next)
+		var copy=promise(i,next)
+		ui.centered(mid+Vector2(0,70),copy[0],21,tint.lightened(.48))
+		for j in 2:
+			ui.centered(mid+Vector2(0,102+25*j),copy[j+1],20,ui.PALE)
+		var text=("Rank " if next==1 else "Upgrade to rank ")+str(next)
 		if not a.touch and not a.controller.active:text=str(i+1)+"    ·    "+text
-		ui.button(mid+Vector2(0,132),210,text,i,"primary" if on else "button",21)
+		ui.button(mid+Vector2(0,179),266,text,i,"primary" if on else "button",21)
 
 func settings():
 	var a=ui.a

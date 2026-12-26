@@ -7,7 +7,7 @@ func _initialize():
 		quit(1)
 		return
 	var size=0
-	var pigments=["beasts","omens","guides","iona","oryn","zephyr","fletching","lumen","regrowth"]
+	var pigments=["beasts","omens","guides","iona","oryn","zephyr","fletching","lumen","regrowth","canticle"]
 	for key in pigments:
 		var page=load("res://art/"+key+".png").get_image()
 		assert(page.get_format()==Image.FORMAT_L8, key+" should stay one byte per pixel on import")

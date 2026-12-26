@@ -23,7 +23,7 @@ const IVORY = Color("fff5d8")
 const INK = Color("0d0b1a")
 const BAR_HEIGHT = [103.,113.,186.,125.,161.]
 const CROWN_HEIGHT = [179.,184.,205.,209.,225.,0.,0.,194.]
-const BOONS = [["Sunsteel","Your sword deals 32% more damage."],["Moonwell","Hits restore 3 health and 4 extra energy."],["Comet Heart","A dash carves a path of falling stars."]]
+var blessings=preload("res://blessings.gd").new(self)
 const TRACK = "user://spire.dat"
 var floors=[]
 var obstacles=[]
@@ -440,6 +440,7 @@ func restart():
 	shake=0.
 	message_time=0.
 	renown.reset()
+	blessings.clear()
 	combo=0
 	velocity=Vector2.ZERO
 	hero=centers[checkpoint] if roost<0 else aeries[roost]+Vector2(0,42)
@@ -703,13 +704,15 @@ func slash(prev,phase,origin=hero):
 			count+=1
 			cut_hits.append(m)
 			var critical=combo==2 or empowered
-			var power=[166.,188.,255.,368.][stroke()]*(1.+skills[0]*.32)
+			var power=[166.,188.,255.,368.][stroke()]*(1.+skills[0]*blessings.STEEL*.01)
 			strike(m,power,dir,GOLD if critical else wardrobe.SHEEN[costume][stroke()],1.91 if empowered else 1.+combo*.34,critical,true,instant,p)
-			hero_hp=minf(maximum(),hero_hp+skills[1]*3.)
-			energy=minf(100.,energy+8.+4.*skills[1])
+			hero_hp=minf(maximum(),hero_hp+skills[1]*blessings.SAP)
+			energy=minf(100.,energy+8.+blessings.MANA*skills[1])
 		p0=point
 	if count and first:
-		if combo==2 or empowered:companions.call_to(0,cut_hits[0])
+		if combo==2 or empowered:
+			companions.call_to(0,cut_hits[0])
+			blessings.finish()
 		counter=0.
 		shake=[2.6,3.3,4.7,4.9][stroke()]
 		stop=[.024,.019,.038,.047][stroke()]
@@ -825,7 +828,7 @@ func action(k):
 		face=dodge
 		drift.skid(takeoff,dodge,1.48)
 		sound("dash")
-		for m in enemies:m["burned"]=false
+		if skills[2]:blessings.step()
 	elif k in [2,3]:
 		settle=0.
 		face=aim(620. if k==2 else 390.)
@@ -848,6 +851,7 @@ func action(k):
 
 func release_spell():
 	companions.call_to(1)
+	var spell=[]
 	var source=hero+painter.cast_tip(face,cast,CAST_RELEASE[cast])
 	if cast==2:
 		var release=painter.frames[painter.cast_pose(face,2,CAST_RELEASE[2])]
@@ -866,7 +870,7 @@ func release_spell():
 			# The spearhead parts the centre. The two shorter pairs
 			# trail it in time as well as angle, preserving their range.
 			var speed=852.-71.*absi(i)
-			shots.append({"p":origin,"offset":offset,"v":dir*speed,"len":614.79/speed,"foe":false,"id":i,"fan":true,
+			shots.append({"p":origin,"offset":offset,"v":dir*speed,"len":614.79/speed,"foe":false,"id":i,"fan":true,"spell":spell,
 				"from":hero,"age":0.,"source":source})
 			if blocked:shots[-1].halt=hero.lerp(origin,wall)
 		if blocked:
@@ -883,7 +887,7 @@ func release_spell():
 	else:
 		drift.sweep(source,Vector2.ZERO,SUN_RADIUS,2.,.0,true)
 		sound("burst")
-		bursts.append({"p":source,"t":0.,"struck":[]})
+		bursts.append({"p":source,"t":0.,"struck":[],"spell":spell})
 		effects.append({"type":"nova","p":source,"t":0.,"len":.79})
 		sparks(source-Vector2(0,8),GOLD,33,1.68)
 		shake=4.8
@@ -900,6 +904,7 @@ func update_bursts(dt):
 			if m.hp<=0 or not active[m.room] or pulse.struck.has(m):continue
 			if ground_distance(pulse.p,m.p)>radius:continue
 			pulse.struck.append(m)
+			if skills[1]:blessings.sip(m,pulse.get("spell",[]))
 			effects.append({"type":"pillar","p":m.p,"t":0.,"len":.47})
 			strike(m,495.,pulse.p.direction_to(m.p),GOLD,2.1,true)
 		if pulse.t>=SUN_RISE:bursts.remove_at(i)
@@ -985,7 +990,9 @@ func update_hero(dt):
 		var length=DASH_DISTANCE*(dash_progress(phase)-dash_progress(before_dash))
 		var n=maxi(1,ceili(length/16.))
 		for j in n:
+			var prior_step=hero
 			hero=move(hero,dodge*(length/n))
+			if skills[2]:blessings.dash(prior_step)
 			if not zephyr.is_empty() and hero.distance_squared_to(zephyr.steps[-1])>25.:
 				zephyr.steps.append(hero)
 				if absf((hero-takeoff).cross(dodge))>1.3:zephyr.bent=true
@@ -1002,13 +1009,6 @@ func update_hero(dt):
 				velocity=dodge*262.
 			else:velocity=dodge*99. if walk.length()>.12 else Vector2.ZERO
 			if clear:drift.skid(hero,dodge,1.31)
-		if skills[2]:
-			for m in enemies:
-				if m.hp<=0 or not active[m.room] or m.get("burned",false):continue
-				var contact=Geometry2D.get_closest_point_to_segment(m.p,from,hero)
-				if contact.distance_squared_to(m.p)<10000.:
-					m.burned=true
-					strike(m,288.*skills[2],dodge,MAUVE)
 		if not zephyr.is_empty():
 			zephyr.t=DASH_TIME-dash
 			zephyr.end=hero
@@ -1217,6 +1217,7 @@ func play_tick(dt):
 		run_time+=dt
 		if cleared[4]:portal_time+=dt
 		update_bursts(dt)
+		blessings.tick(dt)
 		storm.watch(dt)
 		check_rooms()
 		music_box.tick(dt)
@@ -1329,7 +1330,7 @@ func choose(index):
 			unspent_blessings=maxi(0,unspent_blessings-1)
 			set_panel("boon" if unspent_blessings>0 else "")
 			sound("level")
-			note(BOONS[index][0]+"   ·   "+str(skills[index]))
+			note(blessings.NAMES[index]+"   ·   "+str(skills[index]))
 			save()
 func fresh(harder):
 	ascension=ascension+1 if harder else 0

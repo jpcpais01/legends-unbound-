@@ -66,6 +66,7 @@ func lighting_pass():
 	bounce_radii.clear()
 	bounce_materials.clear()
 	renown.light()
+	blessings.light()
 	companions.light()
 	music_box.lighting()
 	lumen.lighting()
@@ -376,6 +377,7 @@ func project_lights():
 	paper=paint_layer
 	drift.paint(paper,Rect2(focus-center,bounds))
 	navigator.waylight()
+	blessings.floor_marks()
 	var view=Rect2(focus-center,bounds).grow(260.)
 	if cast==3 and cast_progress<CAST_RELEASE[cast]:
 		var u=cast_progress/CAST_RELEASE[cast]

@@ -125,6 +125,7 @@ func _draw():
 	finds.queue(view,stack)
 	if vows.active:vows.art.queue(vows.active,stack)
 	storm.gather(stack,view)
+	blessings.queue(stack)
 	for m in enemies:
 		if m.hp<=0 or not view.grow(506 if m.room==WRECK else 190).has_point(m.p): continue
 		visible_scenery.append(m.p)
@@ -176,6 +177,8 @@ func _draw():
 		elif s.has("m") and s.m.room==WRECK:storm.body()
 		elif s.has("bud"):aftermath.blossom(s.bud)
 		elif s.has("fall"):aftermath.draw(s.fall)
+		elif s.has("sunsteel"):blessings.sunlight(s.sunsteel)
+		elif s.has("stone"):blessings.star(s.stone)
 		elif s.has("thorn"):tells.thorn(s.thorn)
 		elif s.has("m"):
 			var m=s.m
@@ -201,6 +204,7 @@ func _draw():
 	else:threshold.walk()
 	for s in shots:
 		if not s.get("spent",false):shot_view(s)
+	blessings.flock()
 	renown.orbit()
 	energy_view(hero_pose)
 	if threshold.age<.0:finish_ribbon()

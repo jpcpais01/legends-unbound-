@@ -804,6 +804,7 @@ func missiles(dt:float):
 			if best!=null:
 				var reflected=s.get("returned",false)
 				a.sound("spark",-11.,1.1 if reflected else .89,best.p)
+				if a.skills[1] and s.has("spell"):a.blessings.sip(best,s.spell)
 				a.strike(best,s.get("damage",144.),s.v.normalized(),a.AQUA if reflected else a.MAUVE,.46,reflected)
 				s.len=.0
 		# Collision and the visible fragment both end at the foot of solid
