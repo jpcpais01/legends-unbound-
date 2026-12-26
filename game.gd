@@ -645,10 +645,13 @@ func aim(reach):
 
 # Choose one stable heading per stroke. Favor groups inside a single cut
 # and a continuing duel, but give a deliberate change of direction priority.
-func sword_focus(reach):
+func sword_focus(reach=.0):
+	var band=stroke()
+	var assisted=reach<=.0
+	if assisted:reach=CUT.RANGE[painter.weapon][band]
 	var target=null
 	var score=-INF
-	var narrow=CUT.SWEEP[painter.weapon][stroke()]<1.1
+	var narrow=CUT.SWEEP[painter.weapon][band]<1.1
 	var facing=walk.normalized() if walk.length()>.24 else face
 	var chosen=orders.bearing()
 	var picked=orders.lock(reach)
@@ -658,6 +661,7 @@ func sword_focus(reach):
 		var distance=hero.distance_to(m.p)
 		if distance>reach or not visible_line(hero,m.p):continue
 		var dir=hero.direction_to(m.p)
+		if assisted and distance>122. and distance>swords.limit(m,dir,band):continue
 		if is_same(picked,m):
 			target=m
 			break
@@ -717,7 +721,7 @@ func slash(prev,phase,origin=hero):
 		for m in enemies:
 			if m.hp<=0. or not active[m.room] or cut_hits.has(m):continue
 			var dir=hero.direction_to(m.p)
-			var radius=52. if m.boss else 37.+9.5*absf(dir.y)
+			var radius=CUT.width(m,dir)
 			if m.p.distance_squared_to(hero)>202.*202.:continue
 			var angle=absf(face.angle_to(dir))
 			var d=hero.distance_to(m.p)
@@ -783,7 +787,7 @@ func launch_cut():
 	empowered=counter>0.
 	var id=painter.weapon
 	var band=stroke()
-	var target=sword_focus(CUT.RANGE[id][band])
+	var target=sword_focus()
 	if target and hero.distance_to(target.p)>1.:
 		face=hero.direction_to(target.p)
 	elif orders.bearing()!=Vector2.ZERO:
@@ -1077,10 +1081,10 @@ func update_hero(dt):
 	elif swing>=0.:
 		var prev=swing
 		swing=swords.progress(swing,dt)
-		var thrust=swords.drive(prev,swing,stroke())
+		var thrust=swords.travel(prev,swing,stroke())
 		if walk.dot(face)<-.3 and not empowered:thrust=0.
 		var speed_scale=.73-.54*smoothstep(.21,.36,swing)*(1.-smoothstep(.46,.79,swing))
-		var offset=velocity*speed_scale*dt+face*advance*thrust
+		var offset=velocity*speed_scale*dt+face*thrust
 		if empowered:
 			# Retain the same collision resolution as a ground dash.
 			var count=maxi(1,ceili(offset.length()/16.))

@@ -6,6 +6,7 @@ var a
 var silk=WAKE.new()
 var checks=0
 var walls=0
+var planted=0
 
 func _initialize():
 	if OS.get_environment("STARFALL_TEST")!="1":
@@ -88,6 +89,32 @@ func exchange(slot,band,dir,hz):
 	assert(a.cut_hits.size()==1 and int(head.max-head.hp)==power,str([slot,band,dir,hz,power,head.max-head.hp]))
 	assert(peak>(1280. if water else 3000.),str([slot,band,dir,hz,peak]))
 	checks+=1
+
+func far_edge(slot,band,dir,hz):
+	# A stationary target just inside the physical reach of a
+	# foreshortened blade. Start a linked hit between drawing frames.
+	prepare(dir.rotated(.23),band)
+	var head=dummy(Vector2.ZERO)
+	var gap=a.swords.limit(head,dir,band)
+	assert(gap>=181. and gap<=CUT.RANGE[slot][band])
+	a.hero=-.5*dir*(gap-.04)
+	head.p=-a.hero
+	assert(is_same(a.sword_focus(),head))
+	head.p+=dir*.13
+	assert(not a.sword_focus())
+	head.p=-a.hero
+	a.chain=.38
+	a.combo=(band+2)%3
+	if band==3:a.counter=.43
+	else:a.linking=band>0
+	a.trigger(0)
+	a.update_hero(.61/hz)
+	assert(head.focused and a.face.dot(dir)>.999)
+	for j in ceili(hz*.5):
+		if a.swing>.56 or a.cut_hits:break
+		a.update_hero(1./hz)
+	assert(head.hp<head.max and a.cut_hits.size()==1,str([slot,band,hz,dir,gap]))
+	planted+=1
 
 func cover(slot,band):
 	for block in a.obstacles:
@@ -172,7 +199,10 @@ func run():
 		for band in 4:
 			tempo(slot,band)
 			for hz in [24.,30.,60.,90.,144.]:
-				for i in 16:exchange(slot,band,Vector2.from_angle(PI*i/8.),hz)
+				for i in 16:
+					exchange(slot,band,Vector2.from_angle(PI*i/8.),hz)
+					if hz in [24.,60.]:
+						for turn in [-.481,.0,.49]:far_edge(slot,band,Vector2.from_angle(PI*(i+turn)/8.),hz)
 				if slot==1 and (band==0 or band==3):undertow(band,hz)
 				if slot==2 and band>=2:lightning(band,hz)
 				await process_frame
@@ -180,7 +210,7 @@ func run():
 			cover(slot,0 if slot==1 else 2)
 			cover(slot,3)
 	assert(walls>100,str(walls))
-	print("Blades · ",checks," real strikes and projected trails · ",walls," obstructions · tempo, discharge, facing and target priority")
+	print("Blades · ",checks," real strikes and projected trails · ",planted," reaching cuts · ",walls," obstructions · tempo, discharge, facing and target priority")
 	a.queue_free()
 	await create_timer(.36).timeout
 	quit()

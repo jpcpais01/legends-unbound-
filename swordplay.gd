@@ -61,6 +61,8 @@ const FLAT=Vector2(1.,.685)
 const GROUND=Vector2(1.,1./.685)
 var a
 var spent=false
+var lead=.0
+var lift=.0
 var lances=[]
 var bolts=[]
 
@@ -69,6 +71,8 @@ func _init(world):
 
 func clear():
 	spent=false
+	lead=.0
+	lift=.0
 	lances.clear()
 	bolts.clear()
 
@@ -107,13 +111,49 @@ func drive(before:float,after:float,band:int)->float:
 		end=.398
 	elif a.painter.weapon==KEEL and band==2:
 		start=.109
-		end=.437
+		end=.395
+	# A linked swing starts partway through the draw. Begin the shift
+	# from that frame, or the heel loses part of the promised stride.
+	start=maxf(start,lift)
 	return smoothstep(start,end,after)-smoothstep(start,end,before)
+
+# Intersect the actual ground point at full extension with the
+# opponent's body. A diagonal, foreshortened blade and a horizontal
+# one do not have the same reach. Leave room to plant before contact,
+# including on the half-frames between the sixteen drawn headings.
+static func width(m,dir:Vector2)->float:
+	return 52. if m.boss else 37.+9.5*absf(dir.y)
+
+func span(m,dir:Vector2,band:int)->float:
+	var point=a.painter.ground(dir,a.painter.CONTACT,band).end
+	var radius=width(m,dir)-9.
+	var side=point.cross(dir)
+	return point.dot(dir)+sqrt(maxf(.0,radius*radius-side*side))
+
+func limit(m,dir:Vector2,band:int)->float:
+	var id=a.painter.weapon
+	var stride=STEP[id][band]
+	if band==3:return RANGE[id][band]
+	var length=span(m,dir,band)+stride+31./(dir*GROUND).length()
+	return minf(RANGE[id][band],length)
 
 func step(m,band:int)->float:
 	var id=a.painter.weapon
+	lead=.0
+	lift=maxf(.02,a.swing)
 	if m==null:return EMPTY[id][band]
-	return clampf(a.hero.distance_to(m.p)-STANDOFF[id][band],.0,STEP[id][band])
+	var distance=a.hero.distance_to(m.p)
+	var advance=clampf(distance-STANDOFF[id][band],.0,STEP[id][band])
+	if band!=3:lead=clampf(distance-span(m,a.face,band)-advance,.0,31.)
+	return advance
+
+func travel(before:float,after:float,band:int)->float:
+	var shift=a.advance*drive(before,after,band)
+	# Spend the extra half-step on the windup. This also handles a
+	# chained draw that starts with one heel already off the floor.
+	if lead>.0:
+		shift+=lead*(smoothstep(lift,.318,after)-smoothstep(lift,.318,before))
+	return shift
 
 func tint(band:int)->Color:
 	return preload("res://steel.gd").tone(a,a.painter.weapon,band)
