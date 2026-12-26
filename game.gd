@@ -1394,6 +1394,8 @@ func set_panel(name):
 	if name=="field" and panel!="field":overlay.field.begin(panel)
 	if panel=="armory" and name!="armory":armory.leave()
 	if name=="armory":armory.begin()
+	if name=="dance" and panel!="dance":overlay.wedding.begin()
+	if panel=="dance" and name!="dance":overlay.wedding.leave()
 	if name=="letters":overlay.letters.begin(panel)
 	if panel=="letters" and name!="letters":overlay.letters.leave()
 	if name=="map":map_parent=panel if panel in ["pause","letters"] else ""
@@ -1413,6 +1415,7 @@ func toggle():
 		"pause":set_panel("")
 		"settings","records","help","reset","wardrobe","armory":set_panel("pause")
 		"map":set_panel(map_parent)
+		"dance":set_panel("victory")
 		"letters":set_panel("records")
 		"field":set_panel(overlay.field.parent)
 
@@ -1467,7 +1470,12 @@ func choose(index):
 		"death":
 			if index==15:set_panel("field")
 			else:retry()
-		"victory": fresh(index==0)
+		"victory":
+			if index==17 and posted==7:set_panel("dance")
+			elif index in [0,1]:fresh(index==0)
+		"dance":
+			if index==0:toggle()
+			elif index==1:overlay.wedding.release()
 		"boon":
 			if index<0 or index>2: return
 			skills[index]+=1

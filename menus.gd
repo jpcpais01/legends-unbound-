@@ -35,6 +35,9 @@ func _init(canvas):
 	ui=canvas
 
 func refresh(dt):
+	if ui.a.panel=="dance":
+		ui.wedding.refresh(dt)
+		return
 	if ui.a.panel=="letters":
 		ui.letters.age+=dt
 		return
@@ -184,7 +187,12 @@ func side():
 		ui.centered(m-Vector2(0,141),"All three moths fly free." if win and a.records.full>0 and a.rescued.count(true)==3 else "Light returns to the Spire." if win else "The stars remember where you fell.",23,ui.GOLD)
 		var stats=[["Foes slain",a.kills],["Perfect steps",a.feats.steps],["Shots returned",a.feats.returns],["Guards broken",a.feats.breaks]]
 		table(m-Vector2(0,84),stats,308,36)
-		if win:
+		if win and a.posted==7:
+			ui.centered(m+Vector2(0,97),"A wedding invitation awaits you.",21,ui.GOLD)
+			ui.button(m+Vector2(0,160),358,"The First Dance",17,"primary",24)
+			ui.button(m+Vector2(-94,230),180,"Ascend   ·   %d"%(a.ascension+1),0,"button",21)
+			ui.button(m+Vector2(94,230),180,"Fresh journey",1,"button",21)
+		elif win:
 			ui.centered(m+Vector2(0,99),"Ascend with your blessings to face stronger foes.",20,ui.PALE)
 			ui.button(m+Vector2(0,163),340,"Ascend   ·   %d"%(a.ascension+1),0,"primary")
 			ui.button(m+Vector2(0,230),340,"Fresh journey",1)
@@ -389,4 +397,5 @@ func paint():
 		"help":guide()
 		"field":ui.field.paint()
 		"letters":ui.letters.paint()
+		"dance":ui.wedding.paint()
 		"reset":reset_dialog()

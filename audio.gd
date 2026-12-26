@@ -29,6 +29,8 @@ var objects=[]
 var stems=AudioStreamSynchronized.new()
 var score:AudioStreamPlayer
 var wind:AudioStreamPlayer
+var valse:AudioStreamPlayer
+var dance_gain:=.0
 var local=[]
 var next={}
 var elapsed:=.0
@@ -136,6 +138,16 @@ func this_isle(index:int)->float:
 	var offset:Vector2=a.grid(a.hero-a.centers[index]).abs()
 	return 1.-.84*smoothstep(a.ISLES[index].z*.72,a.ISLES[index].z+168.,maxf(offset.x,offset.y))
 
+# Only load the balcony score when an invitation is accepted. Its first
+# beat has its own clock, independent of the two battlefield stems.
+func dance():
+	if not valse:valse=player("Score")
+	valse.stream=load("res://sound/valse.ogg")
+	valse.stream.loop=true
+	dance_gain=.0
+	valse.volume_db=-80.
+	valse.play()
+
 func update(delta):
 	var dt=minf(.16,delta)
 	elapsed+=dt
@@ -145,6 +157,14 @@ func update(delta):
 	combat=move_toward(combat,energy,dt*(1.19 if busy else .54))
 	# Keep space for the cue that confirms a counter, a gate or a defeat.
 	var target=.37 if a.panel in ["victory","death"] else .79 if a.panel!="" else 1.
+	if a.panel=="dance":target=.0
+	if valse and valse.stream:
+		var upstairs=a.panel=="dance"
+		dance_gain=move_toward(dance_gain,1. if upstairs else .0,dt*(3.84 if upstairs else 2.77))
+		valse.volume_db=-5.4+linear_to_db(maxf(.0001,dance_gain))
+		if dance_gain<=.0 and not upstairs:
+			valse.stop()
+			valse.stream=null
 	if quiet>.0:target*=.65
 	if a.music_box.nearby and not a.cleared[a.BELLWATER]:target*=.62
 	music_gain=move_toward(music_gain,target,dt*(3.25 if target<music_gain else .96))

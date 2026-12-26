@@ -216,6 +216,31 @@ def run():
         assert np.array_equal(rgba[:,:,3],np.asarray(pigment.alpha(name)))
         pixels+=sheet.width*sheet.height
     print(pixels,'actor pixels, exact RGBA. Saved %.2f MiB'%(pixels*3/1048576),flush=True)
+    # A full revolution and the two pairs of clapping hands. Repaint
+    # every joint and check the two independently projected shadows.
+    import waltz
+    import candle
+    ink=Image.fromarray(pigment.expand(Image.open(ART/'waltz.png')))
+    shadow=Image.open(ART/'marble.png').getchannel('A')
+    assert ink.size==(2016,2044) and shadow.size==(1656,744)
+    for k in range(waltz.CELS):
+        x,y=k%12*168,k//12*146
+        surface=Image.new('L',(138,62))
+        assert ink.crop((x,y,x+168,y+146)).tobytes()==waltz.cel(k,shadow=surface).tobytes()
+        x,y=k%12*138,k//12*62
+        assert shadow.crop((x,y,x+138,y+62)).tobytes()==surface.tobytes()
+    for guest in (0,1):
+        for k in range(24):
+            x,y=k*82,(12+guest)*146
+            assert ink.crop((x,y,x+82,y+146)).tobytes()==waltz.cel(k,guest).crop((43,0,125,146)).tobytes()
+    page=Image.open(ART/'candle.png')
+    pins=json.loads((ART/'candle.json').read_text())
+    for k in range(64):
+        part,joints=candle.draw(k)
+        assert joints==pins[k]
+        x,y=k%16*88,k//16*128
+        assert page.crop((x,y,x+88,y+128)).tobytes()==part.tobytes()
+    print('144 partner poses and shadows, 48 guest poses and 64 lantern poses exact.',flush=True)
     spell=Image.open(ART/'spells.png')
     front=Image.open(ART/'embers.png')
     ink=Image.open(ART/'fire_ink.png')
@@ -234,7 +259,11 @@ def run():
     assert front.getextrema()==(0,13)
     for other in ART.glob("*.png"):
         with Image.open(other) as tex:
-            assert abs(1.-folio.WIDTH/tex.width)>.004,other
+            if other.stem=='candle':
+                assert tex.size==(folio.WIDTH,512) and tex.mode=='L'
+                assert tex.getextrema()[1]<len(hero.pal)
+            else:
+                assert abs(1.-folio.WIDTH/tex.width)>.004,other
             if max(abs(1.-384/tex.width),abs(1.-384/tex.height))<.004:
                 assert other.stem in ("arcs","arcs1","arcs2","arcs3","arcs4","undertow","thunderhead","tide"),other
             if max(abs(1.-256/tex.width),abs(1.-256/tex.height))<.004:

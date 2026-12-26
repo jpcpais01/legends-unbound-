@@ -9,6 +9,7 @@ const HP=Color("df4140")
 const MAP=preload("res://chart.gd")
 var chart=MAP.new(self)
 var book=preload("res://menus.gd").new(self)
+var wedding=preload("res://wedding.gd").new(self)
 var letters=preload("res://letters.gd").new(self)
 var field=preload("res://fieldbook.gd").new(self)
 var depressed=[.0,.0,.0,.0,.0]
@@ -78,9 +79,14 @@ func available(k):
 
 # When picking up the pad after touching a tab, start at that tab even
 # if the first D-pad or confirm event arrives before the next frame.
+func default_action()->int:
+	if a.panel=="victory" and a.posted==7:return 17
+	if a.panel=="dance":return 1
+	return 0
+
 func controller_focus():
 	if not a.controller.active or key_focus>=0 or a.panel=="":return
-	key_focus=40+a.navigator.selected if a.panel=="map" else (60 if a.panel=="settings" else 0)
+	key_focus=40+a.navigator.selected if a.panel=="map" else (60 if a.panel=="settings" else default_action())
 	if a.panel=="wardrobe":key_focus=a.wardrobe.FIRST+a.wardrobe.preview
 	if a.panel=="armory":key_focus=a.armory.FIRST+a.armory.selector
 	if a.panel=="field":key_focus=field.FIRST+field.page
@@ -418,6 +424,7 @@ func press(p,id,mobile):
 				move_slide(p.x)
 			else:a.choose(index)
 			return
+		if a.panel=="dance":wedding.release(p)
 		return
 	if pause_box.grow(8).has_point(p): a.set_panel("pause");return
 	if map_box.has_point(p): a.set_panel("map");return
@@ -530,7 +537,7 @@ func navigate(key,reverse=false):
 		book.angle=posmod(book.angle+(1 if key==KEY_D else -1),16)
 		return
 	if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
-		var chosen=key_focus if ix>=0 else 0
+		var chosen=key_focus if ix>=0 else default_action()
 		if chosen in sliders:return
 		if a.panel=="map" and chosen>=40 and a.navigator.selected==chosen-40 and 10 in ids:
 			chosen=10

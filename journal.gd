@@ -94,7 +94,7 @@ func checkpoint():
 			if it.k!=2 and a.cleared[0]:dropped.append([it.home,it.k,it.grade])
 		cfg.set_value("run","survivors",a.survivors.duplicate(true))
 		cfg.set_value("run","remains",dropped)
-		cfg.set_value("run","complete",a.panel=="victory")
+		cfg.set_value("run","complete",a.panel in ["victory","dance"])
 		for key in FIELDS:
 			var value=a.get(FIELDS[key])
 			if value is Array or value is Dictionary:value=value.duplicate(true)

@@ -76,6 +76,7 @@ void vertex() {
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1536.,1576.))) { lookup = 16.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152.,2304.))) { lookup = 17.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, visitor_page)) { lookup = 18.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(2016.,2044.))) { lookup = 19.0; }
 	// Pack four moving relief masks in the same order as catchlight.py.
 	bevel_uv = vec2(0.);
 	basis = vec4(1.,0.,0.,1.);
