@@ -40,11 +40,54 @@ func light_sources():
 	a.cast_progress=.0
 	print("Directional light and 48 cast and carry positions on the physical blade.")
 
+func banners():
+	var count=0
+	var seen={}
+	for post in a.scenery:
+		if post.key not in a.pennons.DEVICE:continue
+		assert(post.tex==a.timbers.bandstand)
+		assert(post.s>1.)
+		var cloth=a.pennons.cut(post.key)
+		assert(cloth==a.pennons.designs[post.key])
+		seen[[post.key,post.flip]]=true
+		var art=a.timbers[a.pennons.DEVICE[post.key]]
+		var at=art.region.position
+		var sheet=a.RELIEF.get_size()
+		assert(cloth.uv.size()==cloth.points.size())
+		assert(cloth.color.size()==cloth.points.size())
+		for j in cloth.uv.size():
+			var pin=cloth.points[j]
+			var xy=cloth.uv[j]*sheet-at
+			assert(absf(pin.x+48.-xy.x)<.001)
+			assert(absf(pin.y+238.+pin.x*.18-xy.y)<.001)
+			var world=post.p.round()+pin*Vector2(-post.s if post.flip else post.s,post.s)
+			assert(post.rect.has_point(world))
+			count+=1
+	assert(seen.size()==4 and a.pennons.designs.size()==2)
+	var foot=Vector2(500,541)
+	var prior=.0
+	for i in range(-48,44):
+		var focus=a.overlap_at(foot,foot.y+i)
+		var gain=a.light_cover(focus,foot-Vector2(0,55),Vector2.ONE,27.,91.)
+		assert(gain>=prior and gain-prior<=.042)
+		if i<=-36:assert(gain==.0)
+		if i>=0:assert(gain==1.)
+		prior=gain
+	var bowl=Vector2(500,500)
+	for scale_fire in [.51,.86,1.,1.62]:
+		assert(a.flame_cover(bowl,scale_fire,[])==1.)
+		for y in range(-65,31):
+			var overlap=Vector3(bowl.x+12.,bowl.y+y*scale_fire,1.)
+			assert(a.flame_cover(bowl,scale_fire,[overlap])<.12)
+			assert(a.flame_cover(bowl,scale_fire,[overlap+Vector3(160,0,0)])==1.)
+	print(count," anchored banner vertices, four placements and clearances behind moving flames.")
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
 	light_sources()
+	banners()
 	var hangers=a.crossings
 	# Keep the front span and the returns in short, registered depth
 	# strips. An opaque guard covers the lower part of a boot only when

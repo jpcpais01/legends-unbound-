@@ -87,6 +87,10 @@ void vertex() {
 		basis = vec4(normalize(MODEL_MATRIX[0].xy),normalize(MODEL_MATRIX[1].xy));
 	}
 	tint = COLOR;
+	// Mark only the parts that actually sort in front of the Courier.
+	// Peel this off before multiplying the brightness of moving silk.
+	foreground = float((lookup == 2. || lookup == 6. || lookup == 7.) && tint.r > 5.);
+	tint.r -= foreground * 6.;
 	if (lookup == 2. && tint.b > 5.) {
 		float fork = step(10.,tint.b);
 		tint.b -= 6.+6.*fork;
@@ -111,9 +115,6 @@ void vertex() {
 		VERTEX.y += free_edge*(4.4*cos(coil+.61)+1.4*eddy-2.6*draft-4.*split*(1.+eddy));
 		tint.rgb *= 1. + (.1*ripple+.05*sin(.16*x+coil*.64))*smoothstep(0.,.39,height);
 	}
-	// Mark only the parts that actually sort in front of the Courier.
-	foreground = float((lookup == 6. || lookup == 7.) && tint.r > 5.);
-	tint.r -= foreground * 6.;
 	shelter = float((lookup == 6. || lookup == 7.) && tint.g > 5.);
 	tint.g -= shelter * 6.;
 }
@@ -222,6 +223,22 @@ float fold_away(vec2 p) {
 	return 1.-smoothstep(.13,2.1,cut);
 }
 
+// Let several independently sorted arches, moving bells or stems overlap.
+// Apply a soft aperture to the floor before testing the exact pose. The
+// matte keeps the gauntlet and the planted boot clear across layered art.
+float passage(vec2 world, float strength) {
+	vec2 gap=world-actor_pins.zw;
+	if (abs(gap.x)>168. || gap.y>86. || gap.y< -207.) { return 1.; }
+	vec2 d=gap*vec2(.81,1.14);
+	float floor_light=1.-smoothstep(446.,4060.,dot(d,d));
+	float fold=max(fold_away(world),floor_light);
+	float clear=1.-.91*fold*strength;
+	if (fold>.014) {
+		clear *= 1.-.931*smoothstep(.014,.49,fold)*in_front(world);
+	}
+	return clear;
+}
+
 float window_at(vec2 p, vec4 watch) {
 	vec2 d = (p-watch.xy)*vec2(.94,.69);
 	return watch.w*(1.-smoothstep(.18,1.96,dot(d,d)*watch.z));
@@ -295,6 +312,10 @@ void fragment() {
 		int slot = clamp(int(heat * 255.0 + 0.5), 0, 13);
 		vec4 ember = texelFetch(fire_ink, ivec2(slot, 0), 0);
 		COLOR = vec4(ember.rgb, ember.a * tint.a);
+		if (lookup>3.1 && COLOR.a>.0 && view_span.x>.0) {
+			// These flames can rise a full head above the bronze bowl.
+			COLOR.a *= passage(SCREEN_UV*view_span.xy+view_span.zw,1.);
+		}
 	} else if (lookup > 1.5) {
 		vec4 surface = texture(TEXTURE, UV);
 		float code = max(0.0, floor(surface.a * 255.0 + 0.5) - 1.0);
@@ -321,7 +342,15 @@ void fragment() {
 			vec3 tint_loss = vec3(.068,.063,.036) + .113*bright;
 			dye *= vec3(1.) - emphasis * (tint_loss - vec3(.094,.048,.0)*amber);
 		}
-		COLOR = vec4(dye, tint.a * step(0.002, surface.a));
+		float opacity=tint.a*step(.002,surface.a);
+		if (foreground>.5 && opacity>.0) {
+			vec2 world = SCREEN_UV * view_span.xy + view_span.zw;
+			float sheet = passage(world,1.-smoothstep(.15,.83,tint.a));
+			opacity = min(opacity,sheet);
+			// A backlit pane can leave a saturated line through dark clothes.
+			dye *= .69+.31*sheet;
+		}
+		COLOR = vec4(dye, opacity);
 	} else if (lookup > 0.5) {
 		int slot = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
 		COLOR = tint * texelFetch(swatches, ivec2(slot, costume), 0);

@@ -202,7 +202,7 @@ func flecks(s:Stem,occluders:Array,now:float):
 			at.y+=u*u*(s.root.y-origin.y)-u*(1.-u)*(106.+49.*side)
 			at.x+=sin(theta+7.*u)*18.*u
 		var vis=smoothstep(.0,.08,u)*(1.-smoothstep(.59,1.,u))*gain
-		for mark in occluders:vis*=.17+.83*smoothstep(20.,66.,at.distance_to(mark))
+		for mark in occluders:vis*=1.-.83*a.light_cover(mark,at,Vector2.ONE,20.,66.)
 		var size=roundf((18.+5.*sin(theta))*(.74+.28*s.size))
 		var frame=posmod(floori(13.*side+u*(24.+12.*side)),24)
 		var col=Color.WHITE if not spore else s.hue.lerp(Color.WHITE,.58)

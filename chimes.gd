@@ -171,20 +171,21 @@ func lighting():
 		if life>.01:a.bounce(stones[i]-Vector2(0,60),TINT[i],213.,life*.84)
 	if a.time-solved<2.1:a.bounce(seat,TINT[2],266.,.72*(1.-smoothstep(.3,2.1,a.time-solved)))
 
-static func swing(canvas,world,i,base,scale,phase,motion,gain):
+static func swing(canvas,world,i,base,scale,phase,motion,gain,foreground=false):
 	var tilt=.017*sin(phase*1.6+i)+motion.x
 	var brass=world.timbers["voice"+str(i)]
 	var heart=world.timbers["clapper"+str(i)]
 	var axis=(base+MOUTH*scale).round()
 	var arm=axis+Vector2.DOWN.rotated(tilt)*(65.*scale)
 	var texture_scale=Vector2.ONE*(scale*.93)
+	var red=7. if foreground else 1.
 	canvas.draw_set_transform(arm,tilt+motion.y+.027*sin(phase*1.91+i),texture_scale)
-	canvas.draw_texture(heart,Vector2(-17,-2),Color(1.,.98,.93,gain))
+	canvas.draw_texture(heart,Vector2(-17,-2),Color(red,.98,.93,gain))
 	canvas.draw_set_transform(axis,tilt,texture_scale)
-	canvas.draw_texture(brass,Vector2(-57,-6),Color(1.,1.,1.,gain))
+	canvas.draw_texture(brass,Vector2(-57,-6),Color(red,1.,1.,gain))
 	canvas.draw_set_transform(Vector2.ZERO)
 
-func shell(tower,actors):
+func shell(tower,actors,foreground):
 	var i=tower.key.right(1).to_int()
 	var since=a.time-heard[i]
 	var warm=a.time-struck[i]<a.time-played[i]
@@ -192,13 +193,13 @@ func shell(tower,actors):
 	var r=tower.s
 	var source=tower.p-Vector2(0,105)*r
 	var coverage=1.
-	for p in actors:coverage*=.13+.87*smoothstep(29.,83.,p.distance_to(source))
+	for p in actors:coverage*=1.-.89*a.light_cover(p,source,Vector2(1.,.76),33.,92.)
 	var arc=Vector2.ZERO
 	if since<2.75:
 		var angle=since*(14.3+i*1.31)
 		arc.x=-sin(angle)*exp(-1.73*since)*.289*force
 		arc.y=sin(angle*1.47)*exp(-1.41*since)*.51*force
-	swing(a,a,i,tower.p,r,a.time,arc,coverage)
+	swing(a,a,i,tower.p,r,a.time,arc,coverage,foreground)
 	var pulse=1.-smoothstep(.0,1.3,since)
 	var tint=TINT[i]
 	if pulse>.0:

@@ -109,7 +109,7 @@ func landmark(s,actors):
 		gain=alpha*(1.-smoothstep(.79,1.58,t))
 	var shade=1.
 	for pt in actors:
-		shade*=.11+.89*smoothstep(46.,98.,pt.distance_to(core))
+		shade*=1.-.89*a.light_cover(pt,core,Vector2.ONE,46.,98.)
 	if a.soft_light:shade*=.58
 	gain*=shade
 	if gain>.01:

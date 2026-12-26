@@ -28,7 +28,7 @@ func flare(p,c,r,angle=0.,gain=1.):
 	paper.draw_texture_rect(FLARE,Rect2(-r,-r,2*r,2*r),false,Color(c,gain))
 	paper.draw_set_transform(Vector2.ZERO)
 
-func flame(at:Vector2,size:float,seed_value:float,gain:float):
+func flame(at:Vector2,size:float,seed_value:float,gain:float,cover:float=1.):
 	# A scalar flipbook with two differently fed bowls. The same
 	# heat-to-ink ramp also lights the Choir guardian's sweeping flame.
 	var q=fposmod(time*(21.34+2.6*cos(seed_value))+seed_value*11.37,32.)
@@ -37,7 +37,7 @@ func flame(at:Vector2,size:float,seed_value:float,gain:float):
 	var rect=Rect2((at-z*Vector2(64,113)).round(),(Vector2(128,128)*z).round())
 	var source=Rect2(side*128,floorf(q)*128,128,128)
 	var head=eye_line.distance_to(at-Vector2(0,39*size))
-	var heat=(.85+.108*clampf(gain,.0,1.))*(.05+.95*smoothstep(23.,71.,head))
+	var heat=(.85+.108*clampf(gain,.0,1.))*(.05+.95*smoothstep(23.,71.,head))*cover
 	draw_texture_rect_region(HEARTH,rect,source,Color(fposmod(q,1.),1.,1.,heat))
 	var flutter=.82+.095*cos(q*PI/8.)+.085*sin(q*PI/4.)
 	halo(at-Vector2(0,size*23.),Color("ff8326"),size*105.,gain*heat*flutter*.36)

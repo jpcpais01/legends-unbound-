@@ -288,6 +288,15 @@ func reveal_grid(columns:int,rows:int):
 	reveal_grids[id]=[faces,uv]
 	return reveal_grids[id]
 
+# Ease in over roughly one footfall before the depth order changes.
+# x/y are the chest on the screen. z is how far the aperture has opened.
+static func overlap_at(p:Vector2,depth:float)->Vector3:
+	return Vector3(p.x,p.y-55.,smoothstep(-36.,.0,depth-p.y))
+
+static func light_cover(actor:Vector3,at:Vector2,shape:Vector2,low:float,high:float)->float:
+	var offset=Vector2(actor.x-at.x,actor.y-at.y)*shape
+	return actor.z*(1.-smoothstep(low,high,offset.length()))
+
 func cutaway(s,tint,actors,wind):
 	var moving=not actors.is_empty()
 	var w=s.size.x
@@ -314,7 +323,12 @@ func cutaway(s,tint,actors,wind):
 	vs.resize(atlas[1].size())
 	cs.resize(atlas[1].size())
 	var tree=s.key in ["wisteria","sanctuary","coral"]
-	var center_p=(s.p.round() if stem or s.key in pennons.DEVICE else s.p)-Vector2(w*.5,h)
+	# Use the same pixel origin while entering and leaving the cutaway.
+	var center_p=(s.p if tree or sail or banner else s.p.round())-Vector2(w*.5,h)
+	var depth=.84
+	if stem:
+		# A boot parts the leaves, but the flowerbed stays on the stone.
+		depth=lerpf(.43,.81,smoothstep(69.,172.,h))
 	var i=0
 	for uv in atlas[1]:
 		var x=1.-uv.x if s.flip else uv.x
@@ -339,8 +353,8 @@ func cutaway(s,tint,actors,wind):
 			pt.y+=crown*1.5*sin(uv.x*5.+uv.y*4.+time*1.55)
 		var opacity=1.
 		for point in actors:
-			var d=(point-pt)*Vector2(1.,.73)
-			opacity=minf(opacity,.16+.84*smoothstep(41.,98.,d.length()))
+			var d=Vector2(point.x-pt.x,(point.y-pt.y)*.68)
+			opacity=minf(opacity,1.-depth*point.z*(1.-smoothstep(41.,98.,d.length())))
 		vs[i]=pt
 		cs[i]=Color(tint,opacity*tint.a)
 		i+=1
@@ -352,7 +366,7 @@ func escapement(s,actors):
 	var hub=s.p-Vector2(39.5,133.)*z
 	var gain=.97
 	for pt in actors:
-		gain*=.15+.85*smoothstep(42.,116.,hub.distance_to(pt))
+		gain*=1.-.961*light_cover(pt,hub,Vector2(1.,.73),47.,116.)
 	var power=illuminated[0]
 	var u=time*1.52
 	var theta=(floorf(u)+smoothstep(.0,.44,fposmod(u,1.)))*TAU/18.
@@ -375,10 +389,19 @@ func escapement(s,actors):
 	for j in 2:
 		var start=s.p+Vector2(-89.+182*j,-137.+j*6)*z
 		var sil=.0
-		for pt in actors:sil=maxf(sil,1.-smoothstep(41.,98.,start.distance_to(pt)))
+		for pt in actors:sil=maxf(sil,light_cover(pt,start,Vector2.ONE,41.,98.))
 		var breath=sin(time*2.7+j*PI)*.5+.5
 		halo(start,light,z*30.,(.11+.26*breath)*(1.-sil))
 		if power>.0:flare(start,AQUA,z*20.,time*.65+j,power*(1.-sil)*.73)
+
+func flame_cover(at:Vector2,z:float,actors:Array)->float:
+	var clear=1.
+	for p in actors:
+		# Compare the whole column of flame with a vertical body.
+		var gap=Vector2(p.x,p.y)-at
+		gap.y -= clampf(gap.y,-68.*z-31.,53.)
+		clear=minf(clear,1.-.89*p.z*(1.-smoothstep(15.,56.*z+24.,gap.length())))
+	return clear
 
 func smoke(source:Vector2,seed_value:float,z:float,strength:float):
 	for j in 4:
@@ -400,10 +423,13 @@ func set_piece(s):
 	var actors=[]
 	var wind=sin(time*1.35+s.phase)
 	var p=s.p
+	var foreground=false
+	var canopy=s.rect.grow_individual(102.,139.,102.,139.)
 	for actor in visible_scenery:
-		if actor.y>=s.z: continue
-		var point=actor-Vector2(0,55)
-		if s.rect.grow(47.).has_point(point):actors.append(point)
+		if actor.y>=s.z+36.:continue
+		if not canopy.has_point(actor-Vector2(0,55)):continue
+		actors.append(overlap_at(actor,s.z))
+		if actor==hero:foreground=true
 	var tint=Color(.86,.87,.94)
 	if s.key=="roots": tint=Color(.77,.8,.69)
 	elif s.key in ["shroom","spill","lanternvine","tinder","trumpets","kopje","fan","carpet","bells","mint","waterlily","cap"]:tint=Color(.92,.9,.98)
@@ -419,6 +445,9 @@ func set_piece(s):
 	if stem:
 		stem.breeze=wind*.024*stem.height*stem.softness
 		large=large or stem.shift.length_squared()>.016
+	# The relief shader reads this flag only on pieces crossing the
+	# moving Courier. No matte lookup is needed on the rest of the map.
+	if foreground:tint.r+=6.
 	if large or not actors.is_empty():
 		cutaway(s,tint,actors,wind)
 	else:
@@ -429,7 +458,7 @@ func set_piece(s):
 	if s.key in pennons.DEVICE:pennons.drape(s,tint,actors)
 	if leaves: petals(s)
 	if stem:grove.flecks(stem,actors,time)
-	if s.key.begins_with("carillon"):music_box.shell(s,actors)
+	if s.key.begins_with("carillon"):music_box.shell(s,actors,foreground)
 	if s.key=="reactor":escapement(s,actors)
 	if s.key in rites.TOTEMS:rites.landmark(s,actors)
 	if s.lamps.is_empty():return
@@ -441,7 +470,7 @@ func set_piece(s):
 		if stem:source+=stem.bend((s.p.y-source.y)/s.size.y)
 		var c=lamp[1]
 		var strength=lamp[3]*intensity*(.85+.11*sin(s.phase+time*2.35)+.04*wind)
-		for point in actors: strength*=.19+.81*smoothstep(29.,95.,point.distance_to(source))
+		for point in actors:strength*=1.-.922*light_cover(point,source,Vector2(1.,.76),34.,107.)
 		var radius=lamp[2]
 		if stem and stem.shine>.01:
 			var gleam=stem.shine*strength
@@ -482,13 +511,15 @@ func set_piece(s):
 				var side=lamp==s.lamps[1]
 				var heat=strength*(.82+.17*sin(time*7.7+s.phase))
 				smoke(source,s.phase if side else s.phase+4.13,s.s,strength*1.45)
-				flame(source,s.s*(.73 if side else .54),s.phase+(0. if side else 1.94),heat)
+				var scale_fire=s.s*(.73 if side else .54)
+				flame(source,scale_fire,s.phase+(0. if side else 1.94),heat,flame_cover(source,scale_fire,actors))
 			else:
 				var heat=strength*(.86+.13*sin(time*9.51+s.phase))
 				halo(source,Color("ff682e"),s.s*72.,heat*.91)
 				flare(source,GOLD,s.s*51.,time*.54,heat*.47)
 		if s.key=="brazier":
-			flame(p-Vector2(0,111*s.s),s.s,s.phase,strength)
+			var bowl=p-Vector2(0,111*s.s)
+			flame(bowl,s.s,s.phase,strength,flame_cover(bowl,s.s,actors))
 		if s.key=="moon":
 			for j in 6:
 				var a=j*PI/3.+time*.36

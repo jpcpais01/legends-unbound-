@@ -51,8 +51,8 @@ func drape(s,tint:Color,actors):
 			var point=pin+cloth.points[i]*scale
 			var fade=1.
 			for q in actors:
-				var d=(q-point)*Vector2(1.,.73)
-				fade=minf(fade,.08+.92*smoothstep(42.,105.,d.length()))
+				var d=Vector2(q.x-point.x,(q.y-point.y)*.73)
+				fade=minf(fade,1.-.92*q.z*(1.-smoothstep(42.,105.,d.length())))
 			cloth.color[i]=Color(tint,fade*tint.a)
 	a.draw_set_transform(pin,0.,scale)
 	RenderingServer.canvas_item_add_triangle_array(a.get_canvas_item(),cloth.faces,
