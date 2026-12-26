@@ -14,9 +14,17 @@ const UNDERLIGHT=[Color("a670ff"),Color("d276ff"),Color("ffa135"),
 var a
 var lamps=[]
 var windows=[]
+const SCREENS=preload("res://art/parapets.png")
+const STONE=Color(.953,.971,.993)
+var rails=[]
 
 func _init(world):
 	a=world
+	var panels=JSON.parse_string(FileAccess.get_file_as_string("res://art/parapets.json"))
+	for entry in panels:
+		var frame=Rect2(entry[0],entry[1],entry[2],entry[3])
+		var at=Rect2(entry[4],entry[5],entry[2],entry[3])
+		rails.append({"rail":frame,"at":at,"z":entry[6],"road":int(entry[7])})
 	var seeds=JSON.parse_string(FileAccess.get_file_as_string("res://art/candles.json"))
 	for entry in seeds:
 		var p=Vector2(entry[0],entry[1])
@@ -27,6 +35,12 @@ func _init(world):
 		var pivot=Vector2(entry[1],entry[2])
 		var cut=Rect2((i%3)*140+45,floori(i/3.)*92,50,82)
 		lamps.append([pivot,entry[3],cut,i,i*.731+.17])
+
+func queue(stack,view):
+	# A foreground span is sloped, so use short sections instead of
+	# one y-sort origin hundreds of pixels from either end.
+	for s in rails:
+		if view.intersects(s.at):stack.append(s)
 
 func draw(layer,view):
 	var nearby=view.grow(41.)

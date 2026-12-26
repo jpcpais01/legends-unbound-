@@ -64,6 +64,18 @@ def materials():
         assert b[:,:,3].max()<=225
     for name,(x,y,w,h,dx,dy) in patches.items():
         assert name in items and x>0 and y>0 and x+w<light.width and y+h<light.height
+    # Every opaque foreground picket must replace its own baked pixel.
+    panels=json.loads((ART/"parapets.json").read_text())
+    import plan
+    floor=Image.open(ART/"paving.png")
+    rails=Image.open(ART/"parapets.png")
+    for x,y,w,h,dx,dy,z,road in panels:
+        stamp=np.asarray(rails.crop((x,y,x+w,y+h)))
+        u=dx+plan.ANCHOR[0]
+        v=dy+plan.ANCHOR[1]
+        mask=stamp[:,:,3]>0
+        assert np.all(stamp[:,:,3][mask]==255)
+        assert np.array_equal(stamp[mask],np.asarray(floor.crop((u,v,u+w,v+h)))[mask])
     print(len(items),'relief paintings, full ink and silhouette,',len(patches),'sources',flush=True)
     return sheet
 

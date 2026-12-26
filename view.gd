@@ -131,6 +131,7 @@ func _draw():
 	music_box.inlay(view)
 	music_box.singer.queue(stack,view)
 	place_props(stack,view)
+	crossings.queue(stack,view)
 	finds.queue(view,stack)
 	if vows.active:vows.art.queue(vows.active,stack)
 	storm.gather(stack,view)
@@ -172,6 +173,8 @@ func _draw():
 		if s.has("key"):
 			set_piece(s)
 			if s.key.begins_with("perch"):companions.draw_roost(s.room-WORLD.FIRST_AERIE)
+		elif s.has("rail"):
+			draw_texture_rect_region(crossings.SCREENS,s.at,s.rail,crossings.STONE)
 		elif s.has("singer"):music_box.singer.paint()
 		elif s.has("jewel"):finds.paint(s.jewel)
 		elif s.has("omen"):vows.art.paint(s)

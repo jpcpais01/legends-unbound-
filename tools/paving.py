@@ -945,7 +945,8 @@ def foliage(d,base,size):
 
 
 def render():
-    from span import crown,rail,lanterns
+    from span import crown,rail,lanterns,Parapets
+    screens=Parapets()
     from undercity import gallery, crown as hanging, roots as strand, save_lights
     pendants=[]
     lights=[]
@@ -993,11 +994,14 @@ def render():
             sides.paste(roots,mask=Image.fromarray(alpha))
         if e.front:garland(e,d)
         if e.bridge:
-            post(e,d,7)
-            post(e,d,e.n-7)
-            rail(e,d)
             if e.front:
+                screens.strike(e,sides,post)
                 for s in range(R(38,63),e.n-19,97):foliage(d,e.point(s,1),R(7,16))
+            else:
+                post(e,d,7)
+                post(e,d,e.n-7)
+                rail(e,d)
+    screens.save(sides)
     lanterns(pendants)
     save_lights(lights,sides,surface)
     return sides

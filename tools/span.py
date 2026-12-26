@@ -1,4 +1,4 @@
-"""Hand-set ornament for all nine crossings of the Spire.
+"""Hand-set ornament for all thirteen crossings of the Spire.
 
 Everything is constructed on the actual abutments of a span. Only a
 short silhouette rises above a foreground kerb, keeping feet visible.
@@ -273,6 +273,60 @@ def rail(e,d):
             lozenge(d,x,y-1,w+2,4,bronze,DARK)
             rod([(x-w,y-1),(x,y-3),(x+w,y-1)],rim)
             d.point((x,y-2),tip)
+
+
+class Parapets:
+    """Reserve only the upright pixels on the near side of the bridges.
+
+    Keep the painted copy for distant lights and the chart. The game draws
+    the near strips at the depth of the rail, where they can hide a boot
+    without also hiding the face or blocking movement on a narrow deck.
+    """
+    def __init__(self):
+        self.parts=[]
+
+    def strike(self,edge,painting,post):
+        from copy import copy
+        e=copy(edge)
+        x0=2*(int(e.x)//2-15)
+        y0=2*(int(min(e.y,e.y+e.slope*e.n))//2-32)
+        width,height=e.n+64,e.n//2+96
+        e.x-=x0
+        e.y-=y0
+        ink=Image.new("RGBA",(width,height))
+        d=ImageDraw.Draw(ink)
+        post(e,d,7)
+        post(e,d,e.n-7)
+        rail(e,d)
+        painting.paste(ink,(x0,y0),ink)
+        left,top,right,bottom=ink.getbbox()
+        assert min(left,top,width-right,height-bottom)>1
+        for u in range(left,right,36):
+            bit=ink.crop((u,top,min(u+36,right),bottom)).getchannel("A")
+            cut=bit.getbbox()
+            if cut is None:continue
+            l,t,r,b=cut
+            x,y=u+l+x0,top+t+y0
+            depth=edge.y+edge.slope*(x+(r-l)*.5-edge.x)
+            # Use the projected crown of the stone coping as the foot line.
+            self.parts.append((bit.crop(cut),x,y,depth-ANCHOR[1],BRIDGES.index(e.room)))
+
+    def save(self,painting):
+        atlas=Image.new("RGBA",(733,2048))
+        regions=[]
+        x=y=2
+        high=0
+        for bit,sx,sy,z,road in sorted(self.parts,key=lambda a:-a[0].height):
+            w,h=bit.size
+            if x+w+2>atlas.width:
+                x,y,high=2,y+high+3,0
+            assert y+h+2<atlas.height
+            atlas.paste(painting.crop((sx,sy,sx+w,sy+h)),(x,y),bit)
+            regions.append([x,y,w,h,sx-ANCHOR[0],sy-ANCHOR[1],z,road])
+            x+=w+3
+            high=max(high,h)
+        atlas.crop((0,0,atlas.width,y+high+2)).save(ART/"parapets.png",optimize=True)
+        (ART/"parapets.json").write_text(json.dumps(regions,separators=(',',':')))
 
 
 def lanterns(pendants):
