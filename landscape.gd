@@ -167,9 +167,7 @@ func surface_light():
 	var arm=hero.round()+handle
 	material.set_shader_parameter("actor_pins",Vector4(arm.x,arm.y,roundf(hero.x),roundf(hero.y)))
 	painter.book.reveal(material,cel)
-	if storm.m:
-		var flying=storm.m.loose==3 or storm.m.p.y>=hero.y
-		material.set_shader_parameter("aerial",float(flying))
+	storm.shade_wings(material)
 	var burst=Vector4.ZERO
 	var color=Vector3.ZERO
 	var weight=.0

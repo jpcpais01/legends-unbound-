@@ -140,6 +140,10 @@ func _draw():
 	if game.threshold.age<.0:courier()
 	var view=Rect2(game.focus-game.center,game.bounds).grow(246.)
 	game.storm.shadow(self,view)
+	for s in game.shots:
+		if s.get("harpoon",false) and not s.get("spent",false) and view.has_point(s.p):
+			var at=game.shot_tip(s)
+			game.storm.harpoon(self,s,at,game.storm.spine(s),.31*smoothstep(.0,.107,s.len),true)
 	game.lumen.shadow(self,view)
 	game.post.shadow(self,view)
 	for m in figures:

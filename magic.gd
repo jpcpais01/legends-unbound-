@@ -145,7 +145,7 @@ func shot_tip(s,lead=.0)->Vector2:
 	if s.has("falcon"):return firebird.point(s,s.age+lead)
 	var tip=s.p-Vector2(0,42)
 	if lead>.0:tip+=s.v*lead
-	return tip+s.get("offset",Vector2.ZERO)*(1.-smoothstep(.0,.206,s.get("age",.0)+lead))
+	return tip+s.get("offset",Vector2.ZERO)*(1.-smoothstep(.0,s.get("glide",.206),s.get("age",.0)+lead))
 
 func shot_view(s):
 	if s.has("falcon"):
@@ -153,7 +153,9 @@ func shot_view(s):
 		return
 	var age:float=s.get("age",.0)
 	var p=shot_tip(s)
-	var v:Vector2=s.v.normalized()
+	var dart:bool=s.get("harpoon",false)
+	var axis:Vector2=storm.spine(s) if dart else s.v
+	var v:Vector2=axis.normalized()
 	var a=v.angle()
 	var opacity=smoothstep(.0,.107,s.len)
 	var phase=floori(age*47.)
@@ -178,9 +180,13 @@ func shot_view(s):
 	elif s.get("returned",false):
 		extent=Vector2(.86,.95)
 		power=.87
-	elif s.get("harpoon",false) or s.get("needle",false):
+	elif dart or s.get("needle",false):
 		extent=Vector2(.57,.61)
 		opacity*=.89
+	if dart:
+		extent.x=clampf(axis.length()*.008,.031,.78)
+		power*=.48+.38*warm
+		halo_size*=.53+.47*warm
 	var center_point=p-v*(25.*extent.x)
 	var glow=power*opacity*(.56 if soft_light else 1.)
 	pool(s.p,shade,halo_size*1.35,.49*glow)
@@ -189,7 +195,7 @@ func shot_view(s):
 	draw_texture_rect_region(FLETCHING,Rect2(-140.,-29.,144.,58.),
 		Rect2(144*id,58*posmod(phase,24),144,58),Color(1.11,1.07,1.12,opacity))
 	draw_set_transform(Vector2.ZERO)
-	if s.get("harpoon",false):storm.harpoon(s,p,a,opacity)
+	if dart:storm.harpoon(self,s,p,axis,opacity)
 	if s.has("glass"):
 		vows.art.glyph("pane",int(not s.foe),p,Vector2.ONE*.91,Color(1.3,1.14,1.16,opacity),a)
 	if s.get("needle",false):

@@ -7,11 +7,7 @@ const SKIN=preload("res://art/starfins.png")
 const FLAT=Vector2(1.,.695)
 const DIRECT=Vector2(1.,1./.695)
 const SUN=Vector2(.48,.31)
-const BLUE=Color("4fc8ff")
-const LIGHT=Color("c9feff")
-const CORAL=Color("ff6931")
-const INDIGO=Color("171030")
-const GILT=Color("ffca6c")
+const JOINTS=34
 const SEAMS=16
 const RIBS=11
 const COUNT=(SEAMS+1)*(RIBS+1)
@@ -36,7 +32,12 @@ var texture_uv:PackedVector2Array
 var indices:PackedInt32Array
 var right:PackedInt32Array
 var cast:PackedColorArray
-var flags:Array=[]
+var weave:=PackedVector2Array()
+var ribbons:=PackedVector2Array()
+var penumbra:=PackedVector2Array()
+var iridescence:=PackedColorArray()
+var stitches:=PackedInt32Array()
+var cast_tail:=PackedColorArray()
 var t:float
 var seconds:float
 var power:float
@@ -82,9 +83,19 @@ func _init():
 					var pair=PackedInt32Array([k,k+1,e,e,k+1,e+1])
 					if side==0:indices.append_array(pair)
 					else:right.append_array(pair)
-	for i in 2:
-		flags.append([PackedVector2Array(),PackedVector2Array(),PackedVector2Array(),PackedVector2Array()])
-		for line in flags[i]:line.resize(34)
+	for side in 2:
+		for j in JOINTS:
+			var u:=float(j)/(JOINTS-1.)
+			var x:=4.5+242.*side+233.*u
+			weave.append(Vector2(x,245.5)/SKIN.get_size())
+			weave.append(Vector2(x,271.5)/SKIN.get_size())
+			if j+1<JOINTS:
+				var k:=(side*JOINTS+j)*2
+				for n in [0,1,2,2,1,3]:stitches.append(k+n)
+	ribbons.resize(JOINTS*4)
+	penumbra.resize(JOINTS*4)
+	iridescence.resize(JOINTS*4)
+	cast_tail.resize(1)
 	point.resize(COUNT*2)
 	color.resize(COUNT*2)
 	below.resize(COUNT*2)
@@ -92,6 +103,9 @@ func _init():
 
 func plane(f:float,r:float)->Vector2:
 	return (f*axis+r*lateral)*FLAT*size
+
+static func displaced(m)->Vector2:
+	return m.p+m.get("recoil",Vector2.ZERO)*smoothstep(.0,.14,m.hit)
 
 func pose(m):
 	last=m
@@ -107,8 +121,7 @@ func pose(m):
 	released=m.loose
 	bound=released<3
 	alpha=m.opacity
-	var recoil:Vector2=m.get("recoil",Vector2.ZERO)*smoothstep(.0,.14,glint)
-	floor_at=m.p+recoil
+	floor_at=displaced(m)
 	axis=(m.dir*DIRECT).normalized()
 	if axis==Vector2.ZERO:axis=Vector2.DOWN
 	lateral=Vector2(-axis.y,axis.x)
@@ -127,6 +140,7 @@ func pose(m):
 	if glint>0.:ink=ink.lerp(Color(1.92,1.63,1.26,alpha),smoothstep(.0,.154,glint))
 	if not bound:ink=ink.lerp(Color(1.48,1.67,1.69,alpha),m.reward_glow)
 	cast[0]=Color(1.,1.,1.,(.43-.16*smoothstep(62.,177.,height))*alpha)
+	cast_tail[0]=Color(1.,4.,1.,cast[0].a*.89)
 	for i in COUNT*2:
 		var v:=wing[i]
 		var w:=wave[i]
@@ -148,47 +162,51 @@ func pose(m):
 	for i in 2:tail(i)
 
 func tail(side:int):
-	var strand=flags[side]
 	var signum:float=side*2.-1.
-	var width:=Vector2.ZERO
-	for j in 34:
-		var u:=float(j)/33.
+	var length:=188.+34.*side
+	for j in JOINTS:
+		var u:=float(j)/(JOINTS-1.)
 		var phi:=t*.83-u*4.6-.42*side
-		var f:float=-80.-u*(188.+34.*side)
+		var f:float=-80.-u*length
 		var r:float=signum*(4.+39.*u*u)+sin(phi)*38.*u
-		var lift:float=-6.-14.*u+22.*sin(phi*.73+seconds)*u-46.*trim
-		var w:=size*(1.15+6.46*pow(1.-u,2.)+maxf(.0,4.2*sin(PI*(u*1.71-.59))))
-		var ray=airborne+plane(f,r)-Vector2(0,lift*size)
-		if j>0:
-			var tangent:Vector2=ray-strand[0][j-1]
-			width=Vector2(-tangent.y,tangent.x).normalized()*w
-		else:width=-lateral*w
-		strand[0][j]=ray
-		strand[1][j]=ray+width
-		strand[2][j]=ray-width
-		strand[3][j]=shadow+plane(f,r)+SUN*lift*size
+		var curl:=phi*.73+seconds
+		var lift:float=-6.-14.*u+22.*sin(curl)*u-46.*trim
+		# Ease up off the deck just as the wing does. Take the derivative
+		# along the spine so adjacent sections have a continuous normal,
+		# even as the pennant turns back across its own tip.
+		var gap:=height+size*(lift-6.)
+		var radial:=sqrt(gap*gap+48.)
+		var level:=.5*(gap+radial)+6.*size
+		var base:=floor_at+plane(f-20.,r)
+		var pin:=base-Vector2(0,level)
+		var dr:=signum*78.*u+38.*(sin(phi)-4.6*u*cos(phi))
+		var dz:=(-14.+22.*(sin(curl)-3.358*u*cos(curl)))*size*.5*(1.+gap/radial)
+		var tangent:=plane(-length,dr)-Vector2(.0,dz)
+		var roll_phase:=phi*.76+side*.53
+		var width:=13.33*size*(.83+.138*sin(roll_phase)+.04*power)
+		var edge:=Vector2(-tangent.y,tangent.x).normalized()*width
+		var i:=(side*JOINTS+j)*2
+		var sun:=Vector2(.48,1.31)*level
+		ribbons[i]=pin-edge
+		ribbons[i+1]=pin+edge
+		penumbra[i]=ribbons[i]+sun
+		penumbra[i+1]=ribbons[i+1]+sun
+		var glimmer:=maxf(.0,cos(roll_phase*2.+seconds*2.7-.41))
+		var silver:=.82+.14*power+glimmer*glimmer*glimmer*.24
+		iridescence[i]=ink*Color(silver,silver+.08,silver+.05)
+		iridescence[i+1]=ink*Color(silver-.12,silver-.071,silver+.02)
+
+func quills(a:Node2D,projecting:=false):
+	RenderingServer.canvas_item_add_triangle_array(a.get_canvas_item(),stitches,
+		penumbra if projecting else ribbons,cast_tail if projecting else iridescence,
+		weave,PackedInt32Array(),PackedFloat32Array(),SKIN.get_rid())
+
 
 func glyph(a:Node2D,key:String,slot:int,at:Vector2,angle:float,tint:Color,zoom:=1.):
 	var k:int=entry[key]+slot
 	a.draw_set_transform(at,angle,Vector2.ONE*zoom)
 	a.draw_texture_rect_region(BODY,dest[k],sources[k],tint)
 	a.draw_set_transform(Vector2.ZERO)
-
-func quills(a:Node2D):
-	for strand in flags:
-		var mid:PackedVector2Array=strand[0]
-		a.draw_polyline(mid,Color(INDIGO,alpha),6.*size)
-		# A tail can fold back on itself in projection. Draw a strip of
-		# short strokes so the fold never asks for polygon triangulation.
-		a.draw_polyline(strand[1],Color("252255",alpha),2.6*size)
-		a.draw_polyline(strand[2],Color("433881",alpha),2.9*size)
-		a.draw_polyline(mid,Color(BLUE,alpha),2.*size)
-		for j in range(3,34,4):a.draw_circle(mid[j],1.46*size,Color(LIGHT,alpha))
-		var phi=(mid[32]-mid[28]).angle()
-		var at:=mid[30]
-		var edge:=PackedVector2Array([mid[26],at+Vector2.UP.rotated(phi)*9.*size,mid[33],at+Vector2.DOWN.rotated(phi)*9.*size,mid[26]])
-		a.draw_polyline(edge,Color(BLUE,alpha),1.6*size)
-		a.draw_circle(at,3.54*size,Color(GILT,alpha))
 
 func skin(a:Node2D,side:int,projecting:=false):
 	if projecting:
@@ -199,9 +217,8 @@ func skin(a:Node2D,side:int,projecting:=false):
 
 func shade(a:Node2D):
 	if alpha<=.001:return
-	for i in 2:
-		skin(a,i,true)
-		a.draw_polyline(flags[i][3],cast[0],6.*size)
+	quills(a,true)
+	for i in 2:skin(a,i,true)
 	var ellipse=PackedVector2Array()
 	for i in 22:
 		var phi=TAU*i/22.

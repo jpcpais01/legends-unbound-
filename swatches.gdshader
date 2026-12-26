@@ -120,6 +120,12 @@ void vertex() {
 	}
 	shelter = float((lookup == 6. || lookup == 7.) && tint.g > 5.);
 	tint.g -= shelter * 6.;
+	// The launched harpoons share a sheet with the brass bridle.
+	// Keep them visible all the way up to a parry or a body hit.
+	if (lookup == 10. && tint.b > 5.) {
+		tint.b -= 6.;
+		shelter = -1.;
+	}
 }
 
 // Estimate a wrapped edge and a tight specular line from the same
@@ -247,6 +253,20 @@ float window_at(vec2 p, vec4 watch) {
 	return watch.w*(1.-smoothstep(.18,1.96,dot(d,d)*watch.z));
 }
 
+// One point can lie beneath the two wings, a chain, the collar and both
+// tail streamers. Reducing opacity by a fixed amount per layer would
+// leave an opaque patch. Open the fabric over the moving silhouette.
+vec4 airborne_ink(vec4 pigment_ink, vec2 world) {
+	vec2 gap=world-actor_pins.zw;
+	if (abs(gap.x)>180. || gap.y>96. || gap.y< -207.) { return pigment_ink; }
+	float feather=fold_away(world);
+	float body=in_front(world);
+	float opacity=mix(1.-.779*feather,.05-.039*feather,body);
+	pigment_ink.rgb*=1.-.34*feather*aerial;
+	pigment_ink.a*=mix(1.,opacity,aerial);
+	return pigment_ink;
+}
+
 void fragment() {
 	if (lookup > 4.5) {
 		if (lookup > 5.5) {
@@ -289,14 +309,10 @@ void fragment() {
 			vec2 d = SCREEN_UV * view_span.xy + view_span.zw - eye_line;
 			d.y *= .77;
 			COLOR.a *= .09 + .91 * smoothstep(142., 1867., dot(d,d));
-		} else if (aerial > 0.0 && (lookup < 5.5 || lookup == 10.0)) {
-			vec2 world = SCREEN_UV * view_span.xy + view_span.zw;
-			vec2 torso = lantern.xy + vec2(0., 40.);
-			vec2 body = eye_line - torso;
-			float k = clamp(dot(world - torso, body) / max(1., dot(body, body)), 0., 1.);
-			vec2 d = world - mix(torso, eye_line, k);
-			float window = smoothstep(626., 4785., dot(d,d));
-			COLOR.a *= 1.0 - aerial * (0.80 + 0.172 * k) * (1.0 - window);
+		} else if (aerial > 0.0 && (lookup < 5.5 || (lookup == 10.0 && shelter>=.0))) {
+			if (COLOR.a>.001) {
+				COLOR=airborne_ink(COLOR,SCREEN_UV*view_span.xy + view_span.zw);
+			}
 		}
 	} else if (lookup > 3.5) {
 		// Overlapping contact sparks, glass and silk retain their

@@ -22,6 +22,7 @@ var rig=preload("res://mooring.gd").new(ink)
 var pins=[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
 var shocks=[]
 var dropped=[]
+var aperture:float=.0
 
 func light():
 	if not m:return
@@ -92,41 +93,91 @@ func warning():
 		var heat=(.71 if a.soft_light else 1.)*(1.-smoothstep(.17,1.,t))
 		charred(bolt.cell,bolt.p,heat,true)
 
-func harpoon(s,at,angle,gain):
+# Begin folding the membrane back before sorting changes at the foot
+# line. The yoke, trailing fins and their glow use the same opening.
+func shade_wings(ink_material:ShaderMaterial):
+	var extent:=.0
+	if m:
+		var depth:float=m.p.y-a.hero.y+(116. if m.loose==3 else .0)
+		extent=smoothstep(-56.,.0,depth)
+	if extent!=aperture:
+		aperture=extent
+		ink_material.set_shader_parameter("aerial",extent)
+
+# Project both ends of a moving shaft. The rear is the previous
+# point on the very same arc, and stays pinned to its socket while
+# the first handspan of steel comes through.
+const DART_LENGTH=91.*.85
+const SUN=Vector2(.48,1.31)
+static func spine(s)->Vector2:
+	var duration:float=s.get("glide",.206)
+	var span:=minf(s.age,DART_LENGTH/maxf(1.,s.v.length()))
+	if span<.00001:return s.v.normalized()*.01
+	var fall:=smoothstep(.0,duration,s.age)-smoothstep(.0,duration,s.age-span)
+	return s.v*span-s.offset*fall
+
+func harpoon(canvas:Node2D,s,at:Vector2,axis:Vector2,gain:float,projecting:=false):
 	var i=posmod(floori(s.age*28.),8)
-	ink.glyph(a,"bolt",i,at,angle,Color(1.,1.16,1.25,gain),.85)
-	a.flare(at+Vector2.from_angle(angle)*11.,BLUE,33.,angle,gain)
+	var cell:int=ink.entry["bolt"]+i
+	var src:Rect2=ink.sources[cell]
+	var span:float=clampf(s.age*s.v.length()/.85,1.,src.size.x)
+	# The nose is the collision point, even when a return changes direction.
+	src.position.x+=src.size.x-span
+	src.size.x=span
+	var rect=Rect2(Vector2(.5-span,ink.dest[cell].position.y),src.size)
+	# The blue marker separates the bolt from the creature on this page.
+	var tint:=Color(1.34,.99,6.91,gain) if s.foe else Color(.92,1.21,7.23,gain)
+	if projecting:
+		at+=SUN*(s.p.y-at.y)
+		axis+=SUN*(s.v.y*minf(s.age,DART_LENGTH/maxf(1.,s.v.length()))-axis.y)
+		tint=Color(1.,6.,1.,gain)
+	var angle:=axis.angle()
+	var scale_x:=clampf(axis.length()/span,.082,1.67)
+	canvas.draw_set_transform(at,angle,Vector2(scale_x,.69 if projecting else .85))
+	canvas.draw_texture_rect_region(ink.BODY,rect,src,tint)
+	canvas.draw_set_transform(Vector2.ZERO)
+	if not projecting:a.flare(at,MARK if s.foe else BLUE,30.,angle,gain*.91)
+
 
 func tether():
 	rig.show(a)
+
+# A socket or a glowing fin can sit right on the Courier during
+# the first half of a dive. Keep the distant end of that wing lit.
+func clearance(p:Vector2,radius:float)->float:
+	if aperture==.0:return 1.
+	var near=Geometry2D.get_closest_point_to_segment(p,a.eye_line,a.hero-Vector2(0,11))
+	return 1.-aperture*.957*(1.-smoothstep(12.,44.+radius*.34,p.distance_to(near)))
 
 func body():
 	if not m:return
 	if m.loose==3:
 		tether()
-		a.halo(ink.airborne,BLUE,224.*m.scale,m.reward_glow*m.opacity*.52)
+		a.halo(ink.airborne,BLUE,224.*m.scale,m.reward_glow*m.opacity*.52*clearance(ink.airborne,171.))
 		for j in 6:
 			var p=ink.airborne+Vector2((j%3-1)*86.,92.+21.*sin(j))*m.scale
-			a.threads(p,STAR,m.clock*.5+j,64.,147.,7,m.reward_glow*m.opacity)
+			a.threads(p,STAR,m.clock*.5+j,64.,147.,7,m.reward_glow*m.opacity*clearance(p-Vector2(0,71.),168.))
 	ink.paint(a)
 	if m.loose==3:return
 	var charge=m.charge
 	var pulse=.71+.24*sin(m.clock*5.)
-	a.halo(ink.socket,FIRE,46.+charge*74.,pulse*.48+.11*charge)
-	a.flare(ink.socket,STAR,26.+charge*33.,m.clock*1.6,pulse+.15*charge)
+	var gaze:=clearance(ink.socket,46.+charge*74.)
+	a.halo(ink.socket,FIRE,46.+charge*74.,(pulse*.48+.11*charge)*gaze)
+	a.flare(ink.socket,STAR,26.+charge*33.,m.clock*1.6,(pulse+.15*charge)*gaze)
 	if charge>.045:
-		a.threads(ink.socket,BLUE,m.clock+.34,44.,58.,12,charge*.92)
+		a.threads(ink.socket,BLUE,m.clock+.34,44.,58.,12,charge*.92*gaze)
 		var scale=49.+32.*charge
 		for i in 2:
 			var at=ink.point[(i+1)*ink.COUNT-6]
-			a.halo(at,BLUE,scale,charge*.49)
-			a.flare(at,STAR,scale*.76,ink.turn,charge*.78)
+			var gain:=clearance(at,scale)
+			a.halo(at,BLUE,scale,charge*.49*gain)
+			a.flare(at,STAR,scale*.76,ink.turn,charge*.78*gain)
 	if m.broken>0.:
 		var at=ink.socket
 		for j in 5:
 			var t=m.clock*6.+TAU*j/5.
 			var p=at+Vector2(cos(t)*39.,-18.+sin(t)*16.)
-			a.flare(p,BLUE,25.,t,.87)
+			a.flare(p,BLUE,25.,t,.87*clearance(p,25.))
 
 func charred(cell:int,p:Vector2,heat:float,lit:bool):
 	if heat<.015:return

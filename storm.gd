@@ -33,7 +33,7 @@ func attach(s):
 		rig.heights[id]=s.p.y-pins[id].y
 
 func lock_point()->Vector2:
-	return m.p-Vector2(0,m.altitude+48.)
+	return ink.displaced(m)-Vector2(0,(m.altitude+48.)*m.scale)
 
 func watch(dt:float):
 	if ending>=0.:
@@ -323,6 +323,7 @@ func attack_tick(dt:float):
 				var speed=458.+m.loose*47.
 				a.arena.bolt(m,m.p,socket,ray[0],speed,ray[1]/speed)
 				a.shots[-1].harpoon=true
+				a.shots[-1].ink=0
 			a.sparks(socket,BLUE,13,.83,m.dir)
 			a.sound("fling",-7.5,1.04,m.p)
 	elif m.verb==SQUALL:

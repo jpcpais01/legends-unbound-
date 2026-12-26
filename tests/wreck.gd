@@ -41,6 +41,10 @@ func setup(tier:int):
 
 func rig():
 	var ink=raid.ink
+	assert(ink.stitches.size()==12*(ink.JOINTS-1))
+	assert(ink.weave.size()==4*ink.JOINTS)
+	for uv in ink.weave:assert(Rect2(0,0,1,1).has_point(uv))
+	var pennants=0
 	for i in 32:
 		m.dir=Vector2.from_angle(i*TAU/32.)*raid.FLAT
 		m.stroke_power=1.28
@@ -49,6 +53,8 @@ func rig():
 		for j in 17:
 			m.stroke=j*TAU/17.
 			m.loose=j%4
+			m.pitch=.386*sin(TAU*j/17.)
+			m.clock=j*.233+i*.113
 			ink.pose(m)
 			assert(ink.index==i and ink.socket==raid.lock_point())
 			assert(m.head_box.has_point(m.muzzle))
@@ -58,6 +64,76 @@ func rig():
 				assert(absf(gap.x*1.31-gap.y*.48)<.0012,"shadow must land along the same ray")
 				assert(gap.length()<446.)
 				cells+=1
+			for k in range(0,ink.ribbons.size(),2):
+				var gap=ink.penumbra[k]-ink.ribbons[k]
+				assert(gap.x>2.86 and gap.y>7.84)
+				assert(absf(gap.x*1.31-gap.y*.48)<.0012)
+				assert((ink.penumbra[k+1]-ink.ribbons[k+1]-gap).length()<.0012)
+				var span=ink.ribbons[k].distance_to(ink.ribbons[k+1])
+				assert(span>17.9 and span<28.)
+				var mid=ink.ribbons[k].lerp(ink.ribbons[k+1],.5)
+				if k%(ink.JOINTS*2)==0:
+					# The broad end stays inside the body beside the spine.
+					var p=mid-ink.airborne-ink.plane(-80.,(k/ink.JOINTS-1)*4.)
+					assert(absf(p.x)<.001 and absf(p.y)<28.)
+				else:
+					var last=ink.ribbons[k-2].lerp(ink.ribbons[k-1],.5)
+					assert(mid.distance_to(last)<14. and last.distance_to(mid)>1.)
+				pennants+=1
+	print(pennants," pennant pairs, cast shadows and anchored roots.")
+
+func darts():
+	setup(0)
+	var count=0
+	m.p=center
+	for side in 16:
+		var axis=Vector2.from_angle(PI*side/8.)*raid.FLAT
+		m.dir=axis.normalized()
+		for h in [48.,58.,72.,117.]:
+			m.hit=.091
+			m.recoil=axis*8.
+			m.altitude=h
+			raid.ink.pose(m)
+			var pin=raid.lock_point()
+			assert(pin.distance_to(raid.ink.socket)<.0001)
+			a.shots.clear()
+			a.arena.bolt(m,center,pin,axis,547.,1.)
+			var s=a.shots.back()
+			assert(pin.distance_to(a.shot_tip(s))<.0005)
+			var last=pin
+			for i in range(1,99):
+				s.age=i/180.
+				s.p=center+s.v*s.age
+				var head=a.shot_tip(s)
+				assert((head-last).dot(s.v)>0.,"harpoon must not reverse when projected")
+				var spine=raid.spine(s)
+				assert(spine.dot(s.v)>0.)
+				if s.age*s.v.length()<raid.DART_LENGTH:
+					assert((head-spine).distance_to(pin)<.001)
+				last=head
+			s.age=.0
+			s.p=center
+			if not s.has("overhead"):continue
+			var contact=center+s.v*s.overhead
+			var sight=a.shot_tip(s,s.overhead)
+			assert(absf(contact.y-sight.y-a.firebird.REACH)<.001)
+			for hz in [24,30,60,90,120,144]:
+				var span=1./hz
+				var age=ceilf(s.overhead*hz+.002)/hz
+				s.p=center+s.v*age
+				s.age=age
+				var before=s.p-s.v*span
+				# The flight clips only the second hood. A single tick
+				# can include the high and low section of the same bolt.
+				a.hero=contact-axis*29.12
+				assert(not a.arena.body_hit(s,before,span,span))
+				a.hero=contact-axis*28.88
+				assert(a.arena.body_hit(s,before,span,span))
+				assert(not a.arena.body_hit(s,before,span,span*.0001))
+				count+=1
+			s.age=.0
+	print(count," overhead projectiles, hood crossings and clipped paths.")
+
 
 func grid():
 	var r=RandomNumberGenerator.new()
@@ -281,6 +357,7 @@ func run():
 	setup(0)
 	rig()
 	grid()
+	darts()
 	tension()
 	await process_frame
 	for hz in [24,30,45,60,75,90,120,144]:

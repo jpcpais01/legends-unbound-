@@ -24,7 +24,10 @@ void fragment() {
 		// The Courier and Oryn carry painted, one-channel shadows.
 		// Moving enemies use isolated tiles of the live silhouette.
 		float shade = COLOR.r*COLOR.a;
-		if (tint.g>3.) {
+		if (tint.g>5.) {
+			// A travelling harpoon shares the ray's palette index page.
+			shade=step(.002,texture(TEXTURE,UV).r)*tint.a;
+		} else if (tint.g>3.) {
 			vec2 d=TEXTURE_PIXEL_SIZE*.72;
 			float a=texture(TEXTURE,UV+d).a+texture(TEXTURE,UV-d).a;
 			d.y=-d.y;

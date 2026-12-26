@@ -275,12 +275,66 @@ def with_lobes(j):
     if frame.s>=-.22:horn(frame.order[1])
 
 
+def streamers(out):
+    """The two banner-like fins carry different navigation marks.
+    The ray turns on a metre of slack. Paint on the strip itself so
+    the marks stay registered when the ribbon twists and straightens."""
+    for side in range(2):
+        ink=Image.new('RGBA',(234,27))
+        d=ImageDraw.Draw(ink)
+        def p(*numbers):
+            return [(x,y+13) for x,y in zip(numbers[::2],numbers[1::2])]
+        def path(col,w,*numbers):
+            d.line(p(*numbers),fill='#'+col,width=w)
+        def fill(col,*numbers):
+            d.polygon(p(*numbers),fill='#'+col)
+        upper=p(0,-10, 21,-9, 48,-7, 91,-5, 144,-4, 176,-3, 194,-4,
+                202,-8, 209,-11, 222,-5, 233,-1)
+        lower=[(x,26-y) for x,y in upper[::-1]]
+        rim=upper+lower
+        d.polygon(rim,fill='#'+DEEP[1])
+        d.line(rim,fill='#'+INK,width=1)
+        path(SEA[3],2,0,-8,43,-5,123,-3,175,-2,195,-2)
+        path(DEEP[4],2,0,8,42,5,123,3,179,2,195,2)
+        path(PEARL[5],1,0,-8,54,-5,82,-4,122,-4,165,-3,187,-3)
+        path(CELESTIAL[4],1,0,8,46,5,87,4,125,4,169,3)
+        path(CELESTIAL[4],4,0,0,199,0)
+        path(CELESTIAL[5],2,0,0,201,0)
+        path(CELESTIAL[6],1,0,0,201,0)
+        for i in range(7):
+            x=22+26*i+side*7
+            t=-1 if (i+side)%2 else 1
+            r=5-int(i*.461)
+            fill(DEEP[1],x-8,0,x,-r,x+9,0,x,r)
+            fill(CELESTIAL[4],x-7,0,x,-r+1,x+6,0,x,r-1)
+            path(PEARL[6],1,x-5,0,x,-t*(r-1),x+6,0)
+            path(PEARL[7],3,x-1,0,x+1,0)
+            path(CELESTIAL[6],1,x-13,0,x-10,0)
+        for sign in (-1,1):
+            t=sign if side else -sign
+            path(CELESTIAL[5],2,192,0,210,9*t,231,0)
+            path(PEARL[6] if t<0 else SEA[6],1,194,0,210,8*t,231,0)
+            path(CELESTIAL[3],1,197,0,210,6*t,226,0)
+            path(PEARL[7],1,207,8*t,209,9*t,215,7*t)
+        fill(DEEP[1],197,0,210,-6,226,0,210,6)
+        fill(BRASS[3],198,0,210,-5,224,0,210,5)
+        fill(BRASS[6],203,0,210,-4,220,0,210,4)
+        hand=CORAL if side else CELESTIAL
+        fill(hand[4],204,0,210,-3,218,0,210,3)
+        path(hand[6],3,208,0,213,0)
+        path(PEARL[7],1,205,0,216,0)
+        path(PEARL[7],1,210,-3,210,2)
+        path(BRASS[6],1,229,0,233,0)
+        out.paste(ink,(4+side*242,245))
+
+
+
 def membrane():
     """Two hand-drawn constellations, stretched over the flight muscles.
     This is the flat skin before posing. A small guard band catches the
     soft edge of the projection when the last fin turns away."""
     size=242
-    out=Image.new("RGBA",(size*2,size))
+    out=Image.new("RGBA",(size*2,size+34))
     for j in (0,1):
         sea,deep=SEA,DEEP
         v,u=np.mgrid[0:234,0:234]/233.
@@ -361,6 +415,7 @@ def membrane():
             pin(x,y,.0091,.021,SEA[5])
             pin(x,y,.0041,.014,CELESTIAL[7])
         out.paste(im,(4+j*size,4))
+    streamers(out)
     out.save(ART/'starfins.png',compress_level=8)
 
 

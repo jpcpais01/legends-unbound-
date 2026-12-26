@@ -455,6 +455,17 @@ func bolt(m,origin:Vector2,release:Vector2,d:Vector2,speed:float,lifetime:float)
 	a.shots.append({"p":origin,"v":d*speed,"len":lifetime,"age":.0,"foe":true,
 		"id":m.room,"ink":color_id,"damage":damage,"source":release,"caster":m,
 		"offset":release-origin+Vector2(0,42),"from":origin})
+	var h:=origin.y-release.y
+	var s=a.shots[-1]
+	# Looking up the deck, the downward arc foreshortens a shaft. Spread
+	# that drop over enough time that the point never moves backwards.
+	if m.room==a.WRECK:
+		s.glide=maxf(.206,1.98*s.v.dot(s.offset)/maxf(1.,s.v.length_squared()))
+	if h>a.firebird.REACH:
+		# Invert the smoothstep in shot_tip once at launch. An overhead
+		# shot can only meet a body after it reaches the top of the hood.
+		var fall:float=(h-a.firebird.REACH)/(h-42.)
+		s.overhead=s.get("glide",.206)*(.5-sin(asin(1.-2.*fall)/3.))
 
 func fire(m):
 	# An offscreen enemy has no painted pose. Evaluate the release joint at
@@ -929,6 +940,14 @@ func tick(dt:float):
 	for n in range(a.enemies.size()-1,-1,-1):
 		if a.enemies[n].hp<=0:a.enemies.remove_at(n)
 
+func body_hit(s,before:Vector2,elapsed:float,travelled:float)->bool:
+	if s.has("falcon"):return a.firebird.crosses(s,before,elapsed)
+	if s.has("overhead"):
+		var air:float=s.overhead-(s.age-elapsed)
+		if air>=travelled:return false
+		if air>0.:before=before.lerp(s.p,air/travelled)
+	return crosses(before,s.p,29.)
+
 func missiles(dt:float):
 	for i in range(a.shots.size()-1,-1,-1):
 		var s=a.shots[i]
@@ -942,7 +961,8 @@ func missiles(dt:float):
 			elapsed=maxf(.0,dt-s.launch_at)
 			s.erase("launch_at")
 		s.age=s.get("age",.0)+elapsed
-		var shift=s.p+s.v*minf(s.len,elapsed)-before
+		var travel=minf(s.len,elapsed)
+		var shift=s.p+s.v*travel-before
 		var percent=1.
 		if s.has("halt"):
 			s.p=s.halt
@@ -952,7 +972,7 @@ func missiles(dt:float):
 			s.p=before+shift*percent
 			s.len-=elapsed
 		if s.foe:
-			var hit=a.firebird.crosses(s,before,elapsed) if s.has("falcon") else crosses(before,s.p,29.)
+			var hit=body_hit(s,before,elapsed,travel*percent)
 			if hit:
 				a.damage(s.damage,s.v)
 				a.sparks(a.shot_tip(s),a.RED,6,.58)

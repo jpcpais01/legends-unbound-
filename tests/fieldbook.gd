@@ -109,8 +109,7 @@ func measure(s,i):
 	var box=Rect2(m.p,Vector2.ZERO)
 	if i==8:
 		for v in s.skate.point:box=box.expand(v)
-		for tail in s.skate.flags:
-			for v in tail[0]:box=box.expand(v)
+		for v in s.skate.ribbons:box=box.expand(v)
 		box=box.merge(Rect2(s.skate.airborne-Vector2(74,77),Vector2(148,154)))
 	else:
 		for c in m.paint:
