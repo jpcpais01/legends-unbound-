@@ -183,11 +183,6 @@ func _draw():
 		if f.type=="fall" and view.grow(275.).has_point(f.p):stack.append({"z":f.p.y,"fall":f})
 	tells.sightlines(master)
 	material.set_shader_parameter("overlap",pressure)
-	if counter>0.:
-		halo(hero-Vector2(0,65),AQUA,109.,.51)
-		for j in 3:
-			var u=time*6.+j*TAU/3.
-			flare(hero+Vector2(62*cos(u),23*sin(u)-39),AQUA,28.,u,.87)
 	if threshold.age<.0:stack.append({"z":hero.y})
 	# On a shared foot line, keep the smaller actor on the nearer
 	# side. Do not rely on the sort implementation preserving spawn order.
@@ -230,6 +225,7 @@ func _draw():
 		else:
 			ribbon()
 			painter.draw(self,hero,face,hero_pose,hurt/.27,skin)
+			if counter>0.:swords.counter_glint(painter.frames[hero_pose])
 			pond.boots(hero_pose)
 	storm.stormlight()
 	swords.flash()

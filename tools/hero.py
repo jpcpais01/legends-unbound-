@@ -1222,7 +1222,7 @@ def atlas():
 
 
 def silk():
-    """Unrolled weft of the courier's living star scarf."""
+    """Starcut's mantle. A small crown of stars sewn into the bias weave."""
     img=Image.new("RGBA",(152,32))
     pen=ImageDraw.Draw(img)
     rng=Random(882)
@@ -1233,26 +1233,39 @@ def silk():
         return tuple(v+(w-v)*(a-l) for v,w in zip(sky[l],sky[l+1]))
     for x in range(152):
         u=x/151.
+        warp=.41+.095*sin(u*13.+.8)-.089*cos(u*21.)
+        spray=round(14.+4*sin(.091*x-.1)-3*cos(.14*x))
         for y in range(32):
             v=y/31.
-            ridge=.44+sin(u*19+.25)*.15
-            c=ramp(u+(v-ridge)*.19+.04*sin(v*9+u*5))
-            l=.67 if v<ridge else 1.15
+            c=ramp(u+(v-warp)*.19+.04*sin(v*9+u*5))
+            l=.67 if v<warp else 1.15
             if v<.23:l*=.73
             if .71<v<.81:l*=1.21
-            col=tuple(min(255,round(a*l)) for a in c)
+            dist=abs(y-spray)
+            bloom=(0 if dist>8 else .22 if dist>5 else .53 if dist>=2 else .71)*sin(u*pi)
+            hue=(44,36,95) if v<warp else (52,32,89)
+            col=tuple(min(255,round(a*l+b*bloom)) for a,b in zip(c,hue))
             if y in (0,31):col=(21,11,45)
             if y==1:col=(225,114,252) if u>.47 else (157,133,255)
             if y==29:col=(71,233,255) if u<.56 else (195,66,201)
             if y==30:col=(69,30,123)
             pen.point((x,y),col)
-    for i in range(142):
-        x=rng.randint(10,149)
-        y=rng.randint(4,27)
-        if i%15==1:
-            pen.line((x-2,y,x+2,y),'#c57afd')
-            pen.line((x,y-2,x,y+2),'#958ffe')
-        pen.point((x,y),rng.choice(('#fff6ef','#ffbbff','#d89fff','#67d9ff')))
+    # Pinpricks are faint. The larger, irregularly spaced stars survive a
+    # turn in projection without becoming isolated white flecks every frame.
+    for i in range(74):
+        xy=(rng.randrange(10,147),rng.randrange(4,28))
+        pen.point(xy,rng.choice(('#6f53dc','#7c78dc','#a498e6','#82b0ff','#67d9ff')))
+    path=[(25,11),(45,19),(59,12),(74,18),(93,9),(107,21),(123,16),(138,21)]
+    for j,(x,y) in enumerate(path):
+        size=[2,3,2,2,4,2,3,2][j]
+        a,b=['#ffc2ff','#826af9'] if j%3!=1 else ['#cbfaff','#729eff']
+        pen.line((x-size-2,y,x+size+2,y),b)
+        pen.line((x,y-size-2,x,y+size+2),b)
+        pen.polygon([(x-size,y),(x-1,y-1),(x,y-size-1),(x+1,y-1),(x+size,y),
+                     (x+1,y+1),(x,y+size+1),(x-1,y+1)],a)
+        pen.rectangle((x,y,x+1,y+1),'#fffae5')
+        pen.point((x+4,y-4),a)
+        pen.point((x-5,y+4),a)
     img.save(ROOT/'art/sky_silk.png')
 
 

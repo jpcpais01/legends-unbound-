@@ -45,6 +45,20 @@ func check(dir,speed,hz,late,distance):
 	elif samples-blade_contacts<19:print("Miss ",a.painter.weapon," ",miss," ",speed," ",dir," ",hz," ",a.swing)
 	samples+=1
 
+func reflection():
+	a.hero=Vector2(12.37,-61.86)
+	# The travelling flare uses the same rounded root as the artwork.
+	for key in a.painter.frames:
+		var hand=a.hero.round()+Vector2(key[2],key[3])
+		var point=a.hero.round()+Vector2(key[0],key[1])
+		assert(a.swords.on_steel(key,.0)==hand)
+		assert(a.swords.on_steel(key,1.)==point)
+		for u in [.167,.621,.968]:
+			var p=a.swords.on_steel(key,u)
+			var nearest=Geometry2D.get_closest_point_to_segment(p,hand,point)
+			assert(nearest.distance_to(p)<.0001)
+	print(a.painter.frames.size()," poses with counter light along the steel.")
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -54,6 +68,7 @@ func run():
 	a.active[0]=true
 	for slot in 3:
 		if slot:a.painter.wear(a.armory.INDEX.decode(slot))
+		reflection()
 		for i in 16:
 			var dir=Vector2.from_angle(PI*i/8.)
 			for attack in 4:

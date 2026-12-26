@@ -298,7 +298,53 @@ static func shimmer(q):
 static func voltage(t:float):
 	return smoothstep(-.036,.0,t)*(1.-smoothstep(.023,.321,t))
 
+# A perfect step lights the stars in the mantle. A ripple passes from
+# the far end of the silk to the guard, then runs the length of the edge.
+const VIGIL=1.55
+const REFRACTION=preload("res://art/glint.png")
+const GLINT=Color("f1ffff")
+
+func glint(at:Vector2,age:float,size:float,gain:float):
+	if gain<.02:return
+	var k=posmod(roundi(age*44.99),24)
+	var tile=Rect2(Vector2(k%8,k/8)*48.,Vector2(48.,48.))
+	var span=Vector2.ONE*size
+	a.draw_texture_rect_region(REFRACTION,Rect2((at-.5*span).round(),span),tile,Color(GLINT,gain))
+
+func on_steel(key:PackedInt32Array,u:float)->Vector2:
+	return a.hero.round()+Vector2(key[2],key[3]).lerp(Vector2(key[0],key[1]),u)
+
+func counter_glint(key:PackedInt32Array):
+	var age=VIGIL-a.counter
+	var power=smoothstep(.0,.162,a.counter)
+	if a.soft_light:power*=.66
+	if age<.258:
+		var cloth=a.painter.fabric
+		var point=a.hero.round()+cloth.pin
+		# A wave in fabric space, including as the scarf doubles back.
+		for i in 3:
+			var u=(age-i*.042)/.174
+			if u<=.0 or u>=1.:continue
+			var span=clampf((.9-u*.69)*cloth.RIBS,.0,cloth.RIBS-.001)
+			var k=floori(span)
+			var q=point+cloth.project(cloth.center[k].lerp(cloth.center[k+1],span-k))
+			var intensity=sin(u*PI)*power*a.figures.flutter(q)
+			glint(q,age+.155,33.-i*7.,intensity*.88)
+	var pulse=fposmod(maxf(.0,age-.094),.533)/.533
+	var r=smoothstep(.0,.21,pulse)*(1.-smoothstep(.72,1.,pulse))
+	var glow=on_steel(key,.968)
+	var sheen=power*(.83+.14*sin(age*12.))*a.figures.flutter(glow)
+	a.halo(glow,FOAM,45.,.29*sheen)
+	glint(glow,age-.144,48.,sheen)
+	if r>.0:
+		var p=on_steel(key,.17+.81*smoothstep(.08,.81,pulse))
+		var intensity=r*power*a.figures.flutter(p)
+		glint(p,age+.164,26.,intensity)
+
 func light():
+	if a.counter>.0:
+		var edge=on_steel(a.painter.frames[a.hero_key()],.91)
+		a.bounce(edge,FOAM,119.,.31*smoothstep(.0,.124,a.counter))
 	for q in lances:
 		a.bounce(q.p,FOAM,131.,.51*shimmer(q))
 	for b in bolts:

@@ -197,7 +197,7 @@ func button_face(k):
 		if ready and a.hero_hp<=a.maximum()*.38:
 			draw_circle(p,r+3,Color(ACCENTS[k],.55+.21*sin(clock*5.)),false,2.1,true)
 	if k==0 and a.counter>0.:
-		var end=TAU*clampf(a.counter/1.55,.0,1.)-.5*PI
+		var end=TAU*clampf(a.counter/a.CUT.VIGIL,.0,1.)-.5*PI
 		draw_arc(p,size*.87,-.5*PI,end,77,TEAL,3.8,true)
 		var pin=p+Vector2.from_angle(end)*size*.87
 		glow(pin,45.,45.,TEAL,.93)

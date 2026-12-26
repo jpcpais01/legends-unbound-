@@ -1003,7 +1003,7 @@ func perfect_step(at:Vector2):
 	if dash<=.0 or dodged:return
 	dodged=true
 	feats.steps+=1
-	counter=1.55
+	counter=CUT.VIGIL
 	cooldown[0]=0.
 	energy=minf(100.,energy+28.)
 	cooldown[1]=0.

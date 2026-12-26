@@ -171,7 +171,40 @@ def tide():
 
 
 
+def glint():
+    """A sliver of white light in a turquoise setting. The two pairs of
+    facets flare in turn as the shine reaches the point of the sword."""
+    n=48
+    y,x=np.mgrid[:n,:n].astype('f')-n//2
+    sheet=Image.new("RGBA",(8*n,3*n))
+    for j in range(24):
+        t=2*pi*j/24
+        z=.53-.47*np.cos(t)
+        s=.22+.17*np.sin(t)
+        u=x*np.cos(s)+y*np.sin(s)
+        v=y*np.cos(s)-x*np.sin(s)
+        # Second, shorter fork in the reflection.
+        p,q=abs(u),abs(v)
+        cross=np.sqrt(p/(6.1+z*9.4))+np.sqrt(q/(11.+z*9.8))
+        burst=np.sqrt(abs(p+q)/(18.+6.*z))+np.sqrt(abs(p-q)/(3.3+3.*z))
+        r=np.sqrt(x*x+y*y)
+        skirt=.61*np.exp(-r*r/(67.+z*52.))
+        c=ink(scale((cross-.37)*1.16),colors('ffffef d1fffd 8ef9ff 17e4ff 7078ef'))
+        a=np.maximum(skirt,.64*ease((1.018-burst)*11.))
+        stroke(c,a,scale((1.178-cross)*6.),ink(scale((cross-.53)*1.66),colors(
+            'fff9da fefff8 dfffff 77ffff 0ac3f9')),1.)
+        core=scale((1.-np.minimum(p/(.756+.14*z),q/(.85+.22*z)))*1.56)
+        core*=scale((8.+6.*z-r)*.36)
+        stroke(c,a,core,np.array([255,255,255]))
+        rgba=np.uint8(np.dstack((c,255*scale(a))).clip(0,255))
+        rgba[rgba[:,:,3]==0]=0
+        sheet.paste(Image.fromarray(rgba),(j%8*n,j//8*n))
+    sheet.save(OUT/'glint.png',optimize=True)
+
+
+
 def build():
+    glint()
     tide()
     for name,render in [('undertow',glass),('thunderhead',storm)]:
         sheet=Image.new("RGBA",(W,H*4))
