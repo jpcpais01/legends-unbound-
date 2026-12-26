@@ -97,7 +97,7 @@ func retrieve(m):
 	var nearest=null
 	var distance=397.
 	for it in a.items:
-		if it.k!=0 or it.t<.59 or it.get("fetched",false):continue
+		if it.k!=0 or it.t<it.ready or it.fetched or it.pull>0.:continue
 		var d=it.p.distance_to(a.hero)
 		if d<148. or d>distance:continue
 		distance=d

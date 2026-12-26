@@ -13,7 +13,7 @@ import impact
 import portents
 import spines
 from scenery import gem,crystal,poly,oval,line,dot,glow,ink
-from sanctum import BRASS,BRONZE,GLASS,SEA,SUN,STORM
+from sanctum import SEA,SUN
 from botany import lily,TIDE
 
 rng=Random(601854)
@@ -270,42 +270,6 @@ def fountain():
 
 
 def plunder():
-    for k in range(8):
-        s.start(64,78,"shard")
-        angle=tau*k/8
-        w=8+4*(.5+.5*cos(angle*2))
-        corners=[(32,8),(32-w,33),(32,64),(32+w,34)]
-        mid=(32+sin(angle)*w*.73,36-7*cos(angle))
-        poly(corners,MOON[4],ink,4)
-        for i in range(4):
-            q=[corners[i],corners[(i+1)%4],mid]
-            poly(q,MOON[max(2,min(6,round(4+cos((i-1)*pi/2-angle)*1.77)))],MOON[2])
-        line([corners[1],corners[0],corners[3]],MOON[6],2)
-        line([corners[0],mid,corners[2]],MOON[6])
-        gem(*mid,2,5,'fffaf8',None)
-        line([(30,14),(32,9),(33,14)],'ffffff')
-        glow(*mid,13,'db67ff',.26)
-        sprite("gem"+str(k))
-    s.start(64,78,"flask")
-    oval(32,48,17,'391c36',17,ink,3)
-    oval(32,48,15,'8b193a',14,'d49568')
-    oval(32,50,12,'dc1633',11)
-    oval(34,53,9,'fc3940',6)
-    line([(19,44),(42,42),(46,44)],'f85b93',2)
-    poly([(23,41),(24,24),(40,24),(41,41)],'aa5c67',ink)
-    poly([(26,32),(27,21),(37,21),(38,32)],'cd8440',ink)
-    oval(32,22,5,'e4b272',2,ink)
-    for i in range(2):
-        line([(23,29+4*i),(41,29+4*i)],ink,5)
-        line([(23,29+4*i),(41,29+4*i)],BRONZE[4],3)
-        line([(23,28+4*i),(41,28+4*i)],BRONZE[6])
-    line([(16,45),(21,59),(32,65),(44,59),(48,45)],ink,5)
-    line([(16,45),(21,59),(32,65),(44,59),(48,45)],BRASS[5],2)
-    gem(32,56,4,9,BRASS[4])
-    gem(32,56,2,6,'fffcb7',None)
-    oval(23,43,3,'fff3cc',2)
-    dot(21,46,'ffffff')
-    sprite("flask")
     s.start(108,105,"lotus")
     for j in range(10):
         theta=tau*j/10

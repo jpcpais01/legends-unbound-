@@ -74,7 +74,7 @@ func checkpoint():
 			else:a.survivors.erase(i)
 		var dropped=[]
 		for it in a.items:
-			if it.k!=2 and a.cleared[0]:dropped.append([a.snap_floor(it.p),it.k])
+			if it.k!=2 and a.cleared[0]:dropped.append([it.home,it.k,it.grade])
 		cfg.set_value("run","survivors",a.survivors.duplicate(true))
 		cfg.set_value("run","remains",dropped)
 		cfg.set_value("run","complete",a.panel=="victory")

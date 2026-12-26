@@ -126,6 +126,7 @@ func dress():
 				var species=0 if key in ["shroom","spill","rose","candle"] else (1 if n==1 else 2)
 				night_moths.append([place,clock,species,1. if n_moths>1 else .67])
 	build_index()
+	finds.index_scenery()
 	var rng=RandomNumberGenerator.new()
 	rng.seed=9412
 	for i in 182: glimmers.append(Vector3(rng.randf(),rng.randf(),rng.randf()))

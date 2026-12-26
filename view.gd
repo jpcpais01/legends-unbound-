@@ -122,6 +122,7 @@ func _draw():
 	var stack=[]
 	visible_scenery=[hero]
 	place_props(stack,view)
+	finds.queue(view,stack)
 	for m in enemies:
 		if m.hp<=0 or not view.grow(190).has_point(m.p): continue
 		visible_scenery.append(m.p)
@@ -160,6 +161,7 @@ func _draw():
 		if s.has("key"):
 			set_piece(s)
 			if s.key.begins_with("perch"):companions.draw_roost(s.room-6)
+		elif s.has("jewel"):finds.paint(s.jewel)
 		elif s.has("chain"): waygates.paint(s)
 		elif s.has("fall"):departing(s.fall)
 		elif s.has("thorn"):tells.thorn(s.thorn)
@@ -181,7 +183,6 @@ func _draw():
 	garden_air(view)
 	if threshold.age<.0:companions.draw_flock()
 	else:threshold.walk()
-	pickup_pass(view)
 	for s in shots:shot_view(s)
 	energy_view()
 	ribbon()
@@ -195,6 +196,7 @@ func _draw():
 			figures.prepare()
 			ready=true
 		figures.paint(f)
+	finds.captions(ready)
 	for i in range(126,182):
 		var g=glimmers[i]
 		var pt=focus-center+Vector2(fposmod(g.x*bounds.x-focus.x*1.2+sin(g.z*43+time*.87)*20,bounds.x),fposmod(g.y*bounds.y-focus.y*1.2-time*18,bounds.y))

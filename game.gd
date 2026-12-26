@@ -35,6 +35,7 @@ var enemies=[]
 var effects=[]
 var shots=[]
 var items=[]
+var finds=preload("res://treasure.gd").new(self)
 var remains=[]
 var bursts=[]
 var portal_time=0.
@@ -386,7 +387,8 @@ func restart():
 	arena.new_run(self)
 	arena.populate()
 	companions.start()
-	for it in remains: drop(it[0],it[1],false)
+	for it in remains:
+		finds.place(it[0],it[1],false,null,int(it[2]) if it.size()>2 else 0)
 	remains.clear()
 	if not cleared[5]: drop(centers[5],2,false)
 	if cleared[0]: note(TITLES[region]+"   ·   Checkpoint")
@@ -437,21 +439,14 @@ func sparks(p,c,count,power=1.,axis=Vector2.ZERO):
 			"c":IVORY if i%4==0 else c,"val":randf_range(1.,3.2)})
 
 func drop(p,k,thrown=true,origin=null):
-	var src=origin if origin!=null else p
-	items.append({"p":p,"k":k,"t":0. if thrown else 1.,"phase":randf()*TAU,"source":src})
+	finds.place(p,k,thrown,origin)
 
 func kill(m):
 	kills+=1
 	sound("collapse" if m.boss else "perish",-8. if m.boss else -12.,.99-.026*m.kind,m.p)
 	var release=m.p-Vector2(0,51 if m.boss else 33)
 	sparks(release,MAUVE,23 if m.boss else 12,1.3 if m.boss else .83)
-	# Throw the prizes out of the creature's heart and land them on solid
-	# ground, away from the edge and from other rewards.
-	var side=1. if m.p.x>=hero.x else -1.
-	var where=snap_floor(clear_bases(m.p+Vector2(48.*side,26.)))
-	drop(where,0,true,release)
-	if m.boss or kills%5==0:
-		drop(snap_floor(clear_bases(m.p+Vector2(-53.*side,33.))),1,true,release)
+	finds.scatter(m,m.boss or kills%5==0)
 	effects.append({"type":"fall","p":m.p,"t":0.,"len":.78 if m.boss else .50,"m":m})
 	xp+=32 if m.boss else 18
 	if xp>=75:
@@ -874,20 +869,13 @@ func offer(i):
 func pickup(dt):
 	for i in range(items.size()-1,-1,-1):
 		var item=items[i]
-		item.t+=dt
-		if item.t>=.51 and item.t-dt<.51:
-			ring_fx(item.p,[MAUVE,RED,AQUA][item.k],43.,.32)
-			sparks(item.p-Vector2(0,7),[MAUVE,RED,AQUA][item.k],6,.48,Vector2.UP)
-		if item.t<.59 or not started:continue
-		if item.p.distance_to(hero)>148 and not item.get("fetched",false):continue
-		if item.k==1 and potions>=6: continue
-		item.p=item.p.move_toward(hero,dt*(672. if item.get("fetched",false) else 450.))
-		if item.p.distance_to(hero)>27.: continue
+		if not finds.step(item,dt):continue
 		match item.k:
 			0:
-				loot_count+=1
+				loot_count+=item.value
 				if rescued[2]:hero_hp=minf(maximum(),hero_hp+9.)
-				energy=minf(100.,energy+13)
+				energy=minf(100.,energy+13*item.value)
+				if item.grade:pop(hero-Vector2(0,89),GOLD,"+2 Shards")
 				sound("shard",-6.,.94+(loot_count%4)*.08)
 			1:
 				potions+=1
@@ -902,7 +890,7 @@ func pickup(dt):
 				rites.light(5)
 				note("The lantern tree blooms")
 				offer(5)
-		sparks(hero-Vector2(0,54),MAUVE if item.k==0 else GOLD,10)
+		sparks(hero-Vector2(0,54),item.hue,10)
 		items.remove_at(i)
 func check_rooms():
 	var here=grid(hero)

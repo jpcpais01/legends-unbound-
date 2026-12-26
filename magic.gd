@@ -4,13 +4,10 @@ const RUNES = preload("res://art/spells.png")
 const ARCS = preload("res://art/arcs.png")
 const BLADE_STEPS = 32
 const FX_COLORS = [RED,AQUA,GOLD,MAUVE,Color("65ffe3")]
-const TINTS = [Color("c673ff"),Color("fe6b67"),Color("60ffe0")]
 const MISSES = ["missile0","missile1","missile2","missile3","missile4"]
 const IMPACTS = ["clash0","clash1","clash2","clash3","clash4"]
-const SPOILS = ["Ruin Shard","Flask","Star Lotus"]
 var tells=preload("res://tells.gd").new(self)
 var etchings={}
-var plates=[]
 var sky_layer:=Node2D.new()
 var paint_layer:=Node2D.new()
 var mirror_layer:=Node2D.new()
@@ -63,6 +60,9 @@ func lighting_pass():
 	bounce_materials.clear()
 	companions.light()
 	threshold.light()
+	for item in items:
+		if hero.distance_squared_to(item.p)>696960.:continue
+		bounce(item.p,item.hue,127. if item.grade else 98.,.14 if item.grade else .079)
 	rites.bounce()
 	for f in effects:
 		match f.type:
@@ -107,19 +107,6 @@ func edge_wave(at:Vector2,radius:float,hue:Color,width:float):
 	paper.draw_arc(Vector2.ZERO,radius,0.,TAU,80,hue,width,true)
 	paper.draw_set_transform(Vector2.ZERO)
 
-func pickup_shadow(item):
-	var at=item.p
-	var born=smoothstep(.04,.51,item.t)
-	var col=TINTS[item.k]
-	pool(at,INK,34.,.79*born)
-	pool(at,col,62.,born*(.43+.06*sin(item.phase+time*3.1)))
-	if item.k==2:
-		seal("lotus_seal",at,92.,time*.28,.87)
-		for j in 4:
-			var u=j*PI*.5+time*.71
-			var q=at+Vector2(cos(u),sin(u)*FLOOR_Y)*82.
-			flare(q,AQUA,23.,u,.81)
-
 func threads(at:Vector2,hue:Color,age:float,radius:float,height:float,count:int,gain:float):
 	for j in count:
 		var u=fposmod(age*1.3+.712*j,1.)
@@ -130,74 +117,6 @@ func threads(at:Vector2,hue:Color,age:float,radius:float,height:float,count:int,
 		else:
 			paper.draw_line(point,point+Vector2(0,2.+3.*pulse),Color(hue,pulse),1.6)
 			if j%3==0:halo(point,hue,11.,.4*pulse)
-
-func pickup_view(item):
-	var age=item.t
-	var p=item.p
-	var col=TINTS[item.k]
-	var t=minf(age/.51,1.)
-	var settle=clampf((age-.51)/.22,0.,1.)
-	var lift=sin(t*PI)*67.+sin(settle*PI)*10.
-	var high=(32. if item.k==2 else 21.)+3.4*sin(item.phase+time*3.1)
-	var at=item.source.lerp(p-Vector2(0,high),t)-Vector2(0,lift)
-	var pulse=1.-smoothstep(.0,.44,absf(age-.51))
-	var size=.59+.05*pulse
-	var tilt=sin(t*PI)*cos(t*3.)*.45
-	var key="gem"+str(floori(fposmod(time*8.+item.phase*5.+t*9.,8.)))
-	if item.k==1:
-		key="flask"
-		size=.67+.05*pulse
-	elif item.k==2:
-		key="lotus"
-		size=.98
-	if pulse>0.:
-		rune("ray",p,Vector2(68.,126.+59.*pulse),0.,Color(col,.67*pulse),Vector2(.5,1.))
-	halo(at,col,(89. if item.k==2 else 46.)+pulse*14.,.74)
-	rune(key,at,etchings[key].size*size,tilt)
-	var gleam=pow(.5+.5*sin(item.phase+time*3.7),6.)
-	flare(at-Vector2(3,8),IVORY,17.+19.*gleam,time*.37,.28+.69*gleam)
-	threads(p,col,time*.44+item.phase,29. if item.k!=2 else 84.,71.,6 if item.k!=2 else 15,.89)
-	if not item.get("headline",true):return
-	var distance=p.distance_to(hero)
-	var name_visibility=smoothstep(.51,.89,age)*(1. if item.k==2 else smoothstep(132.,210.,distance))
-	if name_visibility>.02:
-		var q=at-Vector2(0,51 if item.k==2 else 39)
-		# A prize name must never sit across a combatant's face.
-		for pos in visible_scenery:
-			if absf(pos.x-q.x)<87. and q.y>pos.y-139. and q.y<pos.y+24.:
-				name_visibility*=smoothstep(52.,87.,absf(pos.x-q.x))
-		if name_visibility<.25:return
-		name_visibility=smoothstep(.13,.74,name_visibility)
-		for j in plates.size():
-			var overlap=false
-			for r in plates:
-				if absf(q.x-r.x)<116. and absf(q.y-r.y)<29.:
-					q.y=r.y-29.
-					overlap=true
-					break
-			if not overlap:break
-		plates.append(q)
-		var count=item.get("pack",1)
-		var label=SPOILS[item.k]+("  ×"+str(count) if count>1 else "")
-		name_plate(q,label,col,name_visibility)
-
-func pickup_pass(view:Rect2):
-	plates.clear()
-	var clustered=[]
-	for item in items:
-		if not view.grow(108).has_point(item.p):continue
-		item.headline=true
-		item.pack=1
-		if item.t<.51:continue
-		for other in clustered:
-			if item.k==other.k and item.p.distance_squared_to(other.p)<125.*125.:
-				item.headline=false
-				other.pack+=1
-				break
-		if item.headline:clustered.append(item)
-	for item in items:
-		if view.grow(138).has_point(item.p):pickup_view(item)
-
 
 func name_plate(at:Vector2,label:String,hue:Color,opacity:float):
 	var half=BODY.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x*.5+8.
@@ -377,7 +296,7 @@ func project_lights():
 		seal("halo",at,80.+72.*u,time*.66,.86*contact)
 		pool(at,GOLD,163.,.44*contact)
 	for item in items:
-		if view.has_point(item.p):pickup_shadow(item)
+		if view.has_point(item.p):finds.shadow(item)
 	for f in effects:
 		if f.type=="ring" or f.type=="nova":ground_fx(f)
 		if f.type=="cut":impacts.floor_view(f)
