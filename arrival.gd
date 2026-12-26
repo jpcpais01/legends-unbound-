@@ -21,7 +21,7 @@ var touch:=false
 # state never initiates a load or hands the renderer an incomplete key.
 const LANDMARKS=["relief","paving","sea","deep2","surface","spells","guides",
 	"omens","beasts","hero","hero1","hero2","pilgrims","casts","footfall",
-	"panels","chart","portrait","filigree","lit"]
+	"panels","chart","portrait","filigree","lit","incidence","facets","fletching"]
 var marks:=0
 var cancelled:=false
 var turn:=.0

@@ -23,6 +23,8 @@ func set_ink(node:Node2D):
 	var omens:=preload("res://art/omens.png").get_size()
 	var guides:=preload("res://art/guides.png").get_size()
 	var cantor:=preload("res://art/iona.png").get_size()
+	ink.set_shader_parameter("facets",preload("res://art/facets.png"))
+	ink.set_shader_parameter("incidence",preload("res://art/incidence.png"))
 	ink.set_shader_parameter("ensemble_a",Vector4(beasts.x,beasts.y,omens.x,omens.y))
 	ink.set_shader_parameter("ensemble_b",Vector4(guides.x,guides.y,cantor.x,cantor.y))
 	ink.set_shader_parameter("pigment",preload("res://art/pigment.png"))

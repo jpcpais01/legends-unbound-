@@ -7,10 +7,44 @@ func _initialize():
 		return
 	run.call_deferred()
 
+func light_sources():
+	var mat=a.material
+	var chart=mat.get_shader_parameter("court")
+	var extent=a.PAVING.get_size()
+	assert(Vector2(chart.x,chart.y)==a.WORLD.ORIGIN)
+	assert((Vector2(chart.z,chart.w)*extent).is_equal_approx(Vector2.ONE))
+	var sky=mat.get_shader_parameter("incidence")
+	assert(sky.get_size()==extent*Vector2(.125,.0625))
+	var mask=mat.get_shader_parameter("facets")
+	assert(mask.get_image().get_format()==Image.FORMAT_L8)
+	var eye=a.hero
+	for i in 16:
+		a.face=Vector2.from_angle(PI*i/8.)
+		for move in [0,2,3]:
+			a.cast=move
+			a.cast_progress=a.CAST_RELEASE[move] if move else .0
+			a.surface_light()
+			var frame=a.painter.frames[a.hero_key()]
+			assert(mat.get_shader_parameter("eye_line")==eye.round()+a.painter.hood(a.hero_key()))
+			var wick=mat.get_shader_parameter("wick")
+			var tip=Vector2(frame[0],frame[1])
+			var grip=Vector2(frame[2],frame[3])
+			var flash=Vector2(wick.x,wick.y)-eye.round()
+			var edge=Geometry2D.get_closest_point_to_segment(flash,grip,tip)
+			assert(edge.distance_to(flash)<.003)
+			if move:
+				assert(wick.w>.72 and flash.distance_to(tip)<3.2)
+			else:
+				assert(wick.w<.4 and flash.distance_to((grip+tip)*.5)<4.)
+	a.cast=0
+	a.cast_progress=.0
+	print("Directional light and 48 cast and carry positions on the physical blade.")
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
 	a.set_process(false)
+	light_sources()
 	var hangers=a.crossings
 	# Keep the front span and the returns in short, registered depth
 	# strips. An opaque guard covers the lower part of a boot only when

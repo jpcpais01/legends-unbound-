@@ -60,8 +60,9 @@ def table(values):
         row=[(0,0,0,0)]+[(*bytes.fromhex(c),255) for c in raw.split()]
         assert len(row)==len(values)
         rows.append(row)
-    result=Image.new("RGBA",(len(values),len(rows)))
-    result.putdata([c for row in rows for c in row])
+    from catchlight import STITCHES
+    result=Image.new("RGBA",(len(STITCHES),len(rows)))
+    result.putdata([row[ix] for row in rows for ix in STITCHES])
     return result
 
 

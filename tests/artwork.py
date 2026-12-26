@@ -17,6 +17,7 @@ sys.path.insert(0,str(ROOT/'tools'))
 import hero
 import vestments
 import pigment
+import catchlight
 
 
 def verify(name,pages,poses,table):
@@ -37,8 +38,14 @@ def verify(name,pages,poses,table):
             src=pages[index]
             assert x>=1 and y>=1 and x+w<src.width and y+h<src.height
             dest.paste(src.crop((x,y,x+w,y+h)),(anchor[0]+dx,anchor[1]+dy))
-        assert dest.tobytes()==hero.im.tobytes(),(ix,spec)
         assert dest.getextrema()[1]<len(table)
+        if name=="hero":
+            assert dest.tobytes()==catchlight.stitch(hero.im,hero.pal).tobytes(),(ix,spec)
+            # Decode every fold back to its unlit ink. Each pose still
+            # reproduces the drawing exactly in all five sets of clothes.
+            indices=catchlight.STITCHES[np.asarray(dest)]
+            assert indices.tobytes()==hero.im.tobytes(),(ix,spec)
+        else:assert dest.tobytes()==hero.im.tobytes(),(ix,spec)
     print(len(entries),name,'poses matched exactly',flush=True)
 
 
@@ -86,7 +93,12 @@ def run():
     assert all(im.mode=='L' for im in pages)
     lut=Image.open(ART/'swatches.png')
     table=[lut.getpixel((x,0)) for x in range(lut.width)]
-    assert table==hero.pal
+    assert table==[hero.pal[i] for i in catchlight.STITCHES]
+    for key,made in [("facets",catchlight.faces),("incidence",catchlight.radiance)]:
+        expected=made(write=False)
+        with Image.open(ART/(key+".png")) as tex:
+            assert tex.size==expected.size and tex.tobytes()==expected.tobytes()
+    assert np.array_equal(np.asarray(lut),np.asarray(lut)[:,catchlight.STITCHES])
     assert lut.tobytes()==vestments.table(hero.pal).tobytes()
     relief=materials()
     # Also validate every RGBA value against the drawing CRC saved

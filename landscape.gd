@@ -84,6 +84,8 @@ func restart():
 
 func dress():
 	lightmap=AMBIENT.get_image()
+	var ground=PAVING.get_size()
+	material.set_shader_parameter("court",Vector4(WORLD.ORIGIN.x,WORLD.ORIGIN.y,1./ground.x,1./ground.y))
 	var regions=JSON.parse_string(FileAccess.get_file_as_string("res://art/relief.json"))
 	for key in regions:
 		var b=regions[key]
@@ -144,7 +146,22 @@ func breathe(dt):
 var eye_line=Vector2.ZERO
 
 func surface_light():
-	eye_line=hero.round()+painter.hood(hero_key())
+	var cel=hero_key()
+	eye_line=hero.round()+painter.hood(cel)
+	var frame=painter.frames[cel]
+	var tip=Vector2(frame[0],frame[1])
+	var handle=Vector2(frame[2],frame[3])
+	var edge=wardrobe.SHEEN[costume][stroke() if swing>=.0 else 0]
+	var charge=.0
+	if cast:
+		var ratio=cast_progress/CAST_RELEASE[cast]
+		charge=smoothstep(.0,.84,ratio)*(1.-smoothstep(1.,1.41,ratio))
+		edge=edge.lerp(GOLD if cast==3 else MAUVE,charge)
+	if swing>=.0:charge=smoothstep(.12,.28,swing)*(1.-smoothstep(.42,.66,swing))*.71
+	var source=hero.round()+handle.lerp(tip,.47+.51*charge)
+	var gleam=(.346+.48*charge)*(.46 if soft_light else 1.)
+	material.set_shader_parameter("wick",Vector4(source.x,source.y,1./23814.,gleam))
+	material.set_shader_parameter("edge_ink",Vector3(edge.r,edge.g,edge.b))
 	material.set_shader_parameter("eye_line",eye_line)
 	if storm.m:
 		var flying=storm.m.loose==3 or storm.m.p.y>=hero.y

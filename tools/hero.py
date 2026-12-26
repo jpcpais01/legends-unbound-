@@ -1146,6 +1146,7 @@ def atlas():
     import json
     from sheets import Sheets
     from penumbra import Shade
+    from catchlight import stitch
     shade=Shade()
     atlas=Sheets(ROOT/'art/hero.png',width=4032,pal=pal,strip=21)
     for i in range(16):
@@ -1154,7 +1155,7 @@ def atlas():
                 t=at_time(state,n,j)
                 image,tip,grip,knot,h_ground,t_ground=paint(i*pi/8,state,t,shade)
                 shade.crop()
-                atlas.append(im,ORIGIN,list(map(round,tip+grip+knot+h_ground+t_ground)))
+                atlas.append(stitch(im,pal),ORIGIN,list(map(round,tip+grip+knot+h_ground+t_ground)))
     poses=atlas.store()
     shadows=shade.store(ROOT/'art/footfall.png')
     for pose,box in zip(poses,shadows,strict=True):

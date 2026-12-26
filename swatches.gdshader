@@ -4,6 +4,13 @@ render_mode unshaded;
 // Pick the ink material once per vertex. A single canvas can draw
 // alternating layers of silk, metal, skin and scenery at native depth.
 uniform sampler2D pigment : source_color, filter_nearest, repeat_disable;
+uniform sampler2D facets : filter_nearest, repeat_disable;
+uniform sampler2D incidence : filter_linear, repeat_disable;
+uniform vec4 court;
+uniform vec4 wick;
+uniform vec3 edge_ink;
+varying vec2 bevel_uv;
+varying flat vec4 basis;
 uniform vec4 ensemble_a;
 uniform vec4 ensemble_b;
 uniform sampler2D swatches : source_color, filter_nearest, repeat_disable;
@@ -51,6 +58,18 @@ void vertex() {
 	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.xy)) { lookup = 10.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(512., 2912.))) { lookup = 11.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152., 1392.))) { lookup = 12.0; }
+	// Pack four moving relief masks in the same order as catchlight.py.
+	bevel_uv = vec2(0.);
+	basis = vec4(1.,0.,0.,1.);
+	if (view_span.x > 0. && (lookup==6. || (lookup>=8. && lookup<=10.))) {
+		vec2 start = vec2(0.);
+		if (lookup != 6.) { start.y = ceil(ensemble_a.y*.5); }
+		if (lookup == 9.) { start.x = ceil(ensemble_b.x*.5); }
+		if (lookup == 10.) { start.y += ceil(max(ensemble_b.y,ensemble_b.w)*.5); }
+		bevel_uv = (start + UV * (.5 / TEXTURE_PIXEL_SIZE)) / vec2(textureSize(facets,0));
+		// Rotate the bevel with the articulated wing, jaw or weapon.
+		basis = vec4(normalize(MODEL_MATRIX[0].xy),normalize(MODEL_MATRIX[1].xy));
+	}
 	tint = COLOR;
 }
 
@@ -59,16 +78,63 @@ void vertex() {
 float glancing(vec2 normal, vec2 ray, float reach) {
 	float q = dot(ray, ray) * reach;
 	float falloff = max(0.0, 1.0 - q);
-	float incidence = max(0.0, dot(normal, ray) * inversesqrt(dot(ray, ray) + 3600.0));
-	float shimmer = incidence * incidence;
-	return falloff * falloff * (0.13 + incidence * 0.53 + shimmer * shimmer * 0.71);
+	float cosine = max(0.0, dot(normal, ray) * inversesqrt(dot(ray, ray) + 3600.0));
+	float shimmer = cosine * cosine;
+	return falloff * falloff * (0.13 + cosine * 0.53 + shimmer * shimmer * 0.71);
 }
+
+// Signed irradiance of the luminous flowers, fungi and windows. Keep the
+// two axes separate so opposite light sources can cast different colors.
+vec3 field(vec2 world, vec2 n) {
+	vec2 at = clamp((world + court.xy) * court.zw, vec2(.003), vec2(.997));
+	at.x *= .5;
+	vec3 rx = texture(incidence, at).rgb;
+	vec3 ry = texture(incidence, at + vec2(.5,0.)).rgb;
+	vec3 light = max(vec3(0.), ((rx-.50196)*n.x+(ry-.50196)*n.y)*2.02);
+	float peak = max(light.r,max(light.g,light.b));
+	// Keep amber reflections copper-colored, even across a blue costume.
+	return max(vec3(0.),1.32*light-.32*peak);
+}
+
+// A small light on the sharpened edge follows the real cel, not the
+// bearing. During a spell the light gathers at the tip of the blade.
+vec3 relight(vec3 ink, vec2 n, float metal, vec2 pixel) {
+	vec2 world = pixel * view_span.xy + view_span.zw;
+	vec3 rim = mix(vec3(.104,.163,.27), vec3(.27,.161,.093),observatory);
+	vec3 sky = rim*max(0.,dot(n,vec2(-.61,-.79)));
+	vec3 wash = field(world,n) * .98;
+	wash += strike_color * glancing(n,strike.xy-world,strike.z) * strike.w * 1.6;
+	wash += edge_ink * glancing(n,wick.xy-world,wick.z) * wick.w;
+	float crest = max(ink.r,max(ink.g,ink.b));
+	// Keep the black keyline, the bright embroidery and the edge of the
+	// sword. Catch less light on velvet than on the brass and steel.
+	float spread = smoothstep(.074,.236,crest) * (1.-.88*smoothstep(.72,1.1,crest));
+	float luster = (.167+.236*crest) * spread * metal;
+	return ink + luster * (sky+wash*(vec3(1.)+.38*ink));
+}
+
+// 38 ordinary inks followed by eight sets of 27 material inks, in reading
+// order round the eight sides of a pixel (the middle has no bevel).
+vec2 chased(int slot) {
+	int k = (slot - 38)/27;
+	if (k>=4) { k+=1; }
+	vec2 n = vec2(float(k%3)-1.,float(k/3)-1.);
+	return n * (dot(n,n)>1.5 ? .7071 : 1.);
+}
+
 
 void fragment() {
 	if (lookup > 4.5) {
 		if (lookup > 5.5) {
 			int slot = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
 			COLOR = tint * texelFetch(pigment, ivec2(slot, int(lookup) - 6), 0);
+			if (bevel_uv.x > 0. && slot > 0) {
+				float code = floor(255.*texture(facets,bevel_uv).r+.5);
+				float row = floor(code / 15.);
+				vec2 n = (vec2(code - 15.*row,row)-vec2(7.))/7.;
+				n = n.x*basis.xy+n.y*basis.zw;
+				COLOR.rgb = relight(COLOR.rgb,n,.95,SCREEN_UV);
+			}
 		}
 		// In a flyover the near wing remains in front of the boots.
 		// Ease the membrane open around the hands and face, leaving
@@ -123,5 +189,10 @@ void fragment() {
 	} else if (lookup > 0.5) {
 		int slot = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
 		COLOR = tint * texelFetch(swatches, ivec2(slot, costume), 0);
+		if (view_span.x > 0. && slot >= 38) {
+			int k = (slot-38)%27;
+			float metal = k>=7 && k<15 ? 1.48 : .88;
+			COLOR.rgb = relight(COLOR.rgb,chased(slot),metal,SCREEN_UV);
+		}
 	}
 }
