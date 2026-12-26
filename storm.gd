@@ -28,7 +28,9 @@ func reset():
 
 func attach(s):
 	var id=MOORINGS.find(s.key)
-	if id>=0:pins[id]=s.lamps[0][0]
+	if id>=0:
+		pins[id]=s.lamps[0][0]
+		rig.heights[id]=s.p.y-pins[id].y
 
 func lock_point()->Vector2:
 	return m.p-Vector2(0,m.altitude+48.)
@@ -75,7 +77,7 @@ func crack():
 		m.broken=maxf(m.broken,.39)
 		m.charge=.0
 		m.crack=.0
-		dropped.append({"id":j,"start":from,"end":point,"age":.0})
+		dropped.append({"id":j,"start":from,"end":point,"age":.0,"height":m.altitude+48.,"time":m.clock})
 		a.effects.append({"type":"shatter","p":point,"c":BLUE,"t":.0,"len":.67})
 		a.sound("unfasten",-5.7,.89+.073*j,point)
 		a.sparks(from,BLUE,14,.86)

@@ -70,7 +70,9 @@ func _process(dt):
 		if m.room!=WRECK and m.hp>0. and visible_box.has_point(m.p):bestiary.pose(m,time)
 	for f in effects:
 		if f.type=="fall" and visible_box.has_point(f.p):aftermath.pose(f)
-	if storm.m and visible_box.grow(208.).has_point(storm.m.p):storm.ink.pose(storm.m)
+	if storm.m and visible_box.grow(208.).has_point(storm.m.p):
+		storm.ink.pose(storm.m)
+		storm.rig.layout(storm)
 	for ink in [floor_ink,shadow_layer.material,mirror_layer.material]:
 		ink.set_shader_parameter("span",bounds/PAVING.get_size())
 		ink.set_shader_parameter("offset",(WORLD.ORIGIN-position)/PAVING.get_size())

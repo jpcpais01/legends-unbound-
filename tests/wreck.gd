@@ -202,6 +202,52 @@ func saving():
 	raid.watch(.01)
 	assert(raid.m==null)
 
+func ironwork():
+	setup(0)
+	var links=raid.rig
+	var count=0
+	var samples=0
+	for k in 64:
+		m.clock=k/60.
+		m.stroke=k*.074
+		m.altitude=70.+32.*sin(k*.59)
+		m.p=raid.leash(center+Vector2.from_angle(k*TAU/64.)*raid.FLAT*raid.LIMIT[0])
+		raid.ink.pose(m)
+		links.layout(raid)
+		assert(links.loops>16 and links.loops<links.MAX_LINKS)
+		for id in 3:
+			var first:int=links.bounds[id]
+			var last:int=links.bounds[id+1]-1
+			assert(last>=first)
+			var pin:Vector2=raid.pins[id]
+			assert(links.pivots[first].distance_to(raid.ink.socket)<=links.PITCH)
+			assert(links.pivots[last].distance_to(pin)<=links.PITCH+.01)
+			for j in range(first,last+1):
+				if j>first:assert(links.pivots[j].distance_to(links.pivots[j-1])<links.PITCH+.01)
+				var h:float=links.high[j]
+				assert(h>1.)
+				assert(absf(links.tangents[j].length()-1.)<.001)
+				var vs:Vector2=links.pivots[j]+links.SHADE*h
+				var first_vertex=links.cast[4*j]
+				var other_vertex=links.cast[4*j+2]
+				assert(vs.distance_to(first_vertex.lerp(other_vertex,.5))<=1.51)
+				for i in 4:
+					assert(Rect2(0.,0.,1.,1.).has_point(links.coords[4*j+i]))
+				count+=1
+	a.strike(m,99999.,Vector2.LEFT,a.GOLD)
+	assert(raid.dropped.size()==3 and m.loose==3)
+	for j in 71:
+		raid.watch(1./80.)
+		raid.ink.pose(m)
+		links.layout(raid)
+		for i in links.loops:
+			assert(links.high[i]>=1.99 and links.high[i]<168.)
+			assert(links.pivots[i].distance_to(center)<821.)
+			samples+=1
+	assert(links.loops==0 and raid.dropped.is_empty())
+	print(count," captive links and ",samples," trajectories stayed on their hinges and above the deck.")
+
+
 func mistime():
 	setup(0)
 	m.loose=2
@@ -241,6 +287,7 @@ func run():
 		for verb in 3:signs(hz,verb)
 		await process_frame
 	mistime()
+	ironwork()
 	saving()
 	a.queue_free()
 	await create_timer(.4).timeout

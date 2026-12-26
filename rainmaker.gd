@@ -18,6 +18,7 @@ const SHADE=Color("131531")
 var a
 var m
 var ink=preload("res://skate.gd").new()
+var rig=preload("res://mooring.gd").new(ink)
 var pins=[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
 var shocks=[]
 var dropped=[]
@@ -41,7 +42,9 @@ func gather(stack,view:Rect2):
 		stack.append({"z":m.p.y-.5,"tether":true})
 
 func shadow(layer,view:Rect2):
-	if m and view.grow(380.).has_point(m.p) and ink.last:ink.shade(layer)
+	if m and view.grow(380.).has_point(m.p) and ink.last:
+		rig.shadow(layer)
+		ink.shade(layer)
 
 func warning():
 	if not m or not ink.last:return
@@ -94,39 +97,8 @@ func harpoon(s,at,angle,gain):
 	ink.glyph(a,"bolt",i,at,angle,Color(1.,1.16,1.25,gain),.85)
 	a.flare(at+Vector2.from_angle(angle)*11.,BLUE,33.,angle,gain)
 
-func chain(start:Vector2,stop:Vector2,id:int,t:float):
-	var locked=t<.0
-	var loops=clampi(roundi(start.distance_to(stop)/11.),1,58)
-	var sag=clampf(start.distance_to(stop)*.27,3.,77.)
-	var fall=0. if locked else maxf(t,.0)
-	var spin=1.36*m.clock+1.771*id
-	var prev=start
-	var cap=a.hero-Vector2(0,68)
-	var alive=1.-smoothstep(.32,.794,fall)
-	# Short links turn over their own pivots. A released chain splits at
-	# the locking ring. The free ends recoil, then fall under gravity.
-	for j in range(1,loops+1):
-		var u=float(j)/loops
-		var curve=4.*u*(1.-u)
-		var q:=start.lerp(stop,u)+Vector2(.0,curve*(sag+5.*sin(spin-3.*u)))
-		if not locked:
-			var radial:=q.direction_to(start)
-			var delay:=maxf(.0,fall-.151*(1.-u))
-			q+=radial*(delay*423.*u)+Vector2(.0,431.*delay*delay-166.*u*delay)
-		var angle=(q-prev).angle()+3.*fall*sin(2.*j+spin)
-		var center=q.lerp(prev,.5)
-		var fade=.23+.77*smoothstep(28.,78.,center.distance_to(cap))
-		var flare=pow(maxf(.0,cos(u*6.-spin*2.7)),9.)
-		var gain=.89+flare*.69
-		ink.glyph(a,"chain",j%2,center,angle,Color(.87,.86*gain,1.2*gain,alive*fade))
-		if flare>.69 and j%5==1:a.flare(q,BLUE,24.,angle,fade*alive*.71)
-		prev=q
-
 func tether():
-	for j in range(m.loose,3):
-		chain(pins[j],ink.socket,j,-1.)
-	for f in dropped:
-		chain(f.start,f.end,f.id,f.age)
+	rig.show(a)
 
 func body():
 	if not m:return
