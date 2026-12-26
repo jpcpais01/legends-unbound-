@@ -30,7 +30,9 @@ const RECOIL = LINKS + LINK*2
 const DRIVE = RECOIL + FLINCH
 # Begin each action off the supporting leg, then use its exact contact pose.
 const LEADS = [0,4,9,14,19,22,26,31]
-const STRIDE = DRIVE + LEADS[7]*2
+const THROUGH = DRIVE + LEADS[7]*2
+const FOLLOW = 5
+const STRIDE = THROUGH + FOLLOW
 const CONTACT = .38
 const SEGMENTS = 24
 var book
@@ -103,18 +105,26 @@ func cast_tip(dir:Vector2,kind:int,phase:float)->Vector2:
 
 func cast_pose(dir:Vector2,kind:int,phase:float)->int:
 	var index:=_row(dir)+EVADE+DASH
-	if kind==2: return index+roundi(clampf(phase,0.,1.)*(FAN-1))
+	if kind==2:
+		# A 60 Hz tick can straddle the instant of release. Keep its
+		# full extension visible for that entire tick.
+		if phase>=.4 and phase<.457:return index+6
+		return index+roundi(clampf(phase,0.,1.)*(FAN-1))
 	return index+FAN+roundi(clampf(phase,0.,1.)*(NOVA-1))
 
 func entry(action:int,step:int,foot:int,native:int)->int:
 	if foot<0 or step>=LEADS[action+1]-LEADS[action]:return native
 	return DRIVE+foot*LEADS[7]+LEADS[action]+maxi(0,step)
 
+func leap(dir:Vector2,remaining:float,foot:int,running:bool)->int:
+	var step:=clampi(floori((1.-remaining)*(DASH-1)),0,DASH-1)
+	if running and step>=DASH-FOLLOW:return _row(dir)+THROUGH+step-(DASH-FOLLOW)
+	return _row(dir)+entry(4,step,foot,EVADE+step)
+
 func pose(dir:Vector2,t:float,gait:float,mode:int,phase:float,combo:int,dash:float,cast:int=0,meter:float=0.,link:bool=false,foot:int=-1)->int:
 	var index:=_row(dir)
 	if dash>0.:
-		var step:=clampi(floori((1.-dash)*DASH),0,DASH-1)
-		index+=entry(4,step,foot,EVADE+step)
+		return leap(dir,dash,foot,false)
 	elif cast>0:
 		var step:=roundi(clampf(meter,.0,1.)*((FAN if cast==2 else NOVA)-1))
 		index+=entry(cast+3,step,foot,cast_pose(dir,cast,meter)-index)

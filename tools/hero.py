@@ -365,24 +365,53 @@ ATTACK=[
   (.772,9,23,56,1.99,.23,.53,4),(.895,20,20,41,.79,.07,-.04,1),(1,*READY)]
 ]
 FAN=[
- (0,*READY),(.16,2,23,53,1.34,.83,.62,-6),(.235,8,24,56,1.14,.97,.56,-6),
- (.315,28,18,56,.41,.35,-.2,1),(.38,47,1,53,0.,0.,-.73,9),
- (.51,39,5,54,.05,.1,-.60,6),(.69,26,10,49,.24,.31,-.34,4),(1,*READY)]
+ (0,*READY),(.116,8,26,52,1.14,.47,.35,-5),
+ (.202,2,28,61,1.49,.86,.73,-9),(.26,10,26,61,1.29,.94,.46,-7),
+ (.335,34,11,54,.54,.42,-.34,4),(.4,48,1,52,.0,.0,-.87,11),
+ (.478,40,4,52,-.092,.07,-.95,9),(.56,30,7,56,-.11,.36,-.72,5),
+ (.692,18,16,56,.29,.61,-.3,1),(.85,17,23,48,.66,.23,.09,-1),(1,*READY)]
 NOVA=[
- (0,*READY),(.11,20,6,72,.25,1.23,-.33,1),(.245,23,3,83,.1,1.47,-.33,-2),
- (.32,30,6,76,.03,.87,-.47,0),(.38,36,4,56,.02,-.24,-.67,4),
- (.45,34,1,49,.0,-.83,-.74,9),(.535,27,2,46,.0,-.83,-.63,9),
- (.66,26,5,49,.12,-.63,-.6,6),(.865,21,15,46,.38,.38,-.2,2),(1,*READY)]
+ (0,*READY),(.082,13,22,47,1.02,.58,-.16,-5),
+ (.16,16,10,79,.87,1.31,-.34,-5),(.267,19,6,102,.6,1.86,-.27,-1),
+ (.327,25,5,97,.21,1.24,-.38,1),(.406,38,5,68,.08,.19,-.71,7),
+ (.48,34,5,47,.0,-.83,-.76,13),(.55,29,6,41,.0,-.93,-.7,12),
+ (.625,30,6,52,.0,-.87,-.64,10),(.72,26,11,62,.17,-.39,-.49,4),
+ (.823,24,16,63,.22,.52,-.31,1),(.921,20,19,56,.52,.53,-.23,-1),(1,*READY)]
 # Raise the blade from its hanging run carry into a ready stance and back.
 # Recoil is a free reaction. World simulation may leave this clip for any
 # action without waiting for the sword to come back down.
 RECOIL=[
  (0,*READY),(.12,14,16,56,.41,.69,-.19,-3),(.28,9,13,57,-.06,1.24,.04,-6),
  (.43,13,11,52,-.19,1.10,-.01,-5),(.74,19,16,46,.39,.59,-.24,-1),(1,*READY)]
+# A short fencing pass. Throw the empty hand forward and let the sword
+# stretch the line of the back before it comes up from the landing.
 DODGE=[
- (0,*READY),(.16,3,24,34,1.28,-.13,.37,4),
- (.34,-19,22,42,2.87,.08,.54,8),(.65,-21,23,47,2.98,.11,.43,9),
- (.84,-4,22,31,2.18,-.21,.43,6),(1,*READY)]
+ (0,*READY),(.089,16,24,39,.94,.18,-.21,1),
+ (.183,3,28,32,1.56,-.06,.21,4),
+ (.27,-8,26,34,2.38,-.13,.53,7),
+ (.414,-15,21,41,2.98,.0,.73,10),(.55,-16,19,44,3.01,.028,.76,9),
+ (.66,-14,22,37,2.63,-.056,.63,7),
+ (.75,-1,25,29,1.88,-.11,.34,4),
+ (.842,15,26,31,1.22,.0,-.01,2),
+ (.923,23,21,39,.72,.24,-.36,0),(1,*READY)]
+
+
+def passing_leg(t,side,stagger,spread):
+    # Compress, drive the front knee past the belt, stretch the heel
+    # towards the landing, then let the ankle roll under the ribs.
+    if side==1:
+        track=[(0,stagger,0,0),(.09,stagger-4.,2.,.14),
+               (.224,8.,13.,.32),(.387,11.,19.,.5),
+               (.51,23.,15.,.26),(.635,34.,8.,-.18),(.723,36.,.0,-.21),
+               (.82,28.,.0,.07),(.93,stagger+1.,.0,.02),(1,stagger,0,0)]
+    else:
+        track=[(0,-stagger,0,0),(.119,-24.,.0,.46),
+               (.264,-27.,4.,.89),(.417,-32.,10.,1.18),
+               (.548,-31.,14.,1.12),(.72,-26.,10.,.79),
+               (.851,-22.,2.,.37),(.937,-stagger-1.,.0,.09),(1,-stagger,.0,.0)]
+    f,h,pitch=ease_keys(track,t)
+    r=spread+(11.-spread)*pulse(t,.0,.37,1.)
+    return f,side*r,max(0.,h),pitch
 
 
 def stroke(n,t):
@@ -613,6 +642,12 @@ def travel_grip(t,run,s,c):
     forward=(15-8.8*stride)*(1.-run)+(-8.1-9.2*stride-12.*far)*run
     lateral=17.8+1.4*sin(beat-.5)+run*3.
     yaw=(.598+.192*lag)*(1.-run)+(2.945+.119*cos(beat-.45))*run
+    # On a three-quarter descent, draw the elbow back and tuck the
+    # fist in. The blade follows the flank past the right shoulder.
+    behind=smooth((s-.33)/.413)*smooth((-c-.286)/.263)
+    yaw+=.378*behind*run
+    forward-=14.9*behind*run
+    lateral-=12.*behind*run
     pitch=(.154-.138*lag)*(1.-run)+(-.082+.113*sin(beat-.65))*run-.245*sin(run*pi)
     twist=(.32+.17*run)*stride+.09*run
     return forward,lateral,lift,yaw,pitch,twist,2.05*sin(beat+.67)
@@ -680,6 +715,16 @@ def paint(angle,state,phase,shade=None):
 
     # A running entry uses the same rig as its grounded counterpart.
     # Interpolate targets first, solve the two-bone chains only once.
+    through=state=='through'
+    if through:
+        # The last five steps carry the original stride through the
+        # foot plant. The final cel shares a silhouette with run key 4.
+        if phase>=1.:return paint(angle,'run',4./28.,shade)
+        entry=phase
+        phase=(7.+4.*entry)/11.
+        state='dash'
+        runner=4./28.-.211*(1.-entry)
+        blend=smooth((phase-.572)/.395)
     arriving=isinstance(state,tuple)
     if arriving:
         action_index,support=state
@@ -688,7 +733,7 @@ def paint(angle,state,phase,shade=None):
         runner=.071+.5*support+entry*.152
         phase=(OFFSET[action_index]+entry*STEPS[action_index])*RATE[action_index]
         blend=1.-smooth(entry)
-    else:
+    elif not through:
         blend=0.
     getting=isinstance(state,str) and state.startswith("step")
     transition=isinstance(state,str) and state.startswith('carry')
@@ -718,11 +763,47 @@ def paint(angle,state,phase,shade=None):
             up+=.07*cos(a)*sin(yaw)*velocity
         else:
             track=DODGE if dash else FAN if state=='fan' else RECOIL if state=='recoil' else NOVA
-            hf,hr,lift,yaw,up,twist,drive=ease_keys(track,phase)
+            arm_time=min(.58,phase) if through else phase
+            if dash and arriving:
+                # The running hand is already behind the hip. Carry it
+                # directly over the back step, clear of the leading heel.
+                arm_time=.27
+                guard=0.
+            hf,hr,lift,yaw,up,twist,drive=ease_keys(track,arm_time)
             wind=pulse(phase,.0,.20,.37)
             lunge=pulse(phase,.22,.46,.985)
             stream=.18*wind+.95*pulse(phase,.20,.53,1.)
-            if dash:dip=pulse(phase,.0,.43,1.)
+            if dash:
+                wind=.63*pulse(phase,.0,.13,.31)
+                lunge=pulse(phase,.062,.36,.91)
+                dip=.59*pulse(phase,.0,.157,.341)+.56*lunge+.98*pulse(phase,.5,.75,1.)
+                stream=1.1*pulse(phase,.03,.429,1.)
+                # Narrow the rear arc at the far shoulder only when
+                # that projection would hide the point in the cowl.
+                wide=max(0.,s)**2
+                bank=smooth((c+.58)/.44)
+                lift+=11.*max(0.,c)*lunge
+                yaw+=stream*(.24*s*s-.15*s*c-.79*wide*bank+.32*(1.-bank)*max(0.,s))
+                up+=stream*(.23*max(0.,c)-.16*s*s-.13*max(0.,-s*c))
+                nod=.24*lunge+.19*dip
+                turn=-.16*lunge+.11*dip
+                drive+=1.44*lunge
+                # When running away, let the blade hang clear of the
+                # chasing knee instead of foreshortening both into one.
+                yaw-=.45*lunge*max(0.,-s)**2
+                hr+=3.8*lunge*max(0.,-s)
+                half_left=smooth((s-.33)/.413)*smooth((-c-.286)/.263)
+                behind=half_left*(1. if arriving else pulse(phase,.147,.276,.858))
+                hf-=11.5*behind
+                hr-=18.8*behind
+                yaw+=(.39+.32*(1.-smooth((phase-.265)/.146)))*behind
+                up-=.237*behind
+                # A shallower arc keeps the point out of the hood
+                # before changing flanks.
+                inside=smooth((s-.3)/.483)*smooth((-c+.021)/.271)*(1.-half_left)
+                yaw-=.553*inside*lunge
+                up-=.186*inside*lunge
+                hr+=5.84*inside*lunge
             if state=='recoil':
                 wind=pulse(phase,.0,.25,.93)
                 lunge=0.
@@ -730,10 +811,40 @@ def paint(angle,state,phase,shade=None):
                 dip=.37*wind
                 nod=-.23*wind
                 brace=.61*wind
+            if state=='fan':
+                # Gather behind the right shoulder, send the leading
+                # hand out, and let the recoil fold the elbow back.
+                wind=pulse(phase,.0,.217,.34)
+                lunge=pulse(phase,.236,.423,.839)
+                dip=.41*wind+.42*lunge
+                stream=.93*pulse(phase,.226,.47,.846)
+                hip_turn=.3*wind-.43*lunge
+                turn=.086*wind-.12*lunge
+                nod=-.107*wind+.23*lunge-.13*pulse(phase,.49,.59,.78)
+                lift+=8.*max(0.,c)*wind
+                yaw+=wind*(.19*s-.55*max(0.,-c))
+                # Keep the edge readable as the forearm draws back
+                # directly towards the viewer.
+                carry=max(.0,s)**3*pulse(phase,.42,.673,.97)
+                yaw+=.42*carry
+                up-=.37*carry
+                hr+=3.*carry
+                yaw-=.35*max(.0,c)**3*wind
             if state=='nova':
-                dip=.92*pulse(phase,.28,.5,1.)
-                lift+=7*wind
-                brace=pulse(phase,.01,.37,.98)
+                # Both hands join on the grip. The trailing knee loads
+                # under a raised sword before the weight drives down.
+                wind=pulse(phase,.054,.244,.391)
+                lunge=pulse(phase,.291,.51,.952)
+                dip=.59*pulse(phase,.0,.085,.182)+.80*pulse(phase,.346,.53,.852)
+                brace=smooth((phase-.047)/.172)*(1.-smooth((phase-.692)/.20))
+                hip_turn=-.14*wind-.39*lunge
+                lean_side=max(0.,-s)**3
+                side_lane=(1. if c>=-.11 else -1.)*lean_side
+                hr+=7.*wind+9.*side_lane*lunge
+                yaw+=.47*side_lane*lunge
+                nod=-.25*wind+.40*lunge
+                stream=1.04*pulse(phase,.091,.378,.906)
+                turn=-.12*wind+.13*lunge
         sway+=1.84*twist+2.35*wind-2.85*lunge
     elif travel:
         own=travel_grip(phase,run,s,c)
@@ -745,13 +856,20 @@ def paint(angle,state,phase,shade=None):
         yaw+=.066*cos(beat-.42)
         up+=.082*sin(beat-.8)
         twist+=.061*sin(beat-.47)
-    if not dash:
-        yaw,up=slant(yaw,up,a,guard,run,travel)
+    yaw,up=slant(yaw,up,a,guard,run,travel)
     if not cut:
         free=(6.7+3.3*travel)-24*lunge+stride*(14+6*run)*travel+wind*11
-        if dash:free=-16*dip+10*(1-dip)
         side=-16-6*(lunge+wind*.62)
         height2=48-4*travel+6*(lunge+wind*.62)+max(0,stride)*travel*(9+6*run)+breath*1.07
+        if state=='fan':
+            free,side,height2=ease_keys([(0,6.7,-16,48),(.192,31,-13,56),
+                (.30,28,-19,52),(.43,-12,-27,46),(.57,-9,-24,42),
+                (.77,4,-21,39),(1,6.7,-16,48)],phase)
+        if dash:
+            free,side,height2=ease_keys([
+                (0,6.7,-16,48),(.164,21,-24,37),(.33,36.,-18,47.),
+                (.493,41.,-12,54.),(.67,32,-14,47),
+                (.78,22.,-18.,31.),(.93,8,-17.,43.),(1,6.7,-16,48)],phase)
     if blend:
         form=travel_grip(runner,1.,s,c)
         ty,tu=slant(form[3],form[4],a,1.,1.,1.)
@@ -779,7 +897,13 @@ def paint(angle,state,phase,shade=None):
     lean=4.35+travel*1.15+run*7.4+dip*13.8+8*lunge-5.*wind
     if cut:lean-=dip*6.8
     elif state=='recoil':lean-=11.*wind
+    elif dash:lean+=4.5*lunge+3.*wind
     rise=43.6+1.74*travel-4.5*strain-12.4*dip+breath*.56
+    if dash:rise+=4.*lunge-2.63*dip
+    if state=='nova':
+        rise+=14.4*wind
+        lean-=2.2*wind
+    if state=='fan':lean+=3.8*lunge-4.1*wind
     if travel:rise+=travel*(-1.35-1.42*run)*cos(2*beat-1.43)
     if blend:
         run=blend
@@ -859,23 +983,43 @@ def paint(angle,state,phase,shade=None):
                         pitch=-.34*wind
                         height=2.5*wind
                 elif dash:
-                    step=j*(stagger+(29.-stagger)*dip)
-                    height=dip*(10.-j*5)
-                    pitch=(.83 if j<0 else -.24)*dip
-                elif j==1:
-                    step+=(30-stagger)*smooth((phase-.14)/.237)*(1-smooth((phase-.67)/.33))
-                    height=6*pulse(phase,.10,.264,.378)+3.6*pulse(phase,.65,.79,.99)
-                    lateral+=3.8*lunge
-                else:
-                    pitch=.39*lunge
-                    step+=9*wind-(17.-stagger)*lunge
-                    lateral-=4*wind
-                    height=4.*wind
+                    step,lateral,height,pitch=passing_leg(phase,j,stagger,spread)
+                    lateral+=max(0.,-s)*j*lunge*4.8
+                elif state in ('nova','fan'):
+                    # Give the free knee and the trailing ankle separate
+                    # paths. Both settle into the stance before release.
+                    if state=='nova':
+                        stretch=smooth((phase-.194)/.253)*(1.-smooth((phase-.697)/.26))
+                        if j==1:
+                            height=23.*pulse(phase,.107,.269,.453)+5.*pulse(phase,.69,.829,.959)
+                            step+=stretch*(35.-stagger)
+                            lateral+=5.*lunge
+                            pitch=.31*wind-.19*pulse(phase,.31,.405,.478)
+                        else:
+                            height=11.*pulse(phase,.149,.296,.507)
+                            pitch=.87*wind+.49*lunge
+                            step+=5.*wind-(19.-stagger)*lunge
+                            lateral-=2.6*wind+2.*lunge
+                    elif j==1:
+                        step+=(36.-stagger)*smooth((phase-.154)/.233)*(1.-smooth((phase-.591)/.322))
+                        height=13.4*pulse(phase,.083,.237,.389)+6.4*pulse(phase,.62,.739,.917)
+                        lateral+=5.9*lunge
+                        pitch=-.28*pulse(phase,.221,.319,.393)
+                    else:
+                        pitch=.66*lunge
+                        step+=3.6*wind-(21.-stagger)*lunge
+                        lateral-=4.2*wind
+                    # Separate the heels in a foreshortened thrust.
+                    if c*s>.0:
+                        lane=smooth((abs(s)-.536)/.265)
+                        slanting=lane*max(.0,(20.-((36.+19.)*abs(c)-28.*abs(s)))*.54)
+                        lateral+=j*lunge*slanting*.59
+                        step-=j*lunge*slanting*.81
         if blend:
             before=overstep(runner,1.,1.,stagger,spread,j,s,c)
             after=step,lateral,height,pitch
             step,lateral,height,pitch=[p+(q-p)*blend for p,q in zip(after,before)]
-            height+=3.*sin(pi*blend)
+            if not through:height+=3.*sin(pi*blend)
         foot=proj(step,lateral,height)
         posture=.41 if j==1 else 1.05-.49*lunge
         posture+=(.23-posture)*(travel+blend)
@@ -895,10 +1039,17 @@ def paint(angle,state,phase,shade=None):
             else:
                 up=max(up,-asin(clamp((grip[2]-2.75)/length)))
             stroke_axis=(cos(yaw)*cos(up)*length,sin(yaw)*cos(up)*length,length*sin(up))
+            if state=='nova':
+                # The point bites the floor and remains planted through
+                # the second compression of the elbows. Widen the lane
+                # on upstage strikes to clear the back of the helmet.
+                weight=smooth((phase-.384)/.093)*(1.-smooth((phase-.601)/.123))
+                target=(80.-15.*lean_side,4.+44.*side_lane,.0)
+                stroke_axis=tuple(k+weight*(b-h-k) for k,b,h in zip(stroke_axis,target,grip))
             blade=proj(*stroke_axis)
             whole_tip=tuple(g+l for g,l in zip(grip,stroke_axis))
             if shade:shade.blade(grip,whole_tip)
-            if hypot(*blade)<24.:
+            if hypot(*blade)<24. and not (state=='nova' and weight>.99):
                 k=24./max(.01,hypot(*blade))
                 blade=blade[0]*k,blade[1]*k
             tip=plus(proj(*grip),blade)
@@ -911,6 +1062,8 @@ def paint(angle,state,phase,shade=None):
             target=(drive+free,side,height2)
             if brace>0.:
                 axis=(cos(yaw)*cos(up),sin(yaw)*cos(up),sin(up))
+                if state=='nova':
+                    axis=tuple(v/max(1.,hypot(*stroke_axis)) for v in stroke_axis)
                 target=tuple(t+(k-8.6*d-t)*brace for t,k,d in zip(target,fist,axis))
             grip=reach(upper,target)
         elbow=joint(upper,grip,(-1,.52*j,-.85),18.6)
@@ -978,7 +1131,8 @@ STATES=([('idle',40),('walk',28),('run',28),(0,26),(1,26),(2,26),(3,26),
          ('dash',12),('fan',16),('nova',26)]
         +[('carry'+str(i),12) for i in range(1,7)]
         +[('step1',12),('step2',12),('link0',9),('link1',9),('recoil',9)]
-        +[((action,foot),count) for foot in range(2) for action,count in enumerate(STEPS)])
+        +[((action,foot),count) for foot in range(2) for action,count in enumerate(STEPS)]
+        +[('through',5)])
 
 
 def at_time(state,n,j):

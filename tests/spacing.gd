@@ -54,6 +54,47 @@ func jump(d:Vector2):
 	assert(d.dot(a.hero-m.p)>86.)
 	assert(a.hero.distance_to(d*183.38)<.1)
 
+func follow(d:Vector2,hz:float,keep_running:bool):
+	a.restart()
+	a.enemies.clear()
+	a.cleared.fill(true)
+	a.cleared[0]=false
+	a.started=true
+	a.hero=Vector2.ZERO
+	a.face=d
+	a.stick_id=7
+	a.walk=d
+	a.stick=d if keep_running else Vector2.ZERO
+	assert(a.action(1))
+	var previous=.0
+	var held=false
+	var body=a.painter
+	var at=body._row(d)
+	while a.dash>.0:
+		a.update_hero(1./hz)
+		var u=1.-a.dash/a.DASH_TIME
+		var distance=a.hero.dot(d)
+		assert(distance>previous)
+		previous=distance
+		assert(absf(distance-a.DASH_DISTANCE*a.dash_progress(u))<.006)
+		assert(a.supported(a.hero))
+		if a.dash>0. and u>=.64:
+			held=true
+			var ix=a.hero_key()-at
+			if keep_running:assert(ix>=body.THROUGH and ix<body.STRIDE)
+			else:assert(ix>=body.EVADE and ix<body.EVADE+body.DASH)
+	assert(held and is_equal_approx(previous,a.DASH_DISTANCE))
+	# A run that continues in the same direction must share the final
+	# image with the sprint cycle, with no change in projected grip.
+	if keep_running:
+		assert(a.locomotion==2 and a.velocity.dot(d)>261.)
+		var last=body.frames[at+body.THROUGH+body.FOLLOW-1]
+		var current=body.frames[a.hero_key()]
+		for k in [0,1,2,3,4,5,16,17,18,19,20,21]:
+			assert(last[k]==current[k])
+	else:
+		assert(a.locomotion==0 and a.velocity==Vector2.ZERO)
+
 func summons():
 	for room in range(1,5):
 		a.region=room
@@ -86,8 +127,11 @@ func run():
 			for room in 5:step_at(room,a.TACTICS.CHIEF,d,hz)
 			for kind in [0,1,3,4]:step_at(0,kind,d,hz)
 		jump(d)
+		for hz in [24.,30.,60.,90.,120.,144.]:
+			follow(d,hz,true)
+			follow(d,hz,false)
 	summons()
-	print(trials," approaches and landings retained strafe speed. 16 free dodges and 128 clear summons.")
+	print(trials," approaches and landings retained strafe speed. 16 free dodges, 192 directional exits and 128 clear summons.")
 	a.queue_free()
 	await create_timer(.3).timeout
 	quit()

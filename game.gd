@@ -97,7 +97,10 @@ var drive_foot=-1
 var length_sec=.32
 var combo=0
 var chain=0.
+const DASH_TIME=.173
+const DASH_DISTANCE=183.38
 var dash=0.
+var through=false
 var takeoff=Vector2.INF
 var counter=0.
 var dodged=false
@@ -416,6 +419,7 @@ func restart():
 	potions=maxi(2,potions)
 	energy=100.
 	dash=0.
+	through=false
 	counter=0.
 	dodged=false
 	takeoff=Vector2.INF
@@ -706,7 +710,8 @@ func hero_key():
 		return painter.recoil(face,(.27-hurt)/.208)
 	if settle>0. and combo<2 and swing<0. and not cast and dash<=0.:
 		return painter.pose(face,time,gait,0,settle,combo+1,.0)
-	return painter.pose(face,time,gait,locomotion,swing,stroke(),dash/.173,cast,cast_progress,linking,drive_foot)
+	if dash>.0:return painter.leap(face,dash/DASH_TIME,drive_foot,through)
+	return painter.pose(face,time,gait,locomotion,swing,stroke(),.0,cast,cast_progress,linking,drive_foot)
 
 func launch_cut():
 	var transition=.19 if linking and combo<2 else settle
@@ -778,7 +783,8 @@ func action(k):
 		swipe_direction=Vector2.ZERO
 		settle=0.
 		recoil=Vector2.ZERO
-		dash=.173
+		dash=DASH_TIME
+		through=false
 		takeoff=hero
 		empowered=false
 		echo_cooldown=0.
@@ -884,6 +890,12 @@ func damage(amount,direction=Vector2.ZERO):
 	if hero_hp<=0.:
 		sound("death")
 		set_panel("death")
+
+static func dash_progress(phase:float)->float:
+	# A positive first derivative preserves immediate control. Peak speed
+	# coincides with the flying knee, then the heel comes underneath us.
+	return phase*(.53+phase*(1.63-1.16*phase))
+
 func update_hero(dt):
 	walk=Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))).normalized()
 	if controller.active:walk=controller.moving()
@@ -920,19 +932,37 @@ func update_hero(dt):
 	orders.tick(dt)
 	if dash>0.:
 		var step=minf(dt,dash)
+		var from=hero
+		var before_dash=1.-dash/DASH_TIME
 		dash-=step
-		hero=move(hero,dodge*step*1060.)
+		var phase=1.-dash/DASH_TIME
+		var length=DASH_DISTANCE*(dash_progress(phase)-dash_progress(before_dash))
+		var n=maxi(1,ceili(length/16.))
+		for j in n:hero=move(hero,dodge*(length/n))
+		if before_dash<.568 and phase>=.568:
+			through=walk.dot(dodge)>.67 and hero.distance_squared_to(takeoff)>4900.
 		velocity=dodge*245.
-		if dash<=0. and hero.distance_squared_to(takeoff)>324.:drift.skid(hero,dodge,1.31)
+		if dash<=0.:
+			var clear=hero.distance_squared_to(takeoff)>324.
+			if through and clear:
+				gait=4./painter.RUN
+				carry=1.
+				pace=1.
+				locomotion=2
+				velocity=dodge*262.
+			else:velocity=dodge*99. if walk.length()>.12 else Vector2.ZERO
+			if clear:drift.skid(hero,dodge,1.31)
 		if skills[2]:
 			for m in enemies:
-				if active[m.room] and m.hp>0 and not m.get("burned",false) and hero.distance_to(m.p)<100:
+				if m.hp<=0 or not active[m.room] or m.get("burned",false):continue
+				var contact=Geometry2D.get_closest_point_to_segment(m.p,from,hero)
+				if contact.distance_squared_to(m.p)<10000.:
 					m.burned=true
 					strike(m,288.*skills[2],dodge,MAUVE)
 		echo_cooldown-=dt
 		if echo_cooldown<=0.:
 			effects.append({"type":"echo","p":hero,"dir":face,"t":0.,"len":.17,"c":AQUA,
-				"key":painter.pose(face,time,gait,locomotion,-1.,combo,maxf(.001,dash/.173),0,.0,false,drive_foot)})
+				"key":painter.leap(face,dash/DASH_TIME,drive_foot,through)})
 			echo_cooldown+=.033
 		return
 	var speed=134. if Input.is_key_pressed(KEY_SHIFT) else 262.
@@ -945,6 +975,8 @@ func update_hero(dt):
 		var prev=cast_progress
 		cast_progress=minf(1.,cast_progress+dt/CAST_TIME[cast])
 		var anchor=.37 if cast==2 else .26
+		# The point holds the same paving stone while the weight settles.
+		if cast==3:anchor*=1.-smoothstep(.405,.481,cast_progress)*(1.-smoothstep(.621,.742,cast_progress))
 		var glide=smoothstep(.19,.42,cast_progress)-smoothstep(.19,.42,prev)
 		hero=move(hero,arena.approach(hero,velocity*anchor*dt+face*glide*(11. if cast==2 else 6.)))
 		if prev<CAST_RELEASE[cast] and cast_progress>=CAST_RELEASE[cast]:release_spell()

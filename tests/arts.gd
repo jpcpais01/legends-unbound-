@@ -7,6 +7,38 @@ func _initialize():
 		return
 	run.call_deferred()
 
+# A sprint uses a different set of shoulders for the first four or
+# five frames. The release key must still match the attacking hand.
+func moving(k:int,d:Vector2,hz:float):
+	a.restart()
+	a.enemies.clear()
+	a.hero=-d*136.
+	a.face=d
+	a.stick_id=7
+	a.stick=d
+	a.started=true
+	var dt=1./hz
+	for j in ceili(hz*.522):a.update_hero(dt)
+	assert(a.action(k) and a.drive_foot>=0)
+	var release=a.CAST_RELEASE[k]
+	while a.cast_progress<release:
+		a.update_hero(dt)
+	var frame=a.painter.frames[a.hero_key()]
+	var actual=a.hero+Vector2(frame[0],frame[1])
+	if k==2:
+		assert(a.shots.size()==5)
+		for s in a.shots:assert(s.source.distance_to(actual)<.001)
+	else:
+		assert(a.bursts.size()==1)
+		var pin=a.bursts[0].p
+		while a.cast_progress<.617:
+			var hand=a.painter.frames[a.hero_key()]
+			assert(hand[0]==hand[8] and hand[1]==hand[9])
+			assert(pin.distance_to(a.hero+Vector2(hand[0],hand[1]))<.01)
+			a.update_hero(dt)
+	a.stick_id=-1
+	a.stick=Vector2.ZERO
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -44,6 +76,7 @@ func run():
 			assert(a.action(1))
 			assert(is_equal_approx(a.energy,charge-a.COST[1]))
 			assert(a.cooldown[k]>0.)
+			for hz in [60.,72.,90.,120.,144.]:moving(k,a.face,hz)
 	# Both axes of the moving front must agree with the floor glyph.
 	for hz in [24.,60.,120.]:
 		a.restart()

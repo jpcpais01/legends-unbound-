@@ -268,10 +268,11 @@ func shot_view(s):
 		vows.art.glyph("needle",0,p,Vector2(.94,.94),Color(1.23,1.12,1.38,opacity),a)
 	flare(q,IVORY,17.,a,opacity*.72)
 
-func energy_view():
+func energy_view(index:int):
 	if not cast or cast_progress>=CAST_RELEASE[cast]:return
 	var u=cast_progress/CAST_RELEASE[cast]
-	var tip=hero+painter.cast_tip(face,cast,cast_progress)
+	var frame:PackedInt32Array=painter.frames[index]
+	var tip=hero+Vector2(frame[0],frame[1])
 	var c=MAUVE if cast==2 else GOLD
 	var contact=smoothstep(.0,.44,u)
 	halo(tip,c,42.+u*17.,.49*contact)
