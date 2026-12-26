@@ -255,6 +255,7 @@ func draw_body(m):
 	# If the sword passes behind the body, its trail also passes behind.
 	var rear=m.has("edge") and m.edge.y<m.hilt.y-24.
 	if rear:draw_cut(m)
+	if m.kind==AI.SPINDLE:a.silk.show(m)
 	a.bestiary.draw(a,m,tint,.0,sheltered and m.boss and m.room==a.region)
 	if m.arrival>.0:a.gates.petals(m,true)
 	if not rear:draw_cut(m)

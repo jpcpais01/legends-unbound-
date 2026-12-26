@@ -4,6 +4,7 @@ const CUT=preload("res://swordplay.gd")
 const TACTICS = preload("res://encounters.gd")
 const GATE=preload("res://procession.gd")
 var gates=GATE.new(self)
+var silk=preload("res://silk.gd").new(self)
 const WORLD = preload("res://world.gd")
 const ISLES = WORLD.ISLES
 const ROADS = WORLD.ROADS
@@ -564,6 +565,7 @@ func kill(m):
 		storm.free_ray()
 		return
 	if m.has("fallen"):return
+	if m.kind==TACTICS.SPINDLE:silk.abandon(m)
 	kills+=1
 	aftermath.begin(m)
 	finds.scatter(m,m.boss or kills%5==0)
@@ -720,7 +722,9 @@ func slash(prev,phase,origin=hero):
 	var n=maxi(1,ceili((a1-a0)*55.))
 	var plane0=painter.ground(face,a0,stroke())
 	var time_span=maxf(.00001,phase-prev)
-	var p0=origin.lerp(hero,(a0-prev)/time_span)+plane0.end
+	var anchor=origin.lerp(hero,(a0-prev)/time_span)
+	var p0=anchor+plane0.end
+	var last_phase=a0
 	for j in range(1,n+1):
 		var instant=lerpf(a0,a1,float(j)/n)
 		var blade=painter.ground(face,instant,stroke())
@@ -739,7 +743,10 @@ func slash(prev,phase,origin=hero):
 				sparks(scuff,GOLD,6,.71,axis)
 				sound("spark",-14.,.87,scuff)
 		for m in enemies:
-			if not can_hit(m) or cut_hits.has(m):continue
+			if not can_hit(m):continue
+			if m.kind==TACTICS.SPINDLE and silk.ready(m):
+				silk.sever(m,instant,p,hand,point,p0,anchor+painter.tip(face,last_phase,band))
+			if cut_hits.has(m):continue
 			var dir=hero.direction_to(m.p)
 			var radius=CUT.width(m,dir)
 			if m.p.distance_squared_to(hero)>202.*202.:continue
@@ -761,6 +768,7 @@ func slash(prev,phase,origin=hero):
 				if middle.distance_to(m.p-hero)<radius-3.5:continue
 			if not visible_line(p,m.p):continue
 			count+=1
+			if m.kind==TACTICS.SPINDLE:silk.disarm(m)
 			cut_hits.append(m)
 			var critical=combo==2 or empowered
 			var power=CUT.POWER[id][band]*(1.+skills[0]*blessings.STEEL*.01)
@@ -768,6 +776,8 @@ func slash(prev,phase,origin=hero):
 			hero_hp=minf(maximum(),hero_hp+skills[1]*blessings.SAP)
 			energy=minf(100.,energy+8.+blessings.MANA*skills[1])
 		p0=point
+		anchor=p
+		last_phase=instant
 	if count and first:
 		if combo==2 or empowered:
 			companions.call_to(0,cut_hits[0])

@@ -432,6 +432,7 @@ func effect(f):
 	var v=1.-u
 	match f.type:
 		"shatter":tells.shards(f)
+		"fray":silk.loose(f)
 		"cut":impacts.draw(f)
 		"spark":
 			var q=f.p-f.v*(.032+f.val*.009)*v

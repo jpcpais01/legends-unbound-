@@ -383,6 +383,7 @@ func commit(m):
 			m.duration=1.13 if m.boss else 1.08
 		LANCE,DIVE:
 			lock_lane(m)
+			if m.kind==SPINDLE:a.silk.spool(m)
 			if m.boss:m.duration=1.24
 		SLAM:
 			m.duration=1.54

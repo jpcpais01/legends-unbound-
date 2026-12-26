@@ -1,4 +1,4 @@
-"""The huntsman's wax seal, a crystal flash and three close spatial cues."""
+"""The huntsman’s seal, the Spindle’s needle and their spatial cues."""
 from math import cos,sin,pi
 from PIL import Image,ImageDraw
 from portents import color
@@ -46,8 +46,26 @@ def talon():
     return im
 
 
+def needle():
+    # A two-sided shuttle. The hollow at the base is the eye.
+    im=Image.new("RGBA",(62,40))
+    d=ImageDraw.Draw(im)
+    for s in (-1,1):
+        p=lambda i,j:(i,19+s*j)
+        outline=[p(2,2),p(12,13),p(25,11),p(19,18),p(32,14),
+                 p(42,8),p(58,1),p(45,0),p(18,3),p(10,4)]
+        d.polygon(outline,color("351338",251),color("c178ff",235),2)
+        d.polygon([p(6,3),p(13,11),p(26,9),p(15,6)],color("fe89c9"))
+        d.polygon([p(21,17),p(32,10),p(52,3),p(31,13)],color("77d8f9"))
+        d.line([p(4,2),p(11,10),p(23,10),p(32,6),p(54,2)],color("fff9da"),2)
+        d.line([p(21,16),p(30,14),p(41,8)],color("ffffde"),2)
+        d.polygon([p(18,1),p(28,6),p(36,3),p(59,0)],color("814ba6"),color("ffd197"),1)
+    d.line([(23,19),(59,19)],color("fffcdc"),2)
+    return im
+
+
 def paint(sprites):
-    sprites.update(maw=stamp(),fanglit=talon())
+    sprites.update(maw=stamp(),fanglit=talon(),needle=needle())
 
 
 def sounds():
@@ -83,6 +101,22 @@ def sounds():
     for f in (418.,625.,946.):
         x+=np.sin(phase(f*(1.17-.34*step(t/.193))))*env(t,.0,.053,.088)*.216
     close("sail",x,-23.8,.22)
+    # A thread going taut and the reverse pull of two cut ends.
+    t=time(.62)
+    n=step(t/.156)
+    f=270+(490+17*np.sin(t*56))*n
+    x=noise(t,673.,4893.)*env(t,.0,.028,.052)*.63
+    for h in (1.,2.,3.02,4.2):
+        x+=np.sin(phase(h*f))*env(t,.027,.049,.107)/h
+    x+=noise(t,384.,7493.)*env(t,.164,.0026,.026)
+    close("filament",x,-25.,.316)
+    x=noise(t,372.,6197.)*env(t,.0,.00063,.023)
+    for h in (1.,1.98,3.221,5.971):
+        x+=.77/h*np.sin(phase(h*(184.+923.*np.exp(-22.*t))))*env(t,.0,.002,.058)
+    for j in range(10):
+        f=r.uniform(943.,3517.)
+        x+=np.sin(TAU*f*t)*env(t,r.uniform(.011,.171),.0014,.078)*.109
+    close("unravel",x,-22.3,.27)
 
 
 if __name__=="__main__":

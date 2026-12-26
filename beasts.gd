@@ -1,5 +1,6 @@
 extends "res://anatomy.gd"
 
+const SILK=preload("res://silk.gd")
 const HUNT=preload("res://hunt.gd")
 
 func pose(m,clock:float):
@@ -286,10 +287,11 @@ func weaver():
 
 func spindle():
 	var beat=sin(t*21.+falling*13.)*(1.-settle)
-	var point=p(2.*breath+9.*strike,.0,55.+sin(t*3.3)*7.+1.45*beat+load_up*20.-strike*22.-32.*entering+15.*land)
+	var neck=SILK.head(t,load_up,strike,beat)
+	var point=p(neck.x-9.*stagger,.0,neck.y-32.*entering+15.*land-26.*stagger)
 	point+=p(17.*collapse,21.*sin(collapse*PI),7.*flinch_back-36.*collapse)
-	var pitch=(.11+.12*breath+.23*drift+.57*strike-.38*load_up+.97*settle)*c
-	moth_wings(point,true,beat)
+	var pitch=(.11+.12*breath+.23*drift+.57*strike-.38*load_up+.97*settle-.67*stagger)*c
+	moth_wings(point,true,beat*(1.-.55*stagger))
 	sprite("drone",.0,point,pitch)
 	guard_portrait()
 	raw_muzzle=point+p(16.,.0,-5.)
