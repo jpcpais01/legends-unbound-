@@ -49,8 +49,8 @@ func nightjaw():
 	raw_muzzle=head+p(19,0,-3.)
 	for side in [-1,1]:
 		var stance=.5 if side>0 else .0
-		var fore=foot(step+stance,35.,15.)
-		var rear=foot(step+stance+.43,36.,13.)
+		var fore=foot(step+stance,35.5,15.)
+		var rear=foot(step+stance+.43,35.5,13.)
 		var front_near=near_leg(side)
 		var rear_near=near_leg(side,-1.)
 		var color=Color.WHITE if front_near else FAR
@@ -58,7 +58,7 @@ func nightjaw():
 		var head_side=side*17.
 		var start=neck+p(-4.,head_side,0.)
 		var spring=maxf(.0,sin((phase-.36)*PI/.34))*action if phase>.36 and phase<.7 else .0
-		var hand=p(25.+side*10.+fore.x+strike*14.-5.*load_up+22.*collapse,head_side*(1.25+.23*collapse),fore.y+spring*17.)
+		var hand=p(25.+side*10.+strike*14.-5.*load_up+22.*collapse,head_side*(1.25+.23*collapse),fore.y+spring*17.)+track*fore.x
 		var elbow=start.lerp(hand,.51)+p(-6.-4.*spring,1.8*side,-1.)
 		line_part("shoulder",z,start,elbow,20.,color,1.21)
 		line_part("hock",z+.07,elbow,hand-p(2.,0.,-4.),20.,color)
@@ -67,7 +67,7 @@ func nightjaw():
 		color=Color.WHITE if rear_near else FAR
 		z=1. if rear_near and s<.67 else -3.
 		start=hip+p(1.,side*11.,.0)
-		hand=p(-27.-side*7.+rear.x-7.*strike-8.*settle,side*(14.+7.*settle),rear.y+strike*4.)
+		hand=p(-27.-side*7.-7.*strike-8.*settle,side*(14.+7.*settle),rear.y+strike*4.)+track*rear.x
 		var bend=start.lerp(hand,.42)+p(10.,side*2.,1.5)
 		var ankle=start.lerp(hand,.76)+p(-4.,side,.0)
 		line_part("haunch",z,start,bend,18.,color)
@@ -94,7 +94,7 @@ func firecaster():
 		var z=-1. if near else -5.
 		var color=Color.WHITE if near else FAR
 		var joint=hip+p(.0,side*8.)
-		var landing=p(-3.+18.*side+fore.x+6.*strike*side,side*15.,fore.y)
+		var landing=p(-3.+18.*side+6.*strike*side,side*15.,fore.y)+track*fore.x
 		var knee=joint.lerp(landing,.41)+p(11.,5.*side,2.)
 		var ankle=joint.lerp(landing,.81)+p(-4.,0.,1.)
 		line_part("thigh",z,joint,knee,21.,color,1.02)
@@ -164,7 +164,7 @@ func bramble(m):
 		var walk=foot(step+(.5 if side>0 else .0),43.,13.,.65)
 		var near=near_leg(side)
 		var fk=base+p(0.,15.*side,6.)
-		var place=p(-side*24.+walk.x,side*25.,walk.y)
+		var place=p(-side*24.,side*25.,walk.y)+track*walk.x
 		var knee=place.lerp(fk,.54)+p(7.,6.*side,1.)
 		var z=-1. if near else -5.
 		line_part("wood",z,fk,knee,30.,color)
@@ -291,7 +291,7 @@ func warden(m):
 		var clock=step+(.5 if side>0 else .0)
 		var walk=foot(clock,42.,12.,.67)
 		var hip=pelvis+p(0.,18*side,3.)
-		var where=p(-20.*side+walk.x,side*27.,walk.y)
+		var where=p(-20.*side,side*27.,walk.y)+track*walk.x
 		var knee=hip.lerp(where,.52)+p(14.+4.*beat+8.*collapse,5.*side,6.-10.*collapse)
 		var z=-1. if near_leg(side) else -5.
 		line_part("lever",z,hip,knee,34.,color,1.28)
@@ -424,7 +424,7 @@ func keeper():
 			var offset=(41.+17.*strike if fore else -42.-9.*strike)
 			offset+=22.*collapse if fore else -8.*settle
 			var up=slide.y+spring*(33. if fore else 17.)
-			var paw=p(offset+side*(11. if fore else -10.)+slide.x,side*23.,up)
+			var paw=p(offset+side*(11. if fore else -10.),side*23.,up)+track*slide.x
 			var knee=joint.lerp(paw,.46)+p(-9. if fore else 16.,side*3.,spring*13.)
 			line_part("fleece",z,joint,knee,31.,color,1.12)
 			line_part("vambrace",z+.06,knee,paw-Vector2(0,4),31.,color,1.06)
@@ -531,7 +531,7 @@ func royal_guard(m,king:bool):
 		var gait=foot(step+(.5 if side>0 else .0),47.,16.)
 		var hip=pelvis+p(.0,side*12.,0.)
 		var fold=m.get("aloft",.0)*.43
-		var shoe=p(side*(15.+8.*charge)+gait.x-fold,side*18.,gait.y+fold*(1.3 if side==1 else .27))
+		var shoe=p(side*(15.+8.*charge)-fold,side*18.,gait.y+fold*(1.3 if side==1 else .27))+track*gait.x
 		var knee=hip.lerp(shoe,.51)+p(11.+6.*charge+4.*lean+10.*collapse,side*5.,5.+(10. if side>0 else -15.)*collapse)
 		var z=-1. if near_leg(side) else -4.
 		line_part(palette+"leg",z,hip,knee,35.,color,1.16)

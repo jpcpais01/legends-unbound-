@@ -681,11 +681,34 @@ func enter(m):
 	m.wait=.22+fposmod(m.seed,.63)
 	if m.boss and m.room!=0:m.wait=.59
 
+# Distance between two landings of the same foot. The travel of the
+# planted heel must equal the ground covered during the support phase.
+static func stride_length(m)->float:
+	match m.kind:
+		JAW:return 35.5/.59
+		CASTER:return 38./.59
+		LANCER:return .72*47./.59
+		SPINDLE:return 79.
+		_:
+			match m.room:
+				0:return 43./.65
+				2:return 42./.67
+				3:return 47./.55
+				4:return 1.09*47./.59
+				_:return 88.
+
 func motion(m,old:Vector2,dt:float):
 	var travel:float=a.ground_distance(m.p,old)
 	m.speed=clampf(travel/maxf(.004,dt)/108.,0.,1.)
 	m.motion=move_toward(m.motion,m.speed,dt*7.)
-	m.stride=fposmod(m.stride+travel/(88. if m.boss else 62.),1.)
+	if travel<.0001:return
+	var axis=(m.p-old)*DIRECT/travel
+	if m.motion<.16 or not m.has("track"):m.track=axis
+	else:m.track=m.track.lerp(axis,1.-exp(-dt*29.))
+	if m.phase<.0:
+		# Shorter, lower steps for a patrol. Changing the distance and
+		# amplitude together avoids creeping through a planted contact.
+		m.stride=fposmod(m.stride+travel/(stride_length(m)*maxf(.39,m.motion)),1.)
 
 func landing_space(room:int,kind:int,p:Vector2):
 	var gap=a.ground_distance(a.hero,p)-130.

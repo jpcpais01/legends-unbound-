@@ -29,6 +29,7 @@ var t:float
 var phase:float
 var drift:float
 var step:float
+var track:Vector2
 var breath:float
 var hurt:float
 var load_up:float
@@ -93,8 +94,11 @@ func foot(clock:float,span:float,lift:float,contact:=.59)->Vector2:
 	var u=fposmod(clock,1.)
 	if u<=contact:return Vector2((.5-u/contact)*span,0.)*drift
 	var v=(u-contact)/(1.-contact)
-	var x=(smoothstep(.0,1.,v)-.5)*span
-	return Vector2(x,sin(v*PI)*lift)*drift
+	# At liftoff and landing the sole still moves backwards relative
+	# to the hips. Match the velocities on both sides of each contact.
+	var x=smoothstep(.0,1.,v)-.5-v*(1.-v)*(1.-2.*v)*(1.-contact)/contact
+	var up=pow(maxf(.0,sin(v*PI)),1.42)*lift*(1.+.21*cos(v*PI))
+	return Vector2(span*x,up)*drift
 
 func pulse(u:float,a:float,b:float,d:float,e:float)->float:
 	return smoothstep(a,b,u)*(1.-smoothstep(d,e,u))
@@ -215,6 +219,7 @@ func begin(m,clock:float):
 	flare_up=pulse(phase,.07,.45,.56,.77)
 	drift=clampf(m.get("motion",m.speed),0.,1.)*(1.-pulse(phase,.0,.2,.79,.99))
 	step=m.get("stride",t*.97)
+	track=m.get("track",Vector2(c,s))*Vector2(1.,FLOOR_RATIO)
 	breath=sin(t*2.83)
 	if falling>.0:
 		drift*=action
