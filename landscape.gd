@@ -104,6 +104,7 @@ func dress():
 		var rect=Rect2(p-Vector2(.5*size.x,size.y),size)
 		scenery.append({"z":foot,"p":p,"s":z,"size":size,"flip":flip,"tex":tex,"key":key,
 			"rect":rect,"lamps":lights,"room":n,"phase":fposmod(p.x*.101+p.y*.23,TAU)})
+		if key.begins_with("perch"):companions.bind_pose(scenery[-1])
 		if key in ["foxglove","shroom","waterlily","rose","sanctuary","wisteria","candle"]:
 			var n_moths=3 if key in ["sanctuary","wisteria"] else 1
 			for i in n_moths:
@@ -254,6 +255,7 @@ func cutaway(s,tint,actors,wind):
 	vs.resize(atlas[1].size())
 	cs.resize(atlas[1].size())
 	var sway=s.key=="standard"
+	var tree=s.key in ["wisteria","sanctuary"]
 	var center_p=s.p-Vector2(w*.5,h)
 	var i=0
 	for uv in atlas[1]:
@@ -263,7 +265,7 @@ func cutaway(s,tint,actors,wind):
 			var fabric=smoothstep(.35,.68,uv.y)*(1.-smoothstep(.76,.91,uv.y))
 			pt.x+=6.*fabric*sin(time*3.1-uv.y*8.+s.phase)
 			pt.y+=2.*fabric*cos(time*3.1-uv.x*6.+s.phase)
-		else:
+		elif tree:
 			var crown=1.-smoothstep(.26,.65,uv.y)
 			pt.x+=crown*(wind*2.4+1.6*sin(s.phase+time*1.91+uv.x*6.-uv.y*7.))
 			pt.y+=crown*1.5*sin(uv.x*5.+uv.y*4.+time*1.55)

@@ -98,7 +98,19 @@ var message_time=0.
 var panel=""
 var loot_count=0
 var ascension=0
+var rescued=[false,false,false]
+var roost=-1
+var survivors={}
+var feats={"steps":0,"returns":0,"breaks":0,"flasks":0,"damage":0,"darts":0}
+var records={"wins":0,"ascent":0,"fastest":.0,"rescued":0,"full":0}
+var companions=preload("res://guides.gd").new(self)
+var journal=preload("res://journal.gd").new(self)
 var muted=false
+var music_level=1.
+var effects_level=1.
+var pad_scale=1.
+var hints=true
+var soft_light=false
 var calm=false
 var ready_to_save=false
 var voices=[]
@@ -191,68 +203,26 @@ func prepare():
 		floors.append(Rect2(pos-Vector2.ONE*v.z,Vector2.ONE*2.*v.z).grow(-25))
 	for path in ROADS: floors.append(path.grow(-21))
 	for area in WORLD.TERRACES: floors.append(area.grow(-26))
-	var cfg=ConfigFile.new()
-	if cfg.load(TRACK)==OK:
-		muted=cfg.get_value("play","muted",false)
-		calm=cfg.get_value("play","calm",false)
-		if cfg.has_section("run"):
-			cleared=cfg.get_value("run","cleared")
-			checkpoint=cfg.get_value("run","checkpoint")
-			skills=cfg.get_value("run","skills")
-			ascension=cfg.get_value("run","ascension")
-			loot_count=cfg.get_value("run","shards")
-			kills=cfg.get_value("run","kills")
-			run_time=cfg.get_value("run","seconds")
-			potions=cfg.get_value("run","potions")
-			xp=cfg.get_value("run","xp")
-			level=cfg.get_value("run","level")
-			remains=cfg.get_value("run","remains",[])
-			seen=cleared.duplicate()
-			seen[0]=true
+	var complete=journal.load_file()
 	setup_audio()
 	restart()
+	if complete:set_panel("victory")
 	ready_to_save=true
 
 func save():
-	if not ready_to_save: return
-	var cfg=ConfigFile.new()
-	cfg.set_value("play","muted",muted)
-	cfg.set_value("play","calm",calm)
-	if panel!="victory" and (cleared[0] or ascension>0):
-		var dropped=[]
-		for it in items:
-			if it.k!=2 and cleared[0]: dropped.append([it.p,it.k])
-		for pair in [["remains",dropped],["cleared",cleared],["skills",skills],["checkpoint",checkpoint],["ascension",ascension],["shards",loot_count],["kills",kills],["seconds",run_time],["potions",potions],["xp",xp],["level",level]]:
-			cfg.set_value("run",pair[0],pair[1])
-	cfg.save(TRACK)
+	if ready_to_save:journal.checkpoint()
 
 func save_settings():
-	var cfg=ConfigFile.new()
-	cfg.load(TRACK)
-	cfg.set_value("play","muted",muted)
-	cfg.set_value("play","calm",calm)
-	cfg.save(TRACK)
+	if ready_to_save:journal.write()
 
 func spawn(i,kind,delta,chief=false):
 	return arena.create(i,kind,delta,chief)
 
 func retry():
-	# Roll back rewards from the failed attempt along with its enemies.
-	var cfg=ConfigFile.new()
-	if cfg.load(TRACK)==OK and cfg.has_section("run"):
-		kills=cfg.get_value("run","kills")
-		loot_count=cfg.get_value("run","shards")
-		potions=cfg.get_value("run","potions")
-		xp=cfg.get_value("run","xp")
-		level=cfg.get_value("run","level")
-		remains=cfg.get_value("run","remains",[])
-	else:
-		level=1
-		xp=0
-		potions=3
-		kills=0
-		loot_count=0
-	restart()
+	if not journal.restore():
+		fresh(false)
+	else:restart()
+
 func restart():
 	reset_input()
 	panel=""
@@ -281,7 +251,7 @@ func restart():
 	message_time=0.
 	combo=0
 	velocity=Vector2.ZERO
-	hero=centers[checkpoint]
+	hero=centers[checkpoint] if roost<0 else aeries[roost]+Vector2(0,42)
 	camera=hero+Vector2(0,-26)
 	region=checkpoint
 	face=Vector2.RIGHT
@@ -295,6 +265,7 @@ func restart():
 	cooldown.fill(0.)
 	arena.new_run(self)
 	arena.populate()
+	companions.start()
 	for it in remains: drop(it[0],it[1],false)
 	remains.clear()
 	if not cleared[5]: drop(centers[5],2,false)
@@ -485,6 +456,7 @@ func slash(prev,phase,origin=hero):
 			energy=minf(100.,energy+8.+4.*skills[1])
 		p0=point
 	if count and first:
+		if combo==2 or empowered:companions.call_to(0,cut_hits[0])
 		counter=0.
 		shake=[2.6,3.3,4.7][combo]
 		stop=[.024,.019,.038][combo]
@@ -575,6 +547,7 @@ func action(k):
 		sound("slash",-12.,1.49 if k==2 else .65)
 	else:
 		potions-=1
+		feats.flasks+=1
 		var recovered=roundf(minf(maximum()*.48,maximum()-hero_hp))
 		hero_hp+=recovered
 		pop(hero-Vector2(0,97),AQUA,"+"+str(roundi(recovered)))
@@ -583,6 +556,7 @@ func action(k):
 	return true
 
 func release_spell():
+	companions.call_to(1)
 	var source=hero+painter.cast_tip(face,cast,CAST_RELEASE[cast])
 	if cast==2:
 		for i in range(-2,3):
@@ -619,6 +593,7 @@ func damage(amount):
 	if hero_hp<=0: return
 	if dash>0. and not dodged:
 		dodged=true
+		feats.steps+=1
 		counter=1.55
 		cooldown[0]=0.
 		energy=minf(100.,energy+28.)
@@ -630,6 +605,7 @@ func damage(amount):
 	invul=.51
 	hurt=.27
 	shake=5.
+	feats.damage+=roundi(minf(hero_hp,amount))
 	hero_hp=maxf(0.,hero_hp-amount)
 	sound("hurt")
 	pop(hero-Vector2(-12,117),RED,"−"+str(roundi(amount)))
@@ -732,13 +708,14 @@ func pickup(dt):
 			ring_fx(item.p,[MAUVE,RED,AQUA][item.k],43.,.32)
 			sparks(item.p-Vector2(0,7),[MAUVE,RED,AQUA][item.k],6,.48,Vector2.UP)
 		if item.t<.59 or not started:continue
-		if item.p.distance_to(hero)>148: continue
+		if item.p.distance_to(hero)>148 and not item.get("fetched",false):continue
 		if item.k==1 and potions>=6: continue
-		item.p=item.p.move_toward(hero,dt*450.)
+		item.p=item.p.move_toward(hero,dt*(672. if item.get("fetched",false) else 450.))
 		if item.p.distance_to(hero)>27.: continue
 		match item.k:
 			0:
 				loot_count+=1
+				if rescued[2]:hero_hp=minf(maximum(),hero_hp+9.)
 				energy=minf(100.,energy+13)
 				sound("shard",-6.,.94+(loot_count%4)*.08)
 			1:
@@ -748,6 +725,7 @@ func pickup(dt):
 			2:
 				cleared[5]=true
 				checkpoint=5
+				roost=-1
 				hero_hp=maximum()
 				potions=6
 				sound("level")
@@ -776,6 +754,7 @@ func check_rooms():
 		if living: continue
 		cleared[i]=true
 		checkpoint=i
+		roost=-1
 		hero_hp=minf(maximum(),hero_hp+86.)
 		sound("gate")
 		shots.clear()
@@ -804,6 +783,7 @@ func goal():
 func win():
 	if panel=="victory": return
 	set_panel("victory")
+	journal.finish()
 	sound("victory")
 	save()
 func fx_tick(dt):
@@ -824,6 +804,7 @@ func play_tick(dt):
 	message_time=maxf(0.,message_time-dt)
 	shake=maxf(0.,shake-dt*42.)
 	fx_tick(dt)
+	companions.tick(dt)
 	if stop>0:
 		stop-=dt
 		return
@@ -885,8 +866,14 @@ func fresh(harder):
 	ascension=ascension+1 if harder else 0
 	cleared.fill(false)
 	seen.fill(false)
+	seen[0]=true
+	rescued.fill(false)
+	for key in feats:feats[key]=0
+	remains.clear()
+	survivors.clear()
+	roost=-1
 	checkpoint=0
-	if not harder: skills.fill(0)
+	if not harder:skills.fill(0)
 	loot_count=0
 	kills=0
 	run_time=0.

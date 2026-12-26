@@ -78,7 +78,9 @@ func _draw():
 	stack.append({"z":hero.y})
 	stack.sort_custom(func(x,y): return x.z<y.z)
 	for s in stack:
-		if s.has("key"): set_piece(s)
+		if s.has("key"):
+			set_piece(s)
+			if s.key.begins_with("perch"):companions.draw_roost(s.room-6)
 		elif s.has("chain"): hedge(s)
 		elif s.has("fall"):departing(s.fall)
 		elif s.has("thorn"):tells.thorn(s.thorn)
@@ -91,6 +93,7 @@ func _draw():
 		else:
 			painter.draw(self,hero,face,hero_pose,hurt/.27,light_at(hero))
 	garden_air(view)
+	companions.draw_flock()
 	pickup_pass(view)
 	for s in shots:shot_view(s)
 	energy_view()

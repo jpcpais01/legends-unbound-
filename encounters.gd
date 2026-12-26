@@ -84,6 +84,18 @@ func populate():
 		create(4,LANCER,Vector2(-182,60),false)
 		create(4,LANCER,Vector2(182,60),false)
 
+	# A route can visit several courts before completing any one of
+	# them. Restore living rosters alongside rewards to avoid duplicate loot.
+	for room in a.survivors:
+		if a.cleared[room]:continue
+		for i in range(a.enemies.size()-1,-1,-1):
+			if a.enemies[i].room==room:a.enemies.remove_at(i)
+		for state in a.survivors[room]:
+			var m=create(room,state[0],state[1],state[0]==CHIEF)
+			m.hp=clampf(state[2],1.,m.max)
+			m.enraged=state[3]
+			if m.enraged and m.room==4:m.cycle=1
+
 func footing(room:int,q:Vector2)->Vector2:
 	var r=a.floors[room]
 	var v=a.plane(a.grid(q).clamp(r.position,r.end))
@@ -446,6 +458,7 @@ func stagger(m,amount:float,crit:bool,blade:bool,answer:bool):
 	m.phase=-1.
 	m.trails.clear()
 	m.broken=1.16
+	a.feats.breaks+=1
 	m.connected=true
 	m.speed_vec=Vector2.ZERO
 	m.crack=.0
@@ -515,6 +528,7 @@ func deflect(hand:Vector2,point:Vector2,previous:Vector2):
 		if target!=null:dir=shot.p.direction_to(target.p)
 		shot.foe=false
 		shot.returned=true
+		a.feats.returns+=1
 		shot.v=dir*731.
 		shot.ink=1
 		shot.damage=287.

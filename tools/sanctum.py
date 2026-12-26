@@ -400,26 +400,135 @@ def orrery():
 
 
 def perch():
-    s.start(145,140,'perch')
-    pillar(72,114,49,61,MARBLE)
-    for sign in (-1,1):
-        for i in range(4):
-            x=72+sign*33
-            y=69+3*i
-            z=11+15*i
-            poly([(x+5*sign,y),(x+18*sign,y),(x+sign*36,z-6),(x+sign*21,z+11)],
-                 BRONZE[3],BRONZE[0],2)
-            line([(x+18*sign,y),(x+sign*36,z-6),(x+sign*21,z+11)],BRONZE[6])
-    for y,r,h in [(59,38,19),(53,44,17),(48,42,16)]:
-        oval(72,y,r,BRONZE[5],h,BRONZE[1],2)
-        oval(72,y-2,r-5,'261e30',h-4)
-    for sign in (-1,1):
-        ivy(72+sign*36,62,44)
-        s.sprout(72+sign*46,103,.71)
-    gem(72,82,11,19,'513b32')
-    gem(72,82,6,13,'68bcc1',BRONZE[6])
-    gem(72,82,3,8,'e5ebd0',None)
-    s.finish(1.6)
+    # Suspended cloisonné cages. The two supports are grown from leaves
+    # in the first court, hammered brass in the second and shell in the third.
+    for j,key in enumerate(('perch','perch_sun','perch_tide')):
+        s.start(216,204,key)
+        x,y=108,170
+        col=(STORM,SUN,SEA)[j]
+        metal=(BRONZE,BRASS,MARBLE)[j]
+        stonepal=(IRON,IRON,MARBLE)[j]
+        def p(a,r=49,h=0):return x+cos(a)*r,y+.43*r*sin(a)-h
+        def plinth(h,t,r,n,material):
+            vs=[k*tau/n for k in range(n+1)]
+            poly([p(a,r,h+t) for a in vs],material[4],ink,2)
+            for k in range(n//2):
+                a,b=vs[k:k+2]
+                base=material[int(3.2-.92*cos(a+.35))]
+                poly([p(a,r,h),p(b,r,h),p(b,r,h+t),p(a,r,h+t)],base)
+                line([p(a,r,h+t-1),p(b,r,h+t-1)],shift(base,42))
+                line([p(a,r,h+2),p(b,r,h+2)],shift(base,-19))
+                if t>8:
+                    gap=.042
+                    line([p(a+gap,r,h+3),p(a+gap,r,h+t-2)],material[4])
+                    for l in range(3):
+                        q=p(a+s.R.uniform(.12,.22),r,h+s.R.uniform(2,t-2))
+                        dot(*q,shift(base,s.R.randint(-16,21)))
+        plinth(-2,10,64,12,stonepal)
+        plinth(9,8,56,12,stonepal)
+        plinth(17,5,50,12,BRONZE)
+        plinth(22,38,43,12,stonepal)
+        for t in range(6):
+            a=(t+.5)*pi/6
+            q=p(a,42,37)
+            line([p(a-.12,42,28),p(a,42,47),p(a+.12,42,28)],metal[1],3)
+            line([p(a-.1,42,29),p(a,42,46),p(a+.1,42,29)],metal[5])
+            line([p(a,42,28),p(a,42,39)],col[4],2)
+            dot(*p(a,42,38),col[7])
+        plinth(51,5,46,16,BRONZE)
+        plinth(56,7,50,16,stonepal)
+        plinth(64,5,54,16,metal)
+        # Hind edge of the bowl and the openwork frame beyond it.
+        qx,qy=x,54
+        ring(qx,qy,39,1.,1.,.0,0,tau,metal)
+        # Open the negative space around a free-flying star moth.
+        for r,k,width in [(48,0,4),(48,4,2),(47,6,1),(32,5,1)]:
+            line([(x+r*cos(a),qy+r*sin(a)) for a in [pi*(.91+i*1.18/100) for i in range(101)]],metal[k],width)
+        for k in range(11):
+            a=pi*(1.+k*.1)
+            w=5 if k%2 else 3
+            q=(x+43*cos(a),qy+43*sin(a))
+            oval(*q,w,metal[3],w,ink,1)
+            gem(*q,w-1,w+1,col[6])
+            dot(q[0]-1,q[1]-1,col[7])
+        for sign in (-1,1):
+            # Inner arch of the wing. Broader near the socket, tapering
+            # to a single bevel at the outermost feather.
+            def tip(r,h):return x+sign*r,h
+            for k in range(5):
+                if j==0:
+                    u=67+7*k
+                    v=19+16*k
+                elif j==1:
+                    u=55+11*k
+                    v=11+20*k
+                else:
+                    u=62+8*k
+                    v=29+15*k
+                base=tip(32,115+5*k)
+                chest=tip(58+k*3,84+9*k)
+                edge=tip(51+k*3,85+9*k)
+                cap=tip(u,v)
+                side=tip(u+3,v+17-j*4)
+                pts=[base,edge,tip(52+k*3,64+9*k),cap,side,chest,tip(60,106+5*k)]
+                poly(pts,metal[3],ink,2)
+                poly([base,edge,cap,chest],metal[5],None)
+                poly([base,edge,cap,tip(56+k*3,87+9*k)],metal[2],None)
+                line([tip(43,104+6*k),tip(55+k*3,82+8*k),cap],metal[7])
+                line([tip(43,108+6*k),chest,side],metal[1],2)
+                for n in range(4):
+                    f=.18+n*.124
+                    a=morph(side,chest,f)
+                    b=morph(cap,edge,f+.11)
+                    line([a,b],metal[4])
+                    dot(*morph(a,b,.44),metal[6])
+                if j==0:
+                    gem(*chest,3,7,col[4],metal[0])
+                    gem(*chest,1,3,col[6],None)
+                elif j==1:
+                    line([tip(49,102+4*k),morph(side,chest,.82)],col[5])
+                else:
+                    a0=tip(u+2,v+7)
+                    oval(*a0,3,col[3],3,metal[6])
+                    dot(a0[0],a0[1]-1,col[7])
+            q=tip(47,114)
+            oval(*q,13,metal[5],16,ink,2)
+            oval(*q,9,metal[1],12,metal[7])
+            gem(*q,6,10,col[4],metal[3])
+            gem(*q,3,6,col[7],None)
+            line([tip(48+28*(i*.1),121+2.3*i+7*sin(i*.1*pi)) for i in range(11)],metal[4],2)
+            for i in range(11):
+                a=i*.1
+                uv=tip(48+28*a,121+23*a+7*sin(a*pi))
+                oval(*uv,1.9,metal[2],2,ink)
+                dot(uv[0],uv[1]-1,metal[6])
+                dot(uv[0],uv[1],metal[5])
+            gem(*tip(76,148),4,8,col[6])
+            if j==2:ivy(*tip(40,130),36)
+        for r,g,k,c in [(50,19,0,1),(48,17,5,0),(44,15,2,0),(40,13,0,1),(38,11,2,1),(31,9,4,1),(23,7,5,1),(13,4,6,1)]:
+            oval(x,102,r,(col if c else metal)[k],g)
+        for i in range(32):
+            a=tau*i/32
+            px,py=x+cos(a)*46,102+sin(a)*16
+            line([(px,py),(px+2*cos(a),py+sin(a))],metal[6])
+        glow(x,101,32,col[5],.39,13)
+        for sign in (-1,1):
+            q=[(x+sign*u,v) for u,v in [(3,168),(43,148),(48,134),(32,143),(0,128)]]
+            poly(q,metal[3])
+            line(q[:3],metal[6],2)
+            line([q[1],q[3],q[4]],metal[4])
+            for i in range(3):
+                gem(x+sign*(18+10*i),148-i*2.7,3,4,col[4])
+        gem(x,151,15,24,metal[4],ink)
+        gem(x,151,12,19,metal[6],metal[1])
+        gem(x,151,8,16,col[3],metal[1])
+        gem(x,151,5,12,col[6],None)
+        gem(x,151,2,8,col[7],None)
+        glow(x,150,15,col[5],.37)
+        for sign in (-1,1):
+            for i in range(3):
+                s.sprout(x+sign*(35+10*i),182-8*i,.54+.14*sin(i))
+        s.finish(1.7)
 
 
 def gate():

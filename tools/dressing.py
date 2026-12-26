@@ -13,6 +13,7 @@ ART=ROOT/'art'
 # Width and depth of the solid foot in screen pixels. Offset from bitmap bottom
 # accounts for the grass, steps or loose roots reaching past the actual base.
 BASES={
+    'perch':(68,31,34),'perch_sun':(68,31,34),'perch_tide':(68,31,34),
     'reactor':(118,53,49),'moon':(90,36,39),'pillar':(39,20,19),
     'choir':(143,56,60),'chapel':(93,39,48),'orrery':(132,34,56),
     'sanctuary':(66,32,55),'wisteria':(68,31,53),'shroom':(23,14,14),
@@ -21,6 +22,9 @@ BASES={
 # Emissive features measured from the front of the sprite. Some are animated
 # independently in landscape.gd. Radius, strength and tint describe the spill.
 LIGHTS={
+    'perch':[(0,-102,'b24aff',152,.78)],
+    'perch_sun':[(0,-102,'ff9235',152,.78)],
+    'perch_tide':[(0,-102,'39ffd5',152,.78)],
     'reactor':[(-39,-133,'ffba46',163,.83),(67,-263,'ffaa45',208,.63),(107,-66,'37f7df',104,.18)],
     'moon':[(0,-165,'e177ff',197,.86)],
     'choir':[(1,-242,'ff8739',218,.93),(1,-89,'ffba55',134,.74)],
@@ -93,12 +97,12 @@ SETS=[
       (367,-4,'shroom',1.06,1),(317,32,'waterlily',1.),(231,49,'fern',.92),
       (-64,158,'mint',1.),(5,206,'cap',1.05),(79,161,'rose',.84),(138,131,'bracken',.88),
     ],
-    [(0,13,'perch',.94),(-138,-7,'purple',.8),(-49,-65,'lamp',.73),(62,-61,'foxglove',.72),
+    [(0,-30,'perch',.92),(-149,-7,'purple',.79),(-115,-47,'lamp',.71),(107,-49,'foxglove',.76),
      (-86,56,'fern',.84),(45,64,'rose',.72)],
-    [(0,13,'perch',.94),(-44,68,'candle',.85),(149,2,'amber',.75),(113,27,'brazier',.59),
-     (-41,-66,'rose',.82),(47,-47,'bracken',.66)],
-    [(0,13,'perch',.94),(-103,34,'mint',.7),(109,21,'cap',.9),(119,32,'waterlily',.68),
-     (32,-49,'fern',.82),(27,75,'bracken',.68)],
+    [(51,-22,'perch_sun',.92),(-44,68,'candle',.85),(164,4,'amber',.75),(115,39,'brazier',.57),
+     (-18,-87,'rose',.82),(113,-33,'bracken',.66)],
+    [(53,-18,'perch_tide',.92),(-103,34,'mint',.7),(144,22,'cap',.82),(124,39,'waterlily',.68),
+     (-16,-83,'fern',.82),(27,75,'bracken',.68)],
 ]
 
 

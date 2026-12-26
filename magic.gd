@@ -53,6 +53,7 @@ func lighting_pass():
 	bounce_points.clear()
 	bounce_radii.clear()
 	bounce_materials.clear()
+	companions.light()
 	for f in effects:
 		match f.type:
 			"nova":bounce(f.p,GOLD,438.,.73*(1.-f.t/f.len))
