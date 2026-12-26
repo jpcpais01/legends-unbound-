@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export STARFALL_TEST=1
-for name in geometry motion strides reversal spacing feedback footing passages bestiary arts threshold encounters omens controls orders pad journal treasure rites ambience atlas sound bellwater wreck wardrobe journey arrival; do
+for name in geometry motion strides edge reversal spacing feedback footing passages bestiary arts threshold encounters omens controls orders pad journal treasure rites ambience atlas sound bellwater wreck wardrobe journey arrival; do
     export XDG_DATA_HOME="$(mktemp -d)"
     log="$XDG_DATA_HOME/check.log"
     timeout 35 godot --headless --audio-driver Dummy --script "tests/$name.gd" 2>&1 | tee "$log"

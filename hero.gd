@@ -73,7 +73,13 @@ func hood(index:int)->Vector2:
 	return Vector2(key[4]+9.*d.x,key[5]-8.+5.*d.y)
 
 func _hit(phase: float, combo: int) -> int:
-	var frame := 10.*phase/CONTACT if phase<=CONTACT else 10.+15.*(phase-CONTACT)/(1.-CONTACT)
+	# Reserve a whole 60 Hz tick for every cutting pose even at the
+	# fastest tempo. Sub-frame timing error belongs in the preparation
+	# or recovery, never across the two sides of the target.
+	var frame:float
+	if phase<.17:frame=5.*phase/.17
+	elif phase<=.59:frame=10.+(phase-CONTACT)/.042
+	else:frame=15.+(phase-.59)*10./.41
 	return FIGHT+STRIKE*combo+clampi(roundi(frame),0,STRIKE-1)
 
 func tip(dir: Vector2, phase: float, combo: int) -> Vector2:

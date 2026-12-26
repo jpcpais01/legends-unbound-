@@ -539,11 +539,21 @@ func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,bo
 	var impact=p
 	var tangent=dir
 	if blade:
-		var hand=body+painter.edge(face,stroke_phase,stroke())
-		var point=body+painter.tip(face,stroke_phase,stroke())
-		var contact=Geometry2D.get_closest_point_to_segment(p,hand,point)
-		impact=p+(contact-p).limit_length(48. if m.boss else 26.)
-		var vector=point-body-painter.tip(face,maxf(.0,stroke_phase-.039),stroke())
+		# Use the live sharp edge when the body still lies over it. A fast
+		# peripheral cut can also cross *between* renders. In that case the
+		# actual swept point stays on the ribbon that follows the weapon.
+		var hand=hero+painter.edge(face,swing,stroke())
+		var point=hero+painter.tip(face,swing,stroke())
+		impact=Geometry2D.get_closest_point_to_segment(p,hand.lerp(point,.16),point)
+		var allowance=46. if m.boss else 31.
+		if impact.distance_squared_to(p)>allowance*allowance:
+			var start=body+painter.edge(face,stroke_phase,stroke())
+			var tip=body+painter.tip(face,stroke_phase,stroke())
+			var near=Geometry2D.get_closest_point_to_segment(p,start.lerp(tip,.16),tip)
+			if near.distance_squared_to(p)<impact.distance_squared_to(p):impact=near
+			var across=Geometry2D.get_closest_point_to_segment(p,tip,point)
+			if across.distance_squared_to(p)<impact.distance_squared_to(p):impact=across
+		var vector=point-hero-painter.tip(face,maxf(.0,swing-.042),stroke())
 		if vector.length_squared()>4.:tangent=vector.normalized()
 	m.recoil=(dir*.81+tangent*.39)*minf(force,1.52)*(8.3 if m.boss else 13.7)
 	# Let a reflected volley land as one legible number. The damage,
@@ -656,6 +666,14 @@ func slash(prev,phase,origin=hero):
 			var reach=minf(q.distance_squared_to(m.p),r.distance_squared_to(m.p))
 			# The shoulder and guard cover the small pocket under the hilt.
 			if reach>radius*radius and (d>67. or a1<.35 or prev>.445): continue
+			# The broad body volume is useful for catching an opponent on
+			# the flank, but on a direct cut it can register at the feet a
+			# pose too soon. Wait for the blade to cross the trunk when
+			# the mark is still safely inside the next arc.
+			if instant<.359 and angle<.57:
+				var center_blade=painter.ground(face,painter.CONTACT,stroke())
+				var middle=Geometry2D.get_closest_point_to_segment(m.p-hero,center_blade.position,center_blade.end)
+				if middle.distance_to(m.p-hero)<radius-3.5:continue
 			count+=1
 			cut_hits.append(m)
 			var critical=combo==2 or empowered
