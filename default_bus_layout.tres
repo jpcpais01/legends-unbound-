@@ -1,0 +1,13 @@
+[gd_resource type="AudioBusLayout" format=3]
+
+[sub_resource type="AudioEffectHardLimiter" id="Safety"]
+ceiling_db = -1.5
+
+[resource]
+bus/0/name = &"Master"
+bus/0/effect/0/effect = SubResource("Safety")
+bus/0/effect/0/enabled = true
+bus/1/name = &"Score"
+bus/1/send = &"Master"
+bus/2/name = &"Effects"
+bus/2/send = &"Master"

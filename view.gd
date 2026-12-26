@@ -19,6 +19,7 @@ func resized():
 	bounds=get_viewport_rect().size
 	center=bounds*.5
 func _process(dt):
+	mix.update(dt)
 	click_lock=maxf(0.,click_lock-dt)
 	# The illustration and controls still animate when combat is paused.
 	# Keep the draw lists for the scene until the viewport or play changes.

@@ -223,7 +223,7 @@ func commit(m):
 	m.speed_vec=Vector2.ZERO
 	m.push=Vector2.ZERO
 	next_windup=.347 if m.boss else .263
-	a.sound("boss" if m.boss and m.pattern in [SLAM,THORNS] else "enemy",-9. if m.boss else -12.,.84 if m.boss else 1.18)
+	a.mix.warning(m)
 
 func power(m):
 	var points=CHIEF_DMG[m.room] if m.boss else ([52.,50.,.0,42.,66.][m.kind]+m.room*6.)
@@ -251,7 +251,7 @@ func fire(m):
 	for dir in m.rays:
 		bolt(m,m.socket,release,dir,356. if m.boss else 391.,1.83)
 	a.sparks(release,a.HUES[m.room] if m.boss else a.RED,7,.55,m.aim)
-	a.sound("bolt",-10.,.68)
+	a.sound("spit",-9.,.91 if m.boss else 1.08,m.p)
 
 func release(m):
 	if m.pattern==VOLLEY:
@@ -265,7 +265,7 @@ func release(m):
 			a.effects.append({"type":"thorn","p":q,"t":.0,"len":.657,"key":key,"c":a.HUES[m.room]})
 			a.ring_fx(q,a.RED,THORN_RADIUS,.33)
 			a.sparks(q-Vector2(0,30),a.HUES[m.room],7)
-		a.sound("burst",-9.,.76)
+		a.sound("roots",-8.,.9+.047*m.room,m.p)
 		return
 	if m.pattern in [DIVE,LANCE] or is_sweep(m):
 		if m.pattern==DIVE:
@@ -285,7 +285,7 @@ func release(m):
 		a.effects.append({"type":"rift","p":m.target,"t":.0,"len":1.55,"c":a.GOLD,"val":size,"angle":m.aim.angle()})
 		a.effects.append({"type":"flash","p":m.target,"t":.0,"len":.241,"c":a.GOLD,"val":1.36})
 		if a.ground_distance(a.hero,m.target)<280.:a.shake=maxf(a.shake,3.8)
-	a.sound("hit",-9.,.76)
+	a.sound("hammer" if m.pattern==SLAM else "hit",-7. if m.pattern==SLAM else -10.,.91,m.target)
 
 func blade_segment(m,probe:Array,p:Vector2):
 	var grip:Vector3=probe[0]
@@ -338,8 +338,8 @@ func attack(m,dt:float):
 		var closest=Geometry2D.get_closest_point_to_segment(a.hero*DIRECT,old*DIRECT,m.p*DIRECT)
 		if (a.hero*DIRECT).distance_to(closest)<radius(m):impact(m)
 	if before<.455 and m.phase>=.455:
-		if m.pattern==DIVE:a.sound("dash",-12.,1.4 if m.kind==SPINDLE else .75)
-		if uses_blade(m):a.sound("slash",-9.,.64 if m.boss else 1.22)
+		if m.pattern==DIVE:a.sound("dash",-12.,1.4 if m.kind==SPINDLE else .75,m.p)
+		if uses_blade(m):a.sound("slash",-9.,.64 if m.boss else 1.22,m.p)
 	if before<CONTACT and m.phase>=CONTACT:release(m)
 	if m.phase>=1.:
 		m.phase=-1.
@@ -445,7 +445,7 @@ func awaken(m):
 			for side in [-1,1]:summon(4,JAW,Vector2(252.*side,-33))
 		_:return
 	a.ring_fx(m.p,a.HUES[m.room],232.,.64)
-	a.sound("boss",-7.,.85)
+	a.sound("boss",-9.,.85,m.p)
 
 func stagger(m,amount:float,crit:bool,blade:bool,answer:bool):
 	if not m.boss or m.hp<=0. or m.broken>0.:return
@@ -465,7 +465,7 @@ func stagger(m,amount:float,crit:bool,blade:bool,answer:bool):
 	a.pop(m.p-Vector2(0,151),a.AQUA,"GUARD BREAK")
 	a.effects.append({"type":"shatter","p":m.p-Vector2(0,71),"c":a.AQUA,"t":.0,"len":.67})
 	a.sparks(m.p-Vector2(0,66),a.AQUA,20,1.05,Vector2.UP)
-	a.sound("shard",-8.,.72)
+	a.sound("shatter",-5.,1.,m.p)
 
 func tick(dt:float):
 	var preparing=0
@@ -539,7 +539,7 @@ func deflect(hand:Vector2,point:Vector2,previous:Vector2):
 		var p=shot.p-Vector2(0,42)
 		a.effects.append({"type":"flash","p":p,"t":.0,"len":.147,"val":.84,"c":a.AQUA})
 		a.sparks(p,a.AQUA,10,.88,dir)
-		a.sound("shard",-8.,1.36)
+		a.sound("parry",-5.1,1.04,p)
 
 func missiles(dt:float):
 	for i in range(a.shots.size()-1,-1,-1):
@@ -568,11 +568,13 @@ func missiles(dt:float):
 					best=m
 			if best!=null:
 				var reflected=s.get("returned",false)
+				a.sound("spark",-11.,1.1 if reflected else .89,best.p)
 				a.strike(best,s.get("damage",144.),s.v.normalized(),a.AQUA if reflected else a.MAUVE,.46,reflected)
 				s.len=.0
 		# Collision and the visible fragment both end at the foot of solid
 		# masonry. A flying spell may cross empty sky between two bridges.
 		if s.len>.0 and a.clear_bases(s.p).distance_squared_to(s.p)>4.:
+			a.sound("spark",-14.,.69,s.p)
 			a.sparks(s.p-Vector2(0,40),a.GOLD,4,.48)
 			s.len=.0
 		if s.len<=.0:a.shots.remove_at(i)

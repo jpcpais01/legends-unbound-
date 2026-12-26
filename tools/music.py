@@ -1,6 +1,6 @@
 """Starfall · Glassgarden
-Rebuild the complete original stereo score and effects with Python, numpy,
-scipy and ffmpeg (libvorbis). No samples, soundfonts or network needed.
+Rebuild the original stereo score and core effects with Python, numpy,
+scipy and ffmpeg (libvorbis). See resonance.py for interactive parts.
 """
 from functools import lru_cache
 from pathlib import Path
@@ -160,6 +160,18 @@ def drum(duration, f, force):
     return (body*env(t, 0, .005, .205) + grit*env(t, 0, .002, .033))*step((duration-t)/.1)
 
 
+HARMONY = [
+    (38,45,53,60,64), (34,46,53,60,62), (31,43,53,58,65), (33,45,52,60,64),
+    (38,50,53,57,64), (36,48,53,57,65), (34,46,53,60,65), (33,45,52,58,61),
+    (38,45,53,60,64), (34,46,53,57,62), (36,48,55,62,64), (33,45,52,60,64),
+    (34,46,53,57,62), (31,43,50,58,65), (33,45,52,57,62), (33,45,52,58,61),
+    (34,46,53,57,62), (36,48,55,60,64), (38,45,53,60,65), (41,48,57,60,64),
+    (31,43,50,58,65), (34,46,53,60,65), (33,45,52,57,62), (33,45,52,58,61),
+    (38,45,53,60,64), (36,48,53,57,62), (34,46,53,57,62), (31,43,53,58,65),
+    (34,46,53,60,62), (33,45,52,57,61), (38,45,53,60,64), (33,45,52,57,62)
+]
+
+
 def score():
     # 32 measures of 6/8. A rising A-D-E answer over the falling bass,
     # restated in the high strings before it returns to the music box.
@@ -193,17 +205,7 @@ def score():
 
     # Bass, cello, viola, violins I & II. Preserve shared tones across
     # harmonic changes, including the suspended dominant before bar one.
-    form = [
-        (38,45,53,60,64), (34,46,53,60,62), (31,43,53,58,65), (33,45,52,60,64),
-        (38,50,53,57,64), (36,48,53,57,65), (34,46,53,60,65), (33,45,52,58,61),
-        (38,45,53,60,64), (34,46,53,57,62), (36,48,55,62,64), (33,45,52,60,64),
-        (34,46,53,57,62), (31,43,50,58,65), (33,45,52,57,62), (33,45,52,58,61),
-        (34,46,53,57,62), (36,48,55,60,64), (38,45,53,60,65), (41,48,57,60,64),
-        (31,43,50,58,65), (34,46,53,60,65), (33,45,52,57,62), (33,45,52,58,61),
-        (38,45,53,60,64), (36,48,53,57,62), (34,46,53,57,62), (31,43,53,58,65),
-        (34,46,53,60,62), (33,45,52,57,61), (38,45,53,60,64), (33,45,52,57,62)
-    ]
-    for bar, chord in enumerate(form):
+    for bar, chord in enumerate(HARMONY):
         start = bar*6
         weight = [1.,1.05,1.22,.91][bar//8]
         for j, note in enumerate(chord):

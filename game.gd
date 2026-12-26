@@ -115,9 +115,7 @@ var hints=true
 var soft_light=false
 var calm=false
 var ready_to_save=false
-var voices=[]
-var sounds={}
-var music=AudioStreamPlayer.new()
+var mix=preload("res://audio.gd").new(self)
 var click_lock=0.
 var hud
 var arena=TACTICS.new()
@@ -166,35 +164,11 @@ func move(p,v):
 		if (slide-p).dot(v)>(candidate-p).dot(v): candidate=slide
 	return candidate
 
-func sound(key,vol=-4.,pitch=1.):
-	if muted or effects_level<=.0 or not sounds.has(key): return
-	for player in voices:
-		if player.playing: continue
-		player.stream=sounds[key]
-		player.pitch_scale=pitch
-		player.volume_db=vol+linear_to_db(effects_level)
-		player.play()
-		return
-
-func setup_audio():
-	for key in ["slash","hit","burst","dash","bolt","hurt","enemy","shard","heal","level","gate","victory","death","boss","theme"]:
-		var path="res://sound/"+key+".ogg"
-		if ResourceLoader.exists(path): sounds[key]=load(path)
-	for i in 16:
-		var v=AudioStreamPlayer.new()
-		add_child(v)
-		voices.append(v)
-	AudioServer.add_bus_effect(0,AudioEffectHardLimiter.new())
-	add_child(music)
-	if sounds.has("theme"):
-		music.stream=sounds.theme
-		music.stream.loop=true
-		music.play()
-	apply_audio()
+func sound(key,vol=-4.,pitch=1.,source=Vector2.INF,priority=1):
+	mix.play(key,vol,pitch,source,priority)
 
 func apply_audio():
-	AudioServer.set_bus_mute(0,muted)
-	music.volume_db=-7.+linear_to_db(maxf(.00001,music_level))
+	mix.apply()
 
 func prepare():
 	touch=OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
@@ -210,7 +184,7 @@ func prepare():
 	for area in WORLD.TERRACES: floors.append(area.grow(-26))
 	navigator.prepare()
 	var complete=journal.load_file()
-	setup_audio()
+	mix.setup()
 	restart()
 	if complete:set_panel("victory")
 	ready_to_save=true
@@ -230,6 +204,7 @@ func retry():
 	else:restart()
 
 func restart():
+	mix.clear()
 	reset_input()
 	navigator.reset()
 	panel=""
@@ -328,6 +303,7 @@ func drop(p,k,thrown=true,origin=null):
 
 func kill(m):
 	kills+=1
+	sound("collapse" if m.boss else "perish",-8. if m.boss else -12.,.99-.026*m.kind,m.p)
 	var release=m.p-Vector2(0,51 if m.boss else 33)
 	sparks(release,MAUVE,23 if m.boss else 12,1.3 if m.boss else .83)
 	# Throw the prizes out of the creature's heart and land them on solid
@@ -468,7 +444,7 @@ func slash(prev,phase,origin=hero):
 		counter=0.
 		shake=[2.6,3.3,4.7][combo]
 		stop=[.024,.019,.038][combo]
-		sound("hit",-5.,1.05-.08*combo)
+		mix.contact(cut_hits[0],combo,combo==2 or empowered)
 
 func attack_held():
 	return down[0] or Input.is_key_pressed(KEY_J) or Input.is_key_pressed(KEY_F)
@@ -552,7 +528,7 @@ func action(k):
 		linking=false
 		carry=0.
 		if k==3:invul=maxf(invul,.54)
-		sound("slash",-12.,1.49 if k==2 else .65)
+		sound("fan_draw" if k==2 else "sun_draw",-9.)
 	else:
 		potions-=1
 		feats.flasks+=1
@@ -607,7 +583,7 @@ func damage(amount):
 		energy=minf(100.,energy+28.)
 		cooldown[1]=0.
 		pop(hero-Vector2(0,123),AQUA,"PERFECT STEP")
-		sound("shard",-4.,1.16)
+		sound("counter",-4.)
 		ring_fx(hero,AQUA,98.)
 	if invul>0.: return
 	invul=.51
@@ -681,7 +657,7 @@ func update_hero(dt):
 		if walk.dot(face)<-.3:thrust=0.
 		var speed_scale=.73-.54*smoothstep(.21,.36,swing)*(1.-smoothstep(.46,.79,swing))
 		hero=move(hero,velocity*speed_scale*dt+face*advance*thrust)
-		if prev<.19 and swing>=.19:sound("slash",-7.,[1.13,1.,.86][combo])
+		if prev<.19 and swing>=.19:sound(mix.CUTS[combo],-6.,1.,Vector2.INF,2)
 		if prev<.68 and swing>.1:
 			var steps=maxi(1,ceili((swing-prev)*26.))
 			for j in range(1,steps+1):
@@ -705,7 +681,9 @@ func update_hero(dt):
 			var d=(hero-before)/dist
 			var ground_factor=lerpf(1.,.83,d.y*d.y)
 			var cycle=lerpf(64.69,121.47,carry)*ground_factor
+			var old=gait
 			gait=fposmod(gait+dist/cycle,1.)
+			if (old<.5 and gait>=.5) or old>gait:mix.step_on(rate)
 
 
 func pickup(dt):
@@ -831,6 +809,7 @@ func reset_input():
 	pending=-1
 	active_mouse=false
 func set_panel(name):
+	if panel!=name:mix.menu(name)
 	reset_input()
 	if name=="map":map_parent="pause" if panel=="pause" else ""
 	panel=name
@@ -868,13 +847,16 @@ func choose(index):
 					pad_scale=1.
 			if index in [2,3,8,9,11]:
 				apply_audio()
+				sound("leaf",-9.)
 				save_settings()
 		"reset":
 			if index==0:set_panel("pause")
 			else:fresh(false)
 		"help","records":set_panel("pause")
 		"map":
-			if index in range(40,49):navigator.selected=index-40
+			if index in range(40,49):
+				navigator.selected=index-40
+				sound("pin",-9.,.95+(index-40)*.019)
 			elif index==10:
 				var chosen=navigator.selected
 				navigator.track(chosen if chosen!=navigator.pin and chosen!=navigator.nearest() else -1)
