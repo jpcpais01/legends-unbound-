@@ -263,6 +263,10 @@ func cutaway(s,tint,actors,wind):
 	var w=s.size.x
 	var h=s.size.y
 	var key=Vector2i(ceili(w/25),ceili(h/26)) if moving else Vector2i(6,10)
+	var sail=s.key=="mainsail"
+	var banner=s.key=="foredeck"
+	if sail:key=Vector2i(maxi(key.x,12),maxi(key.y,16))
+	if banner:key=Vector2i(maxi(key.x,9),maxi(key.y,14))
 	var atlas=reveal_grid(key.x,key.y)
 	# Points in a cutaway use the same material texels as an uncut
 	# painting. The wind moves the positions, never the texture lookup.
@@ -288,6 +292,18 @@ func cutaway(s,tint,actors,wind):
 			var fabric=smoothstep(.35,.68,uv.y)*(1.-smoothstep(.76,.91,uv.y))
 			pt.x+=6.*fabric*sin(time*3.1-uv.y*8.+s.phase)
 			pt.y+=2.*fabric*cos(time*3.1-uv.x*6.+s.phase)
+		elif sail or banner:
+			# The top of the spar is fixed. The split pennant flows in
+			# the opposite direction to the loose foot of the sail.
+			var pole=.681 if sail else .501
+			var flag=maxf(0.,pole-x)*smoothstep(.0,.14,.159-uv.y)
+			var wave=time*3.1+x*13.+uv.y*4.+s.phase
+			pt.y+=16.*flag*sin(wave)
+			pt.x+=6.*flag*cos(wave)
+			if sail:
+				var fabric=smoothstep(.02,.38,uv.y-.18-.22*x)*(1.-smoothstep(.63,.78,uv.y))
+				pt.x+=fabric*(3.12*sin(wave)+5.*sin(time*2.7-uv.y*9.+x*3.3))
+				pt.y+=fabric*(2.92*cos(wave)+1.4*wind)
 		elif tree:
 			var crown=1.-smoothstep(.26,.65,uv.y)
 			pt.x+=crown*(wind*2.4+1.6*sin(s.phase+time*1.91+uv.x*6.-uv.y*7.))
@@ -366,7 +382,8 @@ func set_piece(s):
 		gateway(s)
 		tint=Color(.87,.86,.97)
 	tint=reflected(p-Vector2(0,minf(64.,s.size.y*.23)),tint)
-	var large=s.key in ["wisteria","sanctuary","standard","coral"]
+	var leaves=s.key in ["wisteria","sanctuary","coral"]
+	var large=leaves or s.key in ["standard","mainsail","foredeck"]
 	if large or not actors.is_empty():
 		cutaway(s,tint,actors,wind)
 	else:
@@ -374,7 +391,7 @@ func set_piece(s):
 		draw_set_transform(p.round(),tilt,Vector2(-s.s if s.flip else s.s,s.s))
 		draw_texture(s.tex,Vector2(-s.tex.get_width()*.5,-s.tex.get_height()),tint)
 		draw_set_transform(Vector2.ZERO)
-	if large and s.key!="standard": petals(s)
+	if leaves: petals(s)
 	if s.key.begins_with("carillon"):music_box.shell(s,actors)
 	if s.key=="reactor":escapement(s,actors)
 	if s.key in rites.TOTEMS:rites.landmark(s,actors)

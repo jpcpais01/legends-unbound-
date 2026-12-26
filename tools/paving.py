@@ -502,6 +502,8 @@ def deck():
         for y,z in cells(b,s,low,high):
             for x,q in cells(a,r,short,long):
                 slab(d,x,y,q,z,turn)
+    from shipwright import timber
+    timber(surface)
     # Shade in horizontal bands to bound memory while retaining continuous
     # noise over the whole scene. The seam mask lets moss collect in joints.
     marks=details()

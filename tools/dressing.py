@@ -13,6 +13,8 @@ ART=ROOT/'art'
 # Width and depth of the solid foot in screen pixels. Offset from bitmap bottom
 # accounts for the grass, steps or loose roots reaching past the actual base.
 BASES={
+    'compass':(53,21,34),'grapnel':(52,17,51),
+    'foredeck':(119,42,55),'mainsail':(102,34,69),'stern':(141,48,66),'cargo':(54,22,44),
     'coral':(66,31,44),
     'carillon0':(105,37,43),'carillon1':(99,37,43),'carillon2':(92,36,43),
     'kiln':(113,52,48),'spill':(30,14,15),'kopje':(21,14,14),
@@ -25,6 +27,13 @@ BASES={
 # Emissive features measured from the front of the sprite. Some are animated
 # independently in landscape.gd. Radius, strength and tint describe the spill.
 LIGHTS={
+    'foredeck':[(92,-87,'38baff',118,.79),(-92,-228,'ff9538',128,.65),(-200,-241,'ffaa58',66,.47),
+                (57,-141,'ff8750',83,.29),(-159,-327,'47caff',55,.36)],
+    'stern':[(-77,-131,'38baff',116,.74),(-74,-262,'ff9039',161,.72),(88,-284,'ff9746',150,.66),
+             (26,-477,'ffb244',89,.47)],
+    'mainsail':[(0,-88,'26baff',148,.77),(-8,-269,'ffbd73',107,.24)],
+    'grapnel':[(-37,-52,'ffa445',63,.45)],'compass':[(-55,-62,'ff8336',103,.65)],
+    'cargo':[(60,-93,'ff863c',91,.78)],
     'coral':[(119,-147,'54f4ff',96,.64),(-16,-78,'40ede2',68,.39),(25,-368,'ff7b55',150,.29)],
     'carillon0':[(0,-212,'b97bff',78,.56),(0,-57,'be5fff',133,.6)],
     'carillon1':[(0,-212,'ff8c70',78,.56),(0,-57,'ff716b',133,.6)],
@@ -126,11 +135,14 @@ SETS[6:6]=[
      (-214,-123,'waterlily',1.13),(311,-85,'waterlily',.97),
      (-412,4,'fern',1.13),(-146,-139,'foxglove',.82),(-36,-209,'mint',.84),
      (213,-151,'foxglove',.77),(119,212,'waterlily',.82),(-385,34,'bud',.78),
-     (-442,-11,'waterlily',.93),(457,87,'cap',.8),(540,79,'coral',.91),
+     (-442,-11,'waterlily',.93),(457,87,'cap',.8),(557,78,'coral',.866),
      (-230,69,'foxglove',.72),(332,163,'bracken',.75)],
-    [(-434,23,'pillar',.96),(-234,-172,'geode',1.1),(211,-107,'purple',.82),
-     (-112,-213,'lamp',.88),(-116,251,'bud',.72),
-     (-372,52,'fern',.91),(154,187,'fan',.96),(-368,153,'flint',.68)],
+    [(-448,-34,'foredeck',.99),(406,-59,'stern',.928),(33,-182,'mainsail',.94),
+     (-532,75,'cargo',.88),(-185,-132,'grapnel',.95),(101,237,'compass',.81),
+     (191,-145,'purple',.84),(-269,-33,'fern',.72),(-374,2,'bud',.79),
+     (-504,-28,'mint',.81),(-142,-102,'foxglove',.74),
+     (419,-24,'fan',.89),(263,-78,'mint',.67),(480,-21,'fern',.74),
+     (96,234,'fern',.67),(-144,199,'bells',.87),(-457,138,'flint',.68)],
 ]
 
 

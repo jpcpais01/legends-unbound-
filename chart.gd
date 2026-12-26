@@ -33,7 +33,7 @@ const STATIONS=[
 	["shroom","reactor","mint"],["wisteria","moon","purple"],
 	["brazier","choir","kiln"],["pillar","orrery","lamp"],
 	["chapel","crown","chapel"],["kopje","sanctuary","spill"],
-	["carillon0","carillon1","carillon2"],["geode","pillar","fan"],
+	["carillon0","carillon1","carillon2"],["foredeck","mainsail","stern"],
 	["foxglove","perch","purple"],["candle","perch_sun","amber"],["bells","perch_tide","waterlily"]]
 const OFFSETS=[Vector2(0,50),Vector2(-2,46),Vector2(2,44),Vector2(0,43),Vector2(0,42),Vector2(-4,39),Vector2(2,48),Vector2(-1,46),Vector2(-13,-50),Vector2(25,38),Vector2(0,42)]
 var ui
@@ -224,6 +224,7 @@ func cameo(p,i):
 		var h=[79.,180.,71.][j]
 		if i==4 and j!=1:h=164.
 		if i==a.BELLWATER and j!=1:h=114.
+		if i==a.WRECK:h=[123.,174.,140.][j]
 		if i==1 and j==0:h=124.
 		if nest and j==1:h=140.
 		var extent=(tex.get_size()*(h/tex.get_height())).round()
