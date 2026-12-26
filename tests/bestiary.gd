@@ -1,7 +1,7 @@
 extends SceneTree
 
 # The real pose builder runs here, not a separately authored test pose.
-# Every painted surface and every baked shadow must address its own atlas.
+# Match the ink and the floor projection across live motion and contact.
 func _initialize():
 	if OS.get_environment("STARFALL_TEST")!="1":
 		quit(1)
@@ -17,16 +17,14 @@ func _initialize():
 	var anatomy=load("res://beasts.gd").new()
 	var shadows=load("res://shadows.gd").new()
 	var book=Rect2(Vector2.ZERO,anatomy.ATLAS.get_size())
-	var plate=Rect2(Vector2.ZERO,shadows.CASTS.get_size())
+	var plate=Rect2(Vector2.ZERO,Vector2(shadows.SIZE))
 	var total=0
 	var reach=0.
 	var alignment=0.
 	var hammer_error=0.
-	var count=9*16*shadows.stride+4*16*shadows.clips[2]
-	assert(count==shadows.areas.size())
-	assert(shadows.clips[3]==2 and shadows.rest_marks.size()==2)
-	assert(shadows.spans[3]+shadows.clips[3]==shadows.stride)
-	for rect in shadows.areas:assert(plate.encloses(rect))
+	var steel=0
+	var count=0
+	var samples=[]
 	for cells in anatomy.table.values():
 		assert(cells.size()==16)
 		for cel in cells:assert(book.encloses(cel[1]))
@@ -34,12 +32,7 @@ func _initialize():
 		var big=form in [2,3,4,5,6]
 		for angle in 16:
 			var ray=Vector2.from_angle(PI*angle/8.)*Vector2(1.,anatomy.FLOOR_RATIO)
-			var end_of_rest=(form*16+angle)*shadows.stride+shadows.spans[3]+shadows.clips[3]
-			assert(end_of_rest<=9*16*shadows.stride)
 			for pattern in ([0,1,2,3] if big else [4] if form==8 else [0]):
-				var symbol=shadows.branch(form,angle,pattern)
-				var start=symbol+shadows.spans[2]
-				assert(start>=0 and start+shadows.clips[2]<=count)
 				var m={"kind":form if form<2 else (2 if big else form-4),"dir":ray.normalized(),
 					"p":Vector2.ZERO,"seed":.22,"hit":.0,"boss":big,"pattern":pattern,
 					"room":form-2 if big else 0,"phase":-1.,"stride":.26,"speed":.0,"target":ray*108.}
@@ -58,7 +51,11 @@ func _initialize():
 					for q in m.paint:
 						assert(q[0]>=z and book.encloses(q[2][1]))
 						z=q[0]
-						assert(q[3].is_finite())
+						assert(q[3].is_finite() and q[5].is_finite())
+						assert(m.cast_box.grow(.002).encloses(q[5]*q[2][0]))
+						count+=1
+					if angle==5 and u==.26 and pattern in [0,4]:samples.append(m.duplicate(false))
+					if form==6:assert(m.socket_height>74. and m.socket_height<181.)
 					if form==4 and pattern==2 and u==.62:
 						hammer_error=maxf(hammer_error,m.target.distance_to(m.mallet))
 					if form in [6,8] and u>=.5 and u<=.73:
@@ -67,7 +64,36 @@ func _initialize():
 						var tip=Vector2(joints[1].x,joints[1].y-joints[1].z)
 						reach=maxf(reach,grip.distance_to(m.hilt))
 						alignment=maxf(alignment,tip.distance_to(m.edge))
+						var anchor=grip+(anatomy.SUN+Vector2.DOWN)*joints[0].z
+						var end=tip+(anatomy.SUN+Vector2.DOWN)*joints[1].z
+						var key="sword" if form==6 else "spear"
+						var present=false
+						for cell in m.paint:
+							if cell[2] not in anatomy.table[key]:continue
+							var line:Transform2D=cell[5]
+							var length=136. if form==6 else 126.
+							assert(line.origin.distance_to(anchor)<.001)
+							assert((line*Vector2(0,-length)).distance_to(end)<2.2)
+							steel+=1
+							present=true
+						assert(present)
 					total+=1
+	# Worst case for the actual map is smaller than this mixed party.
+	# Slots are isolated even when the population changes every frame.
+	assert(samples.size()==9)
+	for party in [9,1,7,3,4,0,9]:
+		shadows.count=0
+		shadows.figures.clear()
+		for i in party:shadows.mark(samples[i],1.)
+		shadows.pack()
+		assert(shadows.density>=.49,str(shadows.density))
+		for i in party:
+			var actor=samples[i]
+			assert(plate.encloses(actor.stamp))
+			for j in i:assert(not actor.stamp.intersects(samples[j].stamp))
+			var world=actor.shade
+			world.position-=actor.p.round()
+			assert(world.encloses(actor.cast_box))
 	for king in [true,false]:
 		for i in 200:
 			var step=i*TAU/200.
@@ -76,8 +102,8 @@ func _initialize():
 				assert(data[1].z>0.)
 				data=anatomy.armament(king,pattern,i/200.,0.,-1.)
 				assert(data[1].z>=-.001)
-	print("Examined ",total," poses, ",count," shadow samples, grip error ",reach,", tip ",alignment,", hammer ",hammer_error)
-	assert(reach<.1)
+	print("Examined ",total," poses, ",count," live projected joints, grip error ",reach,", tip ",alignment,", hammer ",hammer_error)
+	assert(steel>120 and reach<.1)
 	# A weapon pointed squarely into the camera retains a foreshortened rim.
 	assert(alignment<4.1)
 	assert(hammer_error<1.)

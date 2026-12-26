@@ -21,8 +21,17 @@ void vertex() {
 void fragment() {
 	vec2 deck = texture(field, SCREEN_UV * span + offset).rg;
 	if (silhouette) {
-		// Red is the coverage in the one-channel shadow atlas.
-		COLOR = vec4(0.026, 0.016, 0.067, COLOR.r * COLOR.a);
+		// The Courier and Oryn carry painted, one-channel shadows.
+		// Moving enemies use isolated tiles of the live silhouette.
+		float shade = COLOR.r*COLOR.a;
+		if (tint.g>3.) {
+			vec2 d=TEXTURE_PIXEL_SIZE*.72;
+			float a=texture(TEXTURE,UV+d).a+texture(TEXTURE,UV-d).a;
+			d.y=-d.y;
+			float b=texture(TEXTURE,UV+d).a+texture(TEXTURE,UV-d).a;
+			shade=COLOR.a*.28+(a+b)*.18*tint.a;
+		}
+		COLOR=vec4(.026,.016,.067,shade);
 	} else if (omen > 0.5) {
 		// Painted roots and sword sockets sit in the same layer as
 		// the floor pulse. They share the actors' lossless ink.

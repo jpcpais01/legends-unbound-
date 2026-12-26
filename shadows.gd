@@ -1,61 +1,128 @@
 extends Node2D
-# One monochrome mask per sampled heading and clip. Interpolation holds
-# the opacity of the overlap steady, including a wing crossing its own body.
-const CASTS=preload("res://art/casts.png")
-const CASTER=preload("res://anatomy.gd")
-var clips:PackedInt32Array
-var spans:PackedInt32Array
-var stride:int
-var contact_marks:PackedFloat32Array
-var rest_marks:PackedFloat32Array
-var variant_offset:Dictionary={}
-var areas:Array[Rect2]=[]
-var offsets:Array[Rect2]=[]
+
+# Use the second projection of each live drawing for its cast shadow.
+# Gather all visible creatures in a single small surface. This avoids
+# rendering the scene twice, and needs no copy or readback of the screen.
+const ACTORS=preload("res://art/beasts.png")
+const SIZE=Vector2i(512,384)
+const PAD=Vector2(3.,3.)
 var game
+var crop:=Rect2()
+var slate:SubViewport
+var silhouettes:Node2D
+var figures:Array=[]
+var pixels:=PackedVector2Array()
+var texels:=PackedVector2Array()
+var triangles:=PackedInt32Array()
+var density:=.5
+var count:=0
+var units=PackedColorArray([Color.WHITE])
 
-func _init():
+func _ready():
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
-	var info=JSON.parse_string(FileAccess.get_file_as_string("res://art/casts.json"))
-	for entry in info.regions:
-		var size=Vector2(entry[2],entry[3])
-		areas.append(Rect2(Vector2(entry[0],entry[1]),size))
-		offsets.append(Rect2(Vector2(entry[4],entry[5]),size*info.ratio))
-	clips=PackedInt32Array(info.steps)
-	spans=PackedInt32Array([0,clips[0],clips[0]+clips[1]])
-	spans.append(spans[2]+clips[2])
-	stride=spans[3]+clips[3]
-	rest_marks=PackedFloat32Array(info.rests)
-	contact_marks=PackedFloat32Array(info.marks)
-	for i in info.extras.size():
-		var pair=info.extras[i]
-		var code=int(pair[0])*8+int(pair[1])
-		variant_offset[code]=int(info.forms)*16*stride+i*16*clips[2]-spans[2]
+	slate=SubViewport.new()
+	slate.disable_3d=true
+	slate.size=SIZE
+	slate.transparent_bg=true
+	slate.gui_disable_input=true
+	slate.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	add_child(slate)
+	silhouettes=Node2D.new()
+	silhouettes.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	silhouettes.material=ShaderMaterial.new()
+	silhouettes.material.shader=preload("res://umbra.gdshader")
+	silhouettes.draw.connect(impressions)
+	slate.add_child(silhouettes)
 
-func sample(p:Vector2,key:int,amount:float):
-	if amount<.024:return
-	var target=offsets[key]
-	target.position+=p
-	var opacity=1.-pow(.48,amount)
-	draw_texture_rect_region(CASTS,target,areas[key],Color(1.,1.,1.,opacity))
+static func taller(a,b):
+	return a.cast_box.size.y>b.cast_box.size.y
 
-func blend(p:Vector2,index:int,clip:int,clock:float,weight:float):
-	if weight<.018:return
-	var n=clips[clip]
-	var phase=fposmod(clock,1.)*n
-	var a=floori(phase)
-	var u=phase-a
-	if clip==2:
-		a=clampi(contact_marks.bsearch(clock)-1,0,n-2)
-		u=clampf(inverse_lerp(contact_marks[a],contact_marks[a+1],clock),0.,1.)
-	var key=index+spans[clip]
-	sample(p,key+a,(1.-u)*weight)
-	sample(p,key+(a+1)%n,u*weight)
+func fit(zoom:float)->bool:
+	var spot=Vector2.ZERO
+	var next=.0
+	for m in figures:
+		var start=(m.cast_box.position*zoom).floor()-PAD
+		var extent=(m.cast_box.end*zoom).ceil()+PAD-start
+		if extent.x>SIZE.x:return false
+		if spot.x+extent.x>SIZE.x:spot=Vector2(.0,next)
+		next=maxf(next,spot.y+extent.y)
+		if next>SIZE.y:return false
+		m.stamp=Rect2(spot,extent)
+		m.shift=spot-start
+		m.shade=Rect2(m.p.round()+start/zoom,extent/zoom)
+		spot.x+=extent.x
+	density=zoom
+	return true
 
-func branch(form:int,facing:int,pattern:int)->int:
-	var index=form*8+(1 if form==6 and pattern==3 else pattern)
-	if variant_offset.has(index):
-		return variant_offset[index]+facing*clips[2]
-	return (form*16+facing)*stride
+func pack():
+	figures.sort_custom(taller)
+	# Half a sample per world pixel keeps thin points continuous. Layout
+	# is stable in actor space, independent of scrolling and camera shake.
+	var zoom=.5
+	while not fit(zoom):zoom*=.86
+
+func mark(m,opacity:float):
+	if opacity<.018 or not m.has("paint"):return
+	if crop.has_area() and not crop.intersects(Rect2(m.p+m.cast_box.position,m.cast_box.size)):return
+	m.shadow_alpha=opacity
+	figures.append(m)
+	count+=m.paint.size()
+
+func stage(view:Rect2):
+	figures.clear()
+	crop=Rect2(game.focus-game.center,game.bounds).grow(6.)
+	count=0
+	for m in game.enemies:
+		if m.room!=game.WRECK and m.hp>.0 and view.has_point(m.p):
+			mark(m,1. if m.arrival<=.0 else .27+.73*smoothstep(.0,.46,.6-m.arrival))
+	for f in game.effects:
+		if f.type=="fall" and view.has_point(f.p):mark(f.m,game.aftermath.opacity(f))
+	if count==0:return
+	pack()
+	slate.render_target_update_mode=SubViewport.UPDATE_ONCE
+	silhouettes.queue_redraw()
+
+func impressions():
+	if count==0:return
+	if count*4!=pixels.size():
+		var old=triangles.size()/6
+		pixels.resize(count*4)
+		texels.resize(count*4)
+		triangles.resize(count*6)
+		for j in range(old,count):
+			var k=j*6
+			var i=j*4
+			triangles[k]=i
+			triangles[k+1]=i+1
+			triangles[k+2]=i+2
+			triangles[k+3]=i+2
+			triangles[k+4]=i+1
+			triangles[k+5]=i+3
+	var cursor=0
+	var uv_scale=Vector2.ONE/ACTORS.get_size()
+	for m in figures:
+		var delta:Vector2=m.shift
+		for cell in m.paint:
+			var source:Rect2=cell[2][1]
+			var box:Rect2=cell[2][0]
+			var basis:Transform2D=cell[5]
+			var q:Vector2=(basis*box.position)*density+delta
+			var x=basis.x*(box.size.x*density)
+			var y=basis.y*(box.size.y*density)
+			pixels[cursor]=q
+			pixels[cursor+1]=q+x
+			pixels[cursor+2]=q+y
+			pixels[cursor+3]=q+x+y
+			var a=source.position*uv_scale
+			var b=source.end*uv_scale
+			texels[cursor]=a
+			texels[cursor+1]=Vector2(b.x,a.y)
+			texels[cursor+2]=Vector2(a.x,b.y)
+			texels[cursor+3]=b
+			cursor+=4
+	RenderingServer.canvas_item_add_triangle_array(silhouettes.get_canvas_item(),triangles,
+		pixels,units,texels,PackedInt32Array(),PackedFloat32Array(),ACTORS.get_rid())
+
 
 func courier():
 	# One unified body and sword mask. Feet use their projected position
@@ -67,37 +134,12 @@ func courier():
 	var target:=Rect2(game.hero.round()+Vector2(frame[14],frame[15]),size*3.)
 	draw_texture_rect_region(game.painter.shadow[key/game.painter.STRIDE],target,source,Color(1.,1.,1.,.55))
 
-func outline(m,weight:float):
-	if weight<.018:return
-	var form=m.kind if m.kind<=1 else (m.room+2 if m.kind==2 else m.kind+4)
-	var facing=CASTER.facing(m.dir)
-	var base=(form*16+facing)*stride
-	var pos=(m.p+Vector2(.48,.31)*m.get("aloft",.0)).round()
-	if m.has("fallen"):
-		# Begin with the exact shadow which was already on the ground.
-		# Transfer its weight to the two contact poses as the knees fold.
-		var old=smoothstep(.04,rest_marks[0],m.fallen)
-		var lower=smoothstep(rest_marks[0],rest_marks[1],m.fallen)
-		var first=base+spans[3]
-		sample(pos,first,weight*old*(1.-lower))
-		sample(pos,first+1,weight*lower)
-		weight*=1.-old
-		if weight<.018:return
-	if m.phase>=.0:
-		blend(pos,branch(form,facing,m.pattern),2,m.phase,weight)
-	else:
-		var move=smoothstep(.03,.93,m.get("motion",m.speed))
-		blend(pos,base,0,(game.time+m.seed)*2.83/TAU,(1.-move)*weight)
-		blend(pos,base,1,m.get("stride",.0),move*weight)
-
 func _draw():
 	if game==null:return
 	if game.threshold.age<.0:courier()
 	var view=Rect2(game.focus-game.center,game.bounds).grow(246.)
 	game.storm.shadow(self,view)
 	game.lumen.shadow(self,view)
-	for f in game.effects:
-		if f.type=="fall" and view.has_point(f.p):outline(f.m,game.aftermath.opacity(f))
-	for m in game.enemies:
-		if m.room==game.WRECK or m.hp<=0. or not view.has_point(m.p):continue
-		outline(m,1.)
+	for m in figures:
+		var alpha=.535*m.shadow_alpha
+		draw_texture_rect_region(slate.get_texture(),m.shade,m.stamp,Color(1.,4.,1.,alpha))

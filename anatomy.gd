@@ -14,9 +14,12 @@ const QUARTER=PI*.5
 const FAR=Color(.74,.73,.85)
 const SHADE=Color(.84,.84,.91)
 var table={}
-# Set only by the offline cast-shadow painter. Bone endpoints are then
-# projected from their actual ground position along the courtyard sun.
-var projecting:=false
+# Each joint carries its height alongside its screen coordinates. Keep
+# the ink and the floor projection in the same rig, even on a sidestep.
+const SUN=Vector2(.48,.31)
+const FALL=Transform2D(Vector2.RIGHT,-SUN,Vector2.ZERO)
+var cast_box:Rect2
+var cast_shift:Vector2
 var parts:Array=[]
 var glints:Array=[]
 var vents:Array=[]
@@ -29,7 +32,7 @@ var t:float
 var phase:float
 var drift:float
 var step:float
-var track:Vector2
+var track:Vector3
 var breath:float
 var hurt:float
 var load_up:float
@@ -39,7 +42,7 @@ var release:float
 var height:float
 var head_box:=Rect2()
 var priority:int
-var raw_muzzle:Vector2
+var raw_muzzle:Vector3
 var screen_dir:Vector2
 var scale:float=1.
 var shift:=Vector2.ZERO
@@ -73,13 +76,18 @@ func view(n:int):
 	if absf(c)<.00001:c=0.
 	if absf(s)<.00001:s=0.
 
-func p(f:float,r:=.0,z:=.0)->Vector2:
-	if projecting:return Vector2(c*f-s*r+.48*z,(s*f+c*r)*FLOOR_RATIO+.31*z)
-	var at:=Vector2(c*f-s*r,(s*f+c*r)*FLOOR_RATIO-z)
+func p(f:float,r:=.0,z:=.0)->Vector3:
+	var at=Vector2(c*f-s*r,(s*f+c*r)*FLOOR_RATIO-z)
 	if recoil!=Vector2.ZERO:at+=recoil*clampf(z*.0104,.0,1.37)
-	return at
+	return Vector3(at.x,at.y,z)
 
-func plane(v:Vector3)->Vector2:
+static func screen(joint:Vector3)->Vector2:
+	return Vector2(joint.x,joint.y)
+
+static func floor_point(joint:Vector3)->Vector2:
+	return Vector2(joint.x+.48*joint.z,joint.y+1.31*joint.z)
+
+func plane(v:Vector3)->Vector3:
 	return p(v.x,v.y,v.z)
 
 func z_of(at:Vector3)->float:
@@ -103,16 +111,11 @@ func foot(clock:float,span:float,lift:float,contact:=.59)->Vector2:
 func pulse(u:float,a:float,b:float,d:float,e:float)->float:
 	return smoothstep(a,b,u)*(1.-smoothstep(d,e,u))
 
-func sprite(key:String,layer:float,at:Vector2,angle:=.0,size:=Vector2.ONE,tint:=Color.WHITE,slot:=-1):
+func sprite(key:String,layer:float,at:Vector3,angle:=.0,size:=Vector2.ONE,tint:=Color.WHITE,slot:=-1):
 	var region=table[key][frame if slot<0 else posmod(slot,16)]
-	var transform=Transform2D(angle,size,.0,at)
-	if projecting:
-		# Only the image lies above its local pivot. The pivot itself has
-		# already been cast by p(). Bone strips join two projected pivots.
-		var fall=Transform2D(Vector2.RIGHT,Vector2(-.48,-.31),Vector2.ZERO)
-		transform.x=fall*transform.x
-		transform.y=fall*transform.y
-	add_piece(layer,region,transform,tint)
+	var transform=Transform2D(angle,size,.0,screen(at))
+	var silhouette=Transform2D(FALL*transform.x,FALL*transform.y,floor_point(at))
+	add_piece(layer,region,transform,tint,silhouette)
 
 func guard_portrait():
 	# Read the exact transformed cell of this face in this pose. The
@@ -121,46 +124,52 @@ func guard_portrait():
 	var bounds:Rect2=part[3]*part[2][0]
 	head_box=head_box.merge(bounds) if head_box.has_area() else bounds
 
-func add_piece(layer:float,region:Array,transform:Transform2D,tint:Color):
+func add_piece(layer:float,region:Array,transform:Transform2D,tint:Color,silhouette:Transform2D):
 	transform.x*=scale
 	transform.y*=scale
 	transform.origin=transform.origin*scale+shift
-	parts.append([layer,priority,region,transform,tint])
+	silhouette.x*=scale
+	silhouette.y*=scale
+	silhouette.origin=silhouette.origin*scale+cast_shift
+	var penumbra:Rect2=silhouette*region[0]
+	cast_box=cast_box.merge(penumbra) if priority>0 else penumbra
+	parts.append([layer,priority,region,transform,tint,silhouette])
 	priority+=1
 	var box:Rect2=transform*region[0]
 	height=maxf(height,-box.position.y)
 
-func line_part(key:String,layer:float,start:Vector2,end:Vector2,length:float,tone:=Color.WHITE,width:=1.,slot:=-1):
-	# A joint still has volume when a foreshortened bone points straight
-	# at the camera. Preserve its cross section as it turns.
+static func bone(start:Vector2,end:Vector2,length:float,width:float,thin:float)->Transform2D:
 	var delta=end-start
 	var h=maxf(1.,delta.length())
 	var axis=delta/h if h>1. else Vector2.DOWN
 	var right=Vector2(axis.y,-axis.x)
-	var m=Transform2D(right*width,axis*clampf(h/length,.025 if projecting else .37,1.92),start)
-	add_piece(layer,table[key][frame if slot<0 else posmod(slot,16)],m,tone)
+	return Transform2D(right*width,axis*clampf(h/length,thin,1.92),start)
 
-func implement(key:String,layer:float,grip:Vector2,tip:Vector2,length:float,width:float,tone:=Color.WHITE,slot:=-1):
-	var v=tip-grip
+func line_part(key:String,layer:float,start:Vector3,end:Vector3,length:float,tone:=Color.WHITE,width:=1.,slot:=-1):
+	# A joint still has volume when a foreshortened bone points straight
+	# at the camera. Preserve its cross section as it turns.
+	var paint=bone(screen(start),screen(end),length,width,.37)
+	var cast=bone(floor_point(start),floor_point(end),length,width,.025)
+	add_piece(layer,table[key][frame if slot<0 else posmod(slot,16)],paint,tone,cast)
+
+func implement(key:String,layer:float,grip:Vector3,tip:Vector3,length:float,width:float,tone:Color=Color.WHITE,slot:=-1):
+	var v=screen(tip-grip)
 	var angle=v.angle()+QUARTER
 	var size=Vector2(width,clampf(v.length()/length,.027,1.56))
-	# Both grip and point are world joints. The shadow pass has already
-	# projected both endpoints and only needs the lengthwise transform.
 	var cell=table[key][frame if slot<0 else posmod(slot,16)]
-	add_piece(layer,cell,Transform2D(angle,size,.0,grip),tone)
-	return grip+Vector2.UP.rotated(angle)*length*size.y
+	var dark=floor_point(tip-grip)
+	var cast=Transform2D(dark.angle()+QUARTER,Vector2(width,maxf(.014,dark.length()/length)),.0,floor_point(grip))
+	add_piece(layer,cell,Transform2D(angle,size,.0,screen(grip)),tone,cast)
+	return screen(grip)+Vector2.UP.rotated(angle)*length*size.y
 
-func drape(key:String,layer:float,at:Vector2,angle:float,tone:Color=Color.WHITE):
+func drape(key:String,layer:float,at:Vector3,angle:float,tone:Color=Color.WHITE):
 	# A constant pivot across the shoulders keeps the brooch attached.
 	# Short rows let a gust run down to the tails without a rigid hinge.
 	var region=table[key][frame]
 	var source:Rect2=region[1]
 	var origin:Vector2=region[0].position
-	var turn=Transform2D(angle,Vector2(1.09+.18*collapse,1.-.347*collapse),.0,at)
-	if projecting:
-		var fall=Transform2D(Vector2.RIGHT,Vector2(-.48,-.31),Vector2.ZERO)
-		turn.x=fall*turn.x
-		turn.y=fall*turn.y
+	var turn=Transform2D(angle,Vector2(1.09+.18*collapse,1.-.347*collapse),.0,screen(at))
+	var pivot=floor_point(at)
 	var n=8
 	var last=0
 	var offset=0.
@@ -177,15 +186,16 @@ func drape(key:String,layer:float,at:Vector2,angle:float,tone:Color=Color.WHITE)
 		var axis=turn.y+turn.x*(x-offset)/h
 		var root=turn*(origin+Vector2(offset,last))
 		var xf=Transform2D(turn.x,axis,root)
-		add_piece(layer,[box,uv],xf,tone*Color(1.+wave*.064*u,1.+wave*.06*u,1.+wave*.04*u))
+		var cast=Transform2D(FALL*turn.x,FALL*axis,pivot+FALL*(root-turn.origin))
+		add_piece(layer,[box,uv],xf,tone*Color(1.+wave*.064*u,1.+wave*.06*u,1.+wave*.04*u),cast)
 		last=y
 		offset=x
 
-func planted(at:Vector2,lift:float,width:float):
-	contacts.append([(at+Vector2(0.,lift))*scale+shift,width*scale,clampf(1.-lift/27.,.0,1.)])
+func planted(at:Vector3,lift:float,width:float):
+	contacts.append([(screen(at)+Vector2(0.,lift))*scale+shift,width*scale,clampf(1.-lift/27.,.0,1.)])
 
-func glow(at:Vector2,tint:Color,radius:float,gain:float):
-	if gain>.02:glints.append([at*scale+shift,tint,radius*scale,gain])
+func glow(at,tint:Color,radius:float,gain:float):
+	if gain>.02:glints.append([(screen(at) if at is Vector3 else at)*scale+shift,tint,radius*scale,gain])
 
 func begin(m,clock:float):
 	parts=[]
@@ -196,6 +206,8 @@ func begin(m,clock:float):
 	head_box=Rect2()
 	scale=1.
 	shift=Vector2(0,-m.get("aloft",.0))
+	cast_shift=-SUN*shift.y
+	cast_box=Rect2()
 	# Feet stay in place as the spine takes the blow. Never move a
 	# committed weapon off the line used to test a hit.
 	recoil=Vector2.ZERO
@@ -219,7 +231,8 @@ func begin(m,clock:float):
 	flare_up=pulse(phase,.07,.45,.56,.77)
 	drift=clampf(m.get("motion",m.speed),0.,1.)*(1.-pulse(phase,.0,.2,.79,.99))
 	step=m.get("stride",t*.97)
-	track=m.get("track",Vector2(c,s))*Vector2(1.,FLOOR_RATIO)
+	var axis:Vector2=m.get("track",Vector2(c,s))
+	track=Vector3(axis.x,axis.y*FLOOR_RATIO,.0)
 	breath=sin(t*2.83)
 	if falling>.0:
 		drift*=action
@@ -228,7 +241,7 @@ func begin(m,clock:float):
 		load_up*=action
 		breath*=1.-collapse
 		hurt*=action
-	raw_muzzle=Vector2(0,-46)
+	raw_muzzle=Vector3(0,-46,46)
 
 static func higher(a:Array,b:Array)->bool:
 	return a[0]<b[0] or (a[0]==b[0] and a[1]<b[1])
@@ -241,7 +254,8 @@ func finish(m):
 	m.vents=vents
 	m.top=height
 	m.head_box=head_box
-	m.muzzle=raw_muzzle*scale+shift
+	m.muzzle=screen(raw_muzzle)*scale+shift
+	m.cast_box=cast_box
 
 func shadow(a:Node2D,m,gain:=1.):
 	var color=Color(.028,.021,.09)

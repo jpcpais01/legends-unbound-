@@ -41,12 +41,14 @@ func examine(form,angle,phase):
 			assert(m.paint.size()==before.size())
 			for i in m.paint.size():
 				assert(m.paint[i][3].is_equal_approx(before[i][3]))
+				assert(m.paint[i][5].is_equal_approx(before[i][5]))
 		assert(a.aftermath.opacity(f)<=last)
 		last=a.aftermath.opacity(f)
 		if u>.8:assert(last==.0)
 		if u>.235:assert(m.hit==.0 or f.t<.15)
 		for p in m.paint:
-			assert(p[3].is_finite())
+			assert(p[3].is_finite() and p[5].is_finite())
+			assert(m.cast_box.grow(.003).encloses(p[5]*p[2][0]))
 		if form==4 and u>.421 and u<.73:
 			assert(absf(m.mallet_height-31.)<.003)
 			contacts+=1

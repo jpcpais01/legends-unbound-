@@ -198,7 +198,7 @@ func bramble(m):
 	if s>=-.52:glow(head+p(16.,.0,1.8),ORCHID,27.,.21+.28*flare_up)
 	if s>-.23:glow(center+p(21.,0.,2.),ORCHID,37.,.22+.07*breath+.27*flare_up)
 
-func moth_wings(at:Vector2,small:bool,beat:float):
+func moth_wings(at:Vector3,small:bool,beat:float):
 	var base=.51 if small else .99
 	var sweep=.715+.19*beat+.26*load_up-.11*strike+.36*settle
 	var tilt=.11+.12*sin(t*1.35)
@@ -225,9 +225,13 @@ func moth_wings(at:Vector2,small:bool,beat:float):
 			if span<.031:continue
 			var amount=(1.03 if upper else .86)*base
 			var fold_angle=(.19*wingbeat+tilt-.04)*side+(.74*settle-.33*flinch_back)*c
-			var matrix=Transform2D(across.rotated(fold_angle)*amount,along.rotated(fold_angle)*amount,attachment)
+			var matrix=Transform2D(across.rotated(fold_angle)*amount,along.rotated(fold_angle)*amount,screen(attachment))
 			var color=Color(tone,smoothstep(.03,.18,span))
-			add_piece(rear+.21*index,table[key][0],matrix,color)
+			var height=(1.03 if upper else .71)*amount
+			var across_floor=matrix.x+Vector2(.48,1.31)*(.15*wingbeat+.127)*amount
+			var axis=matrix.y-Vector2(.48,1.31)*height
+			var shadow=Transform2D(across_floor,axis,floor_point(attachment))
+			add_piece(rear+.21*index,table[key][0],matrix,color,shadow)
 			var eye=matrix*Vector2(64,-48) if upper else matrix*Vector2(54,22)
 			glow(eye,BLUE if not small else FIRE,33.*amount,.23*color.a*(1.-.44*beat))
 
@@ -295,17 +299,17 @@ func warden(m):
 		var knee=hip.lerp(where,.52)+p(14.+4.*beat+8.*collapse,5.*side,6.-10.*collapse)
 		var z=-1. if near_leg(side) else -5.
 		line_part("lever",z,hip,knee,34.,color,1.28)
-		line_part("piston",z+.05,knee,where+Vector2(0,-6),34.,color,1.26)
+		line_part("piston",z+.05,knee,where+p(0.,.0,6.),34.,color,1.26)
 		sprite("ironfoot",z+.13,where,-.018*c*walk.y,Vector2.ONE,color)
 		planted(where+p(4.),walk.y,31.)
 		var boiler=center+p(-27.+side*6.,side*32.,28.-side*4.+breath)
 		var chimney_tilt=tilt*.46+side*s*.12
 		sprite("funnel",-3.,boiler,chimney_tilt,Vector2.ONE,color)
-		var mouth=boiler+Vector2(0,-28.).rotated(chimney_tilt)
+		var mouth=screen(boiler)+Vector2(0,-28.).rotated(chimney_tilt)
 		vents.append([mouth,.43+.23*flare_up+.34*flinch_back-.38*collapse,side*3.1])
 		glow(mouth,FIRE,46.,.23+.16*flare_up)
 		var shoulder=center+p(-c*side*9.+thrust*.21,36.*side,16.-lean*side*4.)
-		var grip:Vector2
+		var grip:Vector3
 		var arm_tilt=beat*.23-slam*.25
 		if side>0:
 			grip=shoulder+p(24.+lean*9.+35.*beat+7.*slam,10.+6.*slam-35.*beat,-42.+79.*slam+13.*beat+breath*2.7)
@@ -324,20 +328,16 @@ func warden(m):
 			var swing_angle=.72-1.19*slam+1.57*beat
 			var aim=grip+p(85.*sin(swing_angle),27.*absf(s)-side*10.*beat,98.*cos(swing_angle))
 			if phase>=.0 and m.pattern!=1 and m.has("target"):
-				var destination=m.target-m.p
+				var offset=m.target-m.p
+				var destination=Vector3(offset.x,offset.y,.0)
 				aim=aim.lerp(destination,smoothstep(.48,.62,phase)*(1.-smoothstep(.72,.96,phase)))
 			if falling>.0:
 				# Recover the height of this exact wrist before rotating
 				# the mallet out of the interrupted swing. Its iron head
 				# describes a full arc instead of folding through the arm.
-				var wrist_z=54.+lift*5.-3.*slam-7.*beat-34.*collapse
-				wrist_z+=37.+1.78*breath+slam*6.-beat*8.-7.*collapse
-				wrist_z+=16.-lean*4.-42.+79.*slam+13.*beat+breath*2.7
-				wrist_z=lerpf(wrist_z,25.,collapse)
-				var h=98.*cos(swing_angle)
-				if phase>=.0 and m.pattern!=1 and m.has("target"):
-					h=lerpf(h,-wrist_z,smoothstep(.48,.62,phase)*(1.-smoothstep(.72,.96,phase)))
+				var wrist_z=grip.z
 				var ray=aim-grip
+				var h=ray.z
 				var along=Vector2(ray.x,(ray.y+h)/FLOOR_RATIO).rotated(-frame*PI/8.)
 				var drop=smoothstep(.0,.398,falling)
 				var length=lerpf(sqrt(along.length_squared()+h*h),91.,drop)
@@ -361,7 +361,7 @@ func warden(m):
 		glow(head+p(16.,.0,2.),FIRE,31.,.2+.22*flare_up)
 
 
-func pinion(side:int,joint:Vector2,lift:float):
+func pinion(side:int,joint:Vector3,lift:float):
 	var top=side*c
 	var z=2. if top>-.34 else -6.
 	var tint=Color.WHITE if top>-.09 else SHADE
@@ -427,7 +427,7 @@ func keeper():
 			var paw=p(offset+side*(11. if fore else -10.),side*23.,up)+track*slide.x
 			var knee=joint.lerp(paw,.46)+p(-9. if fore else 16.,side*3.,spring*13.)
 			line_part("fleece",z,joint,knee,31.,color,1.12)
-			line_part("vambrace",z+.06,knee,paw-Vector2(0,4),31.,color,1.06)
+			line_part("vambrace",z+.06,knee,paw+p(.0,.0,4.),31.,color,1.06)
 			planted(paw+p(8.),up,21.)
 			sprite("clutch",z+.14,paw,-c*up*.012,Vector2.ONE,color)
 		pinion(side,center+p(12.,17.*side,17.+beat),.132*beat)
@@ -507,20 +507,20 @@ func royal_guard(m,king:bool):
 	var center=pelvis+p(5.+.68*thrust,1.6*walk,34.+2.4*breath-weight*.47-6.*settle)
 	var sway=(.06-.078*walk-.13*lean+.24*charge-.12*hurt-.17*flinch_back+.31*collapse)*c
 	var head=center+p(6.+.23*thrust+16.*settle,.0,41.+sin(t*2.83+.41)-3.*charge-15.*settle)
-	var crest=head+Vector2(0,-29.-2.*cos(t*3.1))
+	var crest=head+p(.0,.0,29.+2.*cos(t*3.1))
 	var cant=sway+c*(.08*sin(t*1.83)+.39*settle)
 	if king:
 		var unbind=smoothstep(.245,.78,falling)
-		crest+=Vector2(-13.*c,-86.)*unbind
+		crest+=Vector3(-13.*c,-86.,86.)*unbind
 		var azimuth=t*.18+.67*load_up+.14*charge-1.6*unbind
-		var disc=head+p(-13.,0.,4.)+Vector2(-22.*c,-71.)*unbind
+		var disc=head+p(-13.,0.,4.)+Vector3(-22.*c,-71.,71.)*unbind
 		var bright=1. if m.get("enraged",false) else .79
 		sprite("halo",-8.,disc,azimuth,Vector2(.94,.94),Color(1.3,1.,1.,bright))
 		glow(crest,Color("ff63a4"),77.,.09+.18*flare_up)
 	var back=center+p(-14.,.0,25.)
 	if king:
-		m.socket_back=back*scale+shift
-		m.socket_height=(126.+4.*stomp+4.*breath-1.47*weight-36.*collapse-6.*settle)*scale-shift.y
+		m.socket_back=screen(back)*scale+shift
+		m.socket_height=back.z*scale-shift.y
 		m.erase("plumage")
 	var cloak=sway*.4+c*(.074+.046*sin(t*1.71)+.15*drift+.15*charge)
 	var cape_z=2.1 if s<-.39 else -5.
@@ -561,7 +561,7 @@ func royal_guard(m,king:bool):
 		sword_layer=3. if s*cos(yaw)+c*sin(yaw)>-.24 else -2.3
 	var tip_drawn=implement("sword" if king else "spear",sword_layer,grip,tip,edge_len,1.,Color.WHITE,frame+roundi(yaw*8./PI))
 	m.edge=tip_drawn*scale+shift
-	m.hilt=grip*scale+shift
+	m.hilt=screen(grip)*scale+shift
 	m.cutting=not spell and phase>.472 and phase<.76 and not m.has("fallen")
 	for side in [-1,1]:
 		var color=Color.WHITE if near_leg(side) else SHADE

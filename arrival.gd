@@ -23,7 +23,7 @@ var touch:=false
 # Large atlases provide actual loading landmarks. Reading their cache
 # state never initiates a load or hands the renderer an incomplete key.
 const LANDMARKS=["relief","paving","sea","deep2","surface","spells","guides",
-	"omens","beasts","pilgrims","casts",
+	"omens","beasts","pilgrims","lumen",
 	"panels","chart","filigree","lit","incidence","facets","fletching"]
 var marks:=0
 var cancelled:=false
