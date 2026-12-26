@@ -20,6 +20,15 @@ func _init(atlases: Array,path: String):
 		regions.append(group)
 		keys.append(PackedInt32Array(entry))
 
+func set_ink(node:Node2D):
+	assert(pages.size()<=2 and not pages.is_empty())
+	var ink:=ShaderMaterial.new()
+	ink.shader=preload("res://swatches.gdshader")
+	ink.set_shader_parameter("first_page",pages[0].get_size())
+	ink.set_shader_parameter("second_page",pages[-1].get_size())
+	ink.set_shader_parameter("swatches",preload("res://art/swatches.png"))
+	node.material=ink
+
 func draw(a:Node2D,index:int,at:Vector2,color:Color):
 	a.draw_set_transform(at.round())
 	for strip in regions[index]:

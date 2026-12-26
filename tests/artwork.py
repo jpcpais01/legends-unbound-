@@ -1,0 +1,72 @@
+"""Check every exported costume pose against its native-resolution drawing.
+
+Run with python3 tests/artwork.py after rebuilding art. Godot normally
+expands paletted PNGs. The masks in this project stay single channel on
+the GPU. Their lookup must preserve every stitch, including transparency.
+"""
+from pathlib import Path
+from math import pi
+import json
+import sys
+from PIL import Image
+
+ROOT=Path(__file__).resolve().parents[1]
+ART=ROOT/'art'
+sys.path.insert(0,str(ROOT/'tools'))
+import hero
+
+
+def verify(name,pages,poses,table):
+    entries=json.loads((ART/(name+'.json')).read_text())
+    assert len(entries)==len(poses)
+    anchor=hero.xy((0,0))
+    for ix,(spec,entry) in enumerate(zip(poses,entries,strict=True)):
+        image,tip,grip,knot,*more=hero.paint(*spec)
+        expected=[round(a*hero.DENSITY) for xy in (tip,grip,knot) for a in xy]
+        assert entry[:6]==expected,(ix,spec)
+        if name=='hero':
+            assert entry[6:10]==[round(a) for xy in more for a in xy]
+        dest=Image.new("L",image.size)
+        data=entry[-1]
+        assert len(data)>0 and len(data)%7==0
+        for start in range(0,len(data),7):
+            x,y,w,h,dx,dy,index=data[start:start+7]
+            src=pages[index]
+            assert x>=1 and y>=1 and x+w<src.width and y+h<src.height
+            dest.paste(src.crop((x,y,x+w,y+h)),(anchor[0]+dx,anchor[1]+dy))
+        assert dest.tobytes()==hero.im.tobytes(),(ix,spec)
+        assert dest.getextrema()[1]<len(table)
+    print(len(entries),name,'poses matched exactly',flush=True)
+
+
+def run():
+    names=['hero','hero1','portrait']
+    pages=[Image.open(ART/(n+'.png')) for n in names]
+    assert all(im.mode=='L' for im in pages)
+    lut=Image.open(ART/'swatches.png')
+    table=[lut.getpixel((x,0)) for x in range(lut.width)]
+    assert table==hero.pal
+    for other in ART.glob("*.png"):
+        if other.stem in names:continue
+        with Image.open(other) as tex:
+            for im in pages:
+                assert max(abs(1.-im.width/tex.width),abs(1.-im.height/tex.height))>.004,other
+    size=sum(p.width*p.height for p in pages)
+    print('Indexed %.2f MiB, expanded %.2f MiB'%(size/1048576,size/262144),flush=True)
+    records=[]
+    for i in range(16):
+        for state,n in hero.STATES:
+            for j in range(n):
+                cyclic=state in ('idle','walk','run') or str(state).startswith('carry')
+                phase=j/n if cyclic else j/(n-1)
+                if isinstance(state,int):
+                    phase=hero.CONTACT*j/10 if j<=10 else hero.CONTACT+(1.-hero.CONTACT)*(j-10)/(n-11)
+                records.append((i*pi/8,state,phase))
+    verify("hero",pages[:2],records,table)
+    hero.DENSITY=2
+    poses=[(i*pi/8,'idle',j/20.) for i in range(16) for j in range(20)]
+    verify("portrait",pages[2:],poses,table)
+
+
+if __name__=="__main__":
+    run()

@@ -10,6 +10,8 @@ func _ready():
 	overlay=UI.new()
 	overlay.a=self
 	front.add_child(overlay)
+	painter.book.set_ink(self)
+	overlay.book.likeness.set_ink(overlay)
 	hud=overlay.dock
 	dress()
 	get_viewport().size_changed.connect(resized)

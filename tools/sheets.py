@@ -6,6 +6,17 @@ import math
 from PIL import Image
 
 
+def indexed(image,path,palette):
+    # A paletted PNG would be expanded to RGBA on import. One byte per
+    # actual pixel plus a small shared table preserves every color exactly.
+    lut=Image.new("RGBA",(len(palette),1))
+    lut.putdata(palette)
+    swatch=path.with_name("swatches.png")
+    if not swatch.exists() or Image.open(swatch).tobytes()!=lut.tobytes():
+        lut.save(swatch)
+    Image.frombytes("L",image.size,image.tobytes()).save(path,compress_level=8)
+
+
 class Sheets:
     def __init__(self, path, width=4032, pal=None, strip=21):
         self.path=Path(path)
@@ -53,10 +64,10 @@ class Sheets:
         def write(sheet,page,height):
             im=sheet.crop((0,0,self.w,height))
             path=self.path.with_name(self.path.stem+(str(page) if page else "")+".png")
-            print(path.name,im.size,round(height*self.w/262144,1),"MiB")
+            channels=1 if self.pal else 4
+            print(path.name,im.size,round(height*self.w*channels/1048576,1),"MiB")
             if self.pal:
-                im.putpalette([x for col in self.pal for x in col[:3]],rawmode="RGB")
-                im.save(path,transparency=0,compress_level=8)
+                indexed(im,path,self.pal)
             else:
                 im.save(path,compress_level=7)
         sheet=newpage()
