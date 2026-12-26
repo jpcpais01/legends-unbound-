@@ -2,6 +2,7 @@ extends RefCounted
 
 # A separate idle rig lets the adventurer stand in the gallery while
 # the battlefield (including any mid-cut pose) remains exactly frozen.
+const LIGHTS=preload("res://votives.gd")
 const GALLERY=preload("res://art/alcove.png")
 const SUN=Color("ffb550")
 const LILAC=Color("d9a1ff")
@@ -95,6 +96,7 @@ func gallery(at,won):
 	var light=SUN if won else ui.a.wardrobe.THREAD[ui.a.wardrobe.preview] if ui.a.panel=="wardrobe" else BLUE
 	var time=ui.clock
 	var origin=rect.position
+	if won and a.posted:LIGHTS.morning(ui,at)
 	for j in 35:
 		var t=fposmod(j*.881-time*(.017+.007*(j%3)),1.)
 		var p=origin+Vector2(228.+sin(13.*j)*155.+7*sin(j+time*1.7),54.+341.*t)

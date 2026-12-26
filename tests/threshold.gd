@@ -14,8 +14,12 @@ func run():
 	a.muted=true
 	a.bounds=Vector2(1560.,720.)
 	a.center=a.bounds*.5
+	assert(a.threshold.LIGHTS.SILK.get_size()==Vector2(204,88))
+	var letters=0
 	for soft in [true,false]:
 		for hz in [9.,24.,60.,120.]:
+			a.posted=letters
+			letters+=1
 			a.cleared.fill(true)
 			a.checkpoint=4
 			a.rescued.fill(true)
@@ -51,8 +55,9 @@ func run():
 				n+=1
 				assert(n<300)
 			assert(a.cleared[4] and a.records.wins==wins+1)
+			assert(a.posted==letters-1)
 			a.choose(0)
-			assert(not a.cleared[0] and a.threshold.age<.0)
+			assert(not a.cleared[0] and a.threshold.age<.0 and a.posted==0)
 	print("Eight dawn arrivals, light settings, camera room and guarded controls passed.")
 	a.queue_free()
 	await create_timer(.31).timeout

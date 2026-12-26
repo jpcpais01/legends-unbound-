@@ -3,6 +3,7 @@ extends RefCounted
 # A physical threshold, then four receding planes. The skirt of the carpet
 # stays sewn to the top step. Towers and the sun travel past at different
 # rates as the player moves across the forecourt.
+const LIGHTS=preload("res://votives.gd")
 const DAWN=preload("res://art/threshold.png")
 const WIDTH=296.
 const HEIGHT=320.
@@ -101,6 +102,7 @@ func portal(base,z,u):
 			a.draw_line(p,p+Vector2(3.8,beat),ink,1.45)
 	layer(1,26.*side,day)
 	layer(2,18.*side,day)
+	if day>.0 and a.posted:LIGHTS.through(a,top,z,day,side)
 	layer(3,18.*side,day)
 	var reach=top+Vector2(18.*side,173.)*z
 	a.flare(reach,warm,41.*z,-.45+a.time*.08,day*(.74+.12*sin(a.time*1.6)))

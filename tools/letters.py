@@ -669,15 +669,17 @@ def build():
     # Keep one page of full-resolution ink. The dusty rose of the copper,
     # soft ochre shadows and deep writing blue share one book palette.
     atlas=Image.new('RGBA',(PW,PH+H*3+268+134+64))
+    lamps=Image.new("RGBA",(204,88))
     atlas.paste(paper(),(0,0))
     for k,f in enumerate([lamp_walk,ribbon,pipes]):
         atlas.paste(frame(f(),k),(0,PH+k*H))
         atlas.paste(seal(k),(120*k,PH+3*H+268))
         atlas.paste(signature(k),(186*k,1422))
-        atlas.paste(lantern(k),(521,PH+96*k))
+        lamps.paste(lantern(k),(68*k,0))
     atlas.paste(packet(),(0,PH+H*3))
     # Canvas text stays separate from the letterhead at every DPI.
     atlas.save(ART/'letters.png',compress_level=8)
+    lamps.save(ART/'votives.png',compress_level=8)
 
 
 if __name__=='__main__':build()
