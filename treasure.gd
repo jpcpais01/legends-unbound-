@@ -12,9 +12,39 @@ var a
 var canopies={}
 var labels=[]
 var groups=[]
+var amounts=[0,0]
+var received=[-20.,-20.]
 
 func _init(world):
 	a=world
+
+func reset():
+	amounts.fill(0)
+	received.fill(-20.)
+
+func collect(k:int,n:int):
+	if a.time-received[k]>.46:amounts[k]=0
+	amounts[k]+=n
+	received[k]=a.time
+
+# The inventory confirms a pickup while the world keeps the flare at
+# the hand. A pair of drops in one stride shares a single total.
+func receipt(ui,k:int,at:Vector2,to:Vector2):
+	var age=a.time-received[k]
+	if age<.0 or age>.921 or amounts[k]==0:return
+	var hue=Color("f7caff") if k==0 else Color("ffae7a")
+	var rise=smoothstep(.0,.32,age)
+	var gain=smoothstep(.0,.093,age)*(1.-smoothstep(.59,.921,age))
+	var wave=1.-smoothstep(.037,.463,age)
+	if a.soft_light:wave*=.54
+	var where=at+to*(.713+.287*rise)
+	ui.glow(at,69.,59.,hue,.65*wave)
+	for i in range(3):
+		var dir=Vector2.from_angle((i-1)*1.3+2.35*wave)
+		var pin=at+dir*(13.+21.*(1.-wave))
+		ui.gem(pin,(3.+i)*wave,Color(a.IVORY,wave))
+	ui.glow(where,72.,38.,a.INK,.93*gain)
+	ui.centered(where,"+%d"%amounts[k],22,Color(hue,gain))
 
 func index_scenery():
 	for prop in a.scenery:

@@ -79,6 +79,17 @@ func run():
 	a.potions=5
 	for k in 60:a.pickup(1./60.)
 	assert(a.potions==6 and a.items.is_empty())
+	a.finds.reset()
+	a.finds.collect(0,2)
+	a.time+=.29
+	a.finds.collect(0,1)
+	a.finds.collect(1,1)
+	assert(a.finds.amounts==[3,1])
+	a.time+=.54
+	a.finds.collect(0,1)
+	assert(a.finds.amounts==[1,1])
+	a.finds.reset()
+	assert(a.finds.amounts==[0,0])
 	# Simulate a six-isle in-memory checkpoint from before the expansion.
 	a.cleared=[true,true,false,false,false,false]
 	a.seen=a.cleared.duplicate()

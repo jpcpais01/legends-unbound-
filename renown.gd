@@ -10,6 +10,7 @@ const FILL=236.
 const HOLD=.093
 const LIFE=2.37
 const FRAME=Vector2(353.,84.)
+const STRIP=Vector2(298.,48.)
 var a
 var displayed:=1
 var points:=.0
@@ -17,6 +18,7 @@ var full:=.0
 var lit:=-10.
 var title:=-10.
 var awards:=0
+var slim:=false
 var sparks:=PackedVector2Array()
 
 func _init(world):
@@ -28,6 +30,7 @@ func reset():
 	lit=-10.
 	title=-10.
 	awards=0
+	slim=false
 	full=.0
 	sparks.clear()
 
@@ -38,7 +41,9 @@ func earn(amount:int):
 		a.xp-=GOAL
 		a.level+=1
 		a.hero_hp=minf(a.maximum(),a.hero_hp+HEALTH+22.)
-		if a.time-title>.79:awards=0
+		if a.time-title>.79:
+			awards=0
+			slim=a.started and a.active[a.region] and not a.cleared[a.region] and a.region not in [5,a.BELLWATER]
 		awards+=1
 		title=a.time
 		a.sound("level",-6.,1.)
@@ -105,7 +110,7 @@ func box()->Rect2:
 	var top=roundf(a.bounds.y*.022)+(120. if a.touch else 8.)
 	left+=24. if a.touch else 4.
 	var y=top+8.*(1.-smoothstep(.022,.24,age()))-7.*smoothstep(2.,LIFE,age())
-	return Rect2(Vector2(left,roundf(y)),FRAME)
+	return Rect2(Vector2(left,roundf(y)),STRIP if slim else FRAME)
 
 func glint(ui,start:Vector2,width:float,coin:Vector2):
 	var u=a.time-lit
@@ -125,9 +130,34 @@ func glint(ui,start:Vector2,width:float,coin:Vector2):
 func boosts()->String:
 	return "+%d max HP  ·  +%d%% base damage"%[awards*HEALTH,awards*POWER]
 
+func ribbon(ui,v:float):
+	var appear=smoothstep(.04,.31,v)
+	var gain=(1.-smoothstep(1.81,LIFE,v))*appear
+	var ink=Color("fbd78f",gain)
+	var p=box().position
+	var crest=p+Vector2(25.,24.)
+	var region=ui.frames.rising
+	region.size.x=roundf(36.+(region.size.x-36.)*appear)
+	var width=roundf(region.size.x*STRIP.x/FRAME.x)
+	ui.draw_texture_rect_region(ui.PANELS,Rect2(p,Vector2(width,STRIP.y)),region,Color(Color.WHITE,gain))
+	ui.glow(crest,66.,49.,ink,.21)
+	ui.sprite("compass",crest,48.,Color(Color.WHITE,gain))
+	ui.draw_set_transform(crest,-.74*(1.-appear))
+	ui.sprite("northstar",Vector2.ZERO,24.,Color(Color.WHITE,gain))
+	ui.draw_set_transform(Vector2.ZERO)
+	var reveal=gain*smoothstep(.16,.33,v)
+	if reveal<.001:return
+	ui.centered(p+Vector2(53,24),"Lv. %d"%a.level,18,Color(ink,reveal),-1,ui.TITLE)
+	ui.gem(p+Vector2(116,24),3.,Color(ink,.64*reveal))
+	var info="+%d HP    +%d%% damage"%[awards*HEALTH,awards*POWER]
+	ui.centered(p+Vector2(128,24),info,18,Color(ui.PEARL,reveal),-1)
+
 func banner(ui):
 	if age()>LIFE:return
 	var v=age()
+	if slim:
+		ribbon(ui,v)
+		return
 	var first=smoothstep(.012,.19,v)
 	var unveil=smoothstep(.033,.32,v)
 	var k=1.-smoothstep(1.922,LIFE,v)

@@ -82,14 +82,17 @@ func jaws(m,u:float):
 		a.flare(place,IVORY,17.,inward.angle(),.83*u)
 	a.edge_wave(m.target,(r-4.)*(1.-u),Color(HOT,.66*u),1.7)
 
-func warn_ground(m):
-	if m.phase<.0:return
+static func windup(m)->float:
 	var stop=AI.HUNT.OPEN if m.kind==AI.JAW else AI.CONTACT
 	if m.pattern==AI.DIVE:stop=.506
 	if AI.is_sweep(m):stop=.538
 	if m.pattern==AI.LANCE:stop=.568
-	var u=clampf(m.phase/stop,.0,1.)
-	if m.phase>=stop:return
+	return m.phase/stop
+
+func warn_ground(m):
+	if m.phase<.0:return
+	var u=windup(m)
+	if u>=1.:return
 	if m.kind==AI.JAW:
 		jaws(m,u)
 		return

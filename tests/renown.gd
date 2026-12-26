@@ -80,6 +80,13 @@ func run():
 	for hz in [24,30,48,60,90,120,165]:
 		for n in [1,3,7,9]:awards(hz,n)
 	layout()
+	a.started=true
+	a.active[0]=true
+	a.region=0
+	a.renown.reset()
+	a.renown.earn(75)
+	assert(a.renown.slim and a.renown.box().size==a.renown.STRIP)
+	assert(a.renown.STRIP.y<=a.renown.FRAME.y*.6)
 	var before=a.renown.age()
 	a.toggle()
 	for j in 20:a._process(1./30.)

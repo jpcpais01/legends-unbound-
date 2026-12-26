@@ -143,6 +143,7 @@ func touch_health():
 		gem(pos+Vector2(x+9,29),10,Color("441256"))
 		gem(pos+Vector2(x+9,29),7,Color("dc95ff"))
 		gem(pos+Vector2(x+8,28),3,Color("fff3ff"))
+		a.finds.receipt(self,0,pos+Vector2(308,29),Vector2(36,0))
 
 func veil(p,r,remaining,opacity):
 	var steps=ceili(40*remaining)
@@ -192,6 +193,7 @@ func button_face(k):
 		draw_circle(number,16,Color("0c0a18"),true,-1.,true)
 		draw_circle(number,15,Color("caad71"),false,1.25,true)
 		centered(number,str(a.potions),21)
+		a.finds.receipt(self,1,p,Vector2(-r-24.,-16.))
 		if ready and a.hero_hp<=a.maximum()*.38:
 			draw_circle(p,r+3,Color(ACCENTS[k],.55+.21*sin(clock*5.)),false,2.1,true)
 	if k==0 and a.counter>0.:
@@ -308,6 +310,8 @@ func desktop_hud():
 	a.renown.glint(self,p+Vector2(170,125),520.,p+Vector2(113,121))
 	centered(p+Vector2(113,121),str(a.renown.displayed),14)
 	if a.loot_count>0:centered(p+Vector2(747,121),str(a.loot_count),14,Color("f6caff"))
+	a.finds.receipt(self,0,p+Vector2(747,121),Vector2(39.,-13.))
+	a.finds.receipt(self,1,p+Vector2(dock.ACTIONS[4]+17,71),Vector2(19.,-29.))
 	for k in range(1,4):
 		if cd[k]<=.0 and a.energy<a.COST[k]:
 			draw_rect(Rect2(p+Vector2(dock.ACTIONS[k]-25,64),Vector2(50,41)),Color("100721ab"))

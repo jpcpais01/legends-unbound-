@@ -40,6 +40,61 @@ func labels():
 			a.fx_tick(.017)
 	print(count," staged numbers avoided the helm, crown and adjacent labels.")
 
+func prediction():
+	var display=a.figures
+	var ui=a.overlay
+	var n=0
+	var max_speed=.0
+	a.started=true
+	a.active[0]=true
+	a.cleared[0]=false
+	a.region=0
+	a.enemies.clear()
+	a.hero=Vector2.ZERO
+	a.camera=Vector2(22,-37)
+	var foe=a.spawn(0,a.TACTICS.CHIEF,Vector2(128,-19),true)
+	foe.pattern=a.TACTICS.SLAM
+	foe.target=Vector2(21.,-26.)
+	a.touch=true
+	ui.chief=foe
+	for screen in [Vector2(1280,720),Vector2(1616,720),Vector2(1280,960)]:
+		a.bounds=screen
+		a.center=screen*.5
+		a.position=(a.center-a.camera).round()
+		for rate in [24,30,60,90,120,144]:
+			a.renown.reset()
+			a.effects.clear()
+			var crit=a.pop(Vector2(162,-64),a.GOLD,"CRIT 314")
+			var old=Vector2.INF
+			var previous=.0
+			for i in floori(rate*.714):
+				var t=float(i)/rate
+				a.time=t+7.
+				crit.t=t
+				foe.phase=t
+				foe.p=Vector2(279.-268.*smoothstep(.096,.304,t),-22.)
+				a.bestiary.pose(foe,a.time)
+				a.position=(a.center-a.camera+Vector2(154.*t,34.*sin(4.*t))).round()
+				display.clear_sky(a.hero+a.painter.hood(a.hero_key()))
+				display.reserve(foe)
+				if t>.31 and t<.49:assert(display.warning_gap(foe.target,5.)<.04)
+				if t>.62:assert(display.alerts.is_empty())
+				display.prepare()
+				var now=display.position_of(crit,27)
+				var amount=display.legibility(crit,now)
+				if i:
+					var v=old.distance_to(now)*rate
+					assert(v<389.2,str([screen,rate,i,v]))
+					assert(absf(amount-previous)*rate<21.02)
+					max_speed=maxf(v,max_speed)
+				assert(now==display.position_of(crit,27))
+				assert(absf(display.legibility(crit,now)-amount)<.001)
+				old=now
+				previous=amount
+				n+=1
+	a.resized()
+	print(n," live placements across three aspect ratios, six rates and moving masks. Peak ",max_speed," px/s.")
+
 func coverage():
 	a.fresh(false)
 	a.active[4]=true
@@ -203,6 +258,7 @@ func run():
 	a.resized()
 	volley()
 	labels()
+	prediction()
 	coverage()
 	print(hits," impact signatures, 16 cancellable reactions, precise hit pause at five display rates and ",mapped," HUD clearance probes.")
 	a.queue_free()

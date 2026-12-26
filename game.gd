@@ -485,6 +485,7 @@ func restart():
 	face=Vector2.from_angle(PI/8.)
 	enemies.clear()
 	items.clear()
+	finds.reset()
 	shots.clear()
 	zephyr={}
 	grazed_stone=false
@@ -1026,7 +1027,10 @@ func damage(amount,direction=Vector2.ZERO):
 	feats.damage+=roundi(minf(hero_hp,amount))
 	hero_hp=maxf(0.,hero_hp-amount)
 	sound("hurt",-6.8)
-	pop(hero-Vector2(-12,117),RED,"−"+str(roundi(amount)))
+	# The red loss rides the recoiling shoulder, away from the
+	# attacker and the gold numbers above its head.
+	var side=signf(push.x) if absf(push.x)>.16 else (1. if face.x<=.0 else -1.)
+	pop(hero+Vector2(76.*side,-38.),RED,"−"+str(roundi(amount)))
 	if hero_hp<=0.:
 		sound("death")
 		set_panel("death")
@@ -1203,11 +1207,11 @@ func pickup(dt):
 				loot_count+=item.value
 				if rescued[2]:hero_hp=minf(maximum(),hero_hp+9.)
 				energy=minf(100.,energy+13*item.value)
-				if item.grade:pop(hero-Vector2(0,89),GOLD,"+2 Shards")
+				finds.collect(0,item.value)
 				sound("shard",-6.,.94+(loot_count%4)*.08)
 			1:
 				potions+=1
-				pop(hero-Vector2(0,93),RED,"+1 Flask")
+				finds.collect(1,1)
 				sound("heal")
 			2:
 				cleared[5]=true
