@@ -1,52 +1,11 @@
 """Seal, veil and small luminous accents used on the islands."""
 import numpy as np
-from math import sin,cos,pi,tau
+from math import cos,tau
 from PIL import Image,ImageDraw
 import scenery as s
-from scenery import gem,oval,line,poly,ink,glow,crystal,tube,pt
+from scenery import gem,oval,line,poly,ink
 from sanctum import BRONZE,STORM,SEA
-from botany import leaf
-
-
-def hedge():
-    s.start(248,219,'binding')
-    thorn=['100e1a','251935','352244','56275d','7b426c','a85b8a','d898ab']
-    for i in range(7):
-        pts=[]
-        a=s.R.uniform(.0,6.28)
-        for j in range(13):
-            x=22+17*j
-            y=59+x*.5+sin(a+.94*j)*22+i*5
-            pts.append((x,y))
-        if i%2==1:pts.reverse()
-        tube(pts,(s.R.uniform(4.5,9),1.25),thorn)
-        for j in range(13):
-            x,y=pts[j]
-            if j%2==1:
-                leaf(x,y,s.R.uniform(-16,17),s.R.uniform(-19,-8),4.6,thorn,4)
-            if j%3!=1:
-                side=(-1)**j
-                poly([(x+5,y+4),(x+side*7,y-14),(x-4,y)],thorn[2])
-                line([(x-4,y),(x+side*7,y-14)],thorn[5])
-    for i in (0,1):
-        x=24+i*198
-        y=82+i*98
-        s.block(x,y+21,22,17,21,'424353')
-        s.block(x,y+6,23,6,23,'56505b')
-        crystal(x,y+1,x+4-i*8,y-41,9,STORM)
-    for i in range(7):
-        x=44+i*26
-        y=59+x*.5
-        xx=x+s.R.randint(-11,11)
-        crystal(x,y,xx,y-s.R.randint(16,34),6,s.AMETHYST)
-        gem(xx+3,y-45,1.3,3,'b787fe',None)
-    gem(124,113,24,39,BRONZE[4],ink)
-    gem(124,113,18,33,'31193f',BRONZE[6])
-    gem(124,113,9,22,'ad3e8d')
-    gem(124,113,6,14,'ff86db',None)
-    gem(124,113,2,9,'fff6ff',None)
-    glow(124,113,43,'ea38fb',.42)
-    s.finish(1.4)
+from locks import thresholds
 
 
 def veil():
@@ -110,7 +69,7 @@ def moth():
 
 
 if __name__=="__main__":
-    hedge()
+    thresholds()
     veil()
     border()
     moth()

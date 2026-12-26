@@ -19,6 +19,7 @@ const SKYLINES = [
 	Vector4(-1219,-829,.64,.41),Vector4(927,-936,.56,.34),
 	Vector4(-410,793,.58,.35),Vector4(9,-1017,.74,.43)
 ]
+var waygates=preload("res://waygates.gd").new(self)
 var crossings=preload("res://bridges.gd").new(self)
 var shoal=preload("res://shoal.gd").new(self)
 var threshold=preload("res://threshold.gd").new(self)
@@ -220,14 +221,7 @@ func place_props(stack,view):
 	var fringe=view.grow(108.)
 	for s in scenery:
 		if fringe.intersects(s.rect): stack.append(s)
-	if free_stair<1.:
-		for i in [0,1,2]:
-			var p=plane([Vector2(-343,0),Vector2(0,-343),Vector2(0,343)][i])
-			if fringe.has_point(p):
-				stack.append({"z":p.y+4,"p":p,"chain":i,"fade":free_stair})
-	if free_bridge<1.:
-		var p=plane(Vector2(-950,-1315))
-		if fringe.has_point(p): stack.append({"z":p.y+4,"p":p,"chain":3,"fade":free_bridge})
+	waygates.gather(stack,view)
 	for i in [1,2,3,4,5]:
 		if illuminated[i]<=0 or not view.grow(322.).has_point(centers[i]): continue
 		var power=illuminated[i]
@@ -241,29 +235,6 @@ func place_props(stack,view):
 			var intensity=power*(.57+.43*sin(time*2.1-a))
 			halo(peg,col,31.,intensity*.36)
 			flare(peg,col,18.,time*.24,intensity)
-
-func hedge(s):
-	var u=s.fade
-	var w=1.03 if s.chain==3 else .89
-	var c=1.-smoothstep(.0,.91,u)
-	var pos=s.p+Vector2(0,11.*u)
-	var col=Color("ea7dff") if s.chain!=3 else Color("ff7163")
-	# The hedge grows at the same slope as the transverse paving seam.
-	var opacity=c*(.37+.63*smoothstep(29.,92.,s.p.distance_to(hero)))
-	pool(pos,col,118*w,c*.46)
-	var h=maxf(1.-u*.41,.01)
-	draw_set_transform(pos,0.,Vector2(-w if s.chain==0 else w,w*h))
-	draw_texture(timbers.binding,Vector2(-124,-165),Color(1.+.7*u,.87+.4*u,1.,opacity))
-	draw_set_transform(Vector2.ZERO)
-	var core=pos-Vector2(0,51*w*h)
-	halo(core,col,54.,opacity*(.41+.26*sin(time*3.)))
-	flare(core,IVORY,29.,time*.24,opacity)
-	if u>0.:
-		for j in range(22):
-			var f=glimmers[j]
-			var off=(f.x-.5)*206
-			var q=core+Vector2(off,off*(.5 if s.chain!=0 else -.5)-f.y*117*u)
-			flare(q,MAUVE,28*f.z,j+u*2.,sin(u*PI))
 
 # Grid geometry is shared. Only pieces which actually cover a combatant need
 # vertex alpha. The rest draw with one regular sprite command.

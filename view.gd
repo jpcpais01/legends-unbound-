@@ -160,7 +160,7 @@ func _draw():
 		if s.has("key"):
 			set_piece(s)
 			if s.key.begins_with("perch"):companions.draw_roost(s.room-6)
-		elif s.has("chain"): hedge(s)
+		elif s.has("chain"): waygates.paint(s)
 		elif s.has("fall"):departing(s.fall)
 		elif s.has("thorn"):tells.thorn(s.thorn)
 		elif s.has("m"):

@@ -47,7 +47,9 @@ def materials():
     patches=json.loads((ART/'lit.json').read_text())
     masks=np.zeros(sheet.size[::-1],bool)
     scene=json.loads((ART/'scenery.json').read_text())
-    assert {s[3] for s in scene['props']} | {'binding','door','veil'} == set(items)
+    locks={'binding','emberseal','dewseal','kingseal'}
+    locks.update(k+side for k in ['luna','ember','dew','king'] for side in ['west','east'])
+    assert {s[3] for s in scene['props']} | {'door','veil'} | locks == set(items)
     for name,(x,y,w,h) in items.items():
         assert x>1 and y>1 and x+w<sheet.width and y+h<sheet.height
         assert not masks[y-1:y+h+1,x-1:x+w+1].any()

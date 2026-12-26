@@ -28,6 +28,36 @@ func placements(a):
 			assert(solid,"Undersupported "+prop.key+" at "+str(world))
 	print("Checked 64 points around each of ",a.scenery.size()," scenery footprints.")
 
+func barriers(a):
+	var keys=a.waygates
+	for i in 4:
+		var edge=[0,1,5,4][i]
+		var bounds=a.ROADS[edge]
+		var point=keys.BOUNDS[i]
+		var axis=Vector2.DOWN if i==0 else Vector2.RIGHT
+		var forward=Vector2.UP if i in [1,3] else (Vector2.LEFT if i==0 else Vector2.DOWN)
+		assert(bounds.has_point(point))
+		for signum in [-1,1]:
+			var peg=point+axis*97.*signum*keys.SCALES[i]
+			assert(bounds.has_point(peg))
+			assert(not bounds.has_point(peg+axis*signum*16.))
+			var leaf=a.timbers[keys.CUTS[i][0 if signum<0 else 1]]
+			assert(leaf.get_size()==Vector2(148,176))
+		assert(a.timbers[keys.SEALS[i]].get_size()==Vector2(108,112))
+		a.cleared.fill(false)
+		if i==3:a.cleared[0]=true
+		var end=a.plane(point+forward*61)
+		var origin=a.plane(point-forward*35)
+		assert(origin.is_equal_approx(a.snap_floor(origin)))
+		assert(a.snap_floor(end).distance_to(end)>50.)
+		a.cleared.fill(true)
+		assert(a.snap_floor(end).is_equal_approx(end))
+		# A foreground monument must not cover the seal or its opening.
+		var eye=a.plane(point)-Vector2(0,57*keys.SCALES[i])
+		for piece in a.scenery:
+			if piece.z>eye.y+57*keys.SCALES[i]:
+				assert(not piece.rect.has_point(eye),"Blocked seal " + str(i) + ": "+piece.key)
+
 func run():
 	var a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -101,6 +131,7 @@ func run():
 			assert(a.snap_floor(p).distance_to(p)<.1)
 			assert(a.clear_bases(p).distance_to(p)<.1)
 	placements(a)
+	barriers(a)
 	var gates=0
 	for prop in a.scenery:
 		if prop.key=="crown":
