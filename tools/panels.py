@@ -405,6 +405,66 @@ def windrose():
 
 
 
+def signet():
+    """A warm seal with a raised swallow struck from the Courier's die."""
+    fresh(144,144)
+    ruby=['2b0d27','5f152d','932339','d4343c','f15a40','ffa760','ffdc95']
+
+    def at(r,t):
+        return 72+r*cos(t),72+r*sin(t)
+
+    def wax(t):
+        return 61+1.93*sin(3*t)+1.4*cos(6*t+.7)+1.8*cos(9*t)+1.37*sin(14*t)
+
+    for yoff,inset,tone in [(5.,-1.,DARK),(4.,.0,ruby[1]),(2.,.0,ruby[2]),(.0,.0,ruby[4]),
+                             (.0,1.9,ruby[3]),(.0,4.2,ruby[2]),(.0,7.6,ruby[3])]:
+        path=[at(wax(t)-inset,t) for t in np.linspace(0,tau,220)]
+        poly([(x,y+yoff) for x,y in path],tone)
+    for t0,t1,i in [(2.61,4.91,4),(3.36,3.54,6),(4.13,4.68,5),(.1,2.4,1),
+                    (4.72,4.82,6),(2.83,2.93,6),(5.47,5.84,5),(.24,.74,2)]:
+        line([at(wax(t)-1.2,t) for t in np.linspace(t0,t1,68)],ruby[i],1.7)
+    for x,y,r,h in [(19,23,2,2),(133,101,2,2),(119,115,3.4,3.4),(113,14,2.,2.2)]:
+        ellipse(x,y+1.3,r,h,ruby[0])
+        ellipse(x,y,r,h,ruby[3])
+        ellipse(x-.6,y-.76,.93,.8,ruby[5])
+    for r,du,dv,c in [(54,1,1,ruby[5]),(54,0,0,ruby[0]),(52,0,0,ruby[4]),(50,0,0,ruby[1]),
+                      (49,0,0,ruby[3]),(47,0,0,ruby[2]),(44,0,0,ruby[4]),(43,0,0,ruby[0]),
+                      (42,0,0,ruby[1]),(39,1,2,ruby[2])]:
+        ellipse(72+du,72+dv,r,r,c)
+    for i in range(24):
+        t=tau*i/24
+        a,b=at(46.4,t)
+        if i%6==0:
+            diamond(a,b,3.6,4.8,GILT)
+        else:
+            line([at(46,t-.083),at(46,t+.067)],ruby[1],1.2)
+            line([at(47,t-.074),at(47,t+.048)],ruby[5],.83)
+            ellipse(a,b,1.3,1.3,ruby[5])
+    # Thin gilt set into the warm wax. Forked tail, angled paper wings.
+    for side in (-1,1):
+        def wing(xy):
+            return [(72+side*x,72+y) for x,y in xy]
+        outline=wing([(2,-6),(20,-13),(37,-24),(30,-5),(18,4),(5,5),
+                      (19,29),(0,14),(-6,4)])
+        poly([(x+1,y+2) for x,y in outline],ruby[0],ruby[0],2.3)
+        poly(outline,GILT[2],ruby[0],1.2)
+        poly(wing([(0,-3),(20,-13),(37,-24),(19,-1)]),GOLD)
+        poly(wing([(0,2),(2,-6),(37,-24),(19,-10)]),HI)
+        poly(wing([(1,4),(18,-1),(37,-24),(27,-6)]),AMBER[3])
+        poly(wing([(1,4),(18,4),(30,-5),(14,1)]),GILT[2])
+        poly(wing([(1,9),(3,3),(19,29)]),GILT[4])
+        line(wing([(19,29),(0,14),(0,11)]),GOLD,1.2)
+        line(wing([(5,-5),(21,-13),(37,-24),(30,-5)]),GILT[4],1.4)
+    poly([(71,88),(63,70),(70,55),(84,57),(77,60),(81,72)],GOLD,ruby[0],1.)
+    poly([(71,88),(64,70),(70,55),(73,59),(70,68)],HI)
+    poly([(71,88),(73,70),(77,62),(80,72)],GILT[2])
+    ellipse(73,58,.93,.93,ruby[0])
+    diamond_glass(72,73,4.75,MINT)
+    diamond(72,43,3.2,6.,GILT)
+    stash('signet')
+
+
+
 def make():
     panel('edge',PALE,SHALE)
     panel('gilt',GILT,MINT)
@@ -428,6 +488,7 @@ def make():
     vitals()
     medals()
     windrose()
+    signet()
     pack()
 
 

@@ -194,7 +194,7 @@ func contact(s,u:float,offset:float):
 	tip=pair[1]
 	var before=a.dodged
 	if a.arena.crosses(grip,tip,27.+PAIR.METAL[s.rig.weapon],foot):
-		a.damage(s.power,q.direction_to(foot))
+		a.damage(s.power,q.direction_to(foot),s.m,"The Unsent")
 		s.dealt=true
 	elif a.dodged!=before:s.dealt=true
 	if s.dealt:s.mirror.connected=true

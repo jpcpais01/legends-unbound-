@@ -71,6 +71,12 @@ func turn_area()->Rect2:
 func ruler()->Rect2:
 	return Rect2(origin()+Vector2(643,338),Vector2(434,48))
 
+static func index_of(m)->int:
+	for i in SPECIMEN.STOCK.size():
+		var p=SPECIMEN.STOCK[i]
+		if p[1]==m.kind and (not m.boss or p[0]==m.room):return i
+	return -1
+
 func begin(previous:String):
 	parent=previous
 	var saved=ui.a.records.get("practice",0)
@@ -93,16 +99,18 @@ func begin(previous:String):
 	last_heading=ui.book.angle
 	ui.book.angle=2
 	var i=last_page if last_page>=0 else 0
-	if previous=="death" or last_page<0:
+	if previous=="death" and ui.a.elegy.page>=0:
+		i=ui.a.elegy.page
+	elif previous=="death" or last_page<0:
 		var distance=INF
 		for enemy in ui.a.enemies:
 			if enemy.hp<=.0 or enemy.room!=ui.a.region:continue
 			var q=enemy.p.distance_squared_to(ui.a.hero)
 			if q>=distance:continue
-			distance=q
-			for index in SPECIMEN.STOCK.size():
-				var p=SPECIMEN.STOCK[index]
-				if p[1]==enemy.kind and (not enemy.boss or p[0]==enemy.room):i=index;break
+			var candidate=index_of(enemy)
+			if candidate>=0:
+				i=candidate
+				distance=q
 	select(i)
 	refresh(.0)
 

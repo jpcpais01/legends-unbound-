@@ -184,7 +184,8 @@ func side():
 		records(m)
 	else:
 		title(m-Vector2(0,220),"Daybreak" if win else "A Falling Star",35)
-		ui.centered(m-Vector2(0,141),"All three moths fly free." if win and a.records.full>0 and a.rescued.count(true)==3 else "Light returns to the Spire." if win else "The stars remember where you fell.",23,ui.GOLD)
+		if not win and a.elegy.source!="":a.elegy.caption(ui,m)
+		else:ui.centered(m-Vector2(0,141),"All three moths fly free." if win and a.records.full>0 and a.rescued.count(true)==3 else "Light returns to the Spire." if win else "The stars remember where you fell.",23,ui.GOLD)
 		var stats=[["Foes slain",a.kills],["Perfect steps",a.feats.steps],["Blows turned",a.feats.returns+a.feats.binds],["Guards broken",a.feats.breaks]]
 		table(m-Vector2(0,84),stats,308,36)
 		if win and a.posted==7:
@@ -200,7 +201,7 @@ func side():
 			var spot=a.roost+a.WORLD.FIRST_AERIE if a.roost>=0 else a.checkpoint
 			ui.centered(m+Vector2(0,105),"Return to "+ui.chart.name_of(spot).replace("The ","the "),23,ui.TEAL)
 			ui.button(m+Vector2(0,165),340,"Rise again",0,"primary")
-			ui.button(m+Vector2(0,230),340,"Field guide",15)
+			ui.button(m+Vector2(0,230),340,"Study "+a.elegy.source if a.elegy.page>=0 else "Field guide",15, "button",21)
 
 func table(p,rows,w,h):
 	for j in rows.size():

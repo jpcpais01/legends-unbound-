@@ -228,7 +228,7 @@ static func wave(t:float):
 func damage(at:Vector2):
 	if active.dealt:return
 	active.dealt=true
-	a.damage(active.power,at.direction_to(a.hero))
+	a.damage(active.power,at.direction_to(a.hero),active.m,active.name)
 
 func pass_front(t:float,dt:float):
 	var inside=wave(t-dt)-HEAT
@@ -301,7 +301,7 @@ func tick(dt:float):
 				var p=path.from
 				a.shots.append({"p":p,"v":d*472.,"len":path.span/472.,"age":.0,
 					"foe":true,"id":1,"ink":3,"damage":roundf(s.power*.72),
-					"source":p-Vector2(0,42),"needle":true})
+					"source":p-Vector2(0,42),"needle":true,"sender":s.m})
 		2:
 			if not s.dealt and t-dt<=CINDERS:pass_front(t,dt)
 		4:

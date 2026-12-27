@@ -448,7 +448,7 @@ func crosses(p:Vector2,q:Vector2,r:float,target:Vector2=a.hero)->bool:
 func impact(m):
 	if m.connected:return
 	m.connected=true
-	a.damage(power(m),m.p.direction_to(a.hero))
+	a.damage(power(m),m.p.direction_to(a.hero),m)
 
 func bolt(m,origin:Vector2,release:Vector2,d:Vector2,speed:float,lifetime:float):
 	var color_id=COLOR[m.room] if m.boss else 0
@@ -1005,7 +1005,7 @@ func missiles(dt:float):
 		if s.foe:
 			var hit=body_hit(s,before,elapsed,travel*percent)
 			if hit:
-				a.damage(s.damage,s.v)
+				a.damage(s.damage,s.v,s.get("caster",s.get("glass",s.get("sender"))),s)
 				a.sparks(a.shot_tip(s),a.RED,6,.58)
 				s.len=.0
 		else:

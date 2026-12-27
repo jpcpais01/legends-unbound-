@@ -97,6 +97,7 @@ func controller_focus():
 	if a.panel=="letters":key_focus=letters.FIRST+letters.page
 
 func refresh(dt):
+	if a.elegy.age>=.0:a.elegy.advance(dt)
 	if a.armory.loading>=0:a.armory.complete()
 	if a.controller.active:a.controller.tick(dt)
 	clock+=dt
@@ -432,8 +433,10 @@ func _draw():
 		a.threshold.veil(self)
 		return
 	if a.panel!="":
-		draw_rect(Rect2(Vector2.ZERO,a.bounds),Color("050518b8"))
-		book.paint()
+		if a.panel!="death" or a.elegy.age<.0 or a.elegy.age>=a.elegy.CLOSE:
+			draw_rect(Rect2(Vector2.ZERO,a.bounds),Color("050518b8"))
+			book.paint()
+		if a.elegy.age>=.0:a.elegy.paint(self)
 		return
 	if a.touch:
 		touch_health()
@@ -446,6 +449,7 @@ func _draw():
 	a.music_box.concert(self)
 	chart.miniature()
 	lower()
+	if a.elegy.age>=.0:a.elegy.paint(self)
 	if a.hurt>0:draw_rect(Rect2(Vector2.ZERO,a.bounds),Color(a.RED,a.hurt*(.11 if a.soft_light else .34)))
 
 func press(p,id,mobile):

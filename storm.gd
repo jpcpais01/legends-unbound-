@@ -291,7 +291,7 @@ func create_mark(p:Vector2,delay:float):
 func impact():
 	if m.connected:return
 	m.connected=true
-	a.damage(a.arena.power(m),m.p.direction_to(a.hero))
+	a.damage(a.arena.power(m),m.p.direction_to(a.hero),m)
 
 static func dive(body,u:float,age:float):
 	var glide=smoothstep(.0,body.span,age-body.delay)

@@ -146,6 +146,7 @@ var ascension=0
 var rescued=[false,false,false]
 var roost=-1
 var survivors={}
+var elegy=preload("res://elegy.gd").new(self)
 var feats={"steps":0,"returns":0,"binds":0,"breaks":0,"flasks":0,"damage":0,"darts":0}
 var costume=0
 var sword=0
@@ -461,6 +462,7 @@ func retry():
 	else:restart()
 
 func restart():
+	elegy.clear()
 	parry.slice=.0
 	parry.locked=-1.
 	dispatch.cancel()
@@ -844,6 +846,7 @@ func trigger(k):
 # weapon. Fold out of the next windup while returning control immediately.
 func hero_key():
 	if dispatch.kneel>.0:return painter.kindle(face,dispatch.kneel)
+	if elegy.age>=.0 and elegy.kneel()>.0:return painter.kindle(face,elegy.kneel())
 	if post.courtesy>.0 or post.offer>.0:
 		if dash<=.0 and swing<.0 and not cast and hurt<=.0:
 			if post.courtesy==post.LOWER and post.offer<=post.LOWER:
@@ -1064,7 +1067,7 @@ func perfect_step(at:Vector2):
 	ring_fx(at,AQUA,98.)
 	sparks(at-Vector2(0,37),AQUA,8,.68,-dodge)
 
-func damage(amount,direction=Vector2.ZERO):
+func damage(amount,direction=Vector2.ZERO,foe=null,action=""):
 	if hero_hp<=0: return
 	if dash>0.:perfect_step(hero)
 	if invul>0.: return
@@ -1085,8 +1088,10 @@ func damage(amount,direction=Vector2.ZERO):
 	var side=signf(push.x) if absf(push.x)>.16 else (1. if face.x<=.0 else -1.)
 	pop(hero+Vector2(76.*side,-38.),RED,"−"+str(roundi(amount)))
 	if hero_hp<=0.:
+		elegy.record(foe,action)
 		sound("death")
 		set_panel("death")
+		elegy.fold()
 
 static func dash_progress(phase:float)->float:
 	# A positive first derivative preserves immediate control. Peak speed
@@ -1508,7 +1513,9 @@ func choose(index):
 		"layout":overlay.layout.choose(index)
 		"reset":
 			if index==0:set_panel("pause")
-			else:fresh(false)
+			else:
+				fresh(false)
+				elegy.unfold()
 		"wardrobe":wardrobe.choose(index)
 		"armory":armory.choose(index)
 		"field":overlay.field.choose(index)
@@ -1528,10 +1535,14 @@ func choose(index):
 			else:toggle()
 		"death":
 			if index==15:set_panel("field")
-			else:retry()
+			else:
+				retry()
+				elegy.unfold()
 		"victory":
 			if index==17 and posted==7:set_panel("dance")
-			elif index in [0,1]:fresh(index==0)
+			elif index in [0,1]:
+				fresh(index==0)
+				elegy.unfold()
 		"dance":
 			if index==0:toggle()
 			elif index==1:overlay.wedding.release()

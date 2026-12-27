@@ -21,6 +21,8 @@ On an Ascent, three guardians summon **the Unsent**. A sealed letter unfolds int
 
 ## Combat
 
+The defeat page names the move that caught you. Study opens the field guide on the foe who landed the blow, even for a projectile already in flight.
+
 Open the **Field guide** from Journey, How to play, or the defeat screen. Turn any of ten creatures with a drag, A and D, or the controller bumpers. Drag along the timeline to study a strike. The amber mark shows when the attack lands or the projectile leaves the hand. Space or the controller’s X button freezes the pose.
 
 Choose **Practice** to try the attack in a safe encounter. Press Space, press X on a controller or tap the scene as the diamond enters the gold band. Press again to land a counter when one is ready. You can practise in slow motion or at full speed. Returning to the journey restores the paused fight exactly where you left it.
