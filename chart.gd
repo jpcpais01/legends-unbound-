@@ -75,64 +75,109 @@ func trail(at,source,large):
 			if large:ui.glow(p,17,17,tint,.45*intensity)
 			ui.draw_circle(p,(2.3 if large else 1.53)*intensity,Color(tint,.97),true,-1.,true)
 
-func marker(p,i,large):
+func marker(p,i):
 	var a=ui.a
 	var nav=a.navigator
 	var tint=color(i)
 	var last=nav.complete(i)
 	var base=tint if nav.open(i) else tint.darkened(.42)
-	if large:
-		var b=Rect2(p-Vector2(46,38),Vector2(92,76))
-		var t=p+OFFSETS[i]
-		var w=ui.size_of(nav.SHORT[i],21)
-		var lab=Rect2(t-Vector2(w*.5+14,15),Vector2(w+28,31))
-		ui.controls.append([b,40+i])
-		ui.controls.append([lab,40+i])
-		var hot=ui.active(b,40+i) or ui.active(lab,40+i)
-		var selected=nav.selected==i
-		if hot or selected:
-			# Keep the halo outside the small pin denoting the hero.
-			ui.glow(p,115.,76.,tint,.29)
-			for k in range(4):
-				var t0=k*PI*.5+ui.clock*.34
-				ui.draw_arc(p,23.,t0,t0+1.23,12,ui.PEARL if selected else tint,1.4,true)
-		var paper=Color("281b28ec") if selected else Color("060715b3")
-		var edges=ui.GOLD if selected else tint if hot else Color("dab57963")
-		var left=lab.position.x
-		var right=lab.end.x
-		var tag=PackedVector2Array([Vector2(left-6,t.y),Vector2(left,t.y-14),Vector2(right,t.y-14),
-			Vector2(right+6,t.y),Vector2(right,t.y+14),Vector2(left,t.y+14),Vector2(left-6,t.y)])
-		ui.draw_colored_polygon(tag,paper)
-		if selected or hot:ui.draw_polyline(tag,edges,1.,true)
-		else:ui.draw_line(tag[4],tag[5],edges,1.)
-		ui.centered(t,nav.SHORT[i],21,ui.GOLD if selected else ui.PEARL if nav.open(i) else ui.PALE)
-		if last:
-			var flag=t+Vector2(-w*.5-7,-.5)
-			ui.gem(flag,5.,ui.TEAL)
-		if a.post.active(i) and not a.post.delivered(i):
-			# The seal sits at the keeper, even if the player rotates on the
-			# central diamond. Allow the seal itself to select this island.
-			var pin=(p+a.post.SPOTS[i]*SCALE).round()
-			ui.controls.append([Rect2(pin-Vector2(22,18),Vector2(44,36)),40+i])
-			ui.glow(pin,61.,52.,INK,.94)
-			ui.glow(pin,46.,44.,a.post.PULSE[i],.35+.08*sin(ui.clock*3.))
-			a.post.seal(ui,pin,73.)
-		if i>=a.WORLD.FIRST_AERIE:
-			ui.draw_circle(p,14.,Color(INK,.74))
-			a.companions.portrait(ui,i-a.WORLD.FIRST_AERIE,p,.409,-PI*.5,.13+.12*sin(ui.clock*2.+i),Color.WHITE)
-			return
-	var radius=12. if large else (4.1 if i<a.WORLD.FIRST_AERIE else 3.2)
+	var b=Rect2(p-Vector2(46,38),Vector2(92,76))
+	var t=p+OFFSETS[i]
+	var w=ui.size_of(nav.SHORT[i],21)
+	var lab=Rect2(t-Vector2(w*.5+14,15),Vector2(w+28,31))
+	ui.controls.append([b,40+i])
+	ui.controls.append([lab,40+i])
+	var hot=ui.active(b,40+i) or ui.active(lab,40+i)
+	var selected=nav.selected==i
+	if hot or selected:
+		# Keep the halo outside the small pin denoting the hero.
+		ui.glow(p,115.,76.,tint,.29)
+		for k in range(4):
+			var t0=k*PI*.5+ui.clock*.34
+			ui.draw_arc(p,23.,t0,t0+1.23,12,ui.PEARL if selected else tint,1.4,true)
+	var paper=Color("281b28ec") if selected else Color("060715b3")
+	var edges=ui.GOLD if selected else tint if hot else Color("dab57963")
+	var left=lab.position.x
+	var right=lab.end.x
+	var tag=PackedVector2Array([Vector2(left-6,t.y),Vector2(left,t.y-14),Vector2(right,t.y-14),
+		Vector2(right+6,t.y),Vector2(right,t.y+14),Vector2(left,t.y+14),Vector2(left-6,t.y)])
+	ui.draw_colored_polygon(tag,paper)
+	if selected or hot:ui.draw_polyline(tag,edges,1.,true)
+	else:ui.draw_line(tag[4],tag[5],edges,1.)
+	ui.centered(t,nav.SHORT[i],21,ui.GOLD if selected else ui.PEARL if nav.open(i) else ui.PALE)
+	if last:
+		var flag=t+Vector2(-w*.5-7,-.5)
+		ui.gem(flag,5.,ui.TEAL)
+	if a.post.active(i) and not a.post.delivered(i):
+		# The seal sits at the keeper, even if the player rotates on the
+		# central diamond. Allow the seal itself to select this island.
+		var pin=(p+a.post.SPOTS[i]*SCALE).round()
+		ui.controls.append([Rect2(pin-Vector2(22,18),Vector2(44,36)),40+i])
+		ui.glow(pin,61.,52.,INK,.94)
+		ui.glow(pin,46.,44.,a.post.PULSE[i],.35+.08*sin(ui.clock*3.))
+		a.post.seal(ui,pin,73.)
+	if i>=a.WORLD.FIRST_AERIE:
+		ui.draw_circle(p,14.,Color(INK,.74))
+		a.companions.portrait(ui,i-a.WORLD.FIRST_AERIE,p,.409,-PI*.5,.13+.12*sin(ui.clock*2.+i),Color.WHITE)
+		return
+	var radius=12.
 	var gain=.8+.15*sin(ui.clock*3.)
 	if i==nav.destination():
 		ui.glow(p,radius*6.,radius*5.,tint,.38*gain)
-		if not large:ui.draw_circle(p,radius+2.7,Color(ui.GOLD,gain),false,1.,true)
 	ui.gem(p,radius+2,INK)
 	ui.gem(p,radius,ui.TEAL if last else base)
 	ui.gem(p,radius*.64,INK)
 	if last:ui.gem(p,radius*.43,ui.TEAL)
-	elif i==4 and not nav.open(i) and large:
+	elif i==4 and not nav.open(i):
 		ui.draw_line(p-Vector2(2,0),p+Vector2(2,0),ui.GOLD,4.)
-	elif large:ui.gem(p,radius*.3,tint)
+	else:ui.gem(p,radius*.3,tint)
+
+# All eleven little diamonds, including their dark outlines and inner
+# facets, change only when the islands do. Store the triangulation on
+# the GPU. The route and the pulsing ring still follow the live player.
+var engraving: ArrayMesh
+var state:=-1
+
+func icons(at:Vector2,goal:int):
+	var a=ui.a
+	var nav=a.navigator
+	var mask=0
+	for i in nav.sites.size():
+		if nav.complete(i):mask|=1<<i
+	if mask!=state:
+		state=mask
+		var pins:=PackedVector2Array()
+		var ink:=PackedColorArray()
+		var triangles:=PackedInt32Array()
+		for i in nav.sites.size():
+			var p=coord(Vector2.ZERO,nav.sites[i],.25)
+			var r=4.1 if i<a.WORLD.FIRST_AERIE else 3.2
+			var done=nav.complete(i)
+			var tint=color(i)
+			if not nav.open(i):tint=tint.darkened(.42)
+			var sizes=[r+2.,r,r*.64,r*.43]
+			var palette=[INK,ui.TEAL if done else tint,INK,ui.TEAL]
+			for j in (4 if done else 3):
+				var high=Vector2(0,sizes[j])
+				var wide=Vector2(sizes[j]*.74,0)
+				var first=pins.size()
+				pins.append_array(PackedVector2Array([p-high,p+wide,p+high,p-wide]))
+				for k in 4:ink.append(palette[j])
+				for k in [3,0,1,1,2,3]:triangles.append(first+k)
+		var data=[]
+		data.resize(Mesh.ARRAY_MAX)
+		data[Mesh.ARRAY_VERTEX]=pins
+		data[Mesh.ARRAY_COLOR]=ink
+		data[Mesh.ARRAY_INDEX]=triangles
+		engraving=ArrayMesh.new()
+		engraving.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	var p=coord(at,nav.sites[goal],.25)
+	var r=4.1 if goal<a.WORLD.FIRST_AERIE else 3.2
+	var gain=.8+.15*sin(ui.clock*3.)
+	ui.glow(p,r*6.,r*5.,color(goal),.38*gain)
+	ui.draw_circle(p,r+2.7,Color(ui.GOLD,gain),false,1.,true)
+	ui.draw_mesh(engraving,null,Transform2D(.0,at))
+
 
 func map_at(at,large):
 	var a=ui.a
@@ -155,8 +200,8 @@ func map_at(at,large):
 		ui.centered(at+Vector2(651,585),"S",16,ui.GOLD,0,ui.TITLE)
 		ui.centered(at+Vector2(713,525),"E",16,ui.GOLD,0,ui.TITLE)
 		ui.centered(at+Vector2(589,525),"W",16,ui.GOLD,0,ui.TITLE)
-	for i in nav.sites.size():
-		marker(coord(at,nav.sites[i],scale),i,large)
+		for i in nav.sites.size():marker(coord(at,nav.sites[i],scale),i)
+	else:icons(at,goal)
 	if a.cleared[4]:
 		var arch=coord(at,a.exit_point(),scale)
 		ui.glow(arch,28.,28.,ui.GOLD,.53)

@@ -62,6 +62,10 @@ void vertex() {
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(384.0)) ||
 		matches_page(TEXTURE_PIXEL_SIZE, vec2(256.0)) ||
 		matches_page(TEXTURE_PIXEL_SIZE, spell_page)) { lookup = 4.0; }
+	// Both 256 px stamps are on the same page. Tiny rectangular sparks
+	// use only the white texel at (128,128) and keep their original ink.
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(512.,256.)) &&
+			distance(UV,vec2(.25,.5))>.01) { lookup = 4.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.zw)) { lookup = 5.0; }
 	// Exact order of the ink rows in tools/pigment.py.
 	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_a.xy)) { lookup = 6.0; }

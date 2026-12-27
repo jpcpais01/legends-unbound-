@@ -5,8 +5,11 @@ extends Node2D
 const TACTICS = preload("res://encounters.gd")
 const AQUA = Color("67f9ff")
 const FLOOR_Y := .695
-const SOFT=preload("res://art/bloom.png")
-const FLARE=preload("res://art/lightning.png")
+const SOFT=preload("res://art/bloom.tres")
+# White texel on the centre of bloom. Use the same canvas texture for
+# the seed and its glimmer so the renderer can batch neighbouring lights.
+const SEED=Rect2(128.,128.,1.,1.)
+const FLARE=preload("res://art/lightning.tres")
 const HEARTH=preload("res://art/hearth.png")
 const RUNES = preload("res://art/spells.png")
 const RED = Color("ff505d")
@@ -62,6 +65,18 @@ func edge_wave(at:Vector2,radius:float,hue:Color,width:float):
 	paper.draw_arc(Vector2.ZERO,radius,0.,TAU,80,hue,width,true)
 	paper.draw_set_transform(Vector2.ZERO)
 
+# Narrow, square-ended filaments use the same stamp as the sparks.
+# The transform is local to this stroke. Like flare(), call only at the
+# default drawing transform so that no following sprite inherits the turn.
+func filament(start:Vector2,end:Vector2,hue:Color,width:float):
+	var step:=end-start
+	var length:=step.length()
+	if length<.001:return
+	var x:=step/length
+	paper.draw_set_transform_matrix(Transform2D(x,Vector2(-x.y,x.x),start))
+	paper.draw_texture_rect_region(SOFT,Rect2(0.,-.5*width,length,width),SEED,hue)
+	paper.draw_set_transform(Vector2.ZERO)
+
 func threads(at:Vector2,hue:Color,age:float,radius:float,height:float,count:int,gain:float):
 	for j in count:
 		var u=fposmod(age*1.3+.712*j,1.)
@@ -70,7 +85,7 @@ func threads(at:Vector2,hue:Color,age:float,radius:float,height:float,count:int,
 		var pulse=gain*sin(u*PI)
 		if j%4==0:flare(point,hue,14.+6.*sin(j),t,pulse)
 		else:
-			paper.draw_line(point,point+Vector2(0,2.+3.*pulse),Color(hue,pulse),1.6)
+			paper.draw_texture_rect_region(SOFT,Rect2(point-Vector2(.8,0),Vector2(1.6,2.+3.*pulse)),SEED,Color(hue,pulse))
 			if j%3==0:halo(point,hue,11.,.4*pulse)
 
 func ground_distance(a:Vector2,b:Vector2)->float:

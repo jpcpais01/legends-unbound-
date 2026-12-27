@@ -25,7 +25,7 @@ var parts:Array=[]
 var glints:Array=[]
 var vents:Array=[]
 var contacts:Array=[]
-const SOFT=preload("res://art/bloom.png")
+const SOFT=preload("res://art/bloom.tres")
 var frame:int=0
 var c:float
 var s:float

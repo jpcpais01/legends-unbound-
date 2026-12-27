@@ -226,6 +226,16 @@ def wardrobe(lut):
     return keys
 
 
+def light_brushes():
+    page=Image.open(ART/'auras.png')
+    assert page.size==(512,256)
+    for x,name in [(0,'bloom'),(256,'lightning')]:
+        solo=Image.open(ART/(name+'.png'))
+        assert page.crop((x,0,x+256,256)).tobytes()==solo.tobytes()
+    assert page.getpixel((128,128))==(255,255,255,255)
+    print("Both light stamps match and the highlight stays white.",flush=True)
+
+
 def windows():
     import houselights
     panes=houselights.Windows()
@@ -239,6 +249,7 @@ def windows():
 
 
 def run():
+    light_brushes()
     windows()
     with ProcessPoolExecutor(max_workers=3) as pool:
         list(pool.map(validate,range(len(folio.NAMES))))
@@ -317,6 +328,8 @@ def run():
                 assert abs(1.-folio.WIDTH/tex.width)>.004,other
             if max(abs(1.-384/tex.width),abs(1.-384/tex.height))<.004:
                 assert other.stem in trails|{"undertow","thunderhead","tide"},other
+            if max(abs(1.-512/tex.width),abs(1.-256/tex.height))<.004:
+                assert other.stem=='auras',other
             if max(abs(1.-256/tex.width),abs(1.-256/tex.height))<.004:
                 assert other.stem in ("bloom","lightning","sunlace","fracture"),other
             for im in flight+[relief,front,spell,hearth]:

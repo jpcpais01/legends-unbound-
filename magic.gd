@@ -425,9 +425,9 @@ func effect(f):
 		"cut":impacts.draw(f)
 		"spark":
 			var q=f.p-f.v*(.032+f.val*.009)*v
-			draw_line(q,f.p,Color(f.c,minf(v*2.,1.)),maxf(1.,f.val*v))
+			filament(q,f.p,Color(f.c,minf(v*2.,1.)),maxf(1.,f.val*v))
 			if f.val>1.91:
-				draw_rect(Rect2(f.p-Vector2.ONE,Vector2.ONE*2.),Color(IVORY,v))
+				draw_texture_rect_region(SOFT,Rect2(f.p-Vector2.ONE,Vector2.ONE*2.),SEED,Color(IVORY,v))
 				halo(f.p,f.c,13.,.65*v)
 		"prism":
 			var d=f.dir
@@ -439,7 +439,7 @@ func effect(f):
 			# as the eye transfers from the point to the five blades.
 			for side in [-1,1]:
 				var p=f.p+axis*side*lerpf(4.,33.,1.-v*v)+d*u*11.
-				draw_line(p,p-d*9.-axis*side*6.,Color(GLASS[0],v*.82),1.37)
+				filament(p,p-d*9.-axis*side*6.,Color(GLASS[0],v*.82),1.37)
 				flare(p,GLASS[1],16.+u*13.,d.angle()+u,.84*v)
 		"flash":
 			var index=FX_COLORS.find(f.c)

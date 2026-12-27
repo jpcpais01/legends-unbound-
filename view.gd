@@ -282,6 +282,6 @@ func _draw():
 		var pt=focus-center+Vector2(fposmod(g.x*bounds.x-focus.x*1.2+sin(g.z*43+time*.87)*20,bounds.x),fposmod(g.y*bounds.y-focus.y*1.2-time*18,bounds.y))
 		var alpha=.36+.33*sin(time*2.+g.y*31.)
 		halo(pt,GOLD,10.,alpha*.6)
-		draw_rect(Rect2(pt,Vector2(2,3)),Color(GOLD,alpha))
+		draw_texture_rect_region(SOFT,Rect2(pt,Vector2(2,3)),SEED,Color(GOLD,alpha))
 	draw_texture_rect(EDGES,Rect2(-position,bounds),false)
 	if meter.running:meter.mark(METER.FX,stamp)

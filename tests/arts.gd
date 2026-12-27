@@ -44,6 +44,9 @@ func run():
 	root.add_child(a)
 	a.set_process(false)
 	a.muted=true
+	assert(a.SOFT.atlas==a.FLARE.atlas and a.SOFT.atlas.get_size()==Vector2(512,256))
+	assert(a.SOFT.region.encloses(a.SEED) and not a.FLARE.region.intersects(a.SOFT.region))
+	assert(a.SOFT.get_size()==Vector2(256,256) and a.FLARE.get_size()==a.SOFT.get_size())
 	for box in a.etchings.values():
 		assert(Rect2(Vector2.ZERO,a.RUNES.get_size()).encloses(box))
 	for k in [2,3]:

@@ -37,9 +37,12 @@ im.putalpha(Image.fromarray(np.uint8(255*m)))
 im.resize((410,225)).save('art/vapor.png')
 y,x=np.mgrid[-128:128,-128:128]/127.5
 dist=np.hypot(x,y)
+auras=Image.new("RGBA",(512,256))
 for name,alpha in [('bloom',(.5*np.exp(-dist*dist*11)+.50*np.exp(-dist*dist*2.7))*(1-dist**3)),('lightning',np.exp(-dist*dist*9)*.3+np.exp(-abs(x)*63-abs(y)*4)+np.exp(-abs(y)*83-abs(x)*3))]:
     im=Image.new('RGBA',(256,256),'white')
     im.putalpha(Image.fromarray(np.uint8(np.clip(alpha,0,1)*255)))
     im.save('art/'+name+'.png')
+    auras.paste(im,(0 if name=='bloom' else 256,0))
+auras.save('art/auras.png',optimize=True)
 from insignia import launch_icons
 launch_icons()

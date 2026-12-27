@@ -129,6 +129,8 @@ func run():
 	await process_frame
 	await process_frame
 	assert(a.swing>0. and ui.pause_box.has_area())
+	var pins=ui.chart.engraving
+	assert(pins and ui.chart.state==0 and pins.get_surface_count()==1)
 	var phase=a.swing
 	var time=a.time
 	tap_point(ui.pause_box.get_center())
@@ -201,6 +203,10 @@ func run():
 	await wait_for_panel()
 	tap(10)
 	assert(a.navigator.pin==6 and a.panel=="")
+	a._process(.01)
+	await process_frame
+	await process_frame
+	assert(ui.chart.state==1 and ui.chart.engraving!=pins)
 	for k in 3:
 		a.set_panel("boon")
 		await wait_for_panel()

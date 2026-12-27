@@ -423,7 +423,7 @@ func smoke(source:Vector2,seed_value:float,z:float,strength:float):
 		var u=fposmod(time*(.28+.07*(j%3))+j*.169+seed_value,1.)
 		var rise=Vector2(33.*u*u+16.*cos(u*3.65+seed_value+j),-137.*u)
 		var q=(source+rise*z).round()
-		draw_line(q,q+Vector2(-1,4),Color(GOLD,sin(PI*u)*strength),1.74)
+		filament(q,q+Vector2(-1,4),Color(GOLD,sin(PI*u)*strength),1.74)
 		halo(q,RED,13.,.6*strength*sin(u*PI))
 
 
@@ -550,7 +550,7 @@ func set_piece(s):
 				var q=source+Vector2(sin(4.7*i+p.x)+.16*cos(u*6.+i),.32-u)*radius*.48
 				var v=sin(u*PI)*strength
 				halo(q,c,10.,v*.58)
-				draw_rect(Rect2(q.round(),Vector2(2,3)),Color(c,v))
+				draw_texture_rect_region(SOFT,Rect2(q.round(),Vector2(2,3)),SEED,Color(c,v))
 
 func petals(s):
 	var pal=Color("f6ac78") if s.key=="sanctuary" else Color("de85ff")
@@ -561,7 +561,7 @@ func petals(s):
 		var point=s.p+Vector2((g.x-.5)*s.size.x*.85+38*sin(u*6.+j)+u*34.,s.size.y*(-.58+u*.58))
 		var c=Color(pal,sin(u*PI)*.92)
 		var angle=time*(4.+g.y)+g.x*TAU
-		draw_line(point,point+Vector2(5*cos(angle),1.+3*sin(angle)),c,1.87)
+		filament(point,point+Vector2(5*cos(angle),1.+3*sin(angle)),c,1.87)
 
 func gateway(s):
 	var z=s.s
