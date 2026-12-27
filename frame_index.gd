@@ -114,10 +114,45 @@ static func decode(slot:int)->Dictionary:
 	if file.get_position()!=file.get_length():return {}
 	return result
 
-# A cold launch brings in 48 pages. Budget their transfer across
+# The two longest sequences are paletted, one byte per texel end to end.
+# Unpack on the reader. A change at the armory only reloads the blade.
+const CAST=["lumen","visitors"]
+static var cast_pages:Dictionary={}
+
+static func read_cast(key:String)->Image:
+	if key not in CAST:return null
+	var bytes:=FileAccess.get_file_as_bytes("res://art/"+key+"_ink.folio")
+	if bytes.size()<9:return null
+	var w:=bytes.decode_u32(0)
+	var h:=bytes.decode_u32(4)
+	if w<1 or h<1 or w>4096 or h>4096:return null
+	var pixels:=bytes.slice(8).decompress(w*h,FileAccess.COMPRESSION_ZSTD)
+	if pixels.size()!=w*h:return null
+	return Image.create_from_data(w,h,false,Image.FORMAT_L8,pixels)
+
+static func cast_page(key:String)->Texture2D:
+	# Synchronous path for a standalone scene or a tool opening the atlas.
+	if not cast_pages.has(key):
+		var page:=read_cast(key)
+		if page==null:return null
+		cast_pages[key]=ImageTexture.create_from_image(page)
+	return cast_pages[key]
+
+static func opening(slot:int)->Dictionary:
+	var book:=decode(slot)
+	if book.is_empty():return {}
+	book.cast=[]
+	for key in CAST:
+		var page:=read_cast(key)
+		if page==null:return {}
+		book.cast.append(page)
+	return book
+
+# A cold launch brings in 50 pages. Budget their transfer across
 # frames and drop each CPU copy as soon as its ink lives on the GPU.
 # No textures are created by the file reader or an armory worker.
 const PAGE_COUNT=HEADINGS*3
+const OPEN_COUNT=PAGE_COUNT+2
 static func upload(book:Dictionary,budget_us:int)->int:
 	var cursor=book.get("uploaded",0)
 	var end=Time.get_ticks_usec()+budget_us
@@ -127,6 +162,13 @@ static func upload(book:Dictionary,budget_us:int)->int:
 		layer[face]=ImageTexture.create_from_image(layer[face])
 		cursor+=1
 		if Time.get_ticks_usec()>=end:break
+	if cursor>=PAGE_COUNT and book.has("cast"):
+		while cursor<OPEN_COUNT and Time.get_ticks_usec()<end:
+			var i=cursor-PAGE_COUNT
+			if not cast_pages.has(CAST[i]):
+				cast_pages[CAST[i]]=ImageTexture.create_from_image(book.cast[i])
+			book.cast[i]=null
+			cursor+=1
 	book.uploaded=cursor
 	return cursor
 

@@ -3,7 +3,7 @@ extends RefCounted
 # A letter is entrusted to a local keeper when the swallow leaves
 # the Courier's hand. Until that instant any input can break the pose.
 # The scene continues beside the player if they walk away afterwards.
-const SHEET=preload("res://art/visitors.png")
+var sheet:=preload("res://frame_index.gd").cast_page("visitors")
 const SHADOW=preload("res://art/penfriends.png")
 const NAMES=["Mara","Sena","Orso"]
 const CRAFT=["Lamplighter","Silk dyer","Organ tuner"]
@@ -263,7 +263,7 @@ func paint_cel(surface,id:int,p:Vector2,tint:Color,extent:=1.):
 		var j=id+OFFSET+6*k
 		var src=Rect2(data[j],data[j+1],data[j+2],data[j+3])
 		var target_pos=pos+Vector2(data[j+4],data[j+5])*extent
-		surface.draw_texture_rect_region(SHEET,Rect2(target_pos,src.size*extent),src,tint)
+		surface.draw_texture_rect_region(sheet,Rect2(target_pos,src.size*extent),src,tint)
 
 func paint(i:int):
 	var at=spots[i]

@@ -3,7 +3,7 @@ extends RefCounted
 # A wild fox wakes beneath the lantern tree. The invitation is simply
 # standing still. Nothing here consumes a press, steers the player or
 # changes how much time is available for an attack or an evasive step.
-const FUR=preload("res://art/lumen.png")
+var fur:=preload("res://frame_index.gd").cast_page("lumen")
 const CAST=preload("res://art/vulpine.png")
 const GARDEN=5
 const PEACH=Color("ffba69")
@@ -328,7 +328,7 @@ func ink(canvas:Node2D,where:Vector2,f:PackedInt32Array,light:Color):
 	var size=Vector2(f[2],f[3])
 	var src=Rect2(Vector2(f[0],f[1]),size)
 	var dest=Rect2(where.round()+Vector2(f[4],f[5]),size)
-	canvas.draw_texture_rect_region(FUR,dest,src,light)
+	canvas.draw_texture_rect_region(fur,dest,src,light)
 
 func paint():
 	var f=cels[cel]

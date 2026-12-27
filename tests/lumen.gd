@@ -28,7 +28,7 @@ func geometry():
 	assert(fox.evening.size()==44)
 	assert(fox.cels.size()==16*fox.span)
 	assert(fox.palm.size()==a.painter.KNEEL*16)
-	var fur=Rect2(Vector2.ZERO,fox.FUR.get_size())
+	var fur=Rect2(Vector2.ZERO,fox.fur.get_size())
 	var veil=Rect2(Vector2.ZERO,fox.CAST.get_size())
 	for f in fox.cels:
 		assert(f.size()==32)

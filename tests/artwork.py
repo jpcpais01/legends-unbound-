@@ -246,6 +246,8 @@ def run():
     assert pigment.table().tobytes()==Image.open(ART/'pigment.png').tobytes()
     pixels=0
     for name,sheet in zip(pigment.PAGES,flight[:-1],strict=True):
+        if name in pigment.ARCHIVE:
+            assert pigment.decode(ART/f"{name}_ink.folio")==(sheet.size,sheet.tobytes())
         rgba=pigment.expand(sheet)
         assert np.array_equal(rgba[:,:,3],np.asarray(pigment.alpha(name)))
         pixels+=sheet.width*sheet.height

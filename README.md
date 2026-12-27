@@ -52,6 +52,7 @@ The original artwork and audio are included. Rebuilding them is optional. The ge
 
 - `tools/folio.py` projects the courier rig into 25,200 combat, movement and resting poses across three blades and sixteen directions. Every pose records the sword point and grip. Runtime attacks sweep the moving edge and the trail uses the same points.
 - `tools/beasts.py` paints directional creature parts. The live skeleton supplies the ink, the projected shadows, the weapon grips and the spell origins.
+- `tools/pigment.py` packs the fox and letter keepers into lossless eight-bit folios. The game decodes them during the cover animation.
 - `tools/fieldbook.py` binds the six stages and ten enamel portraits. The interactive field guide renders the combat rigs with a separate clock.
 - `tools/post.py` paints the three keepers. `tools/dispatch.py` folds the letters into paper swallows. `tools/letters.py` draws the stationery, signatures and three scenes from the letters.
 - `tools/salon.py`, `tools/waltz.py` and `tools/candle.py` draw the balcony, dancers and lantern release. `tools/valse.py` scores the first dance in three-quarter time.

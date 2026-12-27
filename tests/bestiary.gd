@@ -10,6 +10,11 @@ func _initialize():
 	var pigments=["beasts","omens","guides","iona","oryn","zephyr","fletching","lumen","regrowth","canticle","squall","dispatch","visitors","waltz"]
 	for key in pigments:
 		var page=load("res://art/"+key+".png").get_image()
+		var index=preload("res://frame_index.gd")
+		if key in index.CAST:
+			var source=index.cast_page(key)
+			assert(source==index.cast_page(key))
+			assert(source.get_image().get_data()==page.get_data())
 		assert(page.get_format()==Image.FORMAT_L8, key+" should stay one byte per pixel on import")
 		size+=page.get_width()*page.get_height()
 	assert(preload("res://art/pigment.png").get_size()==Vector2(256,pigments.size()))

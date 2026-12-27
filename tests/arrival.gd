@@ -45,6 +45,10 @@ func wait_cover():
 	assert(intro.warmed and not intro.worker.is_started() and not intro.reader.is_started())
 	assert(intro.courier.is_empty())
 	var silk=intro.world.painter.fabric
+	var index=intro.INDEX
+	assert(index.cast_pages.size()==index.CAST.size())
+	assert(index.cast_pages.lumen==intro.world.lumen.fur)
+	assert(index.cast_pages.visitors==intro.world.post.sheet)
 	assert(silk.set_up and silk.style==intro.picture.costume)
 	assert(silk.near_side.size()+silk.far_side.size()==6*silk.RIBS)
 	for layer in [intro.world.painter.book.pages,intro.world.painter.shadow,intro.world.painter.gallery.pages]:

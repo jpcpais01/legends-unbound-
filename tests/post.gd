@@ -22,7 +22,7 @@ func visit(i:int,dir:int):
 	desk.reset()
 
 func geometry():
-	var whole=Rect2(Vector2.ZERO,desk.SHEET.get_size())
+	var whole=Rect2(Vector2.ZERO,desk.sheet.get_size())
 	var shade=Rect2(Vector2.ZERO,desk.SHADOW.get_size())
 	assert(desk.layout.size()==1470)
 	var data=desk.data

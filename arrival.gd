@@ -23,7 +23,7 @@ var touch:=false
 # Large atlases provide actual loading landmarks. Reading their cache
 # state never initiates a load or hands the renderer an incomplete key.
 const LANDMARKS=["relief","paving","sea","deep2","surface","spells","guides",
-	"omens","beasts","pilgrims","lumen",
+	"omens","beasts","pilgrims",
 	"panels","chart","filigree","lit","incidence","facets","fletching"]
 var marks:=0
 var cancelled:=false
@@ -73,7 +73,7 @@ func open_book():
 	requested=true
 	courier={}
 	delivered=false
-	reader.start(INDEX.decode.bind(picture.sword))
+	reader.start(INDEX.opening.bind(picture.sword))
 	worker.start(unpack)
 
 func collect():
@@ -101,11 +101,11 @@ func get_page():
 	while marks<LANDMARKS.size() and ResourceLoader.has_cached("res://art/"+LANDMARKS[marks]+".png"):
 		marks+=1
 	if not delivered and not reader.is_alive():
-		courier=reader.wait_to_finish() if reader.is_started() else INDEX.decode(picture.sword)
+		courier=reader.wait_to_finish() if reader.is_started() else INDEX.opening(picture.sword)
 		delivered=true
 	var progress=0.
 	if delivered and not courier.is_empty():
-		progress=float(INDEX.upload(courier,1950))/INDEX.PAGE_COUNT
+		progress=float(INDEX.upload(courier,1950))/INDEX.OPEN_COUNT
 	var target=.033+.24*progress+.59*float(marks)/LANDMARKS.size()
 	if loaded:target+=.083
 	picture.target=maxf(target,picture.target)
