@@ -10,7 +10,10 @@ func _initialize():
 func light_sources():
 	var mat=a.material
 	var chart=mat.get_shader_parameter("court")
-	var extent=a.PAVING.get_size()
+	var extent=a.paving.size
+	assert(a.paving.mesh.get_surface_count()==1 and a.paving.position==-a.WORLD.ORIGIN)
+	assert(a.paving.texture.get_size().aspect()>1. and a.paving.texture.get_height()<extent.y)
+	assert(a.paving.get_parent()==a.sky_layer and a.paving.get_index()<a.road_layer.get_index())
 	assert(Vector2(chart.x,chart.y)==a.WORLD.ORIGIN)
 	assert((Vector2(chart.z,chart.w)*extent).is_equal_approx(Vector2.ONE))
 	var sky=mat.get_shader_parameter("incidence")
@@ -88,7 +91,7 @@ func lantern_rooms():
 	var count=0
 	assert(houses.rows.size()==a.WORLD.SITE_COUNT)
 	a.position=a.WORLD.ORIGIN
-	a.bounds=a.PAVING.get_size()
+	a.bounds=a.paving.size
 	a.cleared.fill(false)
 	a.rescued.fill(false)
 	a.posted=0
@@ -147,7 +150,7 @@ func run():
 	# the player stands behind it, not when approaching from a lower court.
 	var across=[]
 	var panels=[]
-	hangers.queue(panels,Rect2(-a.WORLD.ORIGIN,a.PAVING.get_size()))
+	hangers.queue(panels,Rect2(-a.WORLD.ORIGIN,a.paving.size))
 	assert(panels.size()==hangers.rails.size())
 	for s in panels:
 		var frame:Rect2=s.rail
@@ -184,7 +187,7 @@ func run():
 			assert(not a.supported(center+Vector2(0,23)))
 	for id in a.ROADS.size():
 		assert(touched.any(func(t):return t[3]==id))
-	var sky=Rect2(-a.WORLD.ORIGIN,a.PAVING.get_size())
+	var sky=Rect2(-a.WORLD.ORIGIN,a.paving.size)
 	var seen=[]
 	for light in hangers.windows:
 		assert(sky.grow(-24.).has_point(light[0]))

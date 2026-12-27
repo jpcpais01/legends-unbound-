@@ -96,7 +96,7 @@ func run():
 	var source=ProjectSettings.get_setting("application/run/main_scene")
 	scene=load(source)
 	assert(scene.resource_path=="res://Arrival.tscn")
-	for key in ["beasts","regrowth","tide","squall","dispatch","canticle","paving","relief"]:
+	for key in ["beasts","regrowth","tide","squall","dispatch","canticle","deck","relief"]:
 		assert(not ResourceLoader.has_cached("res://art/"+key+".png"),key+" slows first paint")
 	press.position=Vector2(1151,563)
 	press.index=1

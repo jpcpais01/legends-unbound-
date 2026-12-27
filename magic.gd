@@ -10,6 +10,7 @@ const GLASS = [Color("8cf0ff"), Color("fca5ff"), Color("8ba3fc")]
 const IMPACTS = ["clash0","clash1","clash2","clash3","clash4"]
 var tells=preload("res://tells.gd").new(self)
 var sky_layer:Node2D
+var road_layer:Node2D
 var paint_layer:Node2D
 var mirror_layer:Node2D
 var shadow_layer
@@ -19,6 +20,12 @@ var blade_trail=STROKE.new()
 func prepare_fx():
 	paper=self
 	sky_layer=Node2D.new()
+	paving=STREET.new()
+	paving.position=-WORLD.ORIGIN
+	sky_layer.add_child(paving)
+	road_layer=Node2D.new()
+	road_layer.draw.connect(road_lights.bind(road_layer))
+	sky_layer.add_child(road_layer)
 	paint_layer=Node2D.new()
 	mirror_layer=Node2D.new()
 	shadow_layer=preload("res://shadows.gd").new()

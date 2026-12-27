@@ -58,7 +58,7 @@ In **Settings**, choose **Arrange touch controls** to move an action, tap two ac
 
 Open `project.godot` in Godot 4.7.2 and run the main scene. The Android package uses ARM64, landscape orientation and the application ID `com.jpcpais.starfall`. Starfall has its own save directory and needs no network access. Keep Android release signing credentials outside Git.
 
-After importing, run `bash tests/run.sh` on Linux. Each Godot check uses its own temporary user directory. The checks include combat contacts and evasions, cover, movement, controls, navigation, save upgrades, side quests, alternate equipment, the journey to the king and cold startup. For a separate pixel-by-pixel check of the hero artwork, run `python3 tests/artwork.py`.
+After importing, run `bash tests/run.sh` on Linux. Each Godot check uses its own temporary user directory. The checks include combat contacts and evasions, cover, movement, controls, navigation, save upgrades, side quests, alternate equipment, the journey to the king and cold startup. For a pixel-by-pixel check of characters and scenery run `python3 tests/artwork.py`. On a desktop display run `STARFALL_TEST=1 godot --audio-driver Dummy --script tests/stone.gd` to compare packed and uncut terrain at eleven resolutions.
 
 ## Art and sound
 
@@ -71,6 +71,7 @@ The original artwork and audio are included. Rebuilding them is optional. The ge
 - `tools/post.py` paints the three keepers. `tools/dispatch.py` folds the letters into paper swallows. `tools/letters.py` draws the stationery, signatures and three scenes from the letters.
 - `tools/salon.py`, `tools/waltz.py` and `tools/candle.py` draw the balcony, dancers and lantern release. `tools/valse.py` scores the first dance in three-quarter time.
 - `tools/plan.py` defines the shared ground plane for navigation, paving and the chart. The scenery, lighting and water layers share this projection.
+- `tools/masonry.py` packs the stonework into 120 sections with one-pixel margins. A single fixed mesh renders them in the game. Keep `paving.png` for editing and run the packer again after changing it. `tools/paving.py` does this automatically.
 - `tools/houselights.py` reads the finished stonework after `tools/paving.py` to cut out the visible glass. The windows relight as a district recovers, with silhouettes passing behind the mullions.
 - `tools/music.py` and `tools/resonance.py` generate the score and its synchronized combat accompaniment. The game mixes them with spatial effects and local ambience. `tools/tempered.py` blends isolated Sound recordings of steel, glass, wood and air with the synthesized impacts. `tools/tempered.npz` holds the source samples. Only the finished sounds ship.
 

@@ -1012,3 +1012,5 @@ def render():
 if __name__=="__main__":
     result=render()
     result.save(ART/'paving.png',compress_level=4)
+    import masonry
+    masonry.publish(result)

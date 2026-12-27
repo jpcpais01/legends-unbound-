@@ -1,6 +1,7 @@
 extends "res://game.gd"
 const RELIEF=preload("res://art/relief.png")
-const PAVING=preload("res://art/paving.png")
+const STREET=preload("res://masonry.gd")
+var paving:STREET
 const VOID=preload("res://art/sea.png")
 const HAZE=preload("res://art/vapor.png")
 const BODY=preload("res://fonts/barlowcondensed.ttf")
@@ -79,7 +80,7 @@ func restart():
 
 func dress():
 	lightmap=AMBIENT.get_image()
-	var ground=PAVING.get_size()
+	var ground=paving.size
 	material.set_shader_parameter("court",Vector4(WORLD.ORIGIN.x,WORLD.ORIGIN.y,1./ground.x,1./ground.y))
 	var regions=JSON.parse_string(FileAccess.get_file_as_string("res://art/relief.json"))
 	for key in regions:
@@ -254,11 +255,14 @@ func backdrop(layer:Node2D):
 		var corner=focus+Vector2(u*bounds.x*1.62-center.x*1.62,(fposmod(i*.381,1.)-.5)*bounds.y*1.4+sin(time*.36+i)*78)
 		paper.draw_texture_rect(HAZE,Rect2(corner-Vector2(321,161),Vector2(642,322)),false,Color(mist,.31*sin(u*PI)))
 
-	var exposure=Color(.953,.971,.993).lerp(Color(.761,.79,.959),vows.crown.dusk)
-	exposure*=Color.WHITE.lerp(Color(.921,.922,.982),emphasis)
-	paper.draw_texture(PAVING,-WORLD.ORIGIN,exposure)
+	paper=self
+	if meter.running:meter.mark(METER.LIGHT,stamp)
+
+func road_lights(layer:Node2D):
+	var stamp:=Time.get_ticks_usec() if meter.running else 0
+	paper=layer
 	if houses:houses.bounce()
-	crossings.draw(layer,view)
+	crossings.draw(layer,Rect2(focus-center,bounds))
 	paper=self
 	if meter.running:meter.mark(METER.LIGHT,stamp)
 

@@ -55,6 +55,26 @@ def materials():
     panels=json.loads((ART/"parapets.json").read_text())
     import plan
     floor=Image.open(ART/"paving.png")
+    import masonry
+    layout=json.loads((ART/"deck.json").read_text())
+    deck=Image.open(ART/"deck.png")
+    packed,expected=masonry.fold(floor)
+    assert layout==expected and deck.size==packed.size and deck.tobytes()==packed.tobytes()
+    assert tuple(layout['size'])==floor.size and max(deck.size)<=4096
+    assert deck.width*deck.height < floor.width*floor.height*.62
+    restored=Image.new('RGBA',floor.size)
+    occupied=Image.new('1',deck.size)
+    for x,y,w,h,u,v in layout['blocks']:
+        assert 0<u and 0<v and u+w<deck.width and v+h<deck.height
+        guard=(u-1,v-1,u+w+1,v+h+1)
+        assert not occupied.crop(guard).getbbox()
+        occupied.paste(1,guard)
+        assert deck.crop(guard).tobytes()==floor.crop((x-1,y-1,x+w+1,y+h+1)).tobytes()
+        restored.paste(deck.crop((u,v,u+w,v+h)),(x,y))
+    assert restored.tobytes()==floor.tobytes()
+    saved=(floor.width*floor.height-deck.width*deck.height)*4/1048576
+    print(len(layout['blocks']),'stone courses and all margins exact. Saved %.2f MiB'%saved,flush=True)
+    del restored,packed,deck,occupied
     rails=Image.open(ART/"parapets.png")
     for x,y,w,h,dx,dy,z,road in panels:
         stamp=np.asarray(rails.crop((x,y,x+w,y+h)))

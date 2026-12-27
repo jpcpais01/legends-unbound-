@@ -22,7 +22,7 @@ var pad:=-1
 var touch:=false
 # Large atlases provide actual loading landmarks. Reading their cache
 # state never initiates a load or hands the renderer an incomplete key.
-const LANDMARKS=["relief","paving","sea","deep2","surface","spells","guides",
+const LANDMARKS=["relief","deck","sea","deep2","surface","spells","guides",
 	"omens","beasts","pilgrims",
 	"panels","chart","filigree","lit","incidence","facets","fletching"]
 var marks:=0
