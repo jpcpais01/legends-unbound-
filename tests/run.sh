@@ -3,11 +3,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export STARFALL_TEST=1
 for name in geometry motion cloth strides edge duels reversal spacing ranks skirmish bind unsent hunt silk parry firebird feedback renown footing passages bestiary descent arts blessings threshold encounters omens crown controls orders pad thumbs haptics lessons journal treasure rites ambience treads undergrowth atlas fieldbook rehearsal elegy sound bellwater lumen wreck wardrobe armory journey dispatch post relax letters dance arrival; do
-    export XDG_DATA_HOME="$(mktemp -d)"
+    printf '\nChecking %s\n' "$name"
+    XDG_DATA_HOME="$(mktemp -d)"
+    export XDG_DATA_HOME
     log="$XDG_DATA_HOME/check.log"
     # Longer checks play full exchanges, interrupted meetings or the whole route.
     limit=35
     case "$name" in rehearsal|unsent|journey|lumen|armory) limit=90 ;; esac
-    timeout "$limit" godot --headless --audio-driver Dummy --script "tests/$name.gd" 2>&1 | tee "$log"
+    # Let automated captures and slower machines share the runner. This
+    # changes the wall-clock guard only. Simulation ticks stay unchanged.
+    limit=${STARFALL_TEST_TIMEOUT:-$limit}
+    timeout "$limit" godot --headless --audio-driver Dummy --script "tests/$name.gd" 2>&1 | tee "$log" || {
+        status=$?
+        printf '%s exited with status %d (timeout %ss). See %s\n' "$name" "$status" "$limit" "$log" >&2
+        exit "$status"
+    }
     if grep -Eq 'ERROR|FAILED|Assertion failed' "$log"; then exit 1; fi
 done
