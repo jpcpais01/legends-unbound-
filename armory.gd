@@ -150,7 +150,7 @@ func activate():
 	if ready.is_empty():return
 	# Don't change a hit in progress or let a swap cancel the recovery.
 	# Its living stroke and every projectile keep their original origins.
-	if a.swing>=.0 or a.cast or a.dash>.0 or a.settle>.0:return
+	if a.swing>=.0 or a.cast or a.dash>.0 or a.settle>.0 or a.vows.active.has("mirror"):return
 	a.painter.wear(ready)
 	ready={}
 	a.blade_path.clear()

@@ -123,7 +123,8 @@ func bind_blades(m,hilt:Vector2,h0:float,tip:Vector2,h1:float,foot:Vector2,u:flo
 	# Clip away both pommels. An overlapping screen pixel with several
 	# feet of vertical clearance is a miss, even during a perfect cut.
 	var pair=Geometry3D.get_closest_points_between_segments(hand.lerp(edge,.13),edge,grip.lerp(point,.08),point)
-	var tolerance=METAL[a.painter.weapon]+(14. if m.boss else 8.)
+	var metal=METAL[a.painter.weapon] if m.get("mirror",false) else 14. if m.boss else 8.
+	var tolerance=METAL[a.painter.weapon]+metal
 	if pair[0].distance_squared_to(pair[1])>tolerance*tolerance:return false
 	var contact=pair[0].lerp(pair[1],.5)
 	var ground=Vector2(contact.x,contact.y*PLANE.y)
@@ -132,6 +133,11 @@ func bind_blades(m,hilt:Vector2,h0:float,tip:Vector2,h1:float,foot:Vector2,u:flo
 	var clean=phase>=(THRUST if thrust else OPEN) and phase<=CLOSE
 	var p=latch(phase,screen(contact),screen(grip),screen(point))
 	var axis=screen(grip).direction_to(screen(point))
+	if m.get("mirror",false):
+		# Two indexed actors can each move half a cel past the
+		# exact time of contact. The foe can recoil from either side.
+		p=a.vows.unsent.match_edge(p,foot,u)
+		m.meeting=p
 	m.p=foot
 	m.phase=u
 	a.arena.interrupt(m)

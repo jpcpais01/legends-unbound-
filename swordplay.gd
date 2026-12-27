@@ -64,6 +64,8 @@ var spent=false
 var lead=.0
 var align_step=Vector2.ZERO
 var lift=.0
+var draw_rate=1.
+const BIND=.263
 var lances=[]
 var bolts=[]
 
@@ -75,6 +77,7 @@ func clear():
 	align_step=Vector2.ZERO
 	lead=.0
 	lift=.0
+	draw_rate=1.
 	lances.clear()
 	bolts.clear()
 
@@ -99,9 +102,22 @@ static func position(weapon:int,beat:float,t:float)->float:
 	if t<early+.42*span:return .17+(t-early)/span
 	return 1.-(beat-t)*.41/(beat-early-.42*span)
 
+# A guarded draw can spend a little longer setting the forward foot or
+# come off the shoulder sooner. Never stretch a frame of the actual cut.
+func brace(remaining:float)->float:
+	var id=a.painter.weapon
+	var duration=a.length_sec
+	var before=seconds(id,duration,BIND)-seconds(id,duration,a.swing)
+	var bite=seconds(id,duration,.38)-seconds(id,duration,BIND)
+	draw_rate=clampf(before/maxf(.001,remaining-bite),.417,1.67)
+	return before/draw_rate-before
+
 func progress(phase:float,dt:float)->float:
 	var id=a.painter.weapon
 	var duration=a.length_sec
+	if draw_rate!=1. and phase<BIND:
+		var rest=(seconds(id,duration,BIND)-seconds(id,duration,phase))/draw_rate
+		dt+=minf(dt,rest)*(draw_rate-1.)
 	if id==0:return minf(1.,phase+dt/duration)
 	return minf(1.,position(id,duration,seconds(id,duration,phase)+dt))
 
@@ -146,6 +162,9 @@ func step(m,band:int)->float:
 	lift=maxf(.02,a.swing)
 	if m==null:return EMPTY[id][band]
 	var distance=a.hero.distance_to(m.p)
+	if m.get("mirror",false):
+		var gap=a.ground_distance(a.hero,m.p)
+		return clampf((gap-188.)*distance/gap,.0,STEP[id][band])
 	# Meet an approaching blade at its point. A full automatic lunge
 	# could carry the chest through the point ahead of our own sword.
 	# Leave reverse cuts, movement input and attacks on the flank alone.

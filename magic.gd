@@ -66,7 +66,8 @@ func lighting_pass():
 	threshold.light()
 	dispatch.lighting()
 	if vows.active:
-		if vows.active.has("wheel"):vows.crown.light(vows.active)
+		if vows.active.has("mirror"):vows.unsent.light(vows.active)
+		elif vows.active.has("wheel"):vows.crown.light(vows.active)
 		else:vows.art.light(vows.active)
 	for item in items:
 		if hero.distance_squared_to(item.p)>696960.:continue
@@ -311,7 +312,8 @@ func project_lights():
 		if m.room!=WRECK and m.hp>0 and m.phase>=.0 and not m.vow and view.has_point(m.p):tells.warn_ground(m)
 	storm.warning()
 	if vows.active:
-		if vows.active.has("wheel"):vows.crown.danger(vows.active)
+		if vows.active.has("mirror"):vows.unsent.danger(vows.active)
+		elif vows.active.has("wheel"):vows.crown.danger(vows.active)
 		else:vows.art.danger(vows.active)
 	paper=self
 

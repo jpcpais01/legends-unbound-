@@ -117,10 +117,10 @@ func lighting():
 func shadow():
 	if opacity>.001:a.pool(contact,INK,37.+36.*size,opacity*.54)
 
-func ink(i:int,p:Vector2,scale:float,alpha:float,rot:=.0):
+func ink(i:int,p:Vector2,scale:float,alpha:float,rot:=.0,tint:=Color.WHITE):
 	var origin=Vector2(i%12,floori(i/12.))*96.
 	a.draw_set_transform(p.round(),rot,Vector2.ONE*scale)
-	a.draw_texture_rect_region(PAPER,Rect2(-48,-48,96,96),Rect2(origin,Vector2(96,96)),Color(1.,1.,1.,alpha))
+	a.draw_texture_rect_region(PAPER,Rect2(-48,-48,96,96),Rect2(origin,Vector2(96,96)),Color(tint,alpha))
 	a.draw_set_transform(Vector2.ZERO)
 
 func scatter(at:Vector2,time:float,gain:float):

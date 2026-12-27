@@ -18,7 +18,10 @@ func run():
 	assert(a.panel=="wardrobe" and loom.preview==a.costume and a.costume==0)
 	var ui=a.overlay
 	var swatches=preload("res://art/swatches.png").get_image()
-	assert(swatches.get_size().y==loom.NAMES.size())
+	assert(swatches.get_size().y==loom.NAMES.size()+1)
+	var ghost=loom.NAMES.size()
+	for cell in swatches.get_width():assert(swatches.get_pixel(cell,ghost).a==(.0 if cell==0 else 1.))
+	assert(swatches.get_pixel(27,ghost).r>swatches.get_pixel(27,ghost).g)
 	for i in loom.NAMES.size():
 		var id=loom.FIRST+i
 		tap(id)

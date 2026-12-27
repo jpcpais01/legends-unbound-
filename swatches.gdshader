@@ -302,6 +302,33 @@ vec4 airborne_ink(vec4 pigment_ink, vec2 world) {
 	return pigment_ink;
 }
 
+// The summons uses the same sixteen right-handed pages as the player.
+// Let one folded edge run through all the strips, relative to the feet.
+// The dark ink cracks into hot gold where the paper is burning away.
+vec4 unsent(int slot, vec2 world) {
+	if (slot == 0) { return vec4(0.); }
+	vec4 ink=texelFetch(swatches,ivec2(slot,textureSize(swatches,0).y-1),0);
+	float base=tint.g*8192.-4096.;
+	float formed=tint.r-7.;
+	float z=base-world.y;
+	float crease=abs(fract(world.x/39.)-.5)*20.;
+	float fold=z+.52*crease+3.*sin(world.x*.25);
+	float dist=min(-109.+formed*360.-fold,fold+105.-tint.b*352.);
+	float seam=1.-smoothstep(1.,23.,abs(dist));
+	float burn=smoothstep(-4.,2.,dist);
+	ink.rgb=mix(ink.rgb,vec3(1.,.87,.42),seam*seam);
+	if (slot>=38) {
+		ink.rgb+=vec3(.236,.027,.049)*max(.0,dot(chased(slot),vec2(-.61,-.79)));
+	}
+	ink.a*=tint.a*burn;
+	vec2 gap=world-actor_pins.zw;
+	if (abs(gap.x)<161. && gap.y<98. && gap.y> -188.) {
+		ink.a*=1.-.91*in_front(world);
+		ink.a*=.19+.81*smoothstep(12.,51.,length(world-eye_line));
+	}
+	return ink;
+}
+
 void fragment() {
 	if (lookup > 4.5) {
 		if (lookup > 5.5) {
@@ -410,8 +437,12 @@ void fragment() {
 		COLOR = vec4(dye, opacity);
 	} else if (lookup > 0.5) {
 		int slot = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
-		COLOR = tint * texelFetch(swatches, ivec2(slot, costume), 0);
-		if (view_span.x > 0. && slot >= 38) {
+		if (tint.r>6.) {
+			COLOR=unsent(slot,SCREEN_UV*view_span.xy + view_span.zw);
+		} else {
+			COLOR = tint * texelFetch(swatches, ivec2(slot, costume), 0);
+		}
+		if (tint.r<6. && view_span.x > 0. && slot >= 38) {
 			int k = (slot-38)%27;
 			float metal = k>=7 && k<15 ? 1.48 : .88;
 			vec2 fillet = chased(slot);

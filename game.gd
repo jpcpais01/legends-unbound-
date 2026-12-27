@@ -862,7 +862,16 @@ func launch_cut():
 	empowered=counter>0.
 	var id=painter.weapon
 	var band=stroke()
-	var target=sword_focus()
+	var target=vows.unsent.focus() if not empowered else null
+	var meeting=target!=null
+	if meeting:
+		# Meet the letter with the open guard. Reset a half-drawn chain
+		# only when the sword is actually free to answer it.
+		transition=.0
+		momentum=.0
+		combo=0
+		band=0
+	else:target=sword_focus()
 	if target and hero.distance_to(target.p)>1.:
 		face=hero.direction_to(target.p)
 	elif orders.bearing()!=Vector2.ZERO:
@@ -876,6 +885,8 @@ func launch_cut():
 	swords.spent=false
 	if empowered:swing=.0
 	cooldown[0]=length_sec-CUT.seconds(id,length_sec,swing)
+	swords.draw_rate=1.
+	if meeting:cooldown[0]+=swords.brace(vows.unsent.timing())
 	chain=cooldown[0]+.39
 	grazed_stone=false
 	grove.stroke_id+=1

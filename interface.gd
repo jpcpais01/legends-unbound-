@@ -210,6 +210,8 @@ func button_face(k):
 		a.finds.receipt(self,1,p,Vector2(-r-24.,-16.))
 		if ready and a.hero_hp<=a.maximum()*.38:
 			draw_circle(p,r+3,Color(ACCENTS[k],.55+.21*sin(clock*5.)),false,2.1,true)
+	if k==0 and ready and a.vows.active.has("mirror"):
+		a.vows.unsent.invite(self,p,r)
 	if k==0 and a.counter>0.:
 		var end=TAU*clampf(a.counter/a.CUT.VIGIL,.0,1.)-.5*PI
 		draw_arc(p,size*.87,-.5*PI,end,77,TEAL,3.8,true)
@@ -282,14 +284,18 @@ func boss_bar():
 	elif chief.vow and a.vows.active:
 		var s=a.vows.active
 		var opacity=smoothstep(.0,.116,s.age)*(1.-smoothstep(.096,.331,s.age-s.delay))
-		announcement(cue,s.name,s.hue.lightened(.31),clampf(s.age/s.delay,.0,1.),opacity)
+		if s.has("mirror"):
+			var window=Vector2(1.-a.vows.unsent.OPEN/s.delay,1.-a.vows.unsent.CLOSE/s.delay)
+			if not s.dealt:announcement(cue,s.name,s.hue.lightened(.31),clampf(s.age/s.delay,.0,1.),opacity,window)
+			elif s.reply>=.0 and not s.returned:announcement(cue,"Returned",TEAL)
+		else:announcement(cue,s.name,s.hue.lightened(.31),clampf(s.age/s.delay,.0,1.),opacity)
 	elif chief.enraged:
 		for signum in [-1,1]:
 			var mark=p+Vector2(signum*(.5*size_of(title,22)+17.),-24)
 			gem(mark,8.,Color("7e262e"))
 			gem(mark,4.,Color("ffb53d"))
 
-func announcement(p:Vector2,text:String,hue:Color,fraction:=-1.,opacity:=1.):
+func announcement(p:Vector2,text:String,hue:Color,fraction:=-1.,opacity:=1.,window:=Vector2.ZERO):
 	if opacity<.01:return
 	var pad=ceil(size_of(text,20)*.5)+15.
 	var pulse=smoothstep(.73,1.,fraction)
@@ -304,6 +310,13 @@ func announcement(p:Vector2,text:String,hue:Color,fraction:=-1.,opacity:=1.):
 		else:
 			var tip=end.lerp(pen,fraction)
 			if fraction>.01:draw_line(end,tip,Color(hue,opacity),2.)
+			if window!=Vector2.ZERO:
+				var early=end.lerp(pen,window.x)
+				var late=end.lerp(pen,window.y)
+				draw_line(early,late,Color(GOLD,opacity),5.)
+				if fraction>=window.x and fraction<=window.y:
+					glow(tip,98.,42.,GOLD,.83*opacity)
+					tip=tip.round()
 			glow(tip,34.+pulse*15.,21.,hue,opacity*(.33+.27*pulse))
 			gem(tip,6.,Color(hue,opacity))
 			gem(tip,3.,Color(PEARL,opacity))
@@ -323,6 +336,8 @@ func desktop_hud():
 	a.blessings.dew(self,p+Vector2(dock.BARS[0],50),205.)
 	a.renown.glint(self,p+Vector2(170,125),520.,p+Vector2(113,121))
 	centered(p+Vector2(113,121),str(a.renown.displayed),14)
+	if a.vows.active.has("mirror") and available(0):
+		a.vows.unsent.invite(self,p+Vector2(dock.ACTIONS[0],85),25.)
 	if a.loot_count>0:centered(p+Vector2(747,121),str(a.loot_count),14,Color("f6caff"))
 	a.finds.receipt(self,0,p+Vector2(747,121),Vector2(39.,-13.))
 	a.finds.receipt(self,1,p+Vector2(dock.ACTIONS[4]+17,71),Vector2(19.,-29.))
@@ -349,6 +364,10 @@ func lower():
 	if a.post.caption(self,p):return
 	if a.counter>0.:
 		caption(p,"Strike to counter",TEAL,22,clampf(a.counter*7.,.0,1.))
+	elif a.hints and a.vows.active.has("mirror") and not a.vows.active.dealt:
+		var s=a.vows.active
+		var strength=smoothstep(.0,.148,s.age)*(1.-smoothstep(.0,.174,s.age-s.delay))
+		caption(p,"Strike on gold or dodge the cut",GOLD,21,strength)
 	elif a.message_time>0.:
 		var s=21 if a.touch and size_of(a.notice,23)>397. else 23
 		caption(p,a.notice,GOLD,s,clampf(a.message_time*3.,.0,1.))

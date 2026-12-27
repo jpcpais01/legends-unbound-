@@ -102,6 +102,7 @@ func populate():
 			m.enraged=state[3]
 			m.vowed=int(state[4]) if state.size()>4 else 0
 			if m.kind==LANCER and state.size()>5:m.buckler=state[5]
+			if m.boss and state.size()>6:m.inscribed=state[6]
 			if m.enraged and m.room==4:
 				m.mantle=1.5
 				m.cycle=1
@@ -656,6 +657,15 @@ func footwork(m,distance:float,pattern:int,dt:float):
 		flow=((mark-m.p)*DIRECT).normalized()
 		speed=maxf(speed,162. if passing else 158.)
 		heading=flow.lerp(heading,.44 if passing else .29).normalized()
+	# Keep the middle of the duel legible. The court gathers around the
+	# marked cut and looks for an open flank until the letter is answered.
+	var call=a.vows.active
+	if not m.boss and call.has("mirror") and call.room==m.room and not call.dealt:
+		var frame=a.vows.unsent.perimeter(m,call)
+		if frame!=Vector2.ZERO:
+			flow=frame
+			heading=((a.hero-m.p)*DIRECT).normalized()
+			speed=WALK[m.kind]
 	if m.stun>.0 or m.recovery>.0:flow=Vector2.ZERO
 	turn(m,heading*FLAT,dt,7.36 if m.boss else 10.1)
 	m.speed_vec=m.speed_vec.move_toward(flow.limit_length(1.)*speed,dt*719.)
@@ -923,7 +933,10 @@ func tick(dt:float):
 			var ready=m.wait<=.0 and m.stun<=.0 and next_windup<=.0 and preparing<2
 			var circling=route(m,dt,distance,pattern)
 			if not circling and not m.boss:circling=outflank(m,dt,distance,pattern)
-			if not circling and ready and distance<=375. and a.vows.eligible(m):
+			if not circling and ready and distance<=338. and a.vows.unsent.offer(m):
+				next_windup=m.duration-.231
+				preparing+=1
+			elif not circling and ready and distance<=375. and a.vows.eligible(m):
 				a.vows.begin(m)
 				next_windup=.624
 				preparing+=1

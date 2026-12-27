@@ -17,6 +17,8 @@ The map has eight islands and three small aeries. Select a destination on the ma
 
 Inspect and equip blades in the Armory and change mantles in the Wardrobe. You keep earned equipment across journeys. Cleared courts, discoveries and outstanding blessing choices save locally. Defeat returns you to a checkpoint. After victory, Ascend keeps your blessings for a tougher run.
 
+On an Ascent, three guardians summon **the Unsent**. A sealed letter unfolds into a stranger carrying your own weapon. Stand your ground and press Sword as the diamonds reach the gold band. A clean clash sends the letter back into the guardian and readies a counter. You can also dodge or walk clear of the red inlay.
+
 ## Combat
 
 Open the **Field guide** from Journey, How to play, or the defeat screen. Turn any of ten creatures with a drag, A and D, or the controller bumpers. Drag along the timeline to study a strike. The amber mark shows when the attack lands or the projectile leaves the hand. Space or the controller’s X button freezes the pose.

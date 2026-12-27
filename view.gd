@@ -158,7 +158,8 @@ func _draw():
 	crossings.queue(stack,view)
 	finds.queue(view,stack)
 	if vows.active:
-		if vows.active.has("wheel"):vows.crown.queue(vows.active,stack)
+		if vows.active.has("mirror"):vows.unsent.queue(vows.active,stack)
+		elif vows.active.has("wheel"):vows.crown.queue(vows.active,stack)
 		else:vows.art.queue(vows.active,stack)
 	storm.gather(stack,view)
 	blessings.queue(stack)
@@ -207,6 +208,8 @@ func _draw():
 		elif s.has("jewel"):finds.paint(s.jewel)
 		elif s.has("omen"):vows.art.paint(s)
 		elif s.has("pane"):vows.crown.paint(s)
+		elif s.has("author"):vows.unsent.paint(s.author)
+		elif s.has("epistle"):vows.unsent.letter(s.epistle)
 		elif s.has("chain"): waygates.paint(s)
 		elif s.has("tether"):storm.tether()
 		elif s.has("rescue"):storm.body()

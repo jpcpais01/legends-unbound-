@@ -75,8 +75,30 @@ def table(values):
     return result
 
 
+# The last row is reserved for the folded-letter apparition. It can
+# share geometry and every chased surface, but never borrow the wearer's
+# colours or show up as an equippable mantle.
+UNSENT="""14081f 240e2f 38123e 591d46 8a244b bc3856 f5585c ffaa7b
+          441128 822439 c1373d fa6b43 ffc96d fff1a6
+          6b2544 fb5054 ff995c fffbba
+          140e2a 201436 331844 472050 792c57 c93758 ff9578
+          c02045 ff3d42 ff8153 ffffb1 8f2346
+          9d2453 ff594f ffd584
+          1a0d26 24122f 371943 582550"""
+
+
+def pages(values):
+    from catchlight import STITCHES
+    base=table(values)
+    result=Image.new("RGBA",(base.width,base.height+1))
+    row=[(0,0,0,0)]+[(*bytes.fromhex(c),255) for c in UNSENT.split()]
+    assert len(row)==len(values)
+    result.putdata(list(base.getdata())+[row[ix] for ix in STITCHES])
+    return result
+
+
 def dye(values):
-    atlas=table(values)
+    atlas=pages(values)
     f=ART/'swatches.png'
     if not f.exists() or Image.open(f).tobytes()!=atlas.tobytes():
         atlas.save(f)

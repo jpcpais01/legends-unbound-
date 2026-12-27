@@ -237,8 +237,10 @@ def run():
         with Image.open(ART/(key+".png")) as tex:
             assert tex.size==expected.size and tex.tobytes()==expected.tobytes()
     assert np.array_equal(np.asarray(lut),np.asarray(lut)[:,catchlight.STITCHES])
-    assert lut.tobytes()==vestments.table(hero.pal).tobytes()
-    trails=wardrobe(lut)
+    assert lut.tobytes()==vestments.pages(hero.pal).tobytes()
+    wear=lut.crop((0,0,lut.width,lut.height-1))
+    assert wear.tobytes()==vestments.table(hero.pal).tobytes()
+    trails=wardrobe(wear)
     relief=materials()
     # Also validate every RGBA value against the drawing CRC saved
     # before indexing, including the alpha used to cast a shadow.

@@ -87,7 +87,7 @@ func checkpoint():
 			var roster=[]
 			for m in a.enemies:
 				if m.hp<=0. or m.room!=i:continue
-				roster.append([m.kind,m.home-a.centers[i],m.hp,m.enraged,m.vowed,m.get("buckler",false)])
+				roster.append([m.kind,m.home-a.centers[i],m.hp,m.enraged,m.vowed,m.get("buckler",false),m.get("inscribed",false)])
 			if roster:a.survivors[i]=roster
 			else:a.survivors.erase(i)
 		var dropped=[]

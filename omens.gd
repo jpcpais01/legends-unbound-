@@ -19,11 +19,13 @@ var a
 var active={}
 var art
 var crown
+var unsent
 
 func _init(world):
 	a=world
 	art=preload("res://apparitions.gd").new(world)
 	crown=preload("res://regalia.gd").new(world,art)
+	unsent=preload("res://unsent.gd").new(world)
 
 func reset():
 	active={}
@@ -244,7 +246,7 @@ func tick(dt:float):
 	if not active:return
 	var s=active
 	var m=s.m
-	if m.hp<=.0 or a.region!=s.room or (m.broken>.0 and (not s.released or s.get("wheel",false))):
+	if m.hp<=.0 or a.region!=s.room or (m.broken>.0 and (not s.released or s.get("wheel",false) or s.has("mirror"))):
 		cancel()
 		return
 	var before=s.age
@@ -259,6 +261,10 @@ func tick(dt:float):
 			m.phase=-1.
 			m.wait=.46
 			m.recovery=.18
+	if s.has("mirror"):
+		unsent.tick(s,before)
+		if s.age>=s.end:active={}
+		return
 	if s.has("wheel"):
 		crown.tick(s,before)
 		if s.age>=s.end:active={}
