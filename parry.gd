@@ -156,6 +156,7 @@ func bind_blades(m,hilt:Vector2,h0:float,tip:Vector2,h1:float,foot:Vector2,u:flo
 	a.effects.append({"type":"ricochet","p":p,"axis":axis,"t":.0,"len":.317 if clean else .235,"full":clean,"c":color,
 		"root":ground,"steel":screen(hand).direction_to(screen(edge))})
 	a.sparks(p,a.IVORY,4 if clean else 2,.72,-axis)
+	a.touch_feedback.cue(a.touch_feedback.CLASH if clean else a.touch_feedback.SLICE)
 	a.sound("bind",-4.3 if clean else -7.6,.89 if m.boss else 1.15,p,2)
 	return true
 
@@ -214,6 +215,7 @@ func turn(shot,p:Vector2):
 	shot.offset=p-shot.p+OFFSET
 	shot.age=.0
 	a.energy=minf(100.,a.energy+10.)
+	a.touch_feedback.cue(a.touch_feedback.CLASH)
 	a.sound("parry",-5.1,1.04,p)
 
 func glint(f):

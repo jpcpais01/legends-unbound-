@@ -322,8 +322,8 @@ func settings():
 	ui.plate(Rect2(p-Vector2(442,266),Vector2(884,532)),NIGHT)
 	ui.sprite("crest",p-Vector2(0,264))
 	title(p-Vector2(0,201),"Settings")
-	var l=p-Vector2(151,0)
-	var r=p+Vector2(256,0)
+	var l=p-Vector2(151,30)
+	var r=p+Vector2(256,-30)
 	ui.slide(l-Vector2(0,101),490,"Music",60,"music_level")
 	ui.slide(l-Vector2(0,36),490,"Sound effects",61,"effects_level")
 	ui.slide(l+Vector2(0,29),490,"Touch size",62,"pad_scale")
@@ -331,14 +331,15 @@ func settings():
 	ui.switch(r-Vector2(0,36),287,"Camera shake",3,not a.calm)
 	ui.switch(r+Vector2(0,29),287,"Softer flashes",8,a.soft_light)
 	ui.switch(r+Vector2(0,94),287,"Hints & trail",9,a.hints)
+	ui.switch(r+Vector2(0,159),287,"Vibration",18,a.vibration)
 	if a.touch:
 		for j in 5:
 			var at=l+Vector2((j-2)*74.,99.)
 			ui.sprite("rim"+str(j),at,52.*a.pad_scale)
 			ui.sprite("glass"+str(j),at,41.*a.pad_scale)
 	else:ui.centered(l+Vector2(0,98),"Touch size affects the joystick and action buttons.",21,ui.PALE)
-	ui.button(p+Vector2(-126,195),232,"Back",0,"primary")
-	ui.button(p+Vector2(126,195),232,"Defaults",11)
+	ui.button(p+Vector2(-126,208),232,"Back",0,"primary")
+	ui.button(p+Vector2(126,208),232,"Defaults",11)
 
 func guide():
 	var a=ui.a

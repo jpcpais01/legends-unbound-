@@ -57,6 +57,7 @@ func _process(dt):
 			# Sample the collar with each motion update. Only assemble
 			# the mesh for the final visible pose of a rendered frame.
 			painter.stream(step,hero,face,velocity,swing,dash,stroke(),hero_key(),remain<=.00001 or panel!="")
+	touch_feedback.flush(dt)
 	# The concealed first draw runs with no elapsed time. Prime both
 	# cloth passes here as well, without advancing combat or the breeze.
 	if not painter.fabric.set_up:

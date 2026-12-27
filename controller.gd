@@ -33,6 +33,7 @@ func release():
 
 func leave():
 	if not active:return
+	a.touch_feedback.stop()
 	active=false
 	a.touch=from_touch
 	device=-1
@@ -41,6 +42,7 @@ func leave():
 
 func take(id):
 	if active and id==device:return
+	a.touch_feedback.stop()
 	if not active:from_touch=a.touch
 	a.overlay.cancel_gestures()
 	device=id

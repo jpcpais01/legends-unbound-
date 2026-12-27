@@ -42,6 +42,8 @@ Watch the floor when an enemy commits to an attack. Step out of the mark or dodg
 | Pause | Pause icon | Esc | Menu |
 | Choose a blessing | Tap a card | 1, 2 or 3 | D-pad and A |
 
+**Settings** includes optional vibration for Android and supported controllers. Short pulses distinguish blade contact, counters, spells and incoming hits. Vibration starts off.
+
 ## Running the project
 
 Open `project.godot` in Godot 4.7.2 and run the main scene. The Android package uses ARM64, landscape orientation and the application ID `com.jpcpais.starfall`. Starfall has its own save directory and needs no network access. Keep Android release signing credentials outside Git.

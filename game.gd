@@ -77,6 +77,8 @@ var stick=Vector2.ZERO
 var touch=false
 var active_mouse=false
 var pointer=Vector2.ZERO
+var vibration:=false
+var touch_feedback=preload("res://haptics.gd").new(self)
 var controller=preload("res://controller.gd").new(self)
 var orders=preload("res://orders.gd").new(self)
 var pending:
@@ -816,6 +818,7 @@ func slash(prev,phase,origin=hero,span=.0):
 		anchor=p
 		last_phase=instant
 	if count and first:
+		touch_feedback.cue(touch_feedback.BREAK if combo==2 or empowered else touch_feedback.TAP if id==CUT.GLASS else touch_feedback.SLICE)
 		if combo==2 or empowered:
 			companions.call_to(0,cut_hits[0])
 			blessings.finish()
@@ -1016,9 +1019,11 @@ func release_spell():
 		else:
 			sparks(source,MAUVE,9,.72,face)
 			effects.append({"type":"prism","p":source,"t":.0,"len":.152,"dir":face})
+			touch_feedback.cue(touch_feedback.FAN)
 			sound("bolt")
 	else:
 		drift.sweep(source,Vector2.ZERO,SUN_RADIUS,2.,.0,true)
+		touch_feedback.cue(touch_feedback.BURST)
 		sound("burst")
 		bursts.append({"p":source,"t":0.,"struck":[],"spell":spell})
 		effects.append({"type":"nova","p":source,"t":0.,"len":.79})
@@ -1045,6 +1050,7 @@ func update_bursts(dt):
 func perfect_step(at:Vector2):
 	if dash<=.0 or dodged:return
 	dodged=true
+	touch_feedback.cue(touch_feedback.STEP)
 	feats.steps+=1
 	counter=CUT.VIGIL
 	cooldown[0]=0.
@@ -1063,6 +1069,7 @@ func damage(amount,direction=Vector2.ZERO):
 	hurt=.27
 	var push=direction.normalized() if direction!=Vector2.ZERO else -face
 	recoil=push*minf(158.,47.+amount*.72)
+	touch_feedback.cue(touch_feedback.HURT)
 	shake=4.2
 	var contact=hero-Vector2(0,57)-push*16.
 	effects.append({"type":"flash","p":contact,"t":.0,"len":.139,"c":RED,
@@ -1423,6 +1430,7 @@ func reset_input():
 	orders.clear()
 	active_mouse=false
 func set_panel(name):
+	if name!="":touch_feedback.stop()
 	if panel!=name:mix.menu(name)
 	reset_input()
 	if panel=="field" and name!="field":overlay.field.leave()
@@ -1468,6 +1476,10 @@ func choose(index):
 				7: set_panel("settings")
 				8: soft_light=not soft_light
 				9: hints=not hints
+				18:
+					vibration=not vibration
+					if vibration:touch_feedback.play(touch_feedback.SLICE)
+					else:touch_feedback.stop()
 				13: set_panel("wardrobe")
 				14: set_panel("armory")
 				11:
@@ -1475,10 +1487,12 @@ func choose(index):
 					calm=false
 					hints=true
 					soft_light=false
+					vibration=false
+					touch_feedback.stop()
 					music_level=1.
 					effects_level=1.
 					pad_scale=1.
-			if index in [2,3,8,9,11]:
+			if index in [2,3,8,9,11,18]:
 				apply_audio()
 				sound("leaf",-9.)
 				save_settings()
@@ -1543,10 +1557,12 @@ func fresh(harder):
 	save()
 
 func _exit_tree():
+	touch_feedback.stop()
 	armory.finish()
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		touch_feedback.stop()
 		if overlay:overlay.cancel_gestures()
 		if started and panel=="" and ready_to_save: set_panel("pause")
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and ready_to_save and not under_title:toggle()
