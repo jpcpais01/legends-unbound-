@@ -33,16 +33,18 @@ Watch the floor when an enemy commits to an attack. Step out of the mark or dodg
 
 | Action | Touch | Keyboard and mouse | Controller |
 | --- | --- | --- | --- |
-| Move | Drag on the left, gently to walk and farther to run | WASD or arrows, hold Shift to walk | Left stick or D-pad |
-| Aim | Tap a target on the right or use assisted aim | Mouse | Right stick |
+| Move | Drag on the movement side, gently to walk and farther to run | WASD or arrows, hold Shift to walk | Left stick or D-pad |
+| Aim | Tap a target on the action side or use assisted aim | Mouse | Right stick |
 | Sword | Hold the sword | J or left mouse | X or RT |
-| Veil Step | Swipe on the right or tap the bird | Space or right mouse | A, B or LT |
+| Veil Step | Swipe on the action side or tap the bird | Space or right mouse | A, B or LT |
 | Crimson Flask | Red bottle | Q | LB |
 | Shard Fan | Violet shards | K | RB |
 | Sunburst | Radiant star | L | Y |
 | Map | Tap the minimap | M | View |
 | Pause | Pause icon | Esc | Menu |
 | Choose a blessing | Tap a card | 1, 2 or 3 | D-pad and A |
+
+With **Hints & trail** on, the first fights highlight the flask at low health, Sunburst near a group and Shard Fan across a clear lane. Each hint retires when you use that action or see the full tip.
 
 In **Settings**, choose **Arrange touch controls** to move an action, tap two actions to exchange them, or switch sides. The joystick follows your first touch on the movement side. Size and layout persist across journeys.
 

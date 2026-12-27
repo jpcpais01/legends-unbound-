@@ -463,6 +463,7 @@ func retry():
 
 func restart():
 	elegy.clear()
+	if overlay:overlay.lessons.reset()
 	parry.slice=.0
 	parry.locked=-1.
 	dispatch.cancel()
@@ -932,6 +933,7 @@ func action(k):
 	if energy+refund<COST[k]:return false
 	energy=minf(100.,energy+refund)-COST[k]
 	cooldown[k]=DUR[k]
+	if k>=2 and overlay:overlay.lessons.learned(k)
 	if k!=4:
 		if post.courtesy>=.18 and chain<=.0 and counter<=.0 and settle<=.0 and swing<.0 and not cast:
 			drive_foot=painter.ROOTED

@@ -9,6 +9,7 @@ const GLASS=["glass0","glass1","glass2","glass3","glass4"]
 const HP=Color("df4140")
 const MAP=preload("res://chart.gd")
 var chart=MAP.new(self)
+var lessons=preload("res://lessons.gd").new(self)
 var book=preload("res://menus.gd").new(self)
 var wedding=preload("res://wedding.gd").new(self)
 var letters=preload("res://letters.gd").new(self)
@@ -117,6 +118,7 @@ func refresh(dt):
 		var ready=available(k)
 		lit[k]=1. if ready and not was_ready[k] else maxf(.0,lit[k]-dt*2.7)
 		was_ready[k]=ready
+	lessons.tick(dt)
 	var prev=chief
 	chief=null
 	for m in a.enemies:
@@ -212,7 +214,7 @@ func button_face(k):
 		draw_circle(number,15,Color("caad71"),false,1.25,true)
 		centered(number,str(a.potions),21)
 		a.finds.receipt(self,1,p,Vector2(-r-24.,-16.))
-		if ready and a.hero_hp<=a.maximum()*.38:
+		if ready and lessons.current!=4 and a.hero_hp<=a.maximum()*.38:
 			draw_circle(p,r+3,Color(ACCENTS[k],.55+.21*sin(clock*5.)),false,2.1,true)
 	if k==0 and ready and a.vows.active.has("mirror"):
 		a.vows.unsent.invite(self,p,r)
@@ -393,6 +395,8 @@ func lower():
 	elif a.message_time>0.:
 		var s=21 if a.touch and size_of(a.notice,23)>397. else 23
 		caption(p,a.notice,GOLD,s,clampf(a.message_time*3.,.0,1.))
+	elif lessons.current>=0:
+		lessons.caption(p)
 	elif a.hints and not a.started and help_time>1.3:
 		var prompt="Drag on the left   ·   Hold to strike   ·   Swipe to dodge" if a.touch else "WASD    Move       ·       Hold  J    Attack       ·       Space    Dodge       ·       Esc    Menu"
 		if a.left_hand and a.touch:prompt="Drag on the right   ·   Hold to strike   ·   Swipe to dodge"
