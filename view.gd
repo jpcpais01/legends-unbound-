@@ -42,6 +42,11 @@ func win():
 	if hero.distance_to(exit_point())<43.:threshold.begin()
 
 func _process(dt):
+	var stamp:=0
+	if frame_times and panel=="" and not under_title:
+		if not meter.running:meter.start(get_viewport())
+		stamp=meter.begin()
+	elif meter.running:meter.stop()
 	mix.update(dt)
 	click_lock=maxf(0.,click_lock-dt)
 	# The illustration and controls still animate when combat is paused.
@@ -60,6 +65,7 @@ func _process(dt):
 			# Sample the collar with each motion update. Only assemble
 			# the mesh for the final visible pose of a rendered frame.
 			painter.stream(step,hero,face,velocity,swing,dash,stroke(),hero_key(),remain<=.00001 or panel!="")
+	if meter.running:stamp=meter.mark(METER.PLAY,stamp)
 	touch_feedback.flush(dt)
 	# The concealed first draw runs with no elapsed time. Prime both
 	# cloth passes here as well, without advancing combat or the breeze.
@@ -91,6 +97,7 @@ func _process(dt):
 		ink.set_shader_parameter("offset",(WORLD.ORIGIN-position)/PAVING.get_size())
 	shadow_layer.stage(visible_box)
 	houses.gather()
+	if meter.running:meter.mark(METER.STAGE,stamp)
 	houses.queue_redraw()
 	sky_layer.queue_redraw()
 	shadow_layer.queue_redraw()
@@ -153,6 +160,7 @@ func foe_bars():
 
 func _draw():
 	if not overlay: return
+	var stamp:=Time.get_ticks_usec() if meter.running else 0
 	var view=Rect2(focus-center,bounds)
 	var stack=[]
 	visible_scenery=[hero]
@@ -242,6 +250,7 @@ func _draw():
 			painter.draw(self,hero,face,hero_pose,hurt/.27,skin)
 			if counter>0.:swords.counter_glint(painter.frames[hero_pose])
 			pond.boots(hero_pose)
+	if meter.running:stamp=meter.mark(METER.PAINT,stamp)
 	storm.stormlight()
 	swords.flash()
 	music_box.singer.trace()
@@ -275,3 +284,4 @@ func _draw():
 		halo(pt,GOLD,10.,alpha*.6)
 		draw_rect(Rect2(pt,Vector2(2,3)),Color(GOLD,alpha))
 	draw_texture_rect(EDGES,Rect2(-position,bounds),false)
+	if meter.running:meter.mark(METER.FX,stamp)

@@ -442,6 +442,7 @@ func _draw():
 			book.paint()
 		if a.elegy.age>=.0:a.elegy.paint(self)
 		return
+	var stamp:=Time.get_ticks_usec() if a.meter.running else 0
 	if a.touch:
 		touch_health()
 		joystick()
@@ -455,6 +456,9 @@ func _draw():
 	lower()
 	if a.elegy.age>=.0:a.elegy.paint(self)
 	if a.hurt>0:draw_rect(Rect2(Vector2.ZERO,a.bounds),Color(a.RED,a.hurt*(.11 if a.soft_light else .34)))
+	if a.meter.running:
+		a.meter.mark(a.METER.HUD,stamp)
+		a.meter.paint(self)
 
 func press(p,id,mobile):
 	last_touch=mobile

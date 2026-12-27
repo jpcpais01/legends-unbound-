@@ -229,6 +229,11 @@ func graze(p:Vector2,c:Color,r:float,gain:float):
 	mirror_layer.draw_texture_rect(SOFT,extent,false,Color(c,gain))
 
 func floor_reflections():
+	var stamp:=Time.get_ticks_usec() if meter.running else 0
+	reflection_commands()
+	if meter.running:meter.mark(METER.LIGHT,stamp)
+
+func reflection_commands():
 	var soft=.57 if soft_light else 1.
 	for i in bounce_points.size():
 		var ink=bounce_materials[i]
@@ -270,6 +275,7 @@ func floor_reflections():
 
 
 func project_lights():
+	var stamp:=Time.get_ticks_usec() if meter.running else 0
 	paper=paint_layer
 	drift.paint(paper,Rect2(focus-center,bounds))
 	navigator.waylight()
@@ -316,6 +322,7 @@ func project_lights():
 		elif vows.active.has("wheel"):vows.crown.danger(vows.active)
 		else:vows.art.danger(vows.active)
 	paper=self
+	if meter.running:meter.mark(METER.LIGHT,stamp)
 
 func wind_path(f,chord:Vector2,lift:float,width:float,gain:float,ink:Color,cel:int):
 	# A slide along a parapet can turn mid-step. Keep each cross section

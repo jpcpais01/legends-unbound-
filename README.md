@@ -50,6 +50,10 @@ In **Settings**, choose **Arrange touch controls** to move an action, tap two ac
 
 **Settings** includes optional vibration for Android and supported controllers. Short pulses distinguish blade contact, counters, spells and incoming hits. Vibration starts off.
 
+**High refresh** raises the game’s limit from 60 to 144 frames per second. VSync stays on. Your display and device determine the actual rate, and higher rates can increase battery use.
+
+**Frame times** shows gameplay timing on your device. The line, peak and 95th percentile cover up to 144 recent frames. The six small figures show average milliseconds spent in selected parts of the game script, including simulation, preparing the scene, issuing drawing commands and painting the HUD. They exclude driver and system work. GPU time is for the main viewport when the driver reports it. A dash means no reading. Opening a menu clears the history. Measurements stay on your device.
+
 ## Running the project
 
 Open `project.godot` in Godot 4.7.2 and run the main scene. The Android package uses ARM64, landscape orientation and the application ID `com.jpcpais.starfall`. Starfall has its own save directory and needs no network access. Keep Android release signing credentials outside Git.

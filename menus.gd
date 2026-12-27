@@ -320,11 +320,11 @@ func choices():
 func settings():
 	var a=ui.a
 	var p=a.center
-	ui.plate(Rect2(p-Vector2(442,266),Vector2(884,532)),NIGHT)
-	ui.sprite("crest",p-Vector2(0,264))
-	title(p-Vector2(0,201),"Settings")
-	var l=p-Vector2(151,30)
-	var r=p+Vector2(256,-30)
+	ui.plate(Rect2(p-Vector2(442,300),Vector2(884,600)),NIGHT)
+	ui.sprite("crest",p-Vector2(0,297))
+	title(p-Vector2(0,240),"Settings")
+	var l=p-Vector2(151,62)
+	var r=p+Vector2(256,-62)
 	ui.slide(l-Vector2(0,101),490,"Music",60,"music_level")
 	ui.slide(l-Vector2(0,36),490,"Sound effects",61,"effects_level")
 	ui.slide(l+Vector2(0,29),490,"Touch size",62,"pad_scale")
@@ -335,13 +335,15 @@ func settings():
 	ui.switch(r+Vector2(0,159),287,"Vibration",18,a.vibration)
 	if a.touch:
 		for j in 5:
-			var at=l+Vector2((j-2)*74.,99.)
+			var at=l+Vector2((j-2)*74.,94.)
 			ui.sprite("rim"+str(j),at,52.*a.pad_scale)
 			ui.sprite(a.armory.GLASS[a.painter.weapon] if j==0 else "glass"+str(j),at,41.*a.pad_scale)
 	else:ui.centered(l+Vector2(0,98),"Touch size affects the joystick and action buttons.",21,ui.PALE)
 	ui.button(l+Vector2(0,159),486,"Arrange touch controls",a.THUMBS.CHANGE)
-	ui.button(p+Vector2(-126,208),232,"Back",0,"primary")
-	ui.button(p+Vector2(126,208),232,"Defaults",11)
+	ui.switch(l+Vector2(0,224),488,"Frame times",a.METER.TIMINGS,a.frame_times)
+	ui.switch(r+Vector2(0,224),287,"High refresh",a.METER.REFRESH,a.high_refresh)
+	ui.button(p+Vector2(-126,240),232,"Back",0,"primary")
+	ui.button(p+Vector2(126,240),232,"Defaults",11)
 
 func guide():
 	var a=ui.a

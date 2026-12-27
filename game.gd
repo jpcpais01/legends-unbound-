@@ -78,6 +78,10 @@ var touch=false
 var active_mouse=false
 var pointer=Vector2.ZERO
 var vibration:=false
+const METER=preload("res://frame_meter.gd")
+var meter=METER.new()
+var frame_times:=false
+var high_refresh:=false
 var touch_feedback=preload("res://haptics.gd").new(self)
 var controller=preload("res://controller.gd").new(self)
 var orders=preload("res://orders.gd").new(self)
@@ -441,11 +445,17 @@ func prepare():
 	for area in WORLD.TERRACES: floors.append(area.grow(-26))
 	navigator.prepare()
 	var complete=journal.load_file()
+	refresh_limit()
 	sword=painter.weapon
 	mix.setup()
 	restart()
 	if complete:set_panel("victory")
 	ready_to_save=true
+
+func refresh_limit():
+	# VSync remains in charge of presentation. A higher ceiling lets
+	# 90, 120 and 144 Hz screens present additional simulation samples.
+	Engine.max_fps=METER.CAP if high_refresh else 60
 
 func save():
 	if ready_to_save:journal.checkpoint()
@@ -1440,7 +1450,9 @@ func reset_input():
 	orders.clear()
 	active_mouse=false
 func set_panel(name):
-	if name!="":touch_feedback.stop()
+	if name!="":
+		touch_feedback.stop()
+		if meter.running:meter.stop()
 	if panel!=name:mix.menu(name)
 	reset_input()
 	if panel=="field" and name!="field":overlay.field.leave()
@@ -1490,6 +1502,8 @@ func choose(index):
 				8: soft_light=not soft_light
 				9: hints=not hints
 				THUMBS.CHANGE:set_panel("layout")
+				METER.REFRESH:high_refresh=not high_refresh
+				METER.TIMINGS:frame_times=not frame_times
 				18:
 					vibration=not vibration
 					if vibration:touch_feedback.play(touch_feedback.SLICE)
@@ -1502,13 +1516,16 @@ func choose(index):
 					hints=true
 					soft_light=false
 					vibration=false
+					high_refresh=false
+					frame_times=false
 					touch_feedback.stop()
 					music_level=1.
 					effects_level=1.
 					pad_scale=1.
 					left_hand=false
 					pad_points=PackedVector2Array(THUMBS.HOME)
-			if index in [2,3,8,9,11,18]:
+			if index in [11,METER.REFRESH]:refresh_limit()
+			if index in [2,3,8,9,11,18,METER.REFRESH,METER.TIMINGS]:
 				apply_audio()
 				sound("leaf",-9.)
 				save_settings()
@@ -1580,11 +1597,13 @@ func fresh(harder):
 	save()
 
 func _exit_tree():
+	meter.stop()
 	touch_feedback.stop()
 	armory.finish()
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if meter.running:meter.stop()
 		touch_feedback.stop()
 		if overlay:overlay.cancel_gestures()
 		if started and panel=="" and ready_to_save: set_panel("pause")

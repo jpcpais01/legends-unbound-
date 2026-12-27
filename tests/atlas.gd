@@ -84,8 +84,27 @@ func paths():
 		assert(nav.pin==-1)
 	a.fresh(false)
 
+func frame_history():
+	var m=a.METER.new()
+	assert(m.words.is_empty())
+	m.start(root)
+	for i in 200:
+		m.totals[m.PLAY]+=2700
+		m.record(10000 if i%10 else 30000)
+	assert(m.count==144 and m.path.size()==144 and m.p95==30. and m.peak==30.)
+	assert(m.words[2]=="—" and m.words[4]=="2.70")
+	assert(m.fps>=78. and m.fps<=88.)
+	for i in 220:m.record(8000)
+	assert(m.peak==8. and m.p95==8. and is_equal_approx(m.fps,125.))
+	m.stop()
+	assert(not m.running and not m.surface.is_valid())
+	m.start(root)
+	assert(m.count==0 and m.previous==0 and m.words.is_empty())
+	m.stop()
+
 func run():
 	load_run()
+	frame_history()
 	a.fresh(false)
 	a.touch=true
 	paths()
@@ -125,6 +144,11 @@ func run():
 	tap(7)
 	await wait_for_panel()
 	assert(a.panel=="settings")
+	assert(not a.high_refresh and not a.frame_times and Engine.max_fps==60)
+	tap(a.METER.TIMINGS)
+	tap(a.METER.REFRESH)
+	assert(a.high_refresh and a.frame_times and Engine.max_fps==144)
+	assert(not a.meter.running)
 	for k in 3:
 		var slider=ui.sliders[60+k]
 		var point=control(60+k)
@@ -169,7 +193,7 @@ func run():
 	tap(0)
 	assert(a.panel=="" and a.swing==phase)
 	a._process(1./60.)
-	assert(a.swing>phase and a.time>time)
+	assert(a.swing>phase and a.time>time and a.meter.running)
 	a.cleared[0]=true
 	a.set_panel("map")
 	await wait_for_panel()
@@ -194,7 +218,14 @@ func run():
 	await create_timer(.30).timeout
 	load_run()
 	assert(a.calm and a.soft_light and not a.hints)
+	assert(a.high_refresh and a.frame_times and Engine.max_fps==144)
 	assert(is_equal_approx(a.music_level,.30) and is_equal_approx(a.pad_scale,1.22))
+	a.set_panel("settings")
+	a.choose(11)
+	assert(not a.meter.running and not a.frame_times and not a.high_refresh and Engine.max_fps==60)
+	a.journal.load_file()
+	assert(not a.frame_times and not a.high_refresh)
+	print("Sample ring, frame cap, P95, off/on, pause and preference reset passed.")
 	a.queue_free()
 	await create_timer(.3).timeout
 	print("121 routes, marked aeries, touch scales, animated menus, sliders, focus, resume and preference reload passed.")

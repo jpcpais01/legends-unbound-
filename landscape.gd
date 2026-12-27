@@ -210,6 +210,7 @@ func light_at(p:Vector2)->Color:
 	return reflected(p,Color(c.r*1.51+.26,c.g*1.51+.26,c.b*1.51+.23))
 
 func backdrop(layer:Node2D):
+	var stamp:=Time.get_ticks_usec() if meter.running else 0
 	paper=layer
 	var sky=VOID.get_size()
 	var span=sky*maxf(1.,maxf((bounds.x+340.)/sky.x,(bounds.y+240.)/sky.y))
@@ -259,6 +260,7 @@ func backdrop(layer:Node2D):
 	if houses:houses.bounce()
 	crossings.draw(layer,view)
 	paper=self
+	if meter.running:meter.mark(METER.LIGHT,stamp)
 
 func place_props(stack,view):
 	var fringe=view.grow(108.)
