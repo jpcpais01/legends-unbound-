@@ -67,8 +67,10 @@ func populate():
 	if not a.cleared[0]:
 		a.active[0]=true
 		create(0,CHIEF,Vector2(165,-24),true)
-		create(0,JAW,Vector2(265,41),false)
-		create(0,CASTER,Vector2(187,121),false)
+		# Two distinct approaches leave the first parry and the bite
+		# readable. The caster can draw a line down the open north aisle.
+		create(0,JAW,Vector2(235,96),false)
+		create(0,CASTER,Vector2(23,-168),false)
 		a.drop(a.snap_floor(Vector2(332,116)),0,false)
 	if not a.cleared[1]:
 		create(1,CHIEF,Vector2(9,-57),true)
@@ -754,6 +756,8 @@ func enter(m):
 	m.entered=true
 	m.wait=.22+fposmod(m.seed,.63)
 	if m.boss and m.room!=0:m.wait=.59
+	# Give the first sword chain room to finish before the first volley.
+	if m.kind==CASTER and m.room==0 and a.ascension==0:m.wait=2.24
 
 # Distance between two landings of the same foot. The travel of the
 # planted heel must equal the ground covered during the support phase.

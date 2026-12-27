@@ -8,6 +8,7 @@ const SPOILS=["Ruin Shard","Flask","Star Lotus"]
 const FLASK=Color("ff7060")
 const LOTUS=Color("60ffe0")
 const RING=TAU/18.
+const REACH=148.
 var a
 var canopies={}
 var labels=[]
@@ -103,7 +104,7 @@ func place(p:Vector2,k:int,thrown:=true,origin=null,grade:=0,base=null):
 	var item={"k":k,"p":q,"home":p,"from":ground,"above":high,"hue":color,
 		"grade":grade,"value":2 if grade else 1,"phase":phase,"air":air,
 		"ready":(air+(.215 if grade else .126)) if thrown else .0,
-		"t":.0 if thrown else 2.,"pull":.0,"fetched":false,
+		"t":.0 if thrown else 2.,"pull":.0,"fetched":false,"claimed":false,
 		"caption":.0 if thrown else 1.,"last":a.time}
 	a.items.append(item)
 
@@ -119,6 +120,11 @@ func impact(it):
 
 func step(it,dt:float)->bool:
 	var before:float=it.t
+	# A close sword kill or a dash through a falling shard can precede
+	# the landing. Honour the catch after the bounce finishes, even if
+	# the Courier is already moving out of reach by then.
+	if before<it.ready and it.k==0 and not it.claimed and a.started:
+		it.claimed=it.p.distance_squared_to(a.hero)<=REACH*REACH
 	it.t+=dt
 	if it.t<it.air:
 		it.p=it.from.lerp(it.home,it.t/it.air)
@@ -134,7 +140,7 @@ func step(it,dt:float)->bool:
 			it.p=it.p.move_toward(it.home,dt*568.)
 			it.pull=maxf(.001,it.pull-dt) if it.p!=it.home else .0
 		return false
-	if it.pull==.0 and it.p.distance_squared_to(a.hero)>21904. and not it.fetched:return false
+	if it.pull==.0 and not it.claimed and not it.fetched and it.p.distance_squared_to(a.hero)>REACH*REACH:return false
 	it.pull+=dt
 	# Once called, commit to the catch. A dodge must never strand a prize
 	# over empty sky or send Rill chasing a shard that's already on its way.

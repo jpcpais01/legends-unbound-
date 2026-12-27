@@ -101,7 +101,16 @@ func flight(i,hz,action):
 				signs.clear_sky(a.hero+a.painter.hood(a.hero_key()))
 				assert(signs.flutter(pin)<.01)
 				assert(signs.space(pin+Vector2(47.,6.),Vector2(33.,7.))<.01)
-				assert(signs.space(pin+Vector2(110.,6.),Vector2(33.,7.))>.999)
+				# The projectile's mask must end here. A parrying sword can
+				# still occupy the same space, so compare to the blade alone.
+				var probe=pin+Vector2(110.,6.)
+				var clear=signs.space(probe,Vector2(33.,7.))
+				if action==RETURN and done:
+					s.foe=false
+					signs.clear_sky(a.hero+a.painter.hood(a.hero_key()))
+					s.foe=true
+					assert(absf(clear-signs.space(probe,Vector2(33.,7.)))<.001)
+				else:assert(clear>.999)
 			var h=BIRD.height(s,s.age)
 			peak=maxf(peak,h)
 			assert(absf(s.p.y-h-pin.y)<.01)

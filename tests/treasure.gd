@@ -61,6 +61,26 @@ func fly(grade:int,hz:int):
 	assert(a.loot_count==before+(2 if grade else 1))
 	assert(a.energy==(26. if grade else 13.))
 
+func passing(hz:int,through:bool):
+	a.items.clear()
+	a.hero=Vector2(-321,14)
+	a.started=true
+	var before=a.loot_count
+	var dt=1./hz
+	a.finds.place(Vector2(84,4),0,true,Vector2(7,-53),2)
+	var shard=a.items[0]
+	# Spend only a short part of the rising arc inside pickup range.
+	# At landing the same character is already far down the road.
+	for j in 2*hz:
+		a.hero=Vector2(12.,17.) if through and j>hz*.21 and j<hz*.33 else Vector2(-321,14)
+		a.pickup(dt)
+		if a.items.is_empty():break
+		if shard.t<shard.ready:assert(shard.pull==.0 and a.loot_count==before)
+	assert(shard.claimed==through)
+	assert(a.items.is_empty()==through and a.loot_count==before+(2 if through else 0))
+	if not through:assert(shard.p==shard.home and not shard.fetched)
+	a.items.clear()
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -70,6 +90,8 @@ func run():
 	settle_sites()
 	for hz in [24,30,60,90,120,144]:
 		for i in 6:fly(i,hz)
+		passing(hz,true)
+		passing(hz,false)
 	a.hero=Vector2.ZERO
 	a.potions=5
 	a.drop(Vector2(90,31),1,false)
@@ -105,7 +127,7 @@ func run():
 	var jewel=a.items[0]
 	assert(jewel.home.distance_to(a.centers[1]+Vector2(135,0))<.1)
 	assert(jewel.home==jewel.p and jewel.grade==2 and jewel.value==2)
-	print(sites," edge landings, 36 evasive catches, returning bottles and guardian saves passed.")
+	print(sites," edge landings, 36 evasive catches, 12 passes through or away from airborne shards, returning bottles and guardian saves passed.")
 	a.queue_free()
 	await create_timer(.27).timeout
 	quit()

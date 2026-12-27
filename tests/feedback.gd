@@ -7,6 +7,30 @@ func _initialize():
 		return
 	run.call_deferred()
 
+func sword_gap():
+	var display=a.figures
+	var saved=a.blade_path
+	var phase=a.swing
+	a.shots.clear()
+	for i in 16:
+		var angle=TAU*i/16.
+		var h=Vector2(127.,157.)
+		var tip=h+Vector2(62,-94).rotated(angle)
+		var tail=h+Vector2(100,-53).rotated(angle)
+		a.blade_path=[[h+Vector2(100,0).rotated(angle),h,.25],[tail,h,.31],[tip,h,.385]]
+		a.swing=.385
+		display.clear_sky(h)
+		assert(display.space(tip)<.01)
+		assert(display.space(h.lerp(tip,.57))<.01)
+		assert(display.space(tail+Vector2(32.,6.),Vector2(33.,7.))<.01)
+		assert(display.space(h-(tip-h))>.999)
+		for f in [.17,.74]:
+			a.swing=f
+			display.clear_sky(h)
+			assert(display.space(tip)>.999 and display.space(tail)>.999)
+	a.swing=phase
+	a.blade_path=saved
+
 func labels():
 	# Volley + finish, point-blank with the king. Each direction has
 	# different regalia and a different transformed face rectangle.
@@ -257,6 +281,7 @@ func run():
 						mapped+=1
 	a.resized()
 	volley()
+	sword_gap()
 	labels()
 	prediction()
 	coverage()

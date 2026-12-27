@@ -35,6 +35,25 @@ func clear_sky(at:Vector2):
 		var point=a.shot_tip(s)
 		var r=32. if s.has("falcon") else 17.
 		signals.append(Vector4(point.x,point.y,r,smoothstep(.0,.091,s.len)))
+	# Preserve the visible sweep itself, including the last stretch of
+	# ribbon after impact. A health bar shouldn't cover the strike spark.
+	var phase:float=a.parry.shown(a.swing)
+	if phase<.18 or phase>.73 or a.blade_path.is_empty():return
+	var gain=smoothstep(.18,.304,phase)*(1.-smoothstep(.493,.73,phase))
+	var last=a.blade_path[-1]
+	var hand:Vector2=last[1]
+	var point:Vector2=last[0]
+	var edge=hand.lerp(point,.57)
+	signals.append(Vector4(edge.x,edge.y,16.,gain))
+	signals.append(Vector4(point.x,point.y,23.,gain))
+	var previous=point
+	for i in range(a.blade_path.size()-2,-1,-1):
+		var sample=a.blade_path[i]
+		var behind=phase-sample[2]
+		if behind>.223:break
+		if previous.distance_squared_to(sample[0])<27.*27.:continue
+		previous=sample[0]
+		signals.append(Vector4(previous.x,previous.y,17.,gain*(1.-smoothstep(.085,.223,behind))))
 
 func reserve(m):
 	var head:Rect2=m.get("head_box",Rect2())
