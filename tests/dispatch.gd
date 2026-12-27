@@ -77,6 +77,9 @@ func interrupt(i:int,age:float):
 		a.overlay._input(drag)
 	a._process(dt)
 	assert(a.started and a.dispatch.age<.0 and a.dispatch.kneel==.0)
+	if i in [0,2,3]:
+		var expected=a.centers[0].direction_to(a.enemies[0].p)
+		assert(a.enemies[0].boss and a.face.dot(expected)>.995,str([age,i,a.face,expected]))
 	if i==0:assert(a.swing>.0 and a.face.x>.2,str([a.swing,a.face]))
 	if i==1:assert(a.dash>.0)
 	if i in [2,3]:assert(a.cast==i and a.face.x>.2)
@@ -85,6 +88,24 @@ func interrupt(i:int,age:float):
 	assert(a.dispatch.rest==.0)
 	assert(a.hero_hp==a.maximum())
 	early+=1
+
+func pick_caster(age:float):
+	a.restart()
+	a.dispatch.begin()
+	a.dispatch.advance(age)
+	a._process(.0)
+	var caster=a.enemies[2]
+	assert(caster.kind==a.TACTICS.CASTER)
+	var direction=a.hero.direction_to(caster.p)
+	var press=InputEventScreenTouch.new()
+	press.position=a.position+caster.p-Vector2(0,43.)
+	press.index=1
+	press.pressed=true
+	a.overlay._input(press)
+	press.pressed=false
+	a.overlay._input(press)
+	a._process(1./60.)
+	assert(a.dispatch.age<.0 and a.swing>.0 and a.face.dot(direction)>.995,str([age,a.face,direction]))
 
 func run():
 	a=load("res://Starfall.tscn").instantiate()
@@ -98,6 +119,7 @@ func run():
 	a.calm=false
 	for age in [.62,.81,1.31,1.67,1.79,1.988,2.24,2.49,2.92,3.124,3.48]:
 		for i in 5:interrupt(i,age)
+		pick_caster(age)
 		await process_frame
 	a.restart()
 	a.dispatch.begin()
@@ -113,7 +135,8 @@ func run():
 	a.restart()
 	a.dispatch.begin()
 	assert(a.dispatch.age<.0)
-	print(returns," opening frames with planted feet and a sealed letter on the glove. ",early," uninterrupted first actions, focus and resumptions.")
+	assert(early==55)
+	print(returns," opening frames with planted feet and a sealed letter on the glove. ",early," uninterrupted first actions and 11 explicit caster selections.")
 	a.queue_free()
 	await create_timer(.39).timeout
 	quit()

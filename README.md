@@ -60,6 +60,10 @@ Open `project.godot` in Godot 4.7.2 and run the main scene. The Android package 
 
 After importing, run `bash tests/run.sh` on Linux. Each Godot check uses its own temporary user directory. When sharing a machine with a video recording or an export, `STARFALL_TEST_TIMEOUT=150 bash tests/run.sh` allows up to 150 seconds per process. The checks include combat contacts and evasions, cover, movement, controls, navigation, save upgrades, side quests, alternate equipment, the journey to the king and cold startup. For a pixel-by-pixel check of characters and scenery run `python3 tests/artwork.py`. On a desktop display run `STARFALL_TEST=1 godot --audio-driver Dummy --script tests/stone.gd` to compare packed and uncut terrain at eleven resolutions.
 
+### Full touch playthrough
+
+Run `STARFALL_TEST=1 XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-driver Dummy --script tests/expedition.gd` to play from the cover to the optional ending. To exercise the window transform on a display, replace `--headless` with `--resolution 1600x720`. The test uses taps, drags and held actions. It checks all eight courts, three aeries, the garden encounter, three deliveries and the lantern release. It refuses to open an existing checkpoint.
+
 ## Art and sound
 
 The original artwork and audio are included. Rebuilding them is optional. The generators in `tools/` run from the project root and use Python, Pillow, NumPy, SciPy, zstandard, DejaVu Sans Condensed Bold and FFmpeg with libvorbis.

@@ -849,6 +849,9 @@ func attack_held():
 func trigger(k):
 	if panel!="" or k<0 or k>4: return
 	if k==4 and not started and (hero_hp>=maximum() or potions<=0):return
+	# The courier turns to receive the letter. Keep that scripted look
+	# out of aim assist. A tap on an enemy or a stick still wins below.
+	if dispatch.age>=.0:face=Vector2.from_angle(dispatch.HOME)
 	dispatch.cancel(true)
 	started=true
 	orders.queue(k)
