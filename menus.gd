@@ -336,8 +336,9 @@ func settings():
 		for j in 5:
 			var at=l+Vector2((j-2)*74.,99.)
 			ui.sprite("rim"+str(j),at,52.*a.pad_scale)
-			ui.sprite("glass"+str(j),at,41.*a.pad_scale)
+			ui.sprite(a.armory.GLASS[a.painter.weapon] if j==0 else "glass"+str(j),at,41.*a.pad_scale)
 	else:ui.centered(l+Vector2(0,98),"Touch size affects the joystick and action buttons.",21,ui.PALE)
+	ui.button(l+Vector2(0,159),486,"Arrange touch controls",a.THUMBS.CHANGE)
 	ui.button(p+Vector2(-126,208),232,"Back",0,"primary")
 	ui.button(p+Vector2(126,208),232,"Defaults",11)
 
@@ -363,7 +364,7 @@ func guide():
 	ui.draw_line(Vector2(x,p.y-183),Vector2(x,p.y+196),Color("634731"),1.)
 	for k in [-1,1]:ui.gem(Vector2(x,p.y+5+189*k),7.,ui.GOLD)
 	var entries=[
-		["Movement","Drag on the left. Reach farther to run." if a.touch else "WASD or arrows to run. Hold Shift to walk."],
+		["Movement",("Drag on the right. Reach farther to run." if a.left_hand else "Drag on the left. Reach farther to run.") if a.touch else "WASD or arrows to run. Hold Shift to walk."],
 		["Blade","Meet a shot mid-swing to return it."],
 		["Guard","Break the teal gauge with critical hits and","counters. Exposed bosses take 27% extra damage."],
 		["Shards","Ruin Shards strengthen all your attacks."],
@@ -393,6 +394,7 @@ func paint():
 	match ui.a.panel:
 		"pause","victory","death","records","wardrobe","armory":side()
 		"settings":settings()
+		"layout":ui.layout.paint()
 		"boon":choices()
 		"map":ui.chart.detail()
 		"help":guide()

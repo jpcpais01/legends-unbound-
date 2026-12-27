@@ -1,7 +1,8 @@
 extends "res://cabinet.gd"
 
-const PADS=[Vector2(89,101),Vector2(220,60),Vector2(207,174),Vector2(97,236),Vector2(330,68)]
-const RADII=[64.,47.,48.,48.,42.]
+const LAYOUT=preload("res://thumbs.gd")
+const RADII=LAYOUT.RADII
+var layout=LAYOUT.new(self)
 const ACCENTS=[Color("ffb879"),Color("ffe5a0"),Color("be94ff"),Color("ff9661"),Color("f17c92")]
 const READY=["rim0","rim1","rim2","rim3","rim4"]
 const GLASS=["glass0","glass1","glass2","glass3","glass4"]
@@ -32,6 +33,7 @@ func panel_changed():
 	was_ready.fill(true)
 
 func cancel_gestures():
+	layout.cancel()
 	field.cancel()
 	if drag_field!="":end_slide()
 	mouse=Vector2(-1,-1)
@@ -39,7 +41,7 @@ func cancel_gestures():
 	a.reset_input()
 
 func button_center(k:int) -> Vector2:
-	return (a.bounds*.966-PADS[k]*a.pad_scale).round()
+	return LAYOUT.locate(a.pad_points[k],a.bounds,a.pad_scale,a.left_hand)
 
 func radius(k:int) -> float:
 	return roundf(RADII[k]*a.pad_scale)
@@ -80,6 +82,7 @@ func available(k):
 # When picking up the pad after touching a tab, start at that tab even
 # if the first D-pad or confirm event arrives before the next frame.
 func default_action()->int:
+	if a.panel=="layout":return LAYOUT.APPLY
 	if a.panel=="field" and field.practicing:return field.PLAY
 	if a.panel=="victory" and a.posted==7:return 17
 	if a.panel=="dance":return 1
@@ -224,16 +227,18 @@ func button_face(k):
 		glow(p,r*1.92,r*1.92,col,.27*flare)
 
 func joystick():
-	if a.stick_id<0:return
+	if a.stick_id>=0:stick_art(a.finger,a.stick)
+
+func stick_art(finger:Vector2,stick:Vector2):
 	var r=76.*a.pad_scale
-	draw_circle(a.finger,r,Color("0f152f41"))
-	draw_circle(a.finger,r,Color("2e2430bb"),false,4.,true)
-	draw_circle(a.finger,r,Color(GOLD,.7),false,1.6,true)
+	draw_circle(finger,r,Color("0f152f41"))
+	draw_circle(finger,r,Color("2e2430bb"),false,4.,true)
+	draw_circle(finger,r,Color(GOLD,.7),false,1.6,true)
 	for j in 8:
 		var u=Vector2.from_angle(TAU*j/8)
-		var gain=.22+maxf(.0,a.stick.dot(u))*.6
-		draw_line(a.finger+u*(r-8.),a.finger+u*(r-1.),Color(PEARL,gain),2.7,true)
-	var knob=a.finger+a.stick*67.*a.pad_scale
+		var gain=.22+maxf(.0,stick.dot(u))*.6
+		draw_line(finger+u*(r-8.),finger+u*(r-1.),Color(PEARL,gain),2.7,true)
+	var knob=finger+stick*67.*a.pad_scale
 	draw_circle(knob,30.*a.pad_scale,Color("201932de"),true,-1.,true)
 	draw_circle(knob,26.*a.pad_scale,Color(PEARL,.67),true,-1.,true)
 	draw_circle(knob,31.*a.pad_scale,Color(GOLD,.93),false,1.25,true)
@@ -359,7 +364,13 @@ func caption(p,text,tint,size=23,alpha=1.):
 
 func lower():
 	var p=Vector2(a.center.x,a.bounds.y-(62 if a.touch else 168))
-	if a.touch:p.x=minf(p.x,button_center(4).x-radius(4)-264.)
+	if a.touch:
+		for i in 5:
+			var pad=button_center(i)
+			var r=radius(i)
+			if absf(pad.y-p.y)>r+40.:continue
+			if a.left_hand:p.x=maxf(p.x,pad.x+r+264.)
+			else:p.x=minf(p.x,pad.x-r-264.)
 	if a.dispatch.age>=.0:return
 	if a.post.caption(self,p):return
 	if a.counter>0.:
@@ -373,6 +384,7 @@ func lower():
 		caption(p,a.notice,GOLD,s,clampf(a.message_time*3.,.0,1.))
 	elif a.hints and not a.started and help_time>1.3:
 		var prompt="Drag on the left   ·   Hold to strike   ·   Swipe to dodge" if a.touch else "WASD    Move       ·       Hold  J    Attack       ·       Space    Dodge       ·       Esc    Menu"
+		if a.left_hand and a.touch:prompt="Drag on the right   ·   Hold to strike   ·   Swipe to dodge"
 		if a.cleared[0]:prompt="Tap the map to choose a path" if a.touch else "Press M to choose a path"
 		if a.controller.active:
 			prompt="View    Chart the Isles" if a.cleared[0] else "Left stick    Move       ·       X or RT    Strike       ·       A    Dodge       ·       Start    Menu"
@@ -431,6 +443,7 @@ func press(p,id,mobile):
 	key_focus=-1
 	if a.panel!="":
 		if a.click_lock>0 or drag_field!="" or book.turn_id!=-99:return
+		if a.panel=="layout" and layout.grab(id,p):return
 		if a.panel=="field" and field.grab(id,p):return
 		if a.panel in ["pause","victory","death","records","wardrobe","armory"] and book.turn_area().has_point(p):
 			book.grab(id,p)
@@ -450,7 +463,7 @@ func press(p,id,mobile):
 	if map_box.has_point(p): a.set_panel("map");return
 	var k=touch_pick(p) if a.touch else dock.pick(p,dock_pos)
 	if not a.touch and k<0 and dock.contains(p,dock_pos): return
-	if k<0 and mobile and p.x<a.center.x:
+	if k<0 and mobile and (p.x<a.center.x)!=a.left_hand:
 		if a.stick_id<0:
 			a.stick_id=id
 			a.finger=p
@@ -469,6 +482,7 @@ func press(p,id,mobile):
 	a.down[k]=true
 	a.trigger(k)
 func release(id):
+	if a.panel=="layout":layout.release(id)
 	if book.turn_id==id:book.let_go()
 	if id==drag_id:end_slide()
 	if id==a.swipe_id: a.swipe_id=-1
@@ -508,7 +522,8 @@ func _input(e):
 		if e.pressed: press(e.position,e.index,true)
 		else: release(e.index)
 	elif e is InputEventScreenDrag:
-		if e.index==drag_id:move_slide(e.position.x)
+		if a.panel=="layout":layout.drag(e.index,e.position)
+		elif e.index==drag_id:move_slide(e.position.x)
 		elif e.index==book.turn_id:book.turn(e.position)
 		elif e.index==a.stick_id:
 			var delta=e.position-a.finger
@@ -528,7 +543,8 @@ func _input(e):
 		key_focus=-1
 		mouse=e.position
 		a.pointer=mouse
-		if drag_id==-2:move_slide(mouse.x)
+		if a.panel=="layout":layout.drag(-2,mouse)
+		elif drag_id==-2:move_slide(mouse.x)
 		elif book.turn_id==-2:book.turn(mouse)
 	elif e is InputEventMouseButton and e.device!=-1:
 		if e.pressed:a.controller.leave()

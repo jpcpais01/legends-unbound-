@@ -158,6 +158,9 @@ var journal=preload("res://journal.gd").new(self)
 var muted=false
 var music_level=1.
 var effects_level=1.
+const THUMBS=preload("res://thumbs.gd")
+var pad_points=PackedVector2Array(THUMBS.HOME)
+var left_hand=false
 var pad_scale=1.
 var hints=true
 var soft_light=false
@@ -1437,6 +1440,8 @@ func set_panel(name):
 	if name=="field" and panel!="field":overlay.field.begin(panel)
 	if panel=="armory" and name!="armory":armory.leave()
 	if name=="armory":armory.begin()
+	if panel=="layout":overlay.layout.cancel()
+	if name=="layout":overlay.layout.open()
 	if name=="dance" and panel!="dance":overlay.wedding.begin()
 	if panel=="dance" and name!="dance":overlay.wedding.leave()
 	if name=="letters":overlay.letters.begin(panel)
@@ -1456,6 +1461,7 @@ func toggle():
 	match panel:
 		"":set_panel("pause")
 		"pause":set_panel("")
+		"layout":set_panel("settings")
 		"settings","records","help","reset","wardrobe","armory":set_panel("pause")
 		"map":set_panel(map_parent)
 		"dance":set_panel("victory")
@@ -1476,6 +1482,7 @@ func choose(index):
 				7: set_panel("settings")
 				8: soft_light=not soft_light
 				9: hints=not hints
+				THUMBS.CHANGE:set_panel("layout")
 				18:
 					vibration=not vibration
 					if vibration:touch_feedback.play(touch_feedback.SLICE)
@@ -1492,10 +1499,13 @@ func choose(index):
 					music_level=1.
 					effects_level=1.
 					pad_scale=1.
+					left_hand=false
+					pad_points=PackedVector2Array(THUMBS.HOME)
 			if index in [2,3,8,9,11,18]:
 				apply_audio()
 				sound("leaf",-9.)
 				save_settings()
+		"layout":overlay.layout.choose(index)
 		"reset":
 			if index==0:set_panel("pause")
 			else:fresh(false)

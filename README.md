@@ -42,6 +42,8 @@ Watch the floor when an enemy commits to an attack. Step out of the mark or dodg
 | Pause | Pause icon | Esc | Menu |
 | Choose a blessing | Tap a card | 1, 2 or 3 | D-pad and A |
 
+In **Settings**, choose **Arrange touch controls** to move an action, tap two actions to exchange them, or switch sides. The joystick follows your first touch on the movement side. Size and layout persist across journeys.
+
 **Settings** includes optional vibration for Android and supported controllers. Short pulses distinguish blade contact, counters, spells and incoming hits. Vibration starts off.
 
 ## Running the project

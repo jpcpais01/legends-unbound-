@@ -2,7 +2,7 @@ extends RefCounted
 
 # A checkpoint is a single transaction. Live settings can change without
 # capturing a half-finished fight. Old Spire saves use the same section keys.
-const PREFS=["muted","calm","music_level","effects_level","pad_scale","hints","soft_light","vibration","costume","sword"]
+const PREFS=["muted","calm","music_level","effects_level","pad_scale","pad_points","left_hand","hints","soft_light","vibration","costume","sword"]
 const FIELDS={
 	"cleared":"cleared","checkpoint":"checkpoint","skills":"skills","ascension":"ascension",
 	"posted":"posted","unspent":"unspent_blessings","shards":"loot_count","kills":"kills","seconds":"run_time","potions":"potions","xp":"xp",
@@ -27,6 +27,8 @@ func load_file():
 		if typeof(value)==typeof(a.get(key)):a.set(key,value)
 	a.music_level=clampf(a.music_level,.0,1.)
 	a.effects_level=clampf(a.effects_level,.0,1.)
+	if not a.THUMBS.legal(a.pad_points):a.pad_points=PackedVector2Array(a.THUMBS.HOME)
+	if not is_finite(a.pad_scale):a.pad_scale=1.
 	a.pad_scale=clampf(a.pad_scale,.82,1.22)
 	var feats=cfg.get_value("play","records",{})
 	if feats is Dictionary:a.records.merge(feats,true)
