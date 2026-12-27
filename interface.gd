@@ -230,19 +230,29 @@ func joystick():
 	if a.stick_id>=0:stick_art(a.finger,a.stick)
 
 func stick_art(finger:Vector2,stick:Vector2):
-	var r=76.*a.pad_scale
-	draw_circle(finger,r,Color("0f152f41"))
-	draw_circle(finger,r,Color("2e2430bb"),false,4.,true)
-	draw_circle(finger,r,Color(GOLD,.7),false,1.6,true)
-	for j in 8:
-		var u=Vector2.from_angle(TAU*j/8)
-		var gain=.22+maxf(.0,stick.dot(u))*.6
-		draw_line(finger+u*(r-8.),finger+u*(r-1.),Color(PEARL,gain),2.7,true)
-	var knob=finger+stick*67.*a.pad_scale
-	draw_circle(knob,30.*a.pad_scale,Color("201932de"),true,-1.,true)
-	draw_circle(knob,26.*a.pad_scale,Color(PEARL,.67),true,-1.,true)
-	draw_circle(knob,31.*a.pad_scale,Color(GOLD,.93),false,1.25,true)
-	gem(knob,10*a.pad_scale,Color("382d418e"))
+	var factor=a.pad_scale
+	var point=stick*67.*factor
+	var power=stick.length()
+	# The needle extends beyond a thumb so its bearing stays readable.
+	# Its travel and the socket both follow the actual input vector.
+	sprite("wind",finger,184.*factor,Color(1.,1.,1.,.79))
+	if power>.08:
+		var u=stick.normalized()
+		var authority=smoothstep(.06,.32,power)
+		var pin=finger+u*factor*(83.+power*18.+maxf(.0,power-.47)*37.)
+		var tint=GOLD.lerp(TEAL,smoothstep(.46,1.,power))
+		var back=finger-u*factor*76.
+		var tail=u.angle()+PI
+		var span=.16+power*.231
+		draw_arc(finger,76.*factor,tail-span,tail+span,16,Color(tint,.79*authority),2.3*factor,true)
+		glow(back,factor*46.,factor*46.,tint,.62*authority)
+		gem(back,factor*5.2,Color(PEARL,authority))
+		draw_line(finger,finger+point,Color(tint,.34),2.3*factor)
+		glow(pin,factor*83.,factor*83.,tint,.46*authority)
+		draw_set_transform(pin,u.angle())
+		sprite("needle",Vector2.ZERO,39.*factor,Color(Color.WHITE,authority))
+		draw_set_transform(Vector2.ZERO)
+	sprite("helm",finger+point,81.*factor,Color(1.,1.,1.,.88))
 
 func boss_bar():
 	if not chief:return

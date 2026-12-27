@@ -340,6 +340,71 @@ def leader():
     stash("pause")
 
 
+def windrose():
+    """The open inner disk leaves the action visible through the stick."""
+    fresh(184,184)
+    def pt(r,theta):
+        return 92+cos(theta)*r,92+sin(theta)*r
+    ellipse(92,92,76,76,(8,13,31,74))
+    for r,c,w in [(76,DARK,4.7),(76,STEEL[3],2.65),(76,GILT[2],1.6),(72,(232,190,126,125),.76),
+                  (59,(209,225,230,54),.83),(24,(209,225,230,41),.66)]:
+        ellipse(92,92,r,r,None,c,w)
+    for i in range(16):
+        t=tau*i/16
+        sign=1 if i%4==0 else .7 if i%2==0 else .36
+        def arc(r,start,end):return [pt(r,t+u) for u in np.linspace(start,end,18)]
+        line(arc(76,.015,.37),GILT[4 if i in (0,1,7,8,9,10,11,14,15) else 3],1.)
+        line(arc(81,.085,.31),SHALE[0],1.6)
+        line(arc(81,.085,.31),GILT[3],.8)
+        line([pt(68,t),pt(72,t)],HI,1.3)
+        line([pt(25,t),pt(56,t)],(203,191,174,49),.8)
+        if i%2:
+            ellipse(*pt(76,t),1.81,1.81,HI,DARK,.83)
+            continue
+        tip=pt(76+10*sign,t)
+        foot=pt(76-13*sign,t)
+        left=pt(76,t-.073*sign)
+        right=pt(76,t+.073*sign)
+        poly([foot,right,tip,left],GILT[1],DARK,3.8)
+        poly([foot,right,tip,left],PATINA[2],GILT[3],1.3)
+        poly([foot,pt(76,t),tip,left],GILT[3])
+        line([foot,left,tip],HI,1.2)
+        ellipse(*pt(76,t),1.58,1.58,MINT[4],DARK,.65)
+    stash('wind')
+    fresh(84,84)
+    for r,c in [(37,(5,5,12,168)),(34,DARK),(32,GILT[4]),(31,GILT[2]),
+                (29,STEEL[1]),(27,PATINA[3]),(25,DARK)]:
+        ellipse(42,42,r,r,c)
+    for r in range(24,0,-1):
+        tint=tuple(round(a+(b-a)*r/24.) for a,b in zip((56,100,124),(21,26,47)))
+        ellipse(42,42+(24-r)*.27,r,r,tint)
+    for j in range(8):
+        t=j*pi/4.
+        def at(r,dt=0):
+            return 42+r*cos(t+dt),42+r*sin(t+dt)
+        r=21.7 if j%2==0 else 13.8
+        poly([at(7,-.39),at(r),at(7,.39),at(0)],DARK,DARK,2.4)
+        poly([at(7,-.39),at(r),at(0)],HI if j%2==0 else GILT[3])
+        poly([at(7,.39),at(r),at(0)],GILT[3] if j%2==0 else GILT[2])
+        if j%2:ellipse(*at(29),1.47,1.47,HI,DARK,.6)
+    diamond_glass(42,42,7,MINT)
+    line([(19,34),(23,26),(30,21),(37,19)],'efffff',1.)
+    ellipse(22,28,2.1,1.74,'f7ffff')
+    stash('helm')
+    # The leading edge of the stick sits outside the thumb pad.
+    fresh(48,64)
+    for s in (-1,1):
+        p=[(7,32+29*s),(20,32+14*s),(22,32+5*s),(41,32),(25,32+12*s)]
+        poly(p,AMBER[2],DARK,3.3)
+        poly(p,GILT[3],AMBER[2],1.)
+        poly([p[1],p[2],p[3]],GILT[4])
+        line(p[:4],HI,1.4)
+    poly([(10,32),(18,26),(36,32),(18,38)],GILT[4],DARK,2.1)
+    poly([(15,32),(19,29),(30,32),(19,35)],MINT[3])
+    stash('needle')
+
+
+
 def make():
     panel('edge',PALE,SHALE)
     panel('gilt',GILT,MINT)
@@ -362,6 +427,7 @@ def make():
     leader()
     vitals()
     medals()
+    windrose()
     pack()
 
 
