@@ -80,6 +80,7 @@ func available(k):
 # When picking up the pad after touching a tab, start at that tab even
 # if the first D-pad or confirm event arrives before the next frame.
 func default_action()->int:
+	if a.panel=="field" and field.practicing:return field.PLAY
 	if a.panel=="victory" and a.posted==7:return 17
 	if a.panel=="dance":return 1
 	return 0
@@ -530,7 +531,8 @@ func navigate(key,reverse=false):
 	controller_focus()
 	var ix=ids.find(key_focus)
 	var horizontal=key in [KEY_LEFT,KEY_RIGHT]
-	if a.panel=="field" and key in [KEY_SPACE,KEY_X]:
+	if a.panel=="field" and field.practicing and key in [KEY_A,KEY_D]:return
+	if a.panel=="field" and (key in [KEY_SPACE,KEY_X] or (field.practicing and key==KEY_J and field.page in field.duel.CUTS)):
 		a.choose(field.PLAY)
 		return
 	if a.panel in ["wardrobe","armory","field"] and key in [KEY_A,KEY_D]:

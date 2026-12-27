@@ -9,15 +9,19 @@ const FLETCHING = preload("res://art/fletching.png")
 const GLASS = [Color("8cf0ff"), Color("fca5ff"), Color("8ba3fc")]
 const IMPACTS = ["clash0","clash1","clash2","clash3","clash4"]
 var tells=preload("res://tells.gd").new(self)
-var sky_layer:=Node2D.new()
-var paint_layer:=Node2D.new()
-var mirror_layer:=Node2D.new()
-var shadow_layer=preload("res://shadows.gd").new()
+var sky_layer:Node2D
+var paint_layer:Node2D
+var mirror_layer:Node2D
+var shadow_layer
 var floor_ink:=ShaderMaterial.new()
 var blade_trail=STROKE.new()
 
 func prepare_fx():
 	paper=self
+	sky_layer=Node2D.new()
+	paint_layer=Node2D.new()
+	mirror_layer=Node2D.new()
+	shadow_layer=preload("res://shadows.gd").new()
 	sky_layer.z_index=-4
 	mirror_layer.z_index=-3
 	shadow_layer.z_index=-2

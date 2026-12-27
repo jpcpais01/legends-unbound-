@@ -4,6 +4,7 @@ extends RefCounted
 # one response a player can try immediately on returning to the court.
 const SPECIMEN=preload("res://specimen.gd")
 const FIRST=100
+const TRY=112
 const PLAY=110
 const PACE=111
 const SIZE=Vector2(1160,634)
@@ -51,6 +52,10 @@ var page=0
 var seeking=false
 var last_heading=0
 var last_page=-1
+var duel
+var practicing=false
+var seals:=0
+var recorded=false
 
 func _init(canvas):
 	ui=canvas
@@ -66,6 +71,8 @@ func ruler()->Rect2:
 
 func begin(previous:String):
 	parent=previous
+	var saved=ui.a.records.get("practice",0)
+	seals=saved if saved is int and saved>=0 and saved<1024 else 0
 	if not frame:
 		# Allocate the cropped viewport only on the first visit. It clips
 		# foreground glows without an extra render target or physics world.
@@ -99,6 +106,12 @@ func begin(previous:String):
 
 func leave():
 	cancel()
+	practicing=false
+	if duel:
+		duel.hide()
+		duel.queue_free()
+		duel=null
+	actor.show()
 	ui.book.angle=last_heading
 	frame.hide()
 	art=null
@@ -109,12 +122,44 @@ func select(i:int):
 	last_page=i
 	actor.display(page,HUES[SITE[page]])
 	actor.sample(.0,ui.book.angle)
+	if practicing:drill()
+
+func drill():
+	cancel()
+	practicing=true
+	actor.hide()
+	if not duel:
+		duel=preload("res://rehearsal.gd").new(ui.a)
+		frame.add_child(duel)
+	duel.show()
+	duel.hue=actor.tint
+	duel.draw_up(page)
+	recorded=false
+	refresh(.0)
+
+func attempt():
+	if duel.can_answer():duel.reply()
+	elif duel.finish:drill()
+	else:duel.respond()
 
 func choose(id):
 	if id==0:
 		ui.a.toggle()
 		return
-	if id==PLAY:actor.hold=not actor.hold
+	if id==TRY:
+		if practicing:
+			duel.hide()
+			actor.show()
+			practicing=false
+		else:
+			drill()
+			if ui.key_focus==TRY:ui.key_focus=PLAY
+	elif id==PLAY and practicing:
+		attempt()
+		return
+	elif id==PACE and practicing:
+		duel.pace_rate=.48 if duel.pace_rate==1. else 1.
+	elif id==PLAY:actor.hold=not actor.hold
 	elif id==PACE:actor.rate=.4 if actor.rate==1. else 1.
 	elif id>=FIRST and id<PLAY:
 		select(id-FIRST)
@@ -122,6 +167,10 @@ func choose(id):
 	ui.a.sound("leaf",-13.,1.+.014*page)
 
 func grab(id,p):
+	if practicing:
+		if not turn_area().has_point(p):return false
+		attempt()
+		return true
 	if ruler().has_point(p):
 		seeking=true
 		ui.book.turn_id=id
@@ -143,9 +192,20 @@ func refresh(dt):
 	var corner=turn_area().position+Vector2(8,8)
 	if frame.position!=corner:
 		frame.position=corner
-		actor.disc.material.set_shader_parameter("dial",corner+Vector2(252,319))
-		actor.disc.queue_redraw()
-	actor.sample(dt,ui.book.angle)
+		for sheet in [actor.disc,actor.shade]:
+			sheet.material.set_shader_parameter("dial",corner+Vector2(252,319))
+			sheet.queue_redraw()
+	if practicing:
+		duel.practice(dt,ui.a.bounds,corner)
+		if duel.finish and not recorded:
+			recorded=true
+			if duel.achieved():
+				if (seals&(1<<page))==0:
+					seals|=1<<page
+					ui.a.records["practice"]=seals
+					ui.a.save_settings()
+				ui.a.sound("signet",-10.,1.126)
+	else:actor.sample(dt,ui.book.angle)
 
 func playback(base,row):
 	var q=base+Vector2(860,314)
@@ -174,8 +234,9 @@ func playback(base,row):
 	ui.gem(point,12.,ui.GOLD)
 	ui.gem(point,9.,Color("3b2338"))
 	ui.gem(point,6.,ui.PEARL if within else hue)
-	ui.button(base+Vector2(751,431),212,"Play" if actor.hold else "Hold pose",PLAY,"primary")
-	ui.button(base+Vector2(970,431),212,"Slow motion" if actor.rate==1. else "Full speed",PACE)
+	ui.button(base+Vector2(713,431),138,"Play" if actor.hold else "Hold pose",PLAY,"button",21)
+	ui.button(base+Vector2(860,431),148,"Slow motion" if actor.rate==1. else "Full speed",PACE,"button",21)
+	ui.button(base+Vector2(1007,431),138,"Practice",TRY,"primary",21)
 	ui.centered(base+Vector2(860,477),"X   ·   Hold pose" if ui.a.controller.active else "Drag to study the strike",18,ui.PALE)
 
 func stamps(base):
@@ -195,6 +256,12 @@ func stamps(base):
 		var size=Vector2(76,76)
 		var tint=Color.WHITE if on or lit else Color("b0a7b3")
 		ui.draw_texture_rect_region(art,Rect2(at-size*.5,size),Rect2(i*76,634,76,76),tint)
+		if (seals&(1<<i))!=0:
+			var pin=at+Vector2(23,23)
+			ui.gem(pin,12.,Color("160e1e"))
+			ui.gem(pin,10.,ui.GOLD)
+			ui.gem(pin,7.,Color("254850"))
+			ui.gem(pin,4.,ui.TEAL)
 	ui.button(base+Vector2(1011,565),214,"Back",0)
 
 func paint():
@@ -206,14 +273,125 @@ func paint():
 	ui.draw_texture_rect_region(art,Rect2(base,SIZE),Rect2(Vector2.ZERO,SIZE))
 	ui.draw_texture_rect_region(scenes,area,Rect2(Vector2(site%3,site/3)*STAGE,STAGE))
 	var hint="LB   ·   RB   to rotate" if ui.a.controller.active else "Drag to rotate" if ui.a.touch else "Drag or press A and D to rotate"
+	if practicing:
+		hint="Press X to respond" if ui.a.controller.active else "Tap the scene to respond" if ui.a.touch else "Click the scene or press Space"
+		if duel.finish and not duel.can_answer():hint="Select another opponent or try again"
 	ui.centered(base+Vector2(291,475),hint,20,ui.PEARL)
 	var x=base+Vector2(860,0)
 	ui.centered(x+Vector2(0,53),"Field guide     ·     %02d   /   10"%(page+1),21,ui.GOLD)
 	var size=32
 	while size>22 and ui.size_of(row[0],size,ui.TITLE)>482.:size-=1
 	ui.centered(x+Vector2(0,103),row[0],size,ui.PEARL,0,ui.TITLE)
+	if practicing:
+		lesson(base,x,row)
+		stamps(base)
+		return
 	ui.centered(x+Vector2(0,150),ui.chart.name_of(actor.m.room),21,hue)
 	ui.centered(x+Vector2(0,191),row[2],21,ui.PALE)
 	for n in 2:ui.centered(x+Vector2(0,238+29*n),row[3+n],23,ui.PEARL)
 	playback(base,row)
 	stamps(base)
+
+const TASK=[
+	"Step across the snout as the paws lift.",
+	"Return the firebird as it dives.",
+	"Slip past the claws before they close.",
+	"Cut the silk before the Spindle leaps.",
+	"Slip between the rising thorns.",
+	"Meet the thrust with your sword.",
+	"Step between the sparks of the hammer.",
+	"Dodge as the Keeper folds its wings.",
+	"Cross the wake of Oryn’s dive.",
+	"Catch the royal sweep on your blade."]
+
+func lesson(base,x,row):
+	var cut=page in duel.CUTS
+	var verb="Cut" if cut else "Dodge"
+	var ink=actor.tint
+	var zone=duel.band()
+	var span=duel.HORIZON[page]
+	var dt=duel.elapsed
+	var when=duel.effort
+	var completed=duel.finish
+	var success=completed and duel.achieved()
+	var now=duel.in_time() and when<.0
+	var status="Ready" if dt<.0 else "Watch" if dt<zone.x else verb+" now" if now else "Recovery"
+	var cue=verb+" when the diamond reaches the gold band."
+	if when>=.0 and not completed:status="In motion"
+	if completed:
+		if success:
+			status="Perfect step"
+			cue="Strike after the step to counter."
+			if page==3:
+				status="Thread cut"
+				cue="The dive stops. You regain eight energy."
+			elif page==1:
+				status="Firebird returned"
+				cue="Its own fire burns the caster."
+			elif cut:
+				status="Counter ready" if duel.counter>.0 else "Glancing block"
+				cue="The next cut is a counterstrike." if duel.counter>.0 else "Meet it closer to the middle of your swing."
+		elif when<.0:
+			status="Try again"
+		else:
+			var early=when<(zone.x+zone.y)*.5
+			status="Too early" if early else "Too late"
+			cue="Wait until the diamond reaches gold." if early else "Begin a little earlier on the next pass."
+	if duel.answer>=.0:
+		status="Counter landed" if duel.connected() else "Out of reach" if completed else "Returning"
+		cue="Your sword closes the gap on a counter."
+	elif duel.can_answer():
+		cue="Press Counter to follow through."
+	var highlight=ui.TEAL if success else Color("ffaa86") if completed else ui.GOLD if now else ink
+	ui.centered(x+Vector2(0,150),row[1]+"   ·   Practice",22,ink)
+	ui.centered(x+Vector2(0,199),TASK[page],22,ui.PEARL)
+	ui.centered(x+Vector2(0,235),cue,21,ui.PALE)
+	var bar=x+Vector2(-216,351)
+	var reach=Vector2(432,0)
+	var dash=Vector2(0,10)
+	ui.centered(bar-Vector2(0,43),"Slow motion" if duel.pace_rate<1. else "Full speed",21,ui.GOLD,-1)
+	ui.centered(bar+reach-Vector2(0,43),status,23,highlight,1)
+	var end=bar+reach
+	ui.draw_line(bar,end,Color("040312"),15.)
+	ui.draw_line(bar,end,Color("655168"),9.)
+	ui.draw_line(bar,end,Color("21182d"),5.)
+	if dt<.0:
+		# Three beats on the track make slow motion's lead-in visible.
+		for j in 3:
+			var beat=clampf(3.*(1.+dt/duel.OPEN)-j,.0,1.)
+			var more=bar+Vector2(12+j*16,-18)
+			ui.gem(more,5.,Color("704c4e").lerp(ui.GOLD,beat))
+			if beat>.0:ui.glow(more,24.,24.,ui.GOLD,.7*beat)
+	var pos=bar+reach*clampf((dt+.28)/(span+.28),.0,1.)
+	if pos!=bar:ui.draw_line(bar,pos,ink.darkened(.34),5.)
+	var lo=bar+reach*(zone.x+.28)/(span+.28)
+	var hi=bar+reach*(zone.y+.28)/(span+.28)
+	ui.draw_line(lo,hi,Color("ffba56"),9.)
+	for k in [lo,hi]:ui.draw_line(k-dash,k+dash,ui.GOLD,2.)
+	if when>=.0:
+		var mark=bar+reach*minf(1.,(when+.28)/(span+.28))
+		var v=mark-dash*1.95
+		ui.draw_line(v,mark+dash,highlight,2.)
+		ui.gem(v,8.,highlight)
+		ui.gem(v,4.,Color("160e1e"))
+	if not completed:
+		ui.glow(pos,86,86,highlight,.68 if now else .34)
+		ui.gem(pos,16.,Color("140d21"))
+		ui.gem(pos,13.,ui.GOLD)
+		ui.gem(pos,10.,Color("3b2338"))
+		ui.gem(pos,7.,ui.PEARL if now else ink)
+	var point=base+Vector2(860,427)
+	if now:ui.glow(point,258,123,ui.GOLD,.36)
+	ui.button(point-Vector2(151,0),129,"Study",TRY,"button",21)
+	var action="Begin" if dt<.0 else verb
+	if completed:action="Counter" if duel.can_answer() else "Again"
+	if not completed and when>=.0:
+		var button=Rect2(point-Vector2(80,29),Vector2(160,58))
+		ui.controls.append([button,PLAY])
+		ui.nine("button",button,25,Color("d4cacc"))
+		ui.centered(point,"Countering" if duel.answer>=.0 else "Cutting" if cut else "Dodging",21,ui.PALE)
+	else:ui.button(point,160,action,PLAY,"primary",24)
+	ui.button(point+Vector2(151,0),129,"Full speed" if duel.pace_rate<1. else "Slow down",PACE,"button",20)
+	var count=0
+	for i in NOTES.size():count+=(seals>>i)&1
+	ui.centered(x+Vector2(0,477),"%d / 10    ·    Successful drills"%count,18,ui.PALE)

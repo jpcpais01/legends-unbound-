@@ -49,8 +49,8 @@ var shots=[]
 var items=[]
 var finds=preload("res://treasure.gd").new(self)
 var grove=preload("res://undergrowth.gd").new(self)
-var drift=preload("res://drift.gd").new(self)
-var pond=preload("res://estuary.gd").new()
+var drift
+var pond
 var lumen=preload("res://lumen.gd").new(self)
 var music_box=preload("res://chimes.gd").new(self)
 var storm=preload("res://storm.gd").new(self)
@@ -169,11 +169,29 @@ var arena=TACTICS.new()
 var vows=preload("res://omens.gd").new(self)
 var bestiary=preload("res://beasts.gd").new()
 var aftermath=preload("res://aftermath.gd").new(self)
-var painter=preload("res://hero.gd").new()
+var painter
 var impacts=preload("res://impacts.gd").new(self)
 var overlay
 var center=Vector2(640,360)
 var bounds=Vector2(1280,720)
+
+# A rehearsal owns its combat state. Only the immutable ink, movement
+# tables and sound pool can be borrowed from the paused journey.
+func _init(source=null):
+	var rig=preload("res://hero.gd")
+	if source==null:
+		painter=rig.new()
+		pond=preload("res://estuary.gd").new()
+		drift=preload("res://drift.gd").new(self)
+	else:
+		var print_run=source.painter.book
+		painter=rig.new(rig.BOOK.new(print_run.pages,print_run.regions,print_run.keys))
+		painter.weapon=source.painter.weapon
+		painter.costume=source.painter.costume
+		painter.shadow=source.painter.shadow
+		pond={"bed":false}
+		drift=preload("res://drift.gd").new(self,source.drift)
+		mix=source.mix
 
 static func plane(p): return Vector2(p.x-p.y,(p.x+p.y)*.5)
 static func grid(p): return Vector2(p.x*.5+p.y,p.y-p.x*.5)

@@ -15,6 +15,7 @@ const IVORY=Color("fff5d8")
 var soft_light=false
 var missile
 var disc=Node2D.new()
+var shade=Node2D.new()
 var hero=Vector2(5000,5000)
 var tells=preload("res://tells.gd").new(self)
 var vows={"active":null}
@@ -41,6 +42,11 @@ func _init():
 	disc.material=ShaderMaterial.new()
 	disc.material.shader=preload("res://plinth.gdshader")
 	disc.draw.connect(etch)
+	shade.show_behind_parent=true
+	shade.material=disc.material.duplicate()
+	shade.material.set_shader_parameter("silhouette",true)
+	shade.draw.connect(silhouette)
+	add_child(shade)
 	add_child(disc)
 
 func display(i:int,ink:Color):
@@ -156,6 +162,7 @@ func sample(dt:float,heading:int):
 		if page==9:
 			m.wing_yaw=(m.dir*TACTICS.DIRECT).angle()
 			m.erase("plumage")
+	shade.queue_redraw()
 	disc.queue_redraw()
 	queue_redraw()
 
@@ -180,6 +187,21 @@ func forecast():
 			pool(m.target,tint,radius*1.6,(1.-u)*.63)
 	else:
 		tells.warn_ground(m)
+
+# These short, translucent casts stay inside the brass lip of the dial.
+# Each part uses the same floor transform as the full-sized encounter.
+static func project(layer:Node2D,foe):
+	for cell in foe.paint:
+		var frame:Transform2D=cell[5]
+		frame.origin+=foe.p.round()
+		layer.draw_set_transform_matrix(frame)
+		layer.draw_texture_rect_region(preload("res://art/beasts.png"),cell[2][0],cell[2][1],Color(1.,2.,1.,.165))
+	layer.draw_set_transform(Vector2.ZERO)
+
+func silhouette():
+	if not m:return
+	if page==8:skate.shade(shade)
+	else:project(shade,m)
 
 func etch():
 	if not m:return

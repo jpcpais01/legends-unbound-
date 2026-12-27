@@ -124,7 +124,7 @@ func impressions():
 		pixels,units,texels,PackedInt32Array(),PackedFloat32Array(),ACTORS.get_rid())
 
 
-func courier():
+static func courier(game,layer:Node2D):
 	# One unified body and sword mask. Feet use their projected position
 	# on the paving, including the heel roll on the return cut.
 	var key:int=game.hero_key()
@@ -132,12 +132,12 @@ func courier():
 	var size:=Vector2(frame[12],frame[13])
 	var source:=Rect2(Vector2(frame[10],frame[11]),size)
 	var target:=Rect2(game.hero.round()+Vector2(frame[14],frame[15]),size*3.)
-	draw_texture_rect_region(game.painter.shadow[key/game.painter.STRIDE],target,source,Color(1.,1.,1.,.55))
-	game.painter.fabric.cast_on(self,game.hero.round()+game.painter.clasp(key))
+	layer.draw_texture_rect_region(game.painter.shadow[key/game.painter.STRIDE],target,source,Color(1.,1.,1.,.55))
+	game.painter.fabric.cast_on(layer,game.hero.round()+game.painter.clasp(key))
 
 func _draw():
 	if game==null:return
-	if game.threshold.age<.0:courier()
+	if game.threshold.age<.0:courier(game,self)
 	var view=Rect2(game.focus-game.center,game.bounds).grow(246.)
 	game.storm.shadow(self,view)
 	for s in game.shots:

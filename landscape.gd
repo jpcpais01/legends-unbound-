@@ -146,7 +146,7 @@ func breathe(dt):
 		illuminated[i]=move_toward(illuminated[i],float(cleared[i]),dt*.71)
 
 
-func surface_light():
+func edge_light():
 	var cel=hero_key()
 	eye_line=hero.round()+painter.hood(cel)
 	var frame=painter.frames[cel]
@@ -168,6 +168,9 @@ func surface_light():
 	material.set_shader_parameter("actor_pins",Vector4(arm.x,arm.y,roundf(hero.x),roundf(hero.y)))
 	painter.book.reveal(material,cel)
 	storm.shade_wings(material)
+
+func surface_light():
+	edge_light()
 	var burst=Vector4.ZERO
 	var color=Vector3.ZERO
 	var weight=.0

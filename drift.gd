@@ -61,8 +61,13 @@ class Drift:
 	var bits:Array[Leaf]=[]
 	var box:Rect2
 
-func _init(world):
+func _init(world,substrate=null):
 	a=world
+	if substrate!=null:
+		soil=substrate.soil
+		stride=substrate.stride
+		rows=substrate.rows
+		return
 	var map=SOIL.get_image()
 	map.convert(Image.FORMAT_R8)
 	soil=map.get_data()
