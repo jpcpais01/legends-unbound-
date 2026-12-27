@@ -39,6 +39,7 @@ func _init(source):
 		plate.material=ShaderMaterial.new()
 		plate.material.shader=preload("res://plinth.gdshader")
 		add_child(plate)
+	disc.material.set_shader_parameter("pigment",preload("res://art/pigment.png"))
 	shade.material.set_shader_parameter("silhouette",true)
 	shade.draw.connect(silhouette)
 	disc.draw.connect(etch)

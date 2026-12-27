@@ -7,7 +7,7 @@ func _initialize():
 		quit(1)
 		return
 	var size=0
-	var pigments=["beasts","omens","guides","iona","oryn","zephyr","fletching","lumen","regrowth","canticle","squall","dispatch","visitors","waltz"]
+	var pigments=["beasts","omens","guides","iona","oryn","zephyr","fletching","lumen","regrowth","canticle","squall","dispatch","visitors","waltz","firebird"]
 	for key in pigments:
 		var page=load("res://art/"+key+".png").get_image()
 		var index=preload("res://frame_index.gd")

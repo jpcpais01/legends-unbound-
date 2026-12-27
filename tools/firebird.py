@@ -140,7 +140,7 @@ def cell(bearing, phase):
     return pic
 
 
-def paint():
+def palette_page():
     result=Image.new("L",(SIZE*16,SIZE*COUNT*2))
     for k in range(COUNT):
         for h in range(16):
@@ -150,7 +150,13 @@ def paint():
     img=Image.new("P",result.size)
     img.paste(result)
     img.putpalette(b''.join(bytes.fromhex(c) for c in ("000000",)+GOLD+DEW))
-    img.save("art/firebird.png",transparency=0,optimize=True)
+    img.info["transparency"]=0
+    return img.convert("RGBA")
+
+
+def paint():
+    import pigment
+    pigment.publish(palette_page(),"firebird")
 
 
 def sounds():

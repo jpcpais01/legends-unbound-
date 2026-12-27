@@ -300,6 +300,8 @@ def run():
     print(pixels,'actor pixels, exact RGBA. Saved %.2f MiB'%(pixels*3/1048576),flush=True)
     # A full revolution and the two pairs of clapping hands. Repaint
     # every joint and check the two independently projected shadows.
+    import firebird
+    assert pigment.expand(Image.open(ART/"firebird.png")).tobytes()==firebird.palette_page().tobytes()
     import waltz
     import candle
     ink=Image.fromarray(pigment.expand(Image.open(ART/'waltz.png')))

@@ -41,6 +41,7 @@ func _init():
 	disc.show_behind_parent=true
 	disc.material=ShaderMaterial.new()
 	disc.material.shader=preload("res://plinth.gdshader")
+	disc.material.set_shader_parameter("pigment",preload("res://art/pigment.png"))
 	disc.draw.connect(etch)
 	shade.show_behind_parent=true
 	shade.material=disc.material.duplicate()

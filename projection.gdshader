@@ -15,6 +15,7 @@ varying vec4 tint;
 void vertex() {
 	omen = float(all(lessThan(abs(TEXTURE_PIXEL_SIZE * omen_page - vec2(1.0)), vec2(.0015))));
 	if (all(lessThan(abs(TEXTURE_PIXEL_SIZE * vec2(1536.,1576.) - vec2(1.)), vec2(.0015)))) { omen = 10.; }
+	if (all(lessThan(abs(TEXTURE_PIXEL_SIZE * vec2(1088.,2176.) - vec2(1.)), vec2(.0015)))) { omen = 14.; }
 	tint = COLOR;
 }
 
