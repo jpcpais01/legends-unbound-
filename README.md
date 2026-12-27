@@ -67,6 +67,7 @@ The original artwork and audio are included. Rebuilding them is optional. The ge
 - `tools/post.py` paints the three keepers. `tools/dispatch.py` folds the letters into paper swallows. `tools/letters.py` draws the stationery, signatures and three scenes from the letters.
 - `tools/salon.py`, `tools/waltz.py` and `tools/candle.py` draw the balcony, dancers and lantern release. `tools/valse.py` scores the first dance in three-quarter time.
 - `tools/plan.py` defines the shared ground plane for navigation, paving and the chart. The scenery, lighting and water layers share this projection.
+- `tools/houselights.py` reads the finished stonework after `tools/paving.py` to cut out the visible glass. The windows relight as a district recovers, with silhouettes passing behind the mullions.
 - `tools/music.py` and `tools/resonance.py` generate the score and its synchronized combat accompaniment. The game mixes them with spatial effects and local ambience. `tools/tempered.py` blends isolated Sound recordings of steel, glass, wood and air with the synthesized impacts. `tools/tempered.npz` holds the source samples. Only the finished sounds ship.
 
 Godot and third-party notices are in `GODOT-LICENSE.txt` and `GODOT-COPYRIGHT.txt`. Cinzel and Barlow Condensed font licenses are in `fonts/`.

@@ -226,7 +226,20 @@ def wardrobe(lut):
     return keys
 
 
+def windows():
+    import houselights
+    panes=houselights.Windows()
+    atlas,frames=houselights.pack(panes.build())
+    assert len(frames)>=130 and {f[6] for f in frames}==set(range(11))
+    image=Image.open(ART/'casements.png')
+    assert image.size==atlas.size and image.tobytes()==atlas.tobytes()
+    assert json.loads((ART/'casements.json').read_text())==[list(f) for f in frames]
+    assert len(panes.drawn)==np.count_nonzero(np.asarray(atlas)[64:,:,3])
+    print(len(frames),"lantern rooms,", len(panes.drawn),"exposed pixels on the finished masonry",flush=True)
+
+
 def run():
+    windows()
     with ProcessPoolExecutor(max_workers=3) as pool:
         list(pool.map(validate,range(len(folio.NAMES))))
     lut=Image.open(ART/'swatches.png')

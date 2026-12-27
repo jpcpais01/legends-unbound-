@@ -41,6 +41,8 @@ var bounce_points: Array[Vector2]=[]
 var bounce_materials: Array[Color]=[]
 var bounce_radii: Array[float]=[]
 
+var houses
+
 func bounce(at:Vector2,c:Color,radius:float,gain:float):
 	if soft_light:gain*=.46
 	if gain<.006:return
@@ -254,6 +256,7 @@ func backdrop(layer:Node2D):
 	var exposure=Color(.953,.971,.993).lerp(Color(.761,.79,.959),vows.crown.dusk)
 	exposure*=Color.WHITE.lerp(Color(.921,.922,.982),emphasis)
 	paper.draw_texture(PAVING,-WORLD.ORIGIN,exposure)
+	if houses:houses.bounce()
 	crossings.draw(layer,view)
 	paper=self
 

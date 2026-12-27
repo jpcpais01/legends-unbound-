@@ -952,7 +952,7 @@ def foliage(d,base,size):
 def render():
     from span import crown,lanterns,Parapets
     screens=Parapets()
-    from undercity import gallery, crown as hanging, roots as strand, save_lights
+    from undercity import gallery, crown as hanging, roots as strand, save_lights, Ledge
     pendants=[]
     lights=[]
     rng.seed(seed)
@@ -963,16 +963,17 @@ def render():
     for e in pieces:
         if e.front:
             undercroft(e,d)
-            hanging(e,d,lights)
+            ledge=Ledge(e)
+            hanging(e,d,lights,ledge)
             brickwork(e,d)
-            gallery(e,d,lights)
+            gallery(e,d,lights,ledge)
             if e.bridge:
                 growth(e,d)
                 for s in (16,e.n-16):support(e,d,s)
                 crown(e,d,pendants)
             else:
                 for s in range(R(66,160),e.n-34,186):
-                    if R(0,2): support(e,d,s)
+                    if R(0,2): ledge.support(d,s)
     surface=deck()
     from dressing import emit, gild
     emit()

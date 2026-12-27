@@ -82,6 +82,59 @@ func banners():
 			assert(a.flame_cover(bowl,scale_fire,[overlap+Vector3(160,0,0)])==1.)
 	print(count," anchored banner vertices, four placements and clearances behind moving flames.")
 
+func lantern_rooms():
+	var houses=a.houses
+	var atlas=Rect2(Vector2.ZERO,houses.STONE.get_size())
+	var count=0
+	assert(houses.rows.size()==a.WORLD.SITE_COUNT)
+	a.position=a.WORLD.ORIGIN
+	a.bounds=a.PAVING.get_size()
+	a.cleared.fill(false)
+	a.rescued.fill(false)
+	a.posted=0
+	houses.gather()
+	assert(houses.open.is_empty())
+	for i in houses.rows.size():
+		var row=houses.rows[i]
+		var first=INF
+		var last=0.
+		assert(not row.panes.is_empty())
+		for pane in row.panes:
+			assert(atlas.encloses(pane.frame.grow(1.)))
+			assert(row.bounds.encloses(pane.at))
+			assert(pane.at.size==pane.frame.size)
+			first=minf(first,pane.offset)
+			last=maxf(last,pane.offset)
+		if i<a.cleared.size():a.cleared[i]=true
+		else:a.rescued[i-a.cleared.size()]=true
+		a.rites.dates[i]=a.time
+		houses.gather()
+		assert(houses.open.is_empty())
+		a.time+=first+.25
+		houses.gather()
+		assert(houses.open.size()>0)
+		for pane in houses.open:
+			assert(pane.c.g>0. and pane.c.g<.35)
+		a.time+=last+1.
+		houses.gather()
+		assert(houses.open.size()==row.panes.size())
+		for pane in houses.open:assert(pane.c.g==1.)
+		if i<3:
+			var before=houses.open.front().c.a
+			a.posted|=1<<i
+			houses.gather()
+			assert(houses.open.front().c.a>before)
+		count+=houses.open.size()
+		a.cleared.fill(false)
+		a.rescued.fill(false)
+	assert(count>=130)
+	a.position=Vector2(12000,12000)
+	a.cleared.fill(true)
+	a.rescued.fill(true)
+	houses.gather()
+	assert(houses.open.is_empty())
+	print(count," windows, eleven staggered relightings, three letters and off-camera culling.")
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -165,6 +218,7 @@ func run():
 	a.fresh(false)
 	assert(flock.trail.is_empty() and flock.schools.is_empty())
 	print("Pilgrim ray flight cels, sixteen suspended lamps and thirteen underpasses, encounter frequency and suspension passed.")
+	lantern_rooms()
 	a.queue_free()
 	await create_timer(.37).timeout
 	quit()

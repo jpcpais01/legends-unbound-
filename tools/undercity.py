@@ -43,7 +43,106 @@ def flame(spots,x,y,light,size=1):
         spots.append((x-ANCHOR[0],y-ANCHOR[1],light,size))
 
 
-def crown(e,d,spots):
+class Ledge:
+    """Place an open stone bracket between the actual banks of windows.
+
+    A vertical rib through a lantern tower hides its glass and cuts a
+    rectangular bite out of the hanging spire. The bracket head is wide
+    but only the tapered shank reaches the windows.
+    """
+    def __init__(self,e):
+        self.face=e
+        self.bays=[]
+        self.tower=None
+
+    def lancet(self,e,middle,at,r,h,dye,lit):
+        self.bays.append((middle-r-2,middle+r+2))
+
+    def alcove(self,e,loc,pane,hi,low,lit):
+        lo=pane(.0,hi)[0]-e.x-9
+        high=pane(1.,hi)[0]-e.x+9
+        if self.tower is None:
+            self.tower=(lo,high)
+        else:
+            a,b=self.tower
+            self.tower=(min(a,lo),max(b,high))
+
+    def support(self,d,site):
+        e=self.face
+        spans=self.bays+([self.tower] if self.tower else [])
+        def space(x):
+            return min([max(lo-x,x-high) for lo,high in spans]+[x-8,e.n-8-x])
+        options=list(range(max(site-72,27),min(e.n-26,site+73)))
+        if not options:return
+        s=max(options,key=lambda x:min(19,space(x))-.055*abs(site-x))
+        gap=space(s)
+        if gap<8:return
+        scale=min(1.,gap/17.)
+        facing=1 if e.axis else -1
+        loc,_=local(e)
+        blue=loc in (0,1,3,5,6,8,10)
+        salt=Random(int(e.x*313+e.y*611+site))
+        stone=(43,48,62) if e.axis else (54,64,76)
+        brass=(84,87,83) if blue else (102,76,51)
+        bevel=col(brass,23)
+        iron=(13,16,30)
+        t=142+salt.randrange(-9,18)
+        def p(u,v,h):
+            # Inset the stem under a broader stone. Both faces start at
+            # the same sill and retain opposite slopes all the way down.
+            return e.deck(s+(u+5*facing)*scale,-v*scale,-h)
+        def band(z,h,w,g,d0,d1,c):
+            side=[p(w*facing,0,z),p(w*facing,d0,z),p(g*facing,d1,h),p(g*facing,0,h)]
+            front=[p(-w,d0,z),p(w,d0,z),p(g,d1,h),p(-g,d1,h)]
+            d.polygon(side,col(c,9 if e.axis else -15),NIGHT)
+            d.polygon(front,c,NIGHT)
+            d.line([p(-w+1,d0,z+1),p(w-1,d0,z+1)],col(c,13))
+            if h-z>=5:
+                d.line([p(-w+1,d0,z+2),p(-g+1,d1,h-1)],col(c,8))
+                d.line([p(w-1,d0,z+3),p(g-1,d1,h-1)],col(c,-9))
+        # Cut below the rock in diminishing facets. It is the same
+        # material in shadow, with a single bead of the district glass.
+        foot=mix(stone,NIGHT,.55)
+        band(t-22,t,9,7,10,9,foot)
+        apex=p(0,7,t+32)
+        d.polygon([p(-12,10,t),p(12,10,t),apex],mix(foot,NIGHT,.25),NIGHT)
+        d.polygon([p(-10,10,t),p(-1,11,t),apex],col(foot,4),iron)
+        d.line([p(9,10,t),apex,p(-4,10,t)],col(brass,-39))
+        d.line([p(0,11,t),apex],col(brass,-28))
+        x,y=apex
+        lozenge(d,x,y,3,7,iron,col(brass,-28))
+        lozenge(d,x,y,1,3,mix(NIGHT,COLORS[loc],.42))
+        for z,h,w,g,c in [(t-20,t-14,10,11,foot),(t-14,t-9,11,14,col(foot,10)),
+                          (t-9,t-5,15,14,col(brass,-29)),(t-5,t,14,12,foot),(t,t+3,12,9,col(brass,-31))]:
+            band(z,h,w,g,12,12,c)
+        # Recessed paired lancets. Keep the final high edge on the face
+        # that looks toward the middle of the screen.
+        band(31,t-20,10,9,10,10,mix(stone,foot,.48))
+        d.line([p(8*facing,3,44),p(8*facing,3,t-24)],iron,2)
+        for u in (-8,-1,7):
+            d.line([p(u,10,42),p(u*.9,10,t-22)],iron,3)
+            d.line([p(u,10,42),p(u*.9,10,t-22)],col(foot,18))
+        for u in (-4.5,3):
+            path=[p(u-2,10,t-25),p(u-2,10,50),p(u,10,44),p(u+2,10,50),p(u+2,10,t-25)]
+            d.polygon(path,iron)
+            d.line([p(u,10,54),p(u,10,t-32)],col(brass,-23))
+        x,y=p(-1,10,66)
+        lozenge(d,x,y,7,13,NIGHT,brass)
+        lozenge(d,x,y,5,10,col(brass,-18),NIGHT)
+        lozenge(d,x,y,3,6,mix(NIGHT,COLORS[loc],.43),iron)
+        d.line([(x-1,y),(x,y-4)],mix(brass,COLORS[loc],.45))
+        for z,h,w,g,d0,d1,c in [(36,44,12,9,13,9,stone),(31,36,13,14,13,13,brass),
+                                (20,31,17,13,17,12,stone),(16,20,19,17,19,16,bevel),
+                                (11,16,19,19,19,19,stone),(8,11,20,19,20,19,col(stone,12))]:
+            band(z,h,w,g,d0,d1,c)
+        for u in (-10,-4,2,8):
+            d.line([p(u,16,22),p(u*.81,13,29)],col(stone,-16),2)
+        self.bays.append((s-23,s+23))
+        return s
+
+
+
+def crown(e,d,spots,glass=None):
     # Looking down, see the outside of a lantern tower. Its back half
     # is in perspective behind a stratum of fractured basalt.
     if e.bridge or e.n<160:return
@@ -104,6 +203,8 @@ def crown(e,d,spots):
         lit=R.random()<.52 or (loc==9 and j%2==1)
         shape=[pane(q,hi+z) for q,z in [(.5,0),(.05,8),(.0,13),(.0,low-hi),(1.,low-hi),(1,13),(.95,8)]]
         d.polygon(shape,NIGHT)
+        if glass is not None:
+            glass.alcove(e,loc,pane,hi,low,lit)
         if lit:
             for k in range(4):
                 z=hi+11+(low-hi-14)*k/4.
@@ -166,12 +267,14 @@ def crown(e,d,spots):
     flame(spots,int(x),int(y+length+11),loc,.75)
 
 
-def lancet(e,d,middle,at,r,hi,dye,light,trim):
+def lancet(e,d,middle,at,r,hi,dye,light,trim,glass=None):
     # Cut stone reveals are lit on the bottom and on the wall
     # opposite the strongest light. Vertical mullions stay vertical.
     def p(k,z):return e.point(middle+k,at+z)
     def shape(w,h):
         return [p(x*w,y) for x,y in [(-1,hi),(-1,r+5),(-.8,r),(-.45,r*.5),(0,h),(.45,r*.5),(.8,r),(1,r+5),(1,hi)]]
+    if glass is not None:
+        glass.lancet(e,middle,at,r,hi,dye,light)
     q=shape(r+1,-2)
     d.polygon(q,NIGHT)
     for i,c,w in [(3,DARK,4),(2,trim,2),(1,NIGHT,2),(-2,(47,49,60),1)]:
@@ -198,7 +301,7 @@ def lancet(e,d,middle,at,r,hi,dye,light,trim):
         d.line([p(-r-3,hi+k),p(r+3,hi+k)],c,w)
 
 
-def gallery(e,d,spots):
+def gallery(e,d,spots,glass=None):
     if e.bridge or e.n<103:return
     loc,rng=local(e)
     dye=COLORS[loc]
@@ -214,14 +317,14 @@ def gallery(e,d,spots):
         if kind in [2,3,4,7,9] and span>65:
             # Trefoil arcade and clerestory set under a carved corbel.
             for k in (-1,1):
-                lancet(e,d,q+k*19,42,6,h-9,dye,not lit and k<0,trim)
-            lancet(e,d,q,28,r,h+5,dye,lit,trim)
+                lancet(e,d,q+k*19,42,6,h-9,dye,not lit and k<0,trim,glass)
+            lancet(e,d,q,28,r,h+5,dye,lit,trim,glass)
             for k in (-1,1):
                 x,y=e.point(q+k*19,32)
                 lozenge(d,x,y,4,8,DARK,trim)
                 lozenge(d,x,y,1,3,mix(dye,NIGHT,.72))
         elif kind in [1,5,6,8]:
-            lancet(e,d,q,29,r+2,h,dye,lit,trim)
+            lancet(e,d,q,29,r+2,h,dye,lit,trim,glass)
             for k in (-1,1):
                 for i in range(3):
                     a,b=e.point(q+k*(r+7+i*2),38+i*6)
@@ -229,7 +332,7 @@ def gallery(e,d,spots):
             a,b=e.point(q,25)
             lozenge(d,a,b,4,7,METAL,NIGHT)
         else:
-            lancet(e,d,q,27,r,h,dye,lit,trim)
+            lancet(e,d,q,27,r,h,dye,lit,trim,glass)
         if lit:
             # The diamond at the head of the lit lancet is the actual
             # light source. Match the three tracery heights above.
