@@ -21,6 +21,9 @@ static func owns_coat(slot:int,records:Dictionary,rescued:Array)->bool:
 	if slot==3:
 		var best=records.get("rescued",0)
 		return (best is int and best>=3) or rescued.count(true)==3
+	if slot==5:
+		var drills=records.get("practice",0)
+		return drills is int and drills==1023
 	var wins=records.get("wins",0)
 	return slot==4 and wins is int and wins>0
 

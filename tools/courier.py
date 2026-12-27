@@ -10,7 +10,7 @@ from random import Random
 import json
 import zstandard as zstd
 import edgework
-from vestments import LOOMS, RIBBONS
+from vestments import LOOMS, RIBBONS, flight
 from hero import colors as BLADE_INK
 from PIL import Image,ImageDraw
 import numpy as np
@@ -36,7 +36,7 @@ TANG=(99,140,284,318)
 
 
 def dyes(slot):
-    """The same five silks in the close portrait and on the playing field."""
+    """The same silks in the close portrait and on the playing field."""
     global PURPLE, SILK, AZURE, IRON, DUSK
     if not slot:return
     fabric=LOOMS[slot-1].split()
@@ -650,6 +650,7 @@ def embroider(draw,slot):
         stitch([(x-2,y),(x+2,y)],'ffebae')
         stitch([(x,y-3),(x,y+3)],'fff1bc')
         draw.point((x,y),'#ffffff')
+    if slot==5:flight(draw,True)
     if slot==1:
         for thread in [0,5,11]:
             stitch([(x,30+thread+9*sin(.057*x+.4)) for x in range(75,324)],'74d3aa')
@@ -717,7 +718,10 @@ def train(slot):
     ink[edge]=np.array([153.,83.,187.])*(.6+.61*k[edge,None])
     if slot:
         ink[edge]=gradient[1]*(.42+.47*k[edge,None])
-        if slot>=3:ink[...,2]*=.84
+        if slot in (3,4):ink[...,2]*=.84
+        if slot==5:
+            tone=(np.clip(1.-abs(u-.257)*8.,.0,1.)*.58*(~edge))[...,None]
+            ink=ink*(1.-tone)+tone*np.array([3.,90.,87.])
     ink[abs(v)>.967]=[20,8,46]
     alpha=np.where(end>34*np.exp(-(v*.97-.18)**2/.25),255,0)
     tex=Image.fromarray(np.uint8(np.dstack([ink,alpha]).clip(0,255)))
@@ -749,14 +753,14 @@ def draw(atlas,box,q,j):
     atlas.alpha_composite(tile,(1+(w+2)*(j%8),1+(h+2)*(j//8)))
 
 
-def main():
+def main(output=ART):
     # Keep one selected outfit and blade resident. Each part can be
     # read independently. The cover never loads the field's animations.
     arms=[sheet(TANG) for _ in range(3)]
     frames=[]
     threads=[]
     cloaks=[]
-    for slot in range(5):
+    for slot in range(len(LOOMS)+1):
         dyes(slot)
         coat=sheet(BODY)
         for j in range(FRAMES):
@@ -774,14 +778,14 @@ def main():
         threads.append(train(slot))
     book=dict(poses=frames,body=BODY,grip=TANG)
     enc=zstd.ZstdCompressor(level=16)
-    with (ART/'terrace.folio').open('wb') as f:
+    with (output/'terrace.folio').open('wb') as f:
         for name,group in [('coats',cloaks),('hilts',arms),('trains',threads)]:
             book[name]=[]
             for page in group:
                 buf=enc.compress(page.tobytes())
                 book[name].append([f.tell(),len(buf),*page.size])
                 f.write(buf)
-    (ART/'watch.json').write_text(json.dumps(book,separators=(',',':'))+'\n')
+    (output/'watch.json').write_text(json.dumps(book,separators=(',',':'))+'\n')
 
 
 if __name__=="__main__":main()

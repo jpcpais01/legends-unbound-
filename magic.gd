@@ -2,7 +2,7 @@ extends "res://landscape.gd"
 
 const ZEPHYR = preload("res://art/zephyr.png")
 const BLADES=[ARCS,preload("res://art/arcs1.png"),preload("res://art/arcs2.png"),
-	preload("res://art/arcs3.png"),preload("res://art/arcs4.png")]
+	preload("res://art/arcs3.png"),preload("res://art/arcs4.png"),preload("res://art/arcs5.png")]
 const STROKE=preload("res://steel.gd")
 const FX_COLORS = [RED,AQUA,GOLD,MAUVE,Color("65ffe3")]
 const FLETCHING = preload("res://art/fletching.png")

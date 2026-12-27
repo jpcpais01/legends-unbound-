@@ -47,9 +47,13 @@ func run():
 	a.records.wreck=true
 	a.records.rescued=3
 	a.records.wins=1
+	for wrong in [1021,1024,-1,1023.,true,"1023"]:
+		a.records.practice=wrong
+		assert(not loom.owns(5))
+	a.records.practice=1023
 	tap(13)
 	await wait_for_panel()
-	for i in [3,0,2,4,1]:
+	for i in [3,0,2,4,5,1]:
 		tap(loom.FIRST+i)
 		await wait_for_panel()
 		tap(loom.WEAR)
@@ -64,7 +68,7 @@ func run():
 	assert(a.costume==1 and a.painter.costume==1)
 	assert(a.checkpoint==2 and a.loot_count==0)
 	a.fresh(false)
-	for i in 5:assert(a.wardrobe.owns(i))
+	for i in 6:assert(a.wardrobe.owns(i))
 	assert(a.checkpoint==0 and a.painter.costume==1)
 	a.costume=309
 	a.wardrobe.apply()
@@ -73,7 +77,7 @@ func run():
 	a.costume=1
 	a.wardrobe.apply()
 	assert(a.costume==0)
-	print("Five costumes passed touch and controller previews, locked choices, ink and mirror synchronization, restarts and checkpoint isolation.")
+	print("Six costumes passed touch and controller previews, locked choices, ink and mirror synchronization, restarts and checkpoint isolation.")
 	a.queue_free()
 	await create_timer(.35).timeout
 	quit()

@@ -4,10 +4,11 @@ extends RefCounted
 # traveller and a rise above the ground. The weave is inextensible,
 # even in a reversal. Only its projection gets shorter as it folds.
 const SILK=[preload("res://art/sky_silk.png"),preload("res://art/ribbon1.png"),
-	preload("res://art/ribbon2.png"),preload("res://art/ribbon3.png"),preload("res://art/ribbon4.png")]
-const LENGTH=[1.,1.05,1.022,.952,1.06]
-const BREADTH=[1.,1.085,1.19,1.16,1.12]
-const WEIGHT=[1.,1.07,.914,1.18,.864]
+	preload("res://art/ribbon2.png"),preload("res://art/ribbon3.png"),preload("res://art/ribbon4.png"),
+	preload("res://art/ribbon5.png")]
+const LENGTH=[1.,1.05,1.022,.952,1.06,1.034]
+const BREADTH=[1.,1.085,1.19,1.16,1.12,1.18]
+const WEIGHT=[1.,1.07,.914,1.18,.864,.959]
 const RIBS=24
 const FLAT=.685
 const RES=1./RIBS

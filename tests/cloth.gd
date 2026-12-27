@@ -40,7 +40,7 @@ func visit(actor,i,frequency):
 	cloth.set_up=false
 	cloth.beat=.0
 	cloth.gust=.0
-	actor.costume=i%5
+	actor.costume=i%actor.SILK.size()
 	for frame in int(2.5*frequency):
 		var remain=dt
 		var key=0

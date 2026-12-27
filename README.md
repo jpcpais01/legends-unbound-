@@ -12,6 +12,7 @@ The map has eight islands and three small aeries. Select a destination on the ma
 - The Star Lotus in **the Quiet Garden** restores health, refills your flasks and grants a blessing. Stand quietly by the tree after it flowers.
 - Echo Iona’s song in **Bellwater** to earn Tidesilk and the Glassreed estoc.
 - Release Oryn from **the Wreck of Dawn** to earn Stormwake and the Stormkeel falchion.
+- Master the ten attacks in Field Guide practice to earn the embroidered **White Crane** mantle.
 - Look for the three stranded moths in the **aeries**. Rescue all three in one journey to earn the Lanternmoth mantle.
 
 Inspect and equip blades in the Armory and change mantles in the Wardrobe. You keep earned equipment across journeys. Cleared courts, discoveries and outstanding blessing choices save locally. Defeat returns you to a checkpoint. After victory, Ascend keeps your blessings for a tougher run.

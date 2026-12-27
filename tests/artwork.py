@@ -7,6 +7,8 @@ the GPU. Their lookup must preserve every stitch, including transparency.
 from pathlib import Path
 from math import pi
 import json
+import tempfile
+import zstandard
 import sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
@@ -193,6 +195,37 @@ def gallery(occupancy,study):
     print(folio.FACINGS*folio.PORTRAITS*len(pages['evening']),'gallery pairs clear of one another',flush=True)
 
 
+def wardrobe(lut):
+    import courier, radiance
+    keys = {'arcs' if k==0 else f'arcs{k}' for k in range(lut.height)}
+    assert keys == {f.stem for f in ART.glob("arcs*.png")}
+    assert len(vestments.LOOMS)==len(vestments.RIBBONS)==len(radiance.TRAILS)==lut.height-1
+    for i in range(lut.height):
+        trace=Image.open(ART/("arcs.png" if i==0 else f"arcs{i}.png"))
+        assert trace.size==(384,384)
+        assert trace.tobytes()==radiance.weave(i,write=False).tobytes()
+        if i:
+            stripe=Image.open(ART/f"ribbon{i}.png")
+            assert stripe.tobytes()==vestments.tapestry(i-1,write=False).tobytes()
+    # Decoding keeps this check independent of the installed zstd version.
+    def decode(path):
+        data=json.loads((path/"watch.json").read_text())
+        pack=(path/"terrace.folio").read_bytes()
+        for key in ["coats","hilts","trains"]:
+            sheet=[]
+            for pos,count,w,h in data[key]:
+                raw=zstandard.ZstdDecompressor().decompress(pack[pos:pos+count])
+                assert len(raw)==w*h*4
+                sheet.append((w,h,raw))
+            data[key]=sheet
+        return data
+    with tempfile.TemporaryDirectory() as folder:
+        courier.main(Path(folder))
+        assert decode(ART)==decode(Path(folder))
+    print(lut.height,"complete costumes, cover poses, silk and sword trails exact",flush=True)
+    return keys
+
+
 def run():
     with ProcessPoolExecutor(max_workers=3) as pool:
         list(pool.map(validate,range(len(folio.NAMES))))
@@ -205,6 +238,7 @@ def run():
             assert tex.size==expected.size and tex.tobytes()==expected.tobytes()
     assert np.array_equal(np.asarray(lut),np.asarray(lut)[:,catchlight.STITCHES])
     assert lut.tobytes()==vestments.table(hero.pal).tobytes()
+    trails=wardrobe(lut)
     relief=materials()
     # Also validate every RGBA value against the drawing CRC saved
     # before indexing, including the alpha used to cast a shadow.
@@ -265,7 +299,7 @@ def run():
             else:
                 assert abs(1.-folio.WIDTH/tex.width)>.004,other
             if max(abs(1.-384/tex.width),abs(1.-384/tex.height))<.004:
-                assert other.stem in ("arcs","arcs1","arcs2","arcs3","arcs4","undertow","thunderhead","tide"),other
+                assert other.stem in trails|{"undertow","thunderhead","tide"},other
             if max(abs(1.-256/tex.width),abs(1.-256/tex.height))<.004:
                 assert other.stem in ("bloom","lightning","sunlace","fracture"),other
             for im in flight+[relief,front,spell,hearth]:

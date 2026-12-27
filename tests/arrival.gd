@@ -44,6 +44,9 @@ func wait_cover():
 		last=intro.picture.target
 	assert(intro.warmed and not intro.worker.is_started() and not intro.reader.is_started())
 	assert(intro.courier.is_empty())
+	var silk=intro.world.painter.fabric
+	assert(silk.set_up and silk.style==intro.picture.costume)
+	assert(silk.near_side.size()+silk.far_side.size()==6*silk.RIBS)
 	for layer in [intro.world.painter.book.pages,intro.world.painter.shadow,intro.world.painter.gallery.pages]:
 		assert(layer.size()==16)
 		for page in layer:assert(page is ImageTexture)
@@ -56,7 +59,7 @@ func check_dress():
 	var source=JSON.parse_string(FileAccess.get_file_as_string("res://art/watch.json"))
 	var threads={}
 	var blades={}
-	for slot in 5:
+	for slot in 6:
 		for id in 3:
 			picture.dress(source,id,slot)
 			for sheet in [picture.courier,picture.hilt,picture.silk]:
@@ -68,7 +71,7 @@ func check_dress():
 				assert(picture.hand.has_point(pose[1]) and picture.body.has_point(pose[1]))
 				assert(picture.hand.has_point(pose[2+id]))
 				assert(is_equal_approx(round(pose[1].distance_to(pose[2+id])),[138.,148.,143.][id]))
-	assert(threads.size()==5 and blades.size()==3)
+	assert(threads.size()==6 and blades.size()==3)
 	picture.dress(source,0,0)
 
 func pass_in(dt):
@@ -169,5 +172,5 @@ func run():
 	intro.queue_free()
 	await process_frame
 	await create_timer(.4).timeout
-	print("ARRIVAL OK • threaded cold load, early touch, 6 aspect ratios, 15 cover combinations, equipped return, key and controller, interrupted load")
+	print("ARRIVAL OK • threaded cold load, early touch, 6 aspect ratios, 18 cover combinations, equipped return, key and controller, interrupted load")
 	quit()

@@ -4,30 +4,33 @@ extends RefCounted
 # Preview ink is deliberately separate from the character in the world.
 const INDEX=preload("res://frame_index.gd")
 const BOLTS=preload("res://art/vestments.png")
-const NAMES=["Night Courier","Tidesilk","Stormwake","Lanternmoth","First Dawn"]
-const THREAD=[Color("b78fff"),Color("79f6cf"),Color("86c3ff"),Color("ffa857"),Color("ffcd81")]
+const NAMES=["Night Courier","Tidesilk","Stormwake","Lanternmoth","First Dawn","White Crane"]
+const THREAD=[Color("b78fff"),Color("79f6cf"),Color("86c3ff"),Color("ffa857"),Color("ffcd81"),Color("c2f0db")]
 const SHEEN=[
 	[Color("67f9ff"),Color("ae8bff"),Color("ffcc78"),Color("75ffe6")],
 	[Color("53f9dd"),Color("5af4e9"),Color("ffbb66"),Color("67ffcb")],
 	[Color("6abaff"),Color("73afff"),Color("ffda85"),Color("97ccff")],
 	[Color("ff9845"),Color("ff7d98"),Color("ffdf6d"),Color("ff85ca")],
-	[Color("ffbf90"),Color("eea1ff"),Color("ffd685"),Color("ff968d")]]
+	[Color("ffbf90"),Color("eea1ff"),Color("ffd685"),Color("ff968d")],
+	[Color("ff7056"),Color("65e9c8"),Color("ffc266"),Color("ff9980")]]
 const TALES=[
 	["They say a courier stole the night sky","and made this scarf from its stars."],
 	["Three golden carp swim upstream","through the folds of Iona’s scarf."],
 	["Salvaged from the sails of the Dawn.","Thunder still runs through the seams."],
 	["A hundred lanterns burn in the silk.","Three small wings cast their shadows."],
-	["Once, light fell through the rose window","and caught in the thread of a cloak."]
+	["Once, light fell through the rose window","and caught in the thread of a cloak."],
+	["Ten patient lessons, stitched in gold.","A crane takes flight on the last fold."]
 ]
 const NEED=[
 	"Your first mantle.",
 	"Echo Iona’s song in Bellwater.",
 	"Free the storm ray at the Wreck of Dawn.",
 	"Rescue all three moths in one journey.",
-	"Reach the far side of the starlit arch."
+	"Reach the far side of the starlit arch.",
+	"Complete all ten Field Guide drills."
 ]
 const FIRST=72
-const WEAR=77
+const WEAR=FIRST+6
 var a
 var preview=0
 
@@ -72,9 +75,9 @@ func paint(ui,p):
 	for i in NAMES.size():
 		var have=owns(i)
 		if have:unlocked+=1
-		var q=p+Vector2(85*(i-2),-91.)
+		var q=p+Vector2(80*(i-2.5),-91.)
 		var id=FIRST+i
-		var touch=Rect2(q-Vector2(41,58),Vector2(82,116))
+		var touch=Rect2(q-Vector2(39,58),Vector2(78,116))
 		ui.controls.append([touch,id])
 		var on=ui.active(touch,id)
 		var current=preview==i

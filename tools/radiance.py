@@ -43,7 +43,7 @@ def grad(keys):
     return np.array([rgb(i) for i in keys],dtype='f')
 
 
-# The four inks beside the original Night Courier. Each loom has
+# The reward inks beside the original Night Courier. Each loom has
 # separate colours for the opening stroke, backhand, finish and counter.
 TRAILS = [
     [
@@ -66,6 +66,11 @@ TRAILS = [
         "551663 91348a b76de6 eea1ff ffe0ff ffffff fff7c1 e9cd75 f69b6b c85c56 543148",
         "721643 b24263 fc7474 fdc961 fffac6 ffffff fff6ce ffb54b ff7751 e04e69 481c61",
         "521e64 c42e73 f65499 ff9982 fff2b2 fffff1 ffeaa7 ffcf65 fb9f7e b469d4 603475",
+    ],[
+        "351c38 943447 e9423b ff7848 ffd6ab fffff3 fffae1 91eee3 44c2ba 187d95 192649",
+        "0c3444 125c6e 1b9c9b 50e4d1 ccfbf4 fffff9 fff8dd ffa96b ff6945 c42532 62112e",
+        "4b1022 b72136 ef3430 ff6539 ffac59 fffded fff8d8 ffd874 59e6c6 16838d 1e4a5b",
+        "39172a a41a30 e32c34 ff5134 ffb580 fffff7 fffffa effce9 6af8cd 1fb5ad 155568",
     ]
 ]
 
@@ -83,6 +88,9 @@ def thread(ink,j,u,v,wake,col,a,palette,rng):
             path=at+np.interp(u,np.linspace(.0,1.,n),noise)*(1.12-.71*u)
         elif ink==3:  # tapered tongues
             path=at+.19*abs(np.sin(8.*u+k))*wake-.026*np.cos(31.*u+j)*wake
+        elif ink==5:  # wing folds, then the narrow tip of a bill
+            fold=np.minimum(abs(u-.44-k*.126)*2.6,.39)
+            path=at+(.133+fold*.61)*wake*(1 if k!=1 else -1)+.022*np.sin(u*11+j)
         else:  # rose-window cusps
             path=at+.114*abs(np.sin(21.*u+.9*k))*wake+.051*np.cos(7.*u+j)
         q=np.maximum(0,(1.-np.abs(v-path)*(59 if ink==2 else 43)))
@@ -94,10 +102,10 @@ def thread(ink,j,u,v,wake,col,a,palette,rng):
 
 
 def slash():
-    for k in range(5):weave(k)
+    for k in range(len(TRAILS)+1):weave(k)
 
 
-def weave(ink):
+def weave(ink,write=True):
     # The brightest bands stay in the last third of the cut. Fibres break
     # away from the back into tiny filaments and a drifting spectral edge.
     w,h=384,96
@@ -158,7 +166,8 @@ def weave(ink):
         col+=rng.uniform(-1.3,1.3,(h,w))[:,:,None]
         rgba=np.dstack((col,255*np.clip(a,0,1)))
         ribbons.paste(Image.fromarray(np.uint8(rgba.clip(0,255))),(0,h*j))
-    ribbons.save(OUT/('arcs.png' if not ink else f'arcs{ink}.png'),optimize=True)
+    if write:ribbons.save(OUT/('arcs.png' if not ink else f'arcs{ink}.png'),optimize=True)
+    return ribbons
 
 
 def sparkler(j,pal):

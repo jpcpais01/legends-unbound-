@@ -55,6 +55,8 @@ var last_page=-1
 var duel
 var practicing=false
 var seals:=0
+var last_seal:=-10.
+var stamp:=-1
 var recorded=false
 
 func _init(canvas):
@@ -202,6 +204,9 @@ func refresh(dt):
 			if duel.achieved():
 				if (seals&(1<<page))==0:
 					seals|=1<<page
+					stamp=page
+					last_seal=ui.clock
+					if seals==1023:ui.a.sound("clasp",-6.,1.04)
 					ui.a.records["practice"]=seals
 					ui.a.save_settings()
 				ui.a.sound("signet",-10.,1.126)
@@ -258,6 +263,11 @@ func stamps(base):
 		ui.draw_texture_rect_region(art,Rect2(at-size*.5,size),Rect2(i*76,634,76,76),tint)
 		if (seals&(1<<i))!=0:
 			var pin=at+Vector2(23,23)
+			var age=ui.clock-last_seal
+			if i==stamp and age<.87:
+				var beat=1.-age/.87
+				ui.glow(pin,116.,116.,ui.TEAL,.75*beat)
+				ui.draw_arc(pin,12.+24.*sqrt(1.-beat),.0,TAU,32,Color(ui.GOLD,beat*beat),2.,true)
 			ui.gem(pin,12.,Color("160e1e"))
 			ui.gem(pin,10.,ui.GOLD)
 			ui.gem(pin,7.,Color("254850"))
@@ -303,6 +313,26 @@ const TASK=[
 	"Dodge as the Keeper folds its wings.",
 	"Cross the wake of Oryn’s dive.",
 	"Catch the royal sweep on your blade."]
+
+# A pair of folded paper cranes rise from the margin of the last plate.
+func crane(p,side,age):
+	var lift=sin(PI*smoothstep(.0,.81,age))
+	var breath=sin(ui.clock*3.1+side*.37)
+	ui.draw_set_transform(p-Vector2(0,3.*lift+breath),.0,Vector2(side,1.))
+	ui.draw_circle(Vector2.ZERO,11.5,Color("3b1a2c"))
+	ui.draw_circle(Vector2.ZERO,10.,Color("b23b37"))
+	ui.draw_circle(Vector2(0,-1),8.7,Color("ee6b3f"))
+	ui.draw_arc(Vector2.ZERO,11.5,.0,TAU,32,ui.GOLD,1.1,true)
+	var height=4.+breath*2.+6.*lift
+	var back=Vector2(-13.,-height)
+	var tip=Vector2(12.,-height-3.)
+	ui.draw_colored_polygon(PackedVector2Array([Vector2(-1,4),back,Vector2(3,1)]),Color("b2cabb"))
+	ui.draw_colored_polygon(PackedVector2Array([Vector2(-5,1),Vector2(15,-3),Vector2(2,6)]),ui.GOLD)
+	ui.draw_colored_polygon(PackedVector2Array([Vector2(-6,1),tip,Vector2(3,5)]),Color("fffbe6"))
+	ui.draw_line(Vector2(-2,3),Vector2(-11,-1),ui.PEARL,2.)
+	ui.draw_line(Vector2(-11,-1),Vector2(-16,2),ui.GOLD,1.5)
+	ui.draw_line(Vector2(3,5),tip,ui.TEAL)
+	ui.draw_set_transform(Vector2.ZERO)
 
 func lesson(base,x,row):
 	var cut=page in duel.CUTS
@@ -394,4 +424,13 @@ func lesson(base,x,row):
 	ui.button(point+Vector2(151,0),129,"Full speed" if duel.pace_rate<1. else "Slow down",PACE,"button",20)
 	var count=0
 	for i in NOTES.size():count+=(seals>>i)&1
-	ui.centered(x+Vector2(0,477),"%d / 10    ·    Successful drills"%count,18,ui.PALE)
+	var foot=x+Vector2(0,477)
+	if count<10:
+		ui.centered(foot,"White Crane mantle   ·   %d of 10"%count,18,ui.PALE)
+	else:
+		var age=clampf((ui.clock-last_seal)/1.86,.0,1.)
+		ui.glow(foot,331.,55.,ui.TEAL,.18+.37*(1.-age))
+		for k in [-1,1]:
+			var p=foot+Vector2(k*(106.+17.*smoothstep(.0,.44,age)),.0)
+			crane(p,k,age)
+		ui.centered(foot,"White Crane unlocked",20,ui.TEAL)

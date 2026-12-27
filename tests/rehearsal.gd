@@ -118,7 +118,7 @@ func run():
 				play(i,fps,true)
 				assert(hub.seals&(1<<i))
 			await process_frame
-		assert(hub.seals==1023)
+		assert(hub.seals==1023 and a.wardrobe.owns(5))
 		tap(hub.TRY)
 		await wait_for_panel()
 		assert(not hub.practicing and hub.actor.visible)

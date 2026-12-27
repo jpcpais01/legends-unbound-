@@ -1,4 +1,4 @@
-"""The Courier's four rewards. New cloth on the same inked skeleton.
+"""The Courier's reward mantles. New cloth on the same inked skeleton.
 
 The dye table is arranged by contour, steel, brass, leather, cowl,
 starfire, embroidery and deep shadow. Keep every shade distinct.
@@ -43,14 +43,23 @@ LOOMS=[
        78687a 947a6c d9b08a f0cca0 ffe2ae fff1cf fff7e2
        873e87 c56e91 ffa578 fff4ae 4c2744
        b64554 ff8d83 ffce6f
-       241832 3e3155 735c78 b08392"""
+       241832 3e3155 735c78 b08392""",
+    # White Crane. A chalk-white hood, jade lacquer and a vermilion knot.
+    """080f1c 0d1925 132e39 204649 31625f 558b7d 8bb7a6 c2dac0
+       451926 7b252a b84433 e9723f ffbd74 fff3ce
+       355154 699893 bcd4c9 fffdee
+       584961 757984 a7b6ac dbdaca f2ead9 fff5dd fffff6
+       be2333 f44a37 ff8d51 fff3b0 782233
+       b5303d f55838 ffc66c
+       121728 1e3140 35615c 69a492"""
 ]
 
 RIBBONS=[
     ['ff9362','44f5d4','139f9a','095966','133147','052437','0d1327'],
     ['ffdf94','cae8ff','869ed3','3d71d4','182f7e','192d52','0e1838'],
     ['ffef99','ffbe35','f6792e','df422d','86253a','511232','220c20'],
-    ['fff2aa','ffdd91','ff9c6e','ee797c','ad4b78','663a66','322252']
+    ['fff2aa','ffdd91','ff9c6e','ee797c','ad4b78','663a66','322252'],
+    ['ffc96c','fff1d2','c2ded2','449c90','22616d','18374b','101624']
 ]
 
 
@@ -73,7 +82,58 @@ def dye(values):
         atlas.save(f)
 
 
-def tapestry(i):
+def crane(pen,x,y,scale):
+    """Fold the two wings along different creases. The bill leads the procession."""
+    def points(*pts):return [(x+round(u*scale),y+round(v*scale)) for u,v in pts]
+    def pleat(color,*pts):
+        poly=points(*pts)
+        if scale>=.6:pen.line(poly+[poly[0]],'#193e43',width=3,joint='curve')
+        pen.polygon(poly,'#'+color)
+    pleat('86adae',(-4,-2),(-10,-16),(1,-7),(4,1))
+    pleat('ede5c9',(-10,-16),(-2,-6),(-2,-2))
+    pleat('fef3ce',(4,1),(24,-6),(7,5),(-1,5))
+    pleat('69888f',(4,1),(24,-6),(9,2))
+    pleat('fff8dc',(-3,4),(-15,-6),(-21,-3),(-16,-9),(-5,-4),(6,2))
+    pleat('d3453a',(-21,-3),(-16,-9),(-13,-7),(-16,-6))
+    pleat('a1c6c1',(-5,-2),(7,-11),(17,-15),(6,3),(-1,5))
+    pleat('fffdf2',(-5,-2),(17,-15),(7,-4),(-1,3))
+    pleat('fff5cc',(-7,-3),(-1,3),(10,2),(3,7),(-3,5))
+    pen.line(points((-3,4),(3,6),(10,3)),'#d99653')
+    pen.line(points((7,-3),(17,-15)),'#fae3aa')
+    pen.point(points((-14,-7))[0],'#291d25')
+
+
+def flight(pen,wide):
+    # A red sun rises over bronze cloud scrolls. Leave the last selvedge dark.
+    if wide:
+        sizes=[(99,31,.87),(165,39,1.19),(241,24,.82)]
+        x,y,r=173,30,17
+        rows=[(65,307,47,5.2),(105,328,52,4.1),(26,254,12,5.)]
+    else:
+        sizes=[(46,13,.355),(79,20,.594),(111,12,.37)]
+        x,y,r=83,15,9
+        rows=[(26,144,24,2.4),(50,145,27,1.5)]
+    for left,right,z,h in rows:
+        path=[(k,round(z+h*sin((k-left)*.089))) for k in range(left,right)]
+        pen.line(path,'#2d7b79',width=2)
+        pen.line(path,'#e1ad60')
+        for u,v in path[5::(39 if wide else 24)]:
+            pen.line([(u-4,v-2),(u+3,v-2)],'#f7e6ac')
+    pen.ellipse((x-r,y-r,x+r,y+r),'#9c2735','#fdcc81')
+    pen.ellipse((x-r+2,y-r+1,x+r-1,y+r-2),'#f65735')
+    pen.arc((x-r+2,y-r+1,x+r-1,y+r-2),211,336,'#ffb25d',2)
+    for x,y,k in sizes:crane(pen,x,y,k)
+    if wide:
+        for x,y,k in [(248,39,8),(265,44,12),(286,39,8)]:
+            pen.line([(x-k,y),(x+k,y)],'#e2914d',2)
+            pen.line([(x-k+2,y-1),(x+k-2,y-1)],'#f6e5ac')
+        for x,y in [(60,19),(112,24),(217,38),(274,21)]:
+            pen.line([(x-2,y),(x+2,y)],'#b9eeee')
+            pen.line([(x,y-3),(x,y+3)],'#f7e7ab')
+            pen.point((x,y),'#fffdf4')
+
+
+def tapestry(i,write=True):
     """A woven border, a different hem and a story on each length of silk."""
     rng=Random(23571+i)
     colors=np.array([list(bytes.fromhex(c)) for c in RIBBONS[i]],float)
@@ -143,6 +203,15 @@ def tapestry(i):
         for x in range(25,139,32):
             pen.polygon([(x-10,16),(x,8),(x+10,16),(x,24)],'#822e54','#fee4a0')
             glint(x,16,3)
+    if i==4:
+        flight(pen,False)
+        for y in range(32):
+            # Two oblique cuts in the silk, tipped in red lacquer.
+            extent=144-abs(y-15)//3-abs(y-15)%6+4
+            if 10<=y<=21:extent-=12-abs(y-16)*2
+            pen.line([(extent-4,y),(extent-1,y)],'#e55637')
+            pen.point((extent-1,y),'#ffd285')
+            pen.line([(extent,y),(151,y)],(0,0,0,0))
     for x in range(152):
         if x>113:
             cut=round((x-113)*.49)
@@ -157,7 +226,7 @@ def tapestry(i):
                 for j in [0,31]:pen.line([(x,j),(x,j+trim*(1 if j==0 else -1))],(0,0,0,0))
         elif x%6==0:
             pen.point((x,rng.randint(3,28)),rgb(colors[1]))
-    img.save(ART/f'ribbon{i+1}.png')
+    if write:img.save(ART/f'ribbon{i+1}.png')
     return img
 
 
@@ -186,8 +255,8 @@ def swatch(row,i):
         path([(42+j*17,34),(42+j*16,60),(42+j*6,76),(42,81)],12)
         path([(42+11*j,43),(42+11*j,64),(42+j*5,76)],20,5)
     for y,k in [(13,8),(14,10),(16,12),(19,10),(22,9),(23,1)]:
-        path([(11,y),(73,y)],k,3)
-    for x in (11,73):
+        path([(15,y),(69,y)],k,3)
+    for x in (15,69):
         fill([(x-6,17),(x,11),(x+6,17),(x,23)],11,1)
         path([(x-3,16),(x,13),(x+4,16)],13,2)
     for j in range(8):
@@ -210,6 +279,9 @@ def swatch(row,i):
     elif i==3:
         for j in [-1,1]:
             fill([(42,43),(42+7*j,37),(42+5*j,44),(42+j*3,49)],13)
+    elif i==5:
+        d.ellipse((36,34,48,48),'#e95234','#c5322e')
+        crane(d,42,43,.477)
     else:
         for j in range(8):
             a=tau*j/8
@@ -220,10 +292,10 @@ def swatch(row,i):
 
 def loom(palette):
     dye(palette)
-    for j in range(4):tapestry(j)
+    for j in range(len(LOOMS)):tapestry(j)
     rows=table(palette)
-    atlas=Image.new("RGBA",(84*5,104))
-    for j in range(5):
+    atlas=Image.new("RGBA",(84*rows.height,104))
+    for j in range(rows.height):
         row=[rows.getpixel((x,j)) for x in range(rows.width)]
         atlas.alpha_composite(swatch(row,j),(j*84,0))
     atlas.save(ART/'vestments.png',optimize=True)
