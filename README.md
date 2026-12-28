@@ -1,14 +1,22 @@
 # Starfall · The Shattered Spire
 
-**[Download Starfall v0.3.0 for Android](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.3.0.apk)** · [Source and controls](https://github.com/jpcpais01/legends-unbound-/tree/7aa869dc2fffaf62ad08bfcc12494bad8c679c8e) · [Checksums](SHA256SUMS)
+**[Download Starfall v0.4.0 for Android](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.4.0.apk)** · [Source and controls](https://github.com/jpcpais01/legends-unbound-/tree/aba617fd8012e644f6b84ba866cfc45ea8f53c1f) · [Checksums](SHA256SUMS)
 
-Android 7 or later · ARM64 · 99.94 MiB · Offline
+Android 7 or later · ARM64 · 78.22 MiB · Offline
 
 Open the APK and choose **Update** if you already have Starfall. Keep the existing installation to retain your checkpoint. Starfall installs separately from Infinite Kingdom.
 
 *On the night the bridges went dark, someone still had to carry the post.*
 
 ![The Night Courier meets the Bramble-Terror at the Broken Stair](Starfall-Combat.png)
+
+## See the blade from every side
+
+Drag the courier to turn and tilt the view. Open **Pause → Armory** to watch the chain of three strikes and the counter. Pause on a gold mark, turn the scene and follow the edge through contact. The courier, the grip and the sword move together.
+
+Choose **Inspect** to examine the blade alone. Drag to turn it, tap to roll it and choose **Moves** to return to the courier.
+
+![The Stormkeel falchion in the Armory](Starfall-Armory.png)
 
 ## Your first crossing
 
@@ -31,7 +39,7 @@ Open **Pause → How to play → Field guide** to turn a creature around, slow d
 
 ## Screenshots
 
-These four scenes were captured from the Android game files with touch controls visible.
+These scenes show the previous release, v0.3.0, with touch controls visible.
 
 <details>
 <summary>The Quiet Garden</summary>
@@ -56,4 +64,8 @@ These four scenes were captured from the Android game files with touch controls 
 
 ## Archive
 
-The [previous build](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.2.0.apk) and [first build](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.1.0.apk) are archived here. Android may refuse a downgrade.
+Older Android builds remain available. Android may refuse a downgrade.
+
+- [Starfall v0.3.0](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.3.0.apk)
+- [Starfall v0.2.0](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.2.0.apk)
+- [Starfall v0.1.0](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.1.0.apk)
