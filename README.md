@@ -2,6 +2,12 @@
 
 An offline action RPG set in the suspended courtyards of **The Shattered Spire**. You play the Night Courier. The first enemies wait for your first move.
 
+## Turning the blade · v0.4.0
+
+Drag the courier in Pause, the Wardrobe or the defeat screen to turn and tilt the view. Open **Armory** to watch the three-hit chain and counter for any blade. Pause the move or drag the timeline to an impact, then rotate the courier to study the grip. Change swords to compare the same point in a strike.
+
+Choose **Inspect** for the blade alone. Drag to turn it and tap to give it a quarter turn around the grip. **Moves** returns to the courier.
+
 ## Through the Spire
 
 Break the siege at the Broken Stair. Restore the seals in Orchid Vault and the Ember Choir in either order. The path to the king opens when both seals are lit and the guardian of the Crossing falls. Step through the arch behind the throne to finish.
@@ -58,7 +64,7 @@ In **Settings**, choose **Arrange touch controls** to move an action, tap two ac
 
 Open `project.godot` in Godot 4.7.2 and run the main scene. The Android package uses ARM64, landscape orientation and the application ID `com.jpcpais.starfall`. Starfall has its own save directory and needs no network access. Keep Android release signing credentials outside Git.
 
-After importing, run `bash tests/run.sh` on Linux. Each Godot check uses its own temporary user directory. When sharing a machine with a video recording or an export, `STARFALL_TEST_TIMEOUT=150 bash tests/run.sh` allows up to 150 seconds per process. The checks include combat contacts and evasions, cover, movement, controls, navigation, save upgrades, side quests, alternate equipment, the journey to the king and cold startup. For a pixel-by-pixel check of characters and scenery run `python3 tests/artwork.py`. On a desktop display run `STARFALL_TEST=1 godot --audio-driver Dummy --script tests/stone.gd` to compare packed and uncut terrain at eleven resolutions.
+After importing, run `bash tests/run.sh` on Linux. Each Godot check uses its own temporary user directory. When sharing a machine with a video recording or an export, `STARFALL_TEST_TIMEOUT=150 bash tests/run.sh` allows up to 150 seconds per process. The checks include combat contacts and evasions, cover, movement, controls, navigation, save upgrades, side quests, alternate equipment, the journey to the king and cold startup. For a pixel-by-pixel check of characters and scenery run `python3 tests/artwork.py`. On a desktop display run `STARFALL_TEST=1 godot --audio-driver Dummy --script tests/relief.gd` to check steel and depth against rendered pixels. Run `STARFALL_TEST=1 godot --audio-driver Dummy --script tests/stone.gd` to compare packed and uncut terrain at eleven resolutions.
 
 ### Full touch playthrough
 
@@ -68,11 +74,11 @@ Run `STARFALL_TEST=1 XDG_DATA_HOME="$(mktemp -d)" godot --headless --audio-drive
 
 The original artwork and audio are included. Rebuilding them is optional. The generators in `tools/` run from the project root and use Python, Pillow, NumPy, SciPy, zstandard, DejaVu Sans Condensed Bold and FFmpeg with libvorbis.
 
-- `tools/folio.py` projects the courier rig into 25,200 combat, movement and resting poses across three blades and sixteen directions. Every pose records the sword point and grip. Runtime attacks sweep the moving edge and the trail uses the same points.
-- `tools/beasts.py` paints directional creature parts. The live skeleton supplies the ink, the projected shadows, the weapon grips and the spell origins.
-- `tools/pigment.py` packs the fox and letter keepers into lossless eight-bit folios. The game decodes them during the cover animation.
+- `tools/motion.py`, `tools/jointwork.py` and `tools/clearance.py` solve the courier’s movement in three dimensions. `tools/folio.py` packs 667 poses per sword and a cache of sixteen projections per pose. In play, `poses.gd` interpolates the joints and projects at the actual facing. The hand, edge, contact tests and trail share the same transform.
+- `tools/raiment.py` and `tools/blades.py` build the courier, six outfits, three weapons and their palettes. `studio.gd` renders into a small depth buffer. The ink pass reads each surface’s material, depth and lighting to keep crisp pixel edges through a turn.
+- `tools/watch.py` and `tools/fauna.py` build the enemy, projectile and companion models. `tools/courier.py` packs the animated title portrait in interchangeable layers. `tools/pigment.py` stores the remaining painted animations as lossless palette indices.
 - `tools/fieldbook.py` binds the six stages and ten enamel portraits. The interactive field guide renders the combat rigs with a separate clock.
-- `tools/post.py` paints the three keepers. `tools/dispatch.py` folds the letters into paper swallows. `tools/letters.py` draws the stationery, signatures and three scenes from the letters.
+- `tools/nightpost.py` models the three keepers. `tools/dispatch.py` folds the letters into paper swallows. `tools/letters.py` draws the stationery, signatures and three scenes from the letters.
 - `tools/salon.py`, `tools/waltz.py` and `tools/candle.py` draw the balcony, dancers and lantern release. `tools/valse.py` scores the first dance in three-quarter time.
 - `tools/plan.py` defines the shared ground plane for navigation, paving and the chart. The scenery, lighting and water layers share this projection.
 - `tools/masonry.py` packs the stonework into 120 sections with one-pixel margins. A single fixed mesh renders them in the game. Keep `paving.png` for editing and run the packer again after changing it. `tools/paving.py` does this automatically.

@@ -35,7 +35,7 @@ static func morning(ui,at:Vector2):
 		var strength=smoothstep(.0,.157,t)*(1.-smoothstep(.759,1.,t))
 		for i in 3:
 			if not ui.a.rescued[i]:continue
-			var m=at+ui.book.flight(i,ui.clock)-Vector2(0,24.*ui.book.flock_shift[i])
+			var m=at+ui.book.visitors[i]
 			strength*=smoothstep(27.,67.,m.distance_to(p))
 		var scale=(.65-.22*t)
 		ui.glow(p,155.*scale,155.*scale,FIRE[k],strength*.55)

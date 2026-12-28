@@ -5,6 +5,7 @@ var desk
 var gaits=0
 var letters=0
 var views={}
+var figures:=0
 var interrupted=0
 
 func _initialize():
@@ -22,26 +23,58 @@ func visit(i:int,dir:int):
 	desk.reset()
 
 func geometry():
-	var whole=Rect2(Vector2.ZERO,desk.sheet.get_size())
-	var shade=Rect2(Vector2.ZERO,desk.SHADOW.get_size())
-	assert(desk.layout.size()==1470)
-	var data=desk.data
-	for id in desk.layout:
-		var j=id+6
-		assert(shade.encloses(Rect2(data[j],data[j+1],data[j+2],data[j+3])))
-		var shapes=[]
-		var palm=Vector2(data[id],data[id+1])
-		var covered=false
-		assert(data[id+14]==0 and data[id+17]==0)
-		for k in data[id+desk.OFFSET-1]:
-			var n=id+desk.OFFSET+6*k
-			var src=Rect2(data[n],data[n+1],data[n+2],data[n+3])
-			var dst=Rect2(Vector2(data[n+4],data[n+5]),src.size)
-			for other in shapes:assert(not other.intersects(dst))
-			shapes.append(dst)
-			assert(whole.encloses(src))
-			if dst.has_point(palm):covered=true
-		assert(covered)
+	var body=preload("res://poses.gd")
+	var worst:=.0
+	for i in desk.COUNT:
+		var rig=desk.residents[i]
+		var far:=[.0,.0]
+		for h in 31:
+			desk.tilt[i]=16.*(h+.28)/31.
+			desk.showing=i
+			for j in 128:
+				desk.age=desk.END*j/128.
+				desk.pose(i)
+				var ink=rig.shape.grow(3.)
+				assert(rig.look.distance_to(Vector2.from_angle(desk.tilt[i]*desk.UNIT))<.00001)
+				var glove=body.position(rig.frames,48)
+				assert(glove.distance_to(rig.hand)<.00001)
+				assert(body.position(rig.frames,57)==body.position(rig.frames,60))
+				assert(desk.point(i,0).distance_to(desk.spots[i]+rig.xy(glove))<.001)
+				for tip in [rig.hand,rig.handle,rig.crown,rig.lamp,rig.soles[0],rig.soles[1],rig.folio]:
+					assert(tip.is_finite() and ink.has_point(rig.xy(tip)),str([i,h,j,tip,ink]))
+				if desk.age>=desk.SPAN and desk.age<desk.REST:
+					for k in [21,22]:
+						assert(body.position(rig.frames,k*3).distance_to(rig.folio)<.001)
+						assert(absf(body.rotation(rig.frames,k*3).determinant()-1.)<.0001)
+				for k in [14,15,17,18]:
+					var radius=body.rotation(rig.frames,k*3).z.length()
+					far[k%2]=maxf(far[k%2],radius)
+					assert(radius>.85 and radius<1.17,str([i,j,k,radius]))
+				assert(rig.soles[0].z==.0 and rig.soles[1].z==.0)
+				var palm=body.rotation(rig.frames,60)
+				var fitting=[Vector3(0,0,-18.62),Vector3(0,-2.,17.),Vector3(0,0,18.)][i]
+				var lit=body.position(rig.frames,60)+palm*fitting
+				worst=maxf(worst,lit.distance_to(rig.lamp))
+				figures+=1
+		for hz in [24.,60.,144.]:
+			desk.showing=-1
+			desk.tilt[i]=.0
+			desk.pose(i)
+			var last=[Vector3.ZERO,Vector3.ZERO]
+			var planted=[true,true]
+			for j in range(ceili(hz*6.)):
+				desk.tilt[i]=j/hz*8.
+				desk.pose(i,1./hz)
+				for k in 2:
+					var here=Basis(Vector3.BACK,rig.look.angle())*rig.soles[k]
+					if j>0 and planted[k] and here.z<.00001:
+						assert(here.distance_to(last[k])<.001)
+					last[k]=here
+					planted[k]=here.z<.00001
+				assert(planted[0] or planted[1])
+		print("Keeper ",i," • sleeve length ratios ",far)
+	assert(worst<.0001)
+	desk.reset()
 	for i in 3:
 		var q=desk.spots[i]
 		assert(a.supported(q))
@@ -98,7 +131,7 @@ func travel(i:int,dir:int,hz:float):
 				assert(desk.paper.distance_to(desk.point(i,0)-Vector2(0,6))<.001)
 				landed=true
 			if previous>=desk.OUT and previous<desk.IN:
-				assert(desk.paper.distance_to(old)<dt*795.+9.,str([old,desk.paper,hz,t]))
+				assert(desk.paper.distance_to(old)<dt*735.+.091,str([old,desk.paper,hz,t]))
 		old=desk.paper
 		previous=t
 	assert(sent and landed and desk.showing<0 and desk.offer==.0)
@@ -167,7 +200,7 @@ func run():
 	a.fresh(false)
 	assert(a.posted==0 and desk.saved()==7)
 	for i in 3:assert(not desk.active(i) and desk.light[i]==.0)
-	print("Keepers · ",desk.layout.size()," poses, ",gaits," walkups, ",letters," letters, ",interrupted," interruptions, ",views.size()," flights, saved and restored.")
+	print("Keepers · ",figures," poses, ",gaits," walkups, ",letters," letters, ",interrupted," interruptions, ",views.size()," flights, saved and restored.")
 	a.queue_free()
 	await create_timer(.38).timeout
 	quit()

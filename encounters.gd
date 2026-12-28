@@ -136,9 +136,6 @@ func footing(room:int,q:Vector2)->Vector2:
 static func ray(heading:Vector2)->Vector2:
 	return (heading*DIRECT).normalized()*FLAT
 
-static func facing(heading:Vector2)->Vector2:
-	return Vector2.from_angle(roundf((heading*DIRECT).angle()*8./PI)*PI/8.)*FLAT
-
 static func along(p:Vector2,q:Vector2,t:float)->Vector2:
 	return p+((q-p)*DIRECT).limit_length(t)*FLAT
 
@@ -320,7 +317,7 @@ func outflank(m,dt:float,distance:float,pattern:int)->bool:
 func lock_lane(m):
 	var d=a.ground_distance(m.p,a.hero)
 	m.start=m.p
-	m.aim=facing(m.dir) if m.pattern==LANCE else ray(m.dir)
+	m.aim=ray(m.dir)
 	var lunge:float
 	if m.pattern==LANCE:
 		lunge=clampf(d-110.,.0,66.)
@@ -390,7 +387,7 @@ func commit(m):
 	m.start=m.p
 	m.landing=m.p
 	if a.hero!=m.p:m.dir=m.p.direction_to(a.hero)
-	m.aim=facing(m.dir)
+	m.aim=ray(m.dir)
 	m.target=m.p+m.aim*94.
 	match m.pattern:
 		THORNS:
@@ -464,6 +461,7 @@ func bolt(m,origin:Vector2,release:Vector2,d:Vector2,speed:float,lifetime:float)
 	# that drop over enough time that the point never moves backwards.
 	if m.room==a.WRECK:
 		s.glide=maxf(.206,1.98*s.v.dot(s.offset)/maxf(1.,s.v.length_squared()))
+		s.rise=(m.get("altitude",h-48.)+48.)*m.get("scale",1.)-42.
 	if h>a.firebird.REACH:
 		# Invert the smoothstep in shot_tip once at launch. An overhead
 		# shot can only meet a body after it reaches the top of the hood.
@@ -474,12 +472,13 @@ func fire(m):
 	# An offscreen enemy has no painted pose. Evaluate the release joint at
 	# the contact mark even if the last rendered frame was in anticipation.
 	var pose=m.duplicate(false)
+	pose.erase("harness")
 	pose.phase=CONTACT
 	a.bestiary.pose(pose,a.time-(m.phase-CONTACT)*m.duration)
 	var release=m.p+pose.muzzle
 	if m.get("falcon",false):
 		bolt(m,m.socket,release,m.rays[0],a.firebird.SPEED,1.83)
-		a.firebird.loose(m,a.shots[-1])
+		a.firebird.loose(m,a.shots[-1],pose)
 		return
 	for dir in m.rays:
 		bolt(m,m.socket,release,dir,356. if m.boss else 391.,1.83)
@@ -858,12 +857,12 @@ func interrupt(m):
 # Losing it stops a thrust, even if the player came around the back.
 func split_guard(m,from:Vector2,blade:bool,crit:bool):
 	var toward=((from-m.p)*DIRECT).normalized()
-	var body=facing(m.dir)*DIRECT
-	var twist=a.bestiary.wrist_turn(m.phase)
-	var blocked=blade and not crit and twist>-2 and body.rotated(twist*PI/8.).dot(toward)>.552
-	# Sample this exact tick. The last visible pose may have been off
-	# camera, or still carrying the shield on the side of the spear.
+	# Use the actual front of the boss. The brace is turned out of
+	# guard when the other hand reaches forward to steady the spear.
 	a.bestiary.pose(m,a.time)
+	var normal=a.painter.BOOK.rotation(m.harness.frames,3).x
+	var front=Vector2(normal.x,normal.y).normalized().rotated(m.harness.look.angle())
+	var blocked=blade and not crit and a.bestiary.cross_grip(m.phase)<.5 and front.dot(toward)>.552
 	var rim=m.p+m.rim
 	m.buckler=false
 	if m.broken<=.0:interrupt(m)

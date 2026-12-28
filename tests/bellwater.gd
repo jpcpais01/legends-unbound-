@@ -35,7 +35,7 @@ func tune(hz:float):
 		a.time+=frame
 		book.tick(frame)
 		song.tick(frame)
-		assert(song.source==song.p.round()+song.tips[song.key])
+		assert(song.source==song.p.round()+song.body.xy(song.body.finger))
 		if book.repeat!=before:
 			before=book.repeat
 			if before==0:
@@ -160,10 +160,33 @@ func run():
 	book=a.music_box
 	pond=a.pond
 	var singer=book.singer
-	assert(singer.rects.size()==480)
-	for i in singer.rects.size():
-		assert(Rect2(Vector2.ZERO,singer.ATLAS.get_size()).encloses(singer.rects[i]))
-		assert(singer.dest[i].grow(3.).has_point(singer.tips[i]))
+	var rig=singer.body
+	var poses=preload("res://poses.gd")
+	var worst:=.0
+	for i in 41:
+		singer.dir=Vector2.from_angle((i+.272)*TAU/41.)
+		for j in 121:
+			a.time=j/38.
+			singer.lift=.5-.5*cos(j*TAU/120.)
+			singer.speed=.5+.5*sin(j*.052)
+			singer.picture()
+			var hand=poses.position(rig.frames,30)+poses.rotation(rig.frames,30)*rig.TIP
+			var from_tip=singer.p.round()+rig.xy(hand)
+			worst=maxf(worst,singer.source.distance_to(from_tip))
+			assert(rig.shape.has_point(rig.xy(hand)))
+			assert(rig.shape.has_point(rig.xy(rig.head_at)))
+			assert((rig.look*rig.FLAT).normalized().dot(singer.dir)>.99999)
+			for k in [8,9,11,12]:
+				var ratio=poses.rotation(rig.frames,k*3).z.length()
+				assert(ratio<1.17 and ratio>.89,str([i,j,k,ratio]))
+			for k in range(34,46):
+				if k in [39,45]:continue
+				var bar=poses.position(rig.frames,k*3)
+				var hem=poses.position(rig.frames,k*3+3)
+				assert(absf(hem.distance_to(bar)-13.817)<.0001)
+	print("Iona • ",41*121," poses, fingertip error ",worst)
+	assert(worst<.0001)
+	a.time=.0
 	for hz in [24.,30.,48.,60.,90.,120.,144.]:
 		for tier in book.PATHS.size():
 			a.hints=tier%2==0

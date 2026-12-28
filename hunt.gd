@@ -28,8 +28,7 @@ static func travel(u:float)->float:
 
 static func aim(a,m):
 	# A tilted floor foreshortens the leap, never its stopping distance.
-	# Follow the exact path to the target, but allow for the projection
-	# of the snout on one of the sixteen bearings.
+	# Follow the projection of the two fangs on the actual bearing.
 	var to=(a.hero-m.p)*DIRECT
 	var axis=to.normalized() if to.length_squared()>1. else m.aim*DIRECT
 	var snout=extension(SNAP)
@@ -59,7 +58,13 @@ static func attack(a,m,before:float,old:Vector2):
 			a.arena.impact(m)
 	if before<SNAP and m.phase>=SNAP:
 		var fang=teeth(m,SNAP,before,old)
-		var where=fang-Vector2(0,32.)
+		# Teeth meet above the ground. Evaluate the same neck, nose and
+		# jump at the exact snap even when a frame spans the whole bite.
+		var sample=m.duplicate(false)
+		sample.erase("harness")
+		sample.phase=SNAP
+		a.bestiary.pose(sample,a.time-(m.phase-SNAP)*m.duration)
+		var where=fang+sample.muzzle-sample.fang
 		a.sparks(where,Color("ffb365") if m.connected else Color("c89aff"),8 if m.connected else 4,.54,m.aim)
 		a.sound("gnash",-7.7 if m.connected else -11.,1.+.067*sin(m.seed),where,2)
 	if before<.677 and m.phase>=.677 and m.pounce>.07:

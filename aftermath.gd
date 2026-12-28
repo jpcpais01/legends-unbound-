@@ -86,7 +86,7 @@ func base(f):
 	var strength=opacity(f)
 	var r:float=WIDTH[f.id]
 	if strength>.01:
-		if m.has("paint"):a.bestiary.shadow(a.paper,m,strength)
+		if m.has("harness"):a.bestiary.shadow(a.paper,m,strength)
 		a.pool(f.p,a.INK,r+22.,.91*strength)
 	var k=pulse(f)
 	if k<.002:return
@@ -140,7 +140,21 @@ func blossom(f):
 		a.halo(point,TINT[2],11.,glow*.52)
 		a.draw_rect(Rect2(point.round(),Vector2(2.,2.)),Color("fffbba",glow))
 
+func release_wings(f):
+	if f.m.fallen<=.37:return
+	if not f.has("flies"):
+		f.flies=[]
+		for j in (4 if f.id==3 else 1):
+			f.flies.append(a.companions.MOTH.new(j%3))
+	for j in f.flies.size():
+		var u=(f.m.fallen-j*.042-.37)/(.624-.042*j)
+		if u<=.0 or u>=1.:continue
+		var rig=f.flies[j]
+		rig.animate((-.84 if not j%2 else -2.31)+.16*sin(u*13.),f.t*6.37+j*.34,.24*sin(u*9.+j))
+		a.bestiary.flock.expose(a,rig,false)
+
 func silk(f):
+	if not f.has("flies"):return
 	var count=4 if f.id==3 else 1
 	for j in count:
 		var u=(f.m.fallen-j*.042-.37)/(.624-.042*j)
@@ -153,7 +167,7 @@ func silk(f):
 		var q=start+rise*(.74+.11*j)
 		var size=.27+.08*cos(w+4.31*u)
 		a.halo(q,f.c,37.,gain*.6)
-		a.companions.portrait(a,j%3,q,size,(-.84 if turn>0. else -2.31)+.16*sin(u*13.),f.t*6.37+j*.34,Color(1.91,1.78,1.92,gain))
+		f.flies[j].present(a,q,size,Color(1.91,1.78,1.92,gain))
 
 func scatter(f):
 	var soft=f.id in [2,3,5,7]
@@ -194,7 +208,7 @@ func draw(f):
 	var u:float=f.m.fallen
 	var m=f.m
 	if f.ash<1.:
-		if not m.has("paint"):pose(f)
+		if not m.has("harness"):pose(f)
 		if m.arrival>.0:a.gates.petals(m,false)
 		a.bestiary.draw(a,m,a.light_at(m.p),f.ash)
 		if m.arrival>.0:a.gates.petals(m,true)

@@ -41,8 +41,7 @@ func run():
 	assert(a.cleared.size()==8 and a.seen.size()==8)
 	assert(not a.cleared[a.BELLWATER] and not a.cleared[a.WRECK])
 	assert(a.items.size()==2)
-	for cel in a.companions.cels:
-		assert(Rect2(Vector2.ZERO,a.companions.ART.get_size()).encloses(cel[1]))
+	check_wings()
 	a.started=true
 	# A visitor cannot be collected while the host seal is under attack.
 	a.hero=a.aeries[1]
@@ -136,3 +135,39 @@ func run():
 	print("Old saves, settings isolation, retreats, three companions and resumable victory passed.")
 	await close()
 	quit()
+
+func check_wings():
+	var poses=preload("res://poses.gd")
+	var total=0
+	var max_error=.0
+	var count=0
+	for rig in a.companions.airborne:
+		var min_span=INF
+		var max_span=.0
+		for i in 23:
+			var heading=(i+.23)*TAU/23.
+			var tilt=.62*cos(heading)
+			var dive=.71*sin(heading)
+			rig.animate(heading,.0,tilt,dive)
+			var first=rig.frames
+			for j in 87:
+				var active=poses.rotation(rig.frames,18)
+				rig.animate(heading,(1.+j)/87.,tilt,dive)
+				var axis=(rig.look*rig.FLAT).normalized()
+				assert(axis.dot(Vector2.from_angle(heading))>.99999)
+				assert(absf(poses.rotation(rig.frames,18).determinant()-1.)<.0001)
+				assert(active.get_rotation_quaternion().angle_to(poses.rotation(rig.frames,18).get_rotation_quaternion())<.18)
+				assert(rig.shape.has_point(rig.xy(rig.AXLE)/rig.scale))
+				var lower=poses.rotation(rig.frames,24)
+				if lower.y.dot(poses.rotation(rig.frames,18).y)<.973:count+=1
+				for bone in 4:
+					var root=poses.position(rig.frames,15+bone*3)
+					max_error=maxf(max_error,root.distance_to(rig.hinges[bone]))
+					assert(rig.shape.has_point(rig.xy(root)/rig.scale))
+				min_span=minf(min_span,rig.shape.size.x)
+				max_span=maxf(max_span,rig.shape.size.x)
+				total+=1
+			for n in 33:assert(first[n].distance_to(rig.frames[n])<.0001)
+		assert(max_span>min_span*1.35)
+	assert(count>total/2 and max_error<.0001)
+	print(total," wing poses • ",max_error," px joint error, ",count," independent downstrokes and returns.")

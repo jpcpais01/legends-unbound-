@@ -25,7 +25,9 @@ func examine(form,angle,phase):
 	m.recoil=bearing*-14.
 	a.bestiary.pose(m,a.time)
 	var start=m.head_box
-	var before=m.paint
+	var before=m.harness.frames.duplicate()
+	var cast=m.cast_box
+	var look=m.harness.look
 	var f=a.aftermath.begin(m)
 	assert(a.aftermath.CUES[form] in a.mix.sounds)
 	assert(f.id==form and f.m==m)
@@ -38,17 +40,18 @@ func examine(form,angle,phase):
 		a.aftermath.pose(f)
 		assert(m.p==f.p and m.hp<.0 and not m.cutting)
 		if u==.0:
-			assert(m.paint.size()==before.size())
-			for i in m.paint.size():
-				assert(m.paint[i][3].is_equal_approx(before[i][3]))
-				assert(m.paint[i][5].is_equal_approx(before[i][5]))
+			assert(m.harness.frames.size()==before.size())
+			for row in before.size():
+				assert(m.harness.frames[row].is_equal_approx(before[row]),str([form,row,u]))
+			assert(cast.is_equal_approx(m.cast_box) and look.is_equal_approx(m.harness.look))
 		assert(a.aftermath.opacity(f)<=last)
 		last=a.aftermath.opacity(f)
 		if u>.8:assert(last==.0)
 		if u>.235:assert(m.hit==.0 or f.t<.15)
-		for p in m.paint:
-			assert(p[3].is_finite() and p[5].is_finite())
-			assert(m.cast_box.grow(.003).encloses(p[5]*p[2][0]))
+		for row in m.harness.frames:assert(row.is_finite())
+		var shade=m.harness.shadow
+		var offset=Vector2(.48,.31)*m.get("aloft",.0)
+		assert(m.cast_box.grow(.003).encloses(Rect2(offset+shade.position*m.harness.scale,shade.size*m.harness.scale)))
 		if form==4 and u>.421 and u<.73:
 			assert(absf(m.mallet_height-31.)<.003)
 			contacts+=1

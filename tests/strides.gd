@@ -94,6 +94,43 @@ func entry(dir,turn,move):
 	assert(arrived)
 	return a.drive_foot
 
+# Follow an unbroken pressure sweep through the entire two-dimensional
+# run blend. Sample the live rig on both sides of every old speed step.
+# A snapped transition, stretched hilt or stale shadow is visible here.
+func pressure(slot:int):
+	var d=a.painter
+	var book=d.book
+	var peak=.0
+	var angle=.0
+	var total=0
+	for phase in [.012,.128,.281,.393,.507,.668,.759,.92]:
+		var place=Vector2.from_angle(phase*TAU)
+		var prev=Vector3.ZERO
+		var steel=Quaternion.IDENTITY
+		for i in range(-27,64):
+			var speed=i/9.
+			var level=roundi(speed)
+			var mode=(0 if level< -2 else level if level<0 else 1 if level==0 else 2 if level==7 else 2+level)
+			var key=d.pose(place,.12,phase,mode,-1.,0,.0)
+			d.in_stride(place,key,.12,phase,.0,maxf(.0,speed/7.),minf(1.,1.+speed/3.))
+			var data=book.stage.matrices
+			var blade=book.rotation(data,0)
+			var palm=book.position(data,0)
+			var turn=blade.get_rotation_quaternion()
+			var point=palm+blade.x*book.track.length
+			assert(book.stamp==key and book.shade.matrices==data)
+			assert(book.position(data,42).distance_to(palm)<.0001)
+			assert(book.rotation(data,42).is_equal_approx(blade))
+			assert(point.distance_to(book.points[0])<.0001 and point.z>.0)
+			if i> -27:
+				peak=maxf(peak,palm.distance_to(prev))
+				angle=maxf(angle,rad_to_deg(steel.angle_to(turn)))
+			prev=palm
+			steel=turn
+			total+=1
+	print(total," pressure samples on blade ",slot,", maximum step ",peak," units and ",angle," degrees.")
+	assert(peak<1.6 and angle<4.2)
+
 func run():
 	a=load("res://Starfall.tscn").instantiate()
 	root.add_child(a)
@@ -120,6 +157,7 @@ func run():
 	# made by the real controls against each set of wrist and tip keys.
 	for blade in 3:
 		if blade:a.painter.wear(a.armory.INDEX.decode(blade))
+		pressure(blade)
 		for pair in paths:
 			var before=a.painter.frames[pair.x]
 			var now=a.painter.frames[pair.y]

@@ -1,108 +1,88 @@
-extends RefCounted
+extends "res://kin.gd"
 
-# Oryn uses the same projection as the Courier's blade. The colour and
-# shadow meshes share their vertices in space, including the curled tips.
-const BODY=preload("res://art/oryn.png")
+# The rigid socket is the pivot. The lips, yoke and crest bank around it.
+# Both pennants and the wings stream into a single, small vertex buffer in
+# that very same space, including on the far side of the spine.
 const SKIN=preload("res://art/starfins.png")
-const FLAT=Vector2(1.,.695)
-const DIRECT=Vector2(1.,1./.695)
 const SUN=Vector2(.48,.31)
-const JOINTS=34
-const SEAMS=16
-const RIBS=11
+const SOCKET=Vector3(20.,.0,48.)
+const SEAMS=20
+const RIBS=12
 const COUNT=(SEAMS+1)*(RIBS+1)
-var sources:Array[Rect2]=[]
-var dest:Array[Rect2]=[]
-var entry={}
-var axis:Vector2
+const LINKS=34
+const TUBE=6
 var lateral:Vector2
-var origin:Vector2
 var airborne:Vector2
 var floor_at:Vector2
 var socket:Vector2
-var shadow:Vector2
 var turn:float
-var index:int
-var wing:PackedVector3Array
-var wave:PackedVector3Array
-var color:PackedColorArray
-var point:PackedVector2Array
-var below:PackedVector2Array
-var texture_uv:PackedVector2Array
-var indices:PackedInt32Array
-var right:PackedInt32Array
-var cast:PackedColorArray
-var weave:=PackedVector2Array()
-var ribbons:=PackedVector2Array()
-var penumbra:=PackedVector2Array()
-var iridescence:=PackedColorArray()
-var stitches:=PackedInt32Array()
-var cast_tail:=PackedColorArray()
+var wing:=PackedVector3Array()
+var wave:=PackedVector3Array()
+var point:=PackedVector2Array()
+var below:=PackedVector2Array()
+var vertices:=PackedVector3Array()
+var texture_uv:=PackedVector2Array()
+var indices:=PackedInt32Array()
+var heart:=Vector3.ZERO
+var bank:=Basis.IDENTITY
 var t:float
 var seconds:float
 var power:float
 var height:float
 var last
-var glint:float
-var bound:bool
 var released:int
-var size:float
 var alpha:float
 var ink:Color
 var strength:float
 var trim:float
-var roll:float
+var pen_lo:Vector2
+var pen_hi:Vector2
+var cast_lo:Vector2
+var cast_hi:Vector2
 
 func _init():
-	var data=JSON.parse_string(FileAccess.get_file_as_string("res://art/oryn.json"))
-	for key in data.names:entry[key]=int(data.names[key][0])
-	for rect in data.cels:
-		var extents:=Vector2(rect[2],rect[3])
-		sources.append(Rect2(Vector2(rect[0],rect[1]),extents))
-		dest.append(Rect2(Vector2(rect[4],rect[5]),extents))
+	super(ORYN)
+	study_scale=1.077
+	stature=2.24
 	for side in 2:
 		var signum:float=-1.+2.*side
 		for i in SEAMS+1:
 			var u=float(i)/SEAMS
-			# A broad shoulder and a swept, narrow wingtip. Leading
-			# rays move first, the soft outer edge follows.
+			# The leading rays take the air first. The softer outer
+			# edge follows, with the wrist folding in on the upstroke.
 			var arc=19.*sin(u*PI)-78.*pow(u,2.1)
 			var chord=153.*pow(1.-u,.71)+1.2
 			for j in RIBS+1:
 				var v=float(j)/RIBS
-				var f=arc+chord*(.352-v)+(11.*u*(1.-v)+sin(u*28.+.38)*v*v*4.8)*(1.-u*u)
-				var r=signum*((16.+14.*sin(v*PI))*(1.-u)+216.*u)
-				var h=(15.*sin(v*PI+.54)-8.*v)*(1.-u)+7.*sin(u*PI)
-				wing.append(Vector3(f,r,h))
+				var f=arc+chord*(.352-v)-26.*pow(1.-u,2.)*pow(1.-v,3.)+(11.*u*(1.-v)+sin(u*28.+.38)*v*v*4.8)*(1.-u*u)
+				var r=signum*((14.+11.*sin(v*PI)-11.*pow(v,4.))*(1.-u)+216.*u)
+				var h=(11.*sin(v*PI+.39)-14.*v)*(1.-u)+7.*sin(u*PI)
+				wing.append(Vector3(f,r,h)-SOCKET)
 				wave.append(Vector3(u,1.49-u*1.83-(.33+.66*u)*(1.-u*u*u)*v,81.*pow(u,1.56)))
 				var tx=4.5+242.*side+233.*u
 				texture_uv.append(Vector2(tx,4.5+233.*v)/SKIN.get_size())
 				if i<SEAMS and j<RIBS:
 					var k=side*COUNT+i*(RIBS+1)+j
 					var e=k+RIBS+1
-					var pair=PackedInt32Array([k,k+1,e,e,k+1,e+1])
-					if side==0:indices.append_array(pair)
-					else:right.append_array(pair)
+					indices.append_array(PackedInt32Array([k,k+1,e,e,k+1,e+1]))
 	for side in 2:
-		for j in JOINTS:
-			var u:=float(j)/(JOINTS-1.)
+		for j in LINKS:
+			var u:=float(j)/(LINKS-1.)
 			var x:=4.5+242.*side+233.*u
-			weave.append(Vector2(x,245.5)/SKIN.get_size())
-			weave.append(Vector2(x,271.5)/SKIN.get_size())
-			if j+1<JOINTS:
-				var k:=(side*JOINTS+j)*2
-				for n in [0,1,2,2,1,3]:stitches.append(k+n)
-	ribbons.resize(JOINTS*4)
-	penumbra.resize(JOINTS*4)
-	iridescence.resize(JOINTS*4)
-	cast_tail.resize(1)
-	point.resize(COUNT*2)
-	color.resize(COUNT*2)
-	below.resize(COUNT*2)
-	cast.resize(1)
+			var root=COUNT*2+(side*LINKS+j)*TUBE
+			for k in TUBE:
+				var y:=258.5-13.*cos(k*TAU/TUBE)
+				texture_uv.append(Vector2(x,y)/SKIN.get_size())
+				if j+1==LINKS:continue
+				var l=root+k
+				var h=root+(k+1)%TUBE
+				indices.append_array(PackedInt32Array([l,h,l+TUBE,l+TUBE,h,h+TUBE]))
+	vertices.resize(texture_uv.size())
+	point.resize(vertices.size())
+	below.resize(vertices.size())
 
 func plane(f:float,r:float)->Vector2:
-	return (f*axis+r*lateral)*FLAT*size
+	return (f*look+r*lateral)*FLAT*scale
 
 static func displaced(m)->Vector2:
 	return m.p+m.get("recoil",Vector2.ZERO)*smoothstep(.0,.14,m.hit)
@@ -113,137 +93,118 @@ func pose(m):
 	t=m.stroke
 	strength=m.stroke_power
 	power=m.charge
-	size=m.scale
-	height=m.altitude*size
-	roll=m.bank
+	scale=m.scale
+	height=m.altitude*scale
 	trim=m.pitch
-	glint=m.hit
+	flash=m.charge
+	gleam=fposmod(m.clock*.531,2.91)-.64
 	released=m.loose
-	bound=released<3
 	alpha=m.opacity
 	floor_at=displaced(m)
-	axis=(m.dir*DIRECT).normalized()
-	if axis==Vector2.ZERO:axis=Vector2.DOWN
-	lateral=Vector2(-axis.y,axis.x)
-	var raw:=axis.angle()
-	index=posmod(roundi(raw*32./TAU),32)
-	turn=wrapf(raw-float(index)*TAU/32.,-PI,PI)
-	origin=floor_at-plane(20.,0.)
-	airborne=origin-Vector2(0,height)
-	shadow=origin+SUN*height
-	socket=floor_at-Vector2(0,height+48.*size)
+	look=(m.dir/FLAT).normalized()
+	if look==Vector2.ZERO:look=Vector2.DOWN
+	lateral=Vector2(-look.y,look.x)
+	turn=look.angle()
+	heart=Z*(m.altitude+48.)
+	socket=floor_at-Vector2(0,(m.altitude+48.)*scale)
+	# Relax the pitch near the stone rather than squash the belly.
+	var level=smoothstep(29.,73.,m.altitude)
+	bank=pitch(.0,trim*(.063+.859*level),m.bank*(.197+.748*level))
+	var body=heart-bank*SOCKET
+	place(0,body,bank)
+	airborne=floor_at+xy(body)
+	var hidden=Basis.IDENTITY.scaled(Vector3.ONE*.0001)
+	place(3,body,bank if released<3 else hidden)
+	place(6,heart if released<3 else body,
+		bank*Basis(Z,.18*t+.12*sin(seconds*1.6)) if released<3 else hidden)
+	for j in 2:
+		var s:=2.*j-1.
+		var stem=body+bank*Vector3(56.3,25.8*s,-8.4)
+		var breathe=sin(t-.56+s*.27)*strength
+		place(1+j,stem,bank*pitch(.051*breathe*s,.134*breathe,.219*s*cos(t-.26)))
+		place(4+j,body,bank if released<=j else hidden)
+		place(7+j,body,bank*pitch(.031*s*sin(t-.788),.07*cos(t-.63),.071*s*sin(.717*t)))
+		place(9+j,body,bank*pitch(.0,.0,.029*s*sin(4.01*seconds)))
 	m.muzzle=socket-m.p
-	m.head_box=Rect2(socket-m.p-Vector2(33.,30.),Vector2(66.,63.)).merge(
-		Rect2(airborne+plane(49.,.0)-m.p-Vector2(35.,23.),Vector2(70.,48.)))
+	var nose=floor_at+xy(body+bank*Vector3(51.,.0,4.))-m.p
+	m.head_box=Rect2(m.muzzle-Vector2(33.,30.),Vector2(66.,63.)).merge(
+		Rect2(nose-Vector2(35.,23.),Vector2(70.,48.)))
 	m.top=maxf(-m.head_box.position.y,164.)
 	ink=Color(1.05,1.02,1.08,alpha)
-	if glint>0.:ink=ink.lerp(Color(1.92,1.63,1.26,alpha),smoothstep(.0,.154,glint))
-	if not bound:ink=ink.lerp(Color(1.48,1.67,1.69,alpha),m.reward_glow)
-	cast[0]=Color(1.,1.,1.,(.43-.16*smoothstep(62.,177.,height))*alpha)
-	cast_tail[0]=Color(1.,4.,1.,cast[0].a*.89)
+	if m.hit>0.:ink=ink.lerp(Color(1.92,1.63,1.26,alpha),smoothstep(.0,.154,m.hit))
+	if released==3:ink=ink.lerp(Color(1.48,1.67,1.69,alpha),m.reward_glow)
+	measure()
+	pen_lo=shape.position
+	pen_hi=shape.end
+	cast_lo=shadow.position
+	cast_hi=shadow.end
 	for i in COUNT*2:
 		var v:=wing[i]
 		var w:=wave[i]
-		var s:=sin(t+w.y)
-		var flap:=s*strength
-		var amp:=w.z*(.173+flap)
-		var r:=v.y*(1.-.139*w.x*flap*flap)
-		var dip:=v.z+amp+.92*r*roll+v.x*trim
-		var f:=v.x+sin(t*.72+w.y)*w.x*14.+24.*power*w.x*w.x
-		var offset:=plane(f,r)
-		# Catch air just above the paving. A banking, wounded wing can
-		# approach the stone but its tip must stay above its own shadow.
-		var gap:=height+size*dip-6.*size
-		var high:=.5*(gap+sqrt(gap*gap+84.))+6.*size-height
-		point[i]=airborne+offset-Vector2(.0,high)
-		below[i]=shadow+offset+SUN*high
-		var light:=1.+.094*s-.16*maxf(.0,flap)*w.x+.16*float(r<.0)*roll
-		color[i]=ink*Color(light,light+.029+.15*power,light+.039+.24*power)
-	for i in 2:tail(i)
+		var flap:=sin(t+w.y)*strength
+		v.x+=sin(t*.72+w.y)*w.x*14.+24.*power*w.x*w.x
+		v.y*=1.-.139*w.x*flap*flap
+		v.z+=w.z*(.173+flap)
+		var pin:Vector3=heart+bank*v
+		# A wounded wing can approach its shadow without crossing it.
+		var gap:=pin.z-6.
+		pin.z=.5*(gap+sqrt(gap*gap+81.))+6.
+		bind(i,pin)
+	for j in 2:tail(j)
+	shape=Rect2(pen_lo,pen_hi-pen_lo).grow(1.)
+	shadow=Rect2(cast_lo,cast_hi-cast_lo).grow(1.)
+
+func bind(i:int,pin:Vector3):
+	vertices[i]=pin
+	var p:Vector2=(look*pin.x+lateral*pin.y)*FLAT
+	var top:=p-Vector2(.0,pin.z)
+	var low:=p+SUN*pin.z
+	point[i]=floor_at+top*scale
+	below[i]=floor_at+low*scale
+	pen_lo=pen_lo.min(top)
+	pen_hi=pen_hi.max(top)
+	cast_lo=cast_lo.min(low)
+	cast_hi=cast_hi.max(low)
 
 func tail(side:int):
 	var signum:float=side*2.-1.
 	var length:=188.+34.*side
-	for j in JOINTS:
-		var u:=float(j)/(JOINTS-1.)
+	for j in LINKS:
+		var u:=float(j)/(LINKS-1.)
 		var phi:=t*.83-u*4.6-.42*side
+		var curl:=phi*.73+seconds
 		var f:float=-80.-u*length
 		var r:float=signum*(4.+39.*u*u)+sin(phi)*38.*u
-		var curl:=phi*.73+seconds
-		var lift:float=-6.-14.*u+22.*sin(curl)*u-46.*trim
-		# Ease up off the deck just as the wing does. Take the derivative
-		# along the spine so adjacent sections have a continuous normal,
-		# even as the pennant turns back across its own tip.
-		var gap:=height+size*(lift-6.)
-		var radial:=sqrt(gap*gap+48.)
-		var level:=.5*(gap+radial)+6.*size
-		var base:=floor_at+plane(f-20.,r)
-		var pin:=base-Vector2(0,level)
+		# Flexion dissipates towards the tips. The root stays buried
+		# in the last broad section even at the bottom of a dive.
+		var lift:float=-6.-14.*u+22.*sin(curl)*u
+		var root:=Vector3(f,r,lift)-SOCKET
+		var flex:=1.-smoothstep(.0,.899,u)
+		var p:=heart+root.lerp(bank*root,flex)
 		var dr:=signum*78.*u+38.*(sin(phi)-4.6*u*cos(phi))
-		var dz:=(-14.+22.*(sin(curl)-3.358*u*cos(curl)))*size*.5*(1.+gap/radial)
-		var tangent:=plane(-length,dr)-Vector2(.0,dz)
-		var roll_phase:=phi*.76+side*.53
-		var width:=13.33*size*(.83+.138*sin(roll_phase)+.04*power)
-		var edge:=Vector2(-tangent.y,tangent.x).normalized()*width
-		var i:=(side*JOINTS+j)*2
-		var sun:=Vector2(.48,1.31)*level
-		ribbons[i]=pin-edge
-		ribbons[i+1]=pin+edge
-		penumbra[i]=ribbons[i]+sun
-		penumbra[i+1]=ribbons[i+1]+sun
-		var glimmer:=maxf(.0,cos(roll_phase*2.+seconds*2.7-.41))
-		var silver:=.82+.14*power+glimmer*glimmer*glimmer*.24
-		iridescence[i]=ink*Color(silver,silver+.08,silver+.05)
-		iridescence[i+1]=ink*Color(silver-.12,silver-.071,silver+.02)
+		var dz:=-14.+22.*(sin(curl)-3.358*u*cos(curl))
+		var change:=Vector3(-length,dr,dz)
+		var df:float=-6.*u*(.899-u)/(.899*.899*.899) if u<.899 else .0
+		var tangent:=change.lerp(bank*change,flex)+(bank*root-root)*df
+		var gap:=p.z-18.2
+		var radial:=sqrt(gap*gap+75.)
+		p.z=.5*(gap+radial)+18.2
+		tangent.z*=.5*(1.+gap/radial)
+		var phase=phi*.76+side*.53
+		var width:float=13.33*(.83+.138*sin(phase)+.04*power)
+		var spine:=tangent.normalized()
+		var twist=Basis(spine,.72*sin(phase)+.27*cos(t*.919-u*3.1))
+		var across:Vector3=twist*spine.cross(Z).normalized()
+		var normal=across.cross(spine)
+		for k in TUBE:
+			var a=k*TAU/TUBE
+			var pos=p+across*(width*cos(a))+normal*(2.88*sin(a))
+			bind(COUNT*2+(side*LINKS+j)*TUBE+k,pos)
 
-func quills(a:Node2D,projecting:=false):
-	RenderingServer.canvas_item_add_triangle_array(a.get_canvas_item(),stitches,
-		penumbra if projecting else ribbons,cast_tail if projecting else iridescence,
-		weave,PackedInt32Array(),PackedFloat32Array(),SKIN.get_rid())
-
-
-func glyph(a:Node2D,key:String,slot:int,at:Vector2,angle:float,tint:Color,zoom:=1.):
-	var k:int=entry[key]+slot
-	a.draw_set_transform(at,angle,Vector2.ONE*zoom)
-	a.draw_texture_rect_region(BODY,dest[k],sources[k],tint)
-	a.draw_set_transform(Vector2.ZERO)
-
-func skin(a:Node2D,side:int,projecting:=false):
-	if projecting:
-		RenderingServer.canvas_item_add_triangle_array(a.get_canvas_item(),indices if side==0 else right,below,cast)
-	else:
-		RenderingServer.canvas_item_add_triangle_array(a.get_canvas_item(),indices if side==0 else right,
-			point,color,texture_uv,PackedInt32Array(),PackedFloat32Array(),SKIN.get_rid())
-
-func shade(a:Node2D):
+func cast_sail(layer:Node2D):
 	if alpha<=.001:return
-	quills(a,true)
-	for i in 2:skin(a,i,true)
-	var ellipse=PackedVector2Array()
-	for i in 22:
-		var phi=TAU*i/22.
-		ellipse.append(shadow+plane(-17.+95.*cos(phi),42.*sin(phi)))
-	a.draw_colored_polygon(ellipse,cast[0])
-	for signum in [-1,1]:
-		var shoulder=shadow+plane(56.,signum*26.)
-		a.draw_line(shoulder,shadow+plane(111.,signum*35.),cast[0],11.*size)
+	cast_on(layer,floor_at,(.43-.16*smoothstep(62.,177.,height))*alpha)
 
-func horn(a:Node2D,signum:int):
-	var anchor:=airborne+plane(57.,29.*signum)+Vector2(0,6.*size)
-	var angle:=sin(t-.56+signum*.27)*strength*.103+turn
-	glyph(a,"lobe"+str(signum),index,anchor,angle,ink,size)
-
-func paint(a:Node2D):
+func paint(canvas:Node2D):
 	if alpha<=.001:return
-	quills(a)
-	var far:=0 if axis.x>=.0 else 1
-	var signum:=far*2-1
-	skin(a,far)
-	if axis.y<.85:horn(a,signum)
-	if axis.y<-.23:horn(a,-signum)
-	skin(a,1-far)
-	glyph(a,"body",index,airborne,turn,ink,size)
-	if axis.y>=.85:horn(a,signum)
-	if axis.y>=-.23:horn(a,-signum)
-	if bound:
-		glyph(a,"collar"+str(released),index,airborne,turn,ink,size)
+	draw(canvas,floor_at,ink)

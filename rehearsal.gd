@@ -39,7 +39,6 @@ func _init(source):
 		plate.material=ShaderMaterial.new()
 		plate.material.shader=preload("res://plinth.gdshader")
 		add_child(plate)
-	disc.material.set_shader_parameter("pigment",preload("res://art/pigment.png"))
 	shade.material.set_shader_parameter("silhouette",true)
 	shade.draw.connect(silhouette)
 	disc.draw.connect(etch)
@@ -221,7 +220,7 @@ const LEAD=[
 	Vector2(.805,.922),Vector2(.52,.632),Vector2(.866,.985)]
 const SWEEP_CUE=[Vector2(.482,.54),Vector2(.542,.595),Vector2(.485,.521)]
 const HORIZON=[.83,1.49,1.15,.84,1.24,.81,1.26,.975,1.348,.99]
-const ZOOM=[1.009,.954,1.014,1.067,.956,1.112,.926,.667,.581,.652]
+const ZOOM=[1.009,.954,1.014,1.067,.956,1.112,.831,.667,.581,.652]
 const BIAS=[-15,16,-14,31,-13,-10,0,39,-20,-32]
 
 func band()->Vector2:
@@ -240,18 +239,18 @@ func practice(dt:float,viewport:Vector2,corner:Vector2):
 		var step=minf(slice,1./60.)
 		slice-=step
 		beat(step)
-		painter.stream(step,hero,face,velocity,swing,dash,stroke(),hero_key(),slice<=.000001 or finish)
+		painter.stream(step,hero,presented(),velocity,swing,dash,stroke(),hero_key(),slice<=.000001 or finish)
 		if finish:break
 	if not painter.fabric.set_up:
-		painter.stream(.016,hero,face,velocity,swing,dash,stroke(),hero_key())
+		painter.stream(.016,hero,presented(),velocity,swing,dash,stroke(),hero_key())
 	bounds=viewport
 	scale=Vector2.ONE*ZOOM[page]
 	var compass=PERCH+Vector2(BIAS[page],5 if page in CUTS else -41.*scale.x)
-	if page in [0,2]:compass.y-=10.
+	if page in [0,2]:compass.y-=16.
 	# Follow the dive with a step across the line. Leave room below the wing
 	# so both fighters are readable on opposite sides of the counter.
-	if page==7:compass.y=260.
-	elif page==8:compass.y=276.
+	if page==7:compass.y=255.
+	elif page==8:compass.y=272.
 	position=compass-stage*scale.x
 	var at=corner+position
 	material.set_shader_parameter("view_span",Vector4(bounds.x,bounds.y,-at.x,-at.y)/scale.x)
@@ -261,7 +260,14 @@ func practice(dt:float,viewport:Vector2,corner:Vector2):
 		rival.stroke=time*3.86+1.
 		rival.stroke_power=.86+.35*rival.charge
 		storm.ink.pose(rival)
-	else:bestiary.pose(rival,time)
+		bestiary.open()
+		bestiary.flock.expose(self,storm.ink,true)
+	else:
+		bestiary.open()
+		bestiary.pose(rival,time)
+		bestiary.expose(self,rival)
+		firebird.flight(bestiary.flock,Rect2(stage-Vector2(760,760),Vector2(1520,1520)))
+	quiver.mobilize(self,Rect2(stage-Vector2(760,760),Vector2(1520,1520)))
 	edge_light()
 	figures.clear_sky(eye_line)
 	figures.reserve(rival)
@@ -288,7 +294,10 @@ func light_at(_p:Vector2)->Color:
 func silhouette():
 	if not prepared:return
 	preload("res://shadows.gd").courier(self,shade)
-	if page==8:storm.ink.shade(shade)
+	quiver.shadows(shade)
+	for s in shots:
+		if s.has("falcon"):firebird.cast_on(shade,s)
+	if page==8:storm.ink.cast_sail(shade)
 	else:preload("res://specimen.gd").project(shade,rival)
 
 func etch():
@@ -327,8 +336,9 @@ func _draw():
 		if f.type=="thorn" and f.p.y<hero.y and near_disc(f.p):tells.thorn(f)
 	if rival.p.y<=hero.y:opponent()
 	ribbon()
-	painter.draw(self,hero,face,hero_key(),hurt/.27,light_at(hero))
-	if counter>.0:swords.counter_glint(painter.frames[hero_key()])
+	painter.draw(self,hero,hurt/.27,light_at(hero))
+	inner_ribbon()
+	if counter>.0:swords.counter_glint(painter.visible_key(face,hero_key()))
 	if rival.p.y>hero.y:opponent()
 	for s in shots:
 		if not s.get("spent",false):shot_view(s)

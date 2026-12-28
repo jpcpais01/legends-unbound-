@@ -1,155 +1,179 @@
 extends RefCounted
 
-# A chain feeds out at its winch. Step a fixed pitch along the curve
-# measured from the bridle so the links do not crawl during a bank.
+# Step along a physical cable in forward, right, up space. A circle seen
+# edge-on still has thickness, and adjacent eyes turn through each other.
 const PITCH=12.1
 const SAMPLES=22
 const SHADE=Vector2(.48,1.31)
+const FLAT=Vector2(1.,.695)
+const BATCH=6
 const COUNT=3
 const MAX_LINKS=260
 var heights=[.0,.0,.0]
 var bounds=[0,0,0,0]
 var pivots:=PackedVector2Array()
 var high:=PackedFloat32Array()
-var tangents:=PackedVector2Array()
+var axes:Array[Basis]=[]
 var tones:=PackedColorArray()
-var vertices:=PackedVector2Array()
-var coords:=PackedVector2Array()
-var triangles:=PackedInt32Array()
-var cast:=PackedVector2Array()
-var shade:=PackedColorArray()
 var loops:=0
 var ink
-var trim:=PackedVector2Array()
-var patches:=PackedVector2Array()
+var head:=0
+var tail:=0
 
 func _init(atlas):
 	ink=atlas
-	for slot in 2:
-		var frame:int=ink.entry["chain"]+slot
-		for uv in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]:
-			var dest:Rect2=ink.dest[frame]
-			var src:Rect2=ink.sources[frame]
-			trim.append(dest.position+uv*dest.size)
-			patches.append((src.position+uv*src.size)/ink.BODY.get_size())
-	for j in MAX_LINKS:
-		var k=j*4
-		for n in [0,1,2,2,3,0]:triangles.append(k+n)
 	pivots.resize(MAX_LINKS)
-	tangents.resize(MAX_LINKS)
+	axes.resize(MAX_LINKS)
 	high.resize(MAX_LINKS)
-	vertices.resize(MAX_LINKS*4)
-	coords.resize(MAX_LINKS*4)
-	tones.resize(MAX_LINKS*4)
-	cast.resize(MAX_LINKS*4)
-	shade.resize(MAX_LINKS*4)
+	tones.resize(MAX_LINKS)
 
 func layout(raid):
 	loops=0
+	head=0
+	tail=0
 	var m=raid.m
-	var eye:Vector2=raid.a.hero-Vector2(0,59)
 	for id in COUNT:
 		bounds[id]=loops
 		if id>=m.loose:
-			build(id,ink.socket,raid.pins[id],ink.floor_at.y-ink.socket.y,m.clock,-1.,eye)
+			build(id,ink.socket,raid.pins[id],ink.floor_at.y-ink.socket.y,m.clock,-1.)
 		else:
 			for f in raid.dropped:
 				if f.id==id:
-					build(id,f.end,f.start,f.height,f.time,f.age,eye)
+					build(id,f.end,f.start,f.height,f.time,f.age)
 					break
 	bounds[COUNT]=loops
 
-func build(id:int,tip:Vector2,pin:Vector2,lift:float,clock:float,fall:float,eye:Vector2):
+static func point(p:Vector2,elevation:float)->Vector3:
+	return Vector3(p.x,(p.y+elevation)/FLAT.y,elevation)
+
+static func screen(p:Vector3)->Vector2:
+	return Vector2(p.x,p.y*FLAT.y-p.z)
+
+func build(id:int,tip:Vector2,pin:Vector2,lift:float,clock:float,fall:float):
 	var winch:float=heights[id]
-	var separation:=tip.distance_to(pin)
+	var origin:=point(tip,lift)
+	var end:=point(pin,winch)
+	var separation:=origin.distance_to(end)
 	if separation<2.:return
 	var spin:=clock*1.36+1.771*id
-	# The slack reels up at the limit of travel. At no point should
-	# the catenary extend through the deck or float free of either end.
-	var drop:=minf(minf(winch,lift)-8.,separation*.273)
+	# Lift both endpoints to their true height before measuring slack.
+	var drop:=minf(minf(winch,lift)-8.,separation*.233)
 	drop*=1.-.68*smoothstep(263.,584.,separation)
 	var opacity:=1.-smoothstep(.431,.767,fall)
 	if opacity<.012:return
 	var pending:=PITCH*.39
-	var start:=tip
-	var previous:=lift
+	var start:=origin
 	var link:=0
+	var zaxis:=Vector3.BACK
 	for k in range(1,SAMPLES+1):
 		var v:=float(k)/SAMPLES
 		var bow:=4.*v*(1.-v)*(drop+sin(spin-3.*v)*5.)
-		var height:=lerpf(lift,winch,v)-bow
-		var stop:=tip.lerp(pin,v)+Vector2(0,bow)
+		var stop:=origin.lerp(end,v)-zaxis*bow
 		var chord:=stop-start
 		var length:=chord.length()
-		while pending<=length and length>.0001:
+		while pending<=length and length>.0001 and loops<MAX_LINKS:
 			var w:=pending/length
 			var u:=(k-1+w)/SAMPLES
-			var p:=start+chord*w
-			var h:=lerpf(previous,height,w)
+			var anchor:=start+chord*w
 			var direction:=chord/length
-			var projected:=(direction+SHADE*((height-previous)/length)).limit_length(2.6)
 			var flash:=maxf(.0,cos(u*5.7+spin*2.7))
 			var crest:=flash*flash*flash
 			var glint:=.91+crest*crest*crest*.679
 			var gain:=opacity
+			var roll:=.34+sin(spin-2.*u)*.275+((link+id)%2)*PI*.5
 			if fall>=.0:
-				# Metal breaks at the collar first. Each link inherits a
-				# little of the recoil, then bounces on its own footprint.
+				# Release from the yoke outwards. A falling eye pitches
+				# in the air and flattens against the deck on the rebound.
 				var age:=maxf(.0,fall-.151*u)
 				var weight:=1.-smoothstep(.33,1.,u)
 				var skip:=sin(17.37*link+id)
-				var escape:=(pin-tip).normalized()*(139.*weight+34.*skip)
+				var surge:=(end-origin).normalized()*(139.*weight+34.*skip)
 				var stride:=age*(1.-.49*age)*smoothstep(.04,.31,1.-u)
 				var kick:=139.*(weight+.342*skip)
-				var after:=maxf(.0,age-(kick+sqrt(kick*kick+2208.*h))/1104.)
+				var after:=maxf(.0,age-(kick+sqrt(kick*kick+2208.*anchor.z))/1104.)
 				var hop:=maxf(.0,after*(152.+53.*skip-1104.*after))
-				var level:=maxf(2.,h+kick*age-552.*age*age)
+				var level:=maxf(2.,anchor.z+kick*age-552.*age*age)
 				if after>.0:level=2.+hop
-				p+=escape*stride+Vector2(skip*27.*stride,h-level)
-				h=level
+				anchor+=surge*stride+Vector3(skip*27.*stride,.0,.0)
+				anchor.z=level
 				var tumble:=minf(.54,age)*skip*11.3
-				direction=direction.rotated(tumble)
-				projected=projected.lerp(direction,smoothstep(.03,.38,age))
+				var flight:=smoothstep(2.,16.,level)
+				direction=direction.rotated(zaxis,tumble)
+				direction.z*=flight
+				direction=direction.normalized()
+				roll=lerp_angle(.0,roll+tumble*1.46,flight)
 				gain*=1.-smoothstep(.383,.742,age-.057*skip)
-			var fade:=smoothstep(27.,81.,p.distance_to(eye))
-			var light:=Color(.91,.87*glint,1.12*glint,gain*(.24+.76*fade))
-			place(p,h,direction,projected,(link+id)%2,light,gain)
+			var side:=Vector3(-direction.y,direction.x,.0).normalized()
+			if side==Vector3.ZERO:side=Vector3.RIGHT
+			side=side.rotated(direction,roll)
+			axes[loops]=Basis(direction,side,direction.cross(side))
+			pivots[loops]=screen(anchor)
+			high[loops]=anchor.z
+			tones[loops]=Color(1.,glint-.74,fposmod(.21*clock+u,1.),gain)
+			loops+=1
 			link+=1
 			pending+=PITCH
 		pending-=length
 		start=stop
-		previous=height
 
-func place(p:Vector2,h:float,axis:Vector2,ground:Vector2,slot:int,light:Color,alpha:float):
-	if loops>=MAX_LINKS:return
-	var side:=Vector2(-axis.y,axis.x)
-	var base:=loops*4
-	var stamp:=slot*4
-	pivots[loops]=p
-	tangents[loops]=axis
-	high[loops]=h
-	var projected:=p+SHADE*h
-	var plane:=Vector2(-ground.y,ground.x).normalized()
-	var shadow:=Color(1.,1.,1.,alpha*.226)
-	for corner in 4:
-		var mark:=trim[stamp+corner]
-		var j:=base+corner
-		coords[j]=patches[stamp+corner]
-		vertices[j]=p+axis*mark.x+side*mark.y
-		tones[j]=light
-		cast[j]=projected+ground*mark.x+plane*mark.y*.51
-		shade[j]=shadow
-	loops+=1
+# Linked spans share a depth buffer. One instanced draw per occupied
+# sheet carries both the moving iron and the matching cast on the deck.
+func prepare(quiver):
+	head=quiver.used
+	for id in COUNT:
+		var j:int=bounds[id]
+		var terminal:int=bounds[id+1]
+		while j<terminal:
+			var limit=mini(j+BATCH,terminal)
+			var a=Rect2(pivots[j],Vector2.ZERO)
+			var b=Rect2(pivots[j]+SHADE*high[j],Vector2.ZERO)
+			var amount=tones[j].a
+			var stop:=j+1
+			while stop<limit:
+				# Separate freely tumbling links after they break away.
+				if pivots[stop].distance_squared_to(pivots[stop-1])>289.:break
+				if absf(tones[stop].a-amount)>.1:break
+				a=a.expand(pivots[stop])
+				b=b.expand(pivots[stop]+SHADE*high[stop])
+				stop+=1
+			if amount>.018:
+				stamp(quiver,j,stop-j,false,a.grow(13.),Color(4.,1.,.964,amount))
+				stamp(quiver,j,stop-j,true,b.grow(15.),Color(1.,4.,1.,.247*amount))
+			j=stop
+	tail=quiver.used
+
+func stamp(quiver,j:int,n:int,cast:bool,rect:Rect2,color:Color):
+	var origin=rect.position.floor()
+	var tile=quiver.reserve(quiver.LINK,origin,color,cast)
+	tile.strand=self
+	tile.start=j
+	tile.count=n
+	tile.pin=Vector2.ZERO
+	tile.size=((rect.end-origin)*tile.zoom).ceil()
+
+func print_span(tile,batch:MultiMesh,base:int):
+	for i in tile.count:
+		var k:int=tile.start+i
+		var offset:=pivots[k]
+		var data:=tones[k]
+		if tile.mask:
+			offset+=SHADE*high[k]
+			data.r=.0
+		offset=tile.spot+(offset-tile.location)*tile.zoom
+		data.a=1.
+		batch.set_instance_transform(base+i,Transform3D(axes[k],Vector3(offset.x,offset.y,high[k])))
+		batch.set_instance_custom_data(base+i,data)
+
+func bind_ink(material:ShaderMaterial):
+	if head==tail or not ink.stage.texture:return
+	# The chain can cross above one wing and disappear behind the
+	# opposite one. Read its owner's depth at that very screen pixel.
+	var body=ink.stage
+	material.set_shader_parameter("yoke_witness",body.texture)
+	material.set_shader_parameter("sail_box",Vector4(body.crop.position.x,body.crop.position.y,
+			body.crop.size.x,body.crop.size.y))
+	material.set_shader_parameter("sail_eye",Vector4(ink.floor_at.x,ink.floor_at.y,ink.scale,ink.stature))
+	material.set_shader_parameter("sail_pivot",Vector3(body.offset.x,body.offset.y,body.scale))
 
 func show(dest:Node2D):
-	if loops<1:return
-	var active:=triangles.slice(0,6*loops)
-	RenderingServer.canvas_item_add_triangle_array(dest.get_canvas_item(),active,vertices,tones,coords,
-		PackedInt32Array(),PackedFloat32Array(),ink.BODY.get_rid())
-
-func shadow(dest:Node2D):
-	if loops<1:return
-	# Narrow linked shadows share one projected strip. The deck shader
-	# clips the iron at the torn edges of the hull.
-	var active:=triangles.slice(0,6*loops)
-	RenderingServer.canvas_item_add_triangle_array(dest.get_canvas_item(),active,cast,shade)
+	for i in range(head,tail,2):dest.quiver.tiles[i].draw(dest)

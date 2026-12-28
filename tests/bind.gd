@@ -71,9 +71,12 @@ func trial(king,band,i,d,when,hz,overhead=false):
 			assert(a.energy>16.)
 			assert(a.blade_path[-1][3]==a.hero_key()-a.painter._row(a.face))
 			var p=mark[0].p
-			var cel=a.painter.frames[a.hero_key()]
-			var u=a.hero+Vector2(cel[2],cel[3])
-			var v=a.hero+Vector2(cel[0],cel[1])
+			# Foes approach along projected world axes. These are frequently
+			# between the sixteen compass samples on the screen.
+			a.painter.battle(a,a.hero_key(),.0)
+			var cel=a.painter.book.sight
+			var u=a.hero.round()+Vector2(cel[2],cel[3])
+			var v=a.hero.round()+Vector2(cel[0],cel[1])
 			var e=p.distance_to(Geometry2D.get_closest_point_to_segment(p,u,v))
 			outside=maxf(outside,e)
 			var band_at=a.parry.shown(a.swing)
@@ -127,7 +130,7 @@ func run():
 				assert(trial(king,band,0,410.,.61,60.)==MISSED,str([style,band,king,"reach"]))
 				assert(trial(king,band,0,170.,.74,60.)==MISSED,str([style,band,king,"late"]))
 	assert(counts[RETURN]>1500 and counts[MISSED]>200 and counts[GLANCE]>200)
-	assert(outside<21.)
+	assert(outside<3.81)
 	print(counts[RETURN]," counters, ",counts[GLANCE]," glancing blows, ",counts[MISSED],
 		" misses at three rates. All blades and headings. Maximum contact offset ",outside)
 	a.queue_free()

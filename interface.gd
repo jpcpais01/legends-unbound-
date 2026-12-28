@@ -28,12 +28,16 @@ var aim_id=-99
 func panel_changed():
 	super()
 	book.turn_id=-99
+	if a.panel=="":
+		book.tilt=.0
+		book.elevation=.0
 	aim_id=-99
 	depressed.fill(.0)
 	lit.fill(.0)
 	was_ready.fill(true)
 
 func cancel_gestures():
+	a.armory.playhead.seeking=false
 	layout.cancel()
 	field.cancel()
 	if drag_field!="":end_slide()
@@ -467,7 +471,8 @@ func press(p,id,mobile):
 		if a.click_lock>0 or drag_field!="" or book.turn_id!=-99:return
 		if a.panel=="layout" and layout.grab(id,p):return
 		if a.panel=="field" and field.grab(id,p):return
-		if a.panel in ["pause","victory","death","records","wardrobe","armory"] and book.turn_area().has_point(p):
+		if a.panel=="armory" and a.armory.playhead.grab(a.armory,id,p):return
+		if a.panel!="field" and book.can_turn() and book.turn_area().has_point(p):
 			book.grab(id,p)
 			return
 		for pair in controls:
@@ -588,12 +593,31 @@ func navigate(key,reverse=false):
 	controller_focus()
 	var ix=ids.find(key_focus)
 	var horizontal=key in [KEY_LEFT,KEY_RIGHT]
+	if a.panel=="armory":
+		if key==KEY_X:
+			a.armory.choose(a.armory.INSPECT)
+			return
+		if not a.armory.inspect:
+			if key in [KEY_SPACE,KEY_Y]:
+				a.armory.playhead.pause()
+				return
+			if key in [KEY_W,KEY_S]:
+				a.armory.playhead.jog(a.armory,1 if key==KEY_W else -1)
+				return
+		if a.armory.inspect and key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_Y]:
+			if key==KEY_Y:a.armory.exhibit.flip()
+			else:a.armory.exhibit.turn((int(key==KEY_D)-int(key==KEY_A))*PI*.125,
+				(int(key==KEY_W)-int(key==KEY_S))*PI*.125)
+			return
+	if book.can_turn() and a.panel!="field" and not a.armory.inspect and key in [KEY_Q,KEY_E,KEY_R]:
+		book.pitch(.0 if key==KEY_R else book.elevation+(.122 if key==KEY_E else -.122))
+		return
 	if a.panel=="field" and field.practicing and key in [KEY_A,KEY_D]:return
 	if a.panel=="field" and (key in [KEY_SPACE,KEY_X] or (field.practicing and key==KEY_J and field.page in field.duel.CUTS)):
 		a.choose(field.PLAY)
 		return
-	if a.panel in ["wardrobe","armory","field"] and key in [KEY_A,KEY_D]:
-		book.angle=posmod(book.angle+(1 if key==KEY_D else -1),16)
+	if (a.panel=="field" or book.can_turn()) and key in [KEY_A,KEY_D]:
+		book.step(1 if key==KEY_D else -1)
 		return
 	if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
 		var chosen=key_focus if ix>=0 else default_action()
@@ -618,8 +642,8 @@ func navigate(key,reverse=false):
 		if ix>=0 and key!=KEY_TAB:
 			var dir=Vector2(diff,0) if horizontal else Vector2(0,diff)
 			node=adjacent(dir)
-			if node<0 and horizontal and a.panel in ["pause","victory","death","records","wardrobe","armory"]:
-				book.angle=posmod(book.angle+diff,16)
+			if node<0 and horizontal and book.can_turn():
+				book.step(diff)
 				return
 		if ix<0:ix=-1 if diff>0 else 0
 		key_focus=node if node>=0 else ids[posmod(ix+diff,ids.size())]

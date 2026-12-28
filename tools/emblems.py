@@ -5,6 +5,7 @@ brass setting. The light is painted into the glass, never the outer border.
 from random import Random
 from math import sin, cos, pi, tau, hypot
 import numpy as np
+import cameo
 from PIL import Image, ImageDraw, ImageFilter
 
 SIZE=120
@@ -143,7 +144,7 @@ class Illuminator:
                 p.append((37+cos(a)*(57+j*3),80+sin(a)*(45+j*4)))
             self.line(p,[RUBY,SUN,'#fb643a'][j],[8,2,1.8][j])
         self.glow((79,70),23,GOLD,.39)
-        self.sword((39,81),(.70711,-.70711),79)
+        self.art.alpha_composite(cameo.seal(0,self.s))
         for p,r in [((82,31),11),((86,63),5),((18,72),8),((61,41),4)]:
             self.glow(p,r*.72,WHITE,.6)
             self.ray(p,r,WHITE)
@@ -342,7 +343,6 @@ class Illuminator:
         ang=-.807 if reed else -.923
         x,y=(44,78) if reed else (45,79)
         def p(t,u=0.):return x+cos(ang)*t-sin(ang)*u,y+sin(ang)*t+cos(ang)*u
-        def v(*points):return [p(*pt) for pt in points]
         frost='#65fff1' if reed else '#77bcff'
         deep='#103856' if reed else '#21134a'
         glow='#2cf4ff' if reed else '#af7dff'
@@ -363,51 +363,11 @@ class Illuminator:
                 self.line(path,deep,5.)
                 self.line(path,glow,2.)
                 self.line(path[1:-1],WHITE,1.)
-        for k,r in [(INK,10),(OLD,7),(GOLD,3)]:self.line([p(-28),p(3)],k,r)
-        for t in range(-23,2,4):self.line([p(t,-3),p(t+2,3)],INK,2.)
-        self.jewel(p(-24),4.3,deep,frost,glow)
-        if reed:
-            arr=v((1,-6),(23,-5),(69,0),(23,4),(1,5))
-            self.shape(arr,deep,INK,2.4)
-            self.shape([arr[0],arr[1],arr[2],p(30),p(10)],'#b6fffa')
-            self.shape(v((10,-4),(22,-2),(69,.0),(22,2)),'#409cc1')
-            self.line(v((7,-4),(23,-4),(69,.0)),WHITE,2.)
-            self.line(v((12,.0),(23,-1),(67,0)),frost,1.4)
-            self.line(v((25,3),(66,0)),WHITE,1.6)
-            curl=v((-19,2),(-17,11),(-11,15),(0,15),(3,11),(0,5))
-            self.line(curl,INK,7)
-            self.line(curl,GOLD,4.)
-            self.line(curl[1:4],SUN,1.7)
-            for s in (-1,1):
-                horn=v((-5,0),(-2,s*9),(12,s*17),(23,s*17),(14,s*13),(8,s*4),(8,0))
-                self.shape(horn,OLD,INK,2.2)
-                self.line(horn[:4],GOLD,3.)
-                self.line(horn[1:4],WHITE,1.)
-                self.shape(v((1,s*5),(9,s*9),(12,s*14),(6,s*10)),frost)
-                self.line(v((11,s*7),(25,s*7),(33,s*2)),SUN,1.5)
-            self.ray(p(61,-.3),12,WHITE,.6,.18,.22)
-        else:
-            form=v((0,-9),(21,-12),(33,-12),(42,-18),(50,-12),(64,-10),
-                   (67,-2),(55,12),(44,17),(31,17),(8,11),(0,9))
-            self.shape(form,deep,INK,3.)
-            self.shape(form[1:6]+[p(40,-5),p(24,-6),p(7,-2)],STEEL)
-            self.line(form[1:6],WHITE,2.)
-            self.shape(form[6:11]+[p(32,10),p(46,8)],'#445ccf')
-            self.line(form[6:11],frost,4.7)
-            self.line(form[6:11],WHITE,1.9)
-            self.line(v((9,0),(27,-3),(22,3),(39,-4),(35,1),(57,-6)),glow,4.)
-            self.line(v((13,-1),(26,-3),(22,3),(39,-4),(35,1),(57,-6)),WHITE,1.6)
-            for s in (-1,1):
-                horn=v((-5,0),(-3,s*12),(-8,s*18),(-12,s*14),(-8,s*23),(-3,s*21),
-                       (6,s*14),(14,s*5),(14,.0))
-                self.shape(horn,OLD,INK,2.)
-                self.line(horn[4:8],GOLD,4.)
-                self.line(horn[4:8],SUN,1.7)
-            self.ray(p(50,13),11,WHITE,.65,.16,.41)
-        self.disk(p(3),9,OLD,edge=INK,width=2.)
-        self.loop(p(3),7,GOLD,2.5)
-        self.jewel(p(3),4.5,deep,frost,glow)
-        self.ray(p(1,-2),5.5,WHITE,.85,.21,.23)
+        # A casting of the actual blade, including the inside of the
+        # swept hilt and the reverse lip of the falchion.
+        self.art.alpha_composite(cameo.seal(1 if reed else 2,self.s))
+        self.ray(p(11,-3),5.,WHITE,.85,.21,.23)
+        self.ray(p(48,4),8.,WHITE,.53,.127,.27)
 
 
     def make(self):

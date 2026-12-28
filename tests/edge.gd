@@ -33,12 +33,19 @@ func check(dir,speed,hz,late,distance):
 		var old=a.swing
 		a.swing=a.swords.progress(old,tick)
 		var ix=d._hit(a.swing,speed)
-		assert(ix-d._hit(old,speed)<=1,str([a.painter.weapon,old,a.swing,ix,d._hit(old,speed)]))
+		# At 120 Hz the sleeve and grip must traverse every new half
+		# step. At 60 Hz the same bound applies to each original beat.
+		var steps=ix-d._hit(old,speed)
+		assert(steps>=0 and steps<=ceili(d.SUB*60./hz),str([a.painter.weapon,old,a.swing,ix,d._hit(old,speed)]))
+		assert(d.strike_frame(a.swing)-d.strike_frame(old)<=d.SUB*60./hz+.001)
 		a.slash(old,a.swing)
 	assert(a.cut_hits.size()==1,str([a.painter.weapon,dir,speed,hz,late,distance]))
 	assert(a.stop>0. and rival.hit>0.)
 	var mark=rival.last_impact-a.hero
-	var key=d.frames[a.hero_key()]
+	d.battle(a,a.hero_key(),.0)
+	var key=d.book.sight
+	var pins=d.cut_key(a.face,a.parry.shown(a.swing),speed)
+	assert(key.slice(0,10)==pins.slice(0,10))
 	var miss=Geometry2D.get_closest_point_to_segment(mark,Vector2(key[2],key[3]),Vector2(key[0],key[1])).distance_to(mark)
 	highest=maxf(miss,highest)
 	if miss<.01:blade_contacts+=1

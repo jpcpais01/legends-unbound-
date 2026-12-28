@@ -57,10 +57,6 @@ func footstep(phase:float,t:float)->Vector2:
 	var applied=clampf(delta.dot(carried)/carried.length_squared(),.0,1.)
 	return point+(step-carried*t)*applied
 
-static func joint(cel:PackedInt32Array,k:int)->Vector3:
-	# Two independent projections of each joint give its true elevation.
-	return pin(Vector2(cel[6+2*k],cel[7+2*k]),cel[7+2*k]-cel[3-2*k])
-
 # A fast tip can advance a whole drawing between the exact contact
 # and the end of the simulation tick. Hold the matching drawing, then
 # ease the remaining frames back into the follow-through. The input
@@ -76,48 +72,52 @@ static func near_contact(p:Vector2,h:Vector2,e:Vector2)->Rect2:
 	var lo=maxf(.0,x-23.)
 	return Rect2(h+axis*lo,axis*(minf(span,x+23.)-lo))
 
+# The input and damage clocks keep running at their normal tempo.
+# Freeze the visible wrist at contact, remove only the overshooting
+# trace, and let shown() recover the fraction in the follow-through.
+func hold(phase:float):
+	locked=a.swing
+	delay=maxf(.0,locked-phase)
+	while a.blade_path and a.blade_path[-1][2]>=phase-.00001:
+		a.blade_path.pop_back()
+	a.record_edge(locked,a.hero)
+
 func latch(phase:float,point:Vector2,hilt:Vector2,tip:Vector2)->Vector2:
 	var foe=near_contact(point,hilt,tip)
-	# At the midpoint of two drawings, the nearest in time can
-	# be farther from the steel. Measure both projected edges locally.
-	var frame=a.painter._hit(phase,a.stroke())
-	var result=point
 	var best=INF
-	var first=a.painter._hit(prior,a.stroke())
-	var last=a.painter._hit(a.swing,a.stroke())
-	if locked>=.0:
-		first=a.painter._hit(shown(a.swing),a.stroke())
-		last=first
-	for k in range(first,last+1):
-		var cel:PackedInt32Array=a.painter.frames[a.painter._row(a.face)+k]
-		var blade=near_contact(point,a.hero+Vector2(cel[2],cel[3]),a.hero+Vector2(cel[0],cel[1]))
+	var result=point
+	var moment=phase
+	# Meet the opposing edge in the actual swept interval, including
+	# both endpoints and the time of the three-dimensional intersection.
+	var step=8 if locked<.0 else 0
+	for k in step+1:
+		var t=phase if k==step else lerpf(prior,a.swing,k/float(step-1))
+		if locked>=.0:t=shown(a.swing)
+		var cel:PackedInt32Array=a.painter.cut_key(a.face,t,a.stroke(),a.drive_foot)
+		var base=a.hero.round()
+		var blade=near_contact(point,base+Vector2(cel[2],cel[3]),base+Vector2(cel[0],cel[1]))
 		var ends=Geometry2D.get_closest_points_between_segments(blade.position,blade.end,foe.position,foe.end)
 		var at=ends[0].lerp(ends[1],.5)
-		var error=ends[0].distance_to(ends[1])+.43*point.distance_to(at)
+		var gap=ends[0].distance_to(ends[1])
+		var error=gap+.36*point.distance_to(at)+11.*absf(t-phase)
 		if error<best:
 			best=error
-			frame=k
-			result=at
-	if locked<.0:
-		locked=a.swing
-		var cell=frame-a.painter.FIGHT-a.painter.STRIKE*a.stroke()
-		var moment=a.painter.CONTACT+(cell-10)*.042
-		delay=locked-clampf(moment,prior,locked)
-		while a.blade_path and a.blade_path[-1][3]>frame:a.blade_path.pop_back()
-		a.record_edge(locked,a.hero)
+			moment=t
+			# The seed of the flash sits on metal even if the opposing
+			# guard is broad enough to stop a slender point.
+			var bevel=[2.6,1.31,3.8][a.painter.weapon]
+			result=ends[0].move_toward(ends[1],minf(bevel,.5*gap))
+	if locked<.0:hold(moment)
 	return result
 
 func bind_blades(m,hilt:Vector2,h0:float,tip:Vector2,h1:float,foot:Vector2,u:float,phase:float,origin:Vector2)->bool:
 	if phase<THRUST or phase>.55:return false
 	if origin.distance_squared_to(foot)>356.*356.:return false
 	if ((foot-origin)/PLANE).normalized().dot((a.face/PLANE).normalized())<.2:return false
-	var frame=a.painter.strike_frame(phase)
-	var index=a.painter._row(a.face)+a.painter.FIGHT+a.painter.STRIKE*a.stroke()+floori(frame)
-	var lo:PackedInt32Array=a.painter.frames[index]
-	var hi:PackedInt32Array=a.painter.frames[index+1]
-	var t=frame-floorf(frame)
-	var hand=pin(origin,.0)+joint(lo,0).lerp(joint(hi,0),t)
-	var edge=pin(origin,.0)+joint(lo,1).lerp(joint(hi,1),t)
+	var blade=a.painter.segment(a.face,phase,a.stroke(),a.drive_foot)
+	var base=pin(origin,.0)
+	var hand=base+blade[0]
+	var edge=base+blade[1]
 	var grip=pin(hilt,h0)
 	var point=pin(tip,h1)
 	# Clip away both pommels. An overlapping screen pixel with several
@@ -203,6 +203,7 @@ func turn(shot,p:Vector2):
 		target=a.nearest(476.,shot.p)
 	if target!=null:dir=shot.p.direction_to(target.p)
 	if dir==Vector2.ZERO:dir=-shot.v.normalized()
+	if shot.has("falcon"):a.firebird.reflect(shot,dir)
 	shot.foe=false
 	shot.returned=true
 	a.feats.returns+=1
@@ -211,6 +212,7 @@ func turn(shot,p:Vector2):
 	shot.damage=455. if shot.has("glass") else 412. if shot.has("falcon") else 354.
 	shot.len=.79
 	shot.erase("from")
+	shot.erase("rise")
 	# Retain the exact screen-space meeting point for the first frame.
 	shot.offset=p-shot.p+OFFSET
 	shot.age=.0

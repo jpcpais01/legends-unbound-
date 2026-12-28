@@ -33,7 +33,7 @@ static func source(m,clock:float)->Vector3:
 	var charge=smoothstep(.0,.36,m.phase)*(1.-smoothstep(.44,.60,m.phase))
 	var strike=smoothstep(.409,.616,m.phase)*(1.-smoothstep(.654,.96,m.phase))
 	var offset=head(t,charge,strike,sin(t*21.))
-	var forward=Vector2.from_angle(roundf(atan2(m.dir.y/FLOOR,m.dir.x)*8./PI)*PI/8.)
+	var forward=(m.dir/Vector2(1.,FLOOR)).normalized()
 	return pin(m.p,offset.y-5.)+Vector3(forward.x,forward.y,.0)*(16.+offset.x)
 
 func spool(m):
@@ -113,6 +113,29 @@ func line(from:Vector2,to:Vector2,bend:float,gain:float,wave:float,pitch:float,l
 	a.draw_polyline(top,Color(light,gain),1.58)
 	a.draw_polyline(bottom,Color(PEARL,.87*gain),1.1)
 
+func set_needle(m):
+	# A live Spindle and the illustration in the guide use the same
+	# beak, thread height and glass casting. Once set, the barb does not
+	# reverse when the diving moth crosses the mark.
+	m.erase("bobbin")
+	var u:float=m.phase
+	if not m.get("skein",false) or u<=.0 or u>=STRIKE:return
+	var start=source(m,a.time)
+	var end=thread(m)
+	var bind=smoothstep(.0,TAUT,u)
+	var marker=start.lerp(end,bind)
+	var fade=1.-smoothstep(.467,STRIKE,u)
+	var gain=fade*minf(1.,u*13.)
+	var flight=Vector3(m.aim.x,m.aim.y/FLOOR,-.248)
+	var dir=(end-start).normalized().lerp(flight.normalized(),bind)
+	var spread=sin(PI*bind)
+	marker.z+=18.*spread
+	dir.z+=.144*(1.-2.*bind)
+	var spin=.519+.81*smoothstep(.0,TAUT,u)
+	var shape=a.quiver.axis(dir,spin).scaled_local(Vector3(.485,.62,.75)*smoothstep(.0,.091,u))
+	m.bobbin=a.quiver.place(a.quiver.LOOM,shape,project(marker),marker.z,a.quiver.VIOLET,gain,
+		.7,1.3*u,256.,.35,1.23)
+
 func show(m):
 	var u:float=m.phase
 	if not m.get("skein",false) or u<=.0 or u>=STRIKE:return
@@ -122,7 +145,7 @@ func show(m):
 	var fade=1.-smoothstep(.467,STRIKE,u)
 	var gold=smoothstep(.277,.42,u)
 	var gain=fade*minf(1.,u*13.)
-	var flight=first.lerp(end,bind)
+	var flight=m.bobbin.location if m.has("bobbin") else first.lerp(end,bind)
 	var strain=sin(bind*PI)*18.+5.*(1.-fade)
 	var ink=THREAD.lerp(a.AQUA,gold*.61)
 	line(first,flight,strain,gain,19.*a.time+m.seed,2.1+strain*.31,ink)
@@ -138,9 +161,9 @@ func show(m):
 			a.rune("glass",knot,Vector2(8.,12.)*energy,angle,Color(ink,energy))
 			a.flare(knot,PEARL,20.,angle,energy*.64)
 	a.halo(flight,ink,39.,gain*.64)
-	a.rune("needle",flight,Vector2(35.,23.),angle,Color(1.13,1.04,1.16,gain))
+	if m.has("bobbin"):m.bobbin.draw(a)
 	a.flare(flight,ink,23.,angle,gain)
-	a.halo(first,VIOLET,35.,gain*.44)
+	a.halo(first,VIOLET,29.,gain*.24)
 
 func loose(f):
 	var u=f.t/f.len

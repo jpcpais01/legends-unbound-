@@ -14,21 +14,17 @@ varying vec4 tint;
 
 void vertex() {
 	omen = float(all(lessThan(abs(TEXTURE_PIXEL_SIZE * omen_page - vec2(1.0)), vec2(.0015))));
-	if (all(lessThan(abs(TEXTURE_PIXEL_SIZE * vec2(1536.,1576.) - vec2(1.)), vec2(.0015)))) { omen = 10.; }
-	if (all(lessThan(abs(TEXTURE_PIXEL_SIZE * vec2(1088.,2176.) - vec2(1.)), vec2(.0015)))) { omen = 14.; }
+	if (all(lessThan(abs(TEXTURE_PIXEL_SIZE * vec2(1536.,1576.) - vec2(1.)), vec2(.0015)))) { omen = 6.; }
 	tint = COLOR;
 }
 
 void fragment() {
 	vec2 deck = texture(field, SCREEN_UV * span + offset).rg;
 	if (silhouette) {
-		// The Courier and Oryn carry painted, one-channel shadows.
+		// Painted shadows use the red channel. Cast geometry uses coverage.
 		// Moving enemies use isolated tiles of the live silhouette.
 		float shade = COLOR.r*COLOR.a;
-		if (tint.g>5.) {
-			// A travelling harpoon shares the ray's palette index page.
-			shade=step(.002,texture(TEXTURE,UV).r)*tint.a;
-		} else if (tint.g>3.) {
+		if (tint.g>3.) {
 			vec2 d=TEXTURE_PIXEL_SIZE*.72;
 			float a=texture(TEXTURE,UV+d).a+texture(TEXTURE,UV-d).a;
 			d.y=-d.y;
@@ -40,7 +36,7 @@ void fragment() {
 		// Painted roots and sword sockets sit in the same layer as
 		// the floor pulse. They share the actors' lossless ink.
 		int slot = int(texture(TEXTURE, UV).r * 255.0 + .5);
-		COLOR = tint * texelFetch(pigment, ivec2(slot, int(omen)), 0);
+		COLOR = tint * texelFetch(pigment, ivec2(slot, int(omen)-1), 0);
 	}
 	COLOR.a *= deck.r;
 	// Keep the material visible through bright etched lines. Do not

@@ -45,8 +45,18 @@ func legibility(i):
 		a.bestiary.pose(m,a.time)
 		var pin=CORD.project(CORD.source(m,a.time))
 		assert(pin.distance_to(m.p+m.muzzle)<.003)
+		var pin_in_mouth=preload("res://poses.gd").position(m.harness.frames,10*3)
+		assert(pin.distance_to(m.p+m.harness.xy(pin_in_mouth))<.003)
+		a.quiver.open()
+		a.silk.set_needle(m)
+		if m.phase>=CORD.TAUT:
+			assert(m.bobbin.shape==a.quiver.LOOM)
+			assert(m.bobbin.location.distance_to(CORD.project(a.silk.thread(m)))<.003)
+			assert(m.bobbin.height==CORD.EYE)
+			assert(m.bobbin.points.determinant()>.12)
 		assert(CORD.ready(m)==(m.phase>=CORD.TAUT and m.phase<CORD.LAUNCH))
 		anchors+=1
+	a.quiver.open()
 	for moment in [CORD.TAUT-.001,CORD.LAUNCH,CORD.STRIKE]:
 		m.phase=moment
 		a.silk.disarm(m)
@@ -113,13 +123,15 @@ func run():
 	a.shots.clear()
 	for k in CORD.CUES:assert(k in a.mix.sounds)
 	assert("needle" in a.etchings)
-	for i in 16:legibility(i)
+	for i in 16:
+		legibility(i)
+		legibility(i+.381)
 	for slot in 3:
 		if slot:a.painter.wear(a.armory.INDEX.decode(slot))
 		for dist in [155.,205.,241.]:
 			for band in 4:
 				for i in 16:
-					for hz in [24.,60.,90.,144.]:
+					for hz in [24.,30.,48.,60.,90.,120.,144.]:
 						var clean=live(band,i,hz,dist)
 						assert(clean)
 						checks+=1

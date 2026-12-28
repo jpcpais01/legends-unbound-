@@ -3,14 +3,14 @@ extends RefCounted
 # A water spirit conducts from the shallowest shelf. The finger and the
 # strand of light share a pose. The last glint reaches the sound bow on
 # the same clock tick as the note, independent of the display rate.
-const ATLAS=preload("res://art/iona.png")
+const IONA=preload("res://iona.gd")
 const VOICE=Color("f9d5a5")
 const PEARL=Color("a7ffed")
 const TEACH=.23
 var a
 var p:=Vector2.ZERO
 var dir=Vector2.RIGHT
-var key=0
+var body=IONA.new(IONA.IONA)
 var lift=.0
 var speed=.0
 var wake=.0
@@ -22,20 +22,9 @@ var origin=Vector2.ZERO
 var destination=Vector2.ZERO
 var due=-100.
 var next_note=-1
-var rects:Array[Rect2]=[]
-var dest:Array[Rect2]=[]
-var tips=PackedVector2Array()
 
 func _init(world):
 	a=world
-	var info=JSON.parse_string(FileAccess.get_file_as_string("res://art/iona.json"))
-	var hand=JSON.parse_string(FileAccess.get_file_as_string("res://art/fingers.json"))
-	for j in info.cels.size():
-		var ink=info.cels[j]
-		var size=Vector2(ink[2],ink[3])
-		rects.append(Rect2(Vector2(ink[0],ink[1]),size))
-		dest.append(Rect2(Vector2(ink[4],ink[5]),size))
-		tips.append(Vector2(hand[j][0],hand[j][1]))
 
 func reset():
 	p=a.centers[a.BELLWATER]+a.music_box.SEAT
@@ -50,10 +39,11 @@ func reset():
 	picture()
 
 func picture():
-	var angle=posmod(roundi(dir.angle()*8./PI),16)
-	var frame=16+roundi(lift*13.) if lift>.03 else floori(fposmod(a.time*6.28,16.))
-	key=frame*16+angle
-	source=p.round()+tips[key]
+	body.animate(dir,a.time,lift,speed)
+	source=p.round()+body.xy(body.finger)
+
+func expose(view:Rect2):
+	if view.has_point(p):a.bestiary.flock.expose(a,body,false)
 
 func cue_point(i:int):
 	var frame=a.music_box.towers[i]
@@ -161,8 +151,8 @@ func paint():
 	var pulse=.5+.5*sin(a.time*2.57)
 	var upper=p-Vector2(0,96)
 	a.halo(upper,PEARL,108.,.14*coverage)
-	var d=dest[key]
-	a.draw_texture_rect_region(ATLAS,Rect2(p.round()+d.position,d.size),rects[key],Color(c,coverage))
+	if v.y>.0:c.r+=6.
+	body.draw(a,p.round(),Color(c,coverage))
 	var tone=VOICE if gesture<0 else a.music_box.TINT[gesture]
 	var light=(.25+.41*pulse+.39*lift)*coverage
 	a.halo(source,tone,56.,light*.57)

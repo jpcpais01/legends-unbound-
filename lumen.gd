@@ -3,8 +3,12 @@ extends RefCounted
 # A wild fox wakes beneath the lantern tree. The invitation is simply
 # standing still. Nothing here consumes a press, steers the player or
 # changes how much time is available for an attack or an evasive step.
-var fur:=preload("res://frame_index.gd").cast_page("lumen")
-const CAST=preload("res://art/vulpine.png")
+const FOX=preload("res://vulpine.gd")
+var body=FOX.new(FOX.FOX)
+var evening=FOX.new(FOX.FOX)
+var clip:="sleep"
+var beat:=.0
+var posed:=false
 const GARDEN=5
 const PEACH=Color("ffba69")
 const STAR=Color("8afffd")
@@ -14,11 +18,6 @@ const STEP=TAU/16.
 const AT_EASE=9./32.
 enum {ASLEEP, WAKING, WATCH, RISE, CROSS, INQUIRE, INVITE, SETTLE, WELCOME, PAUSE, HOME, CURL, HIDE}
 var a
-var clips:Dictionary
-var span:int
-var cels:Array[PackedInt32Array]=[]
-var evening:Array[PackedInt32Array]=[]
-var palm:PackedVector3Array
 var p:Vector2
 var den:Vector2
 var center:Vector2
@@ -27,7 +26,6 @@ var stride:=.0
 var speed:=.0
 var timer:=.0
 var mode:=ASLEEP
-var cel:=0
 var quiet:=.0
 var shy:=.0
 var target:Vector2
@@ -44,13 +42,6 @@ var lantern:Vector2
 
 func _init(world):
 	a=world
-	var info=JSON.parse_string(FileAccess.get_file_as_string("res://art/lumen.json"))
-	span=int(info.stride)
-	for data in info.evening:evening.append(PackedInt32Array(data))
-	clips=info.names
-	for data in info.cels:cels.append(PackedInt32Array(data))
-	for v in JSON.parse_string(FileAccess.get_file_as_string("res://art/glove.json")):
-		palm.append(Vector3(v[0],v[1],v[2]))
 
 func reset():
 	center=a.centers[GARDEN]
@@ -70,14 +61,26 @@ func reset():
 	stroked=false
 	pose("sleep",.0)
 
-func clip_index(which:String,direction:int,age:float,loop:=true)->int:
-	var pos=clips[which]
-	var n=int(pos[1])
-	var ix=floori(fposmod(age,1.)*n) if loop else roundi(clampf(age,.0,1.)*(n-1))
-	return posmod(direction,16)*span+int(pos[0])+mini(ix,n-1)
-
 func pose(which:String,age:float,loop:=true):
-	cel=clip_index(which,roundi(angle/STEP),age,loop)
+	clip=which
+	beat=fposmod(age,1.) if loop else clampf(age,.0,1.)
+	posed=false
+
+func resolve():
+	if posed:return
+	body.animate(clip,beat,angle,speed)
+	posed=true
+
+func expose(view:Rect2):
+	if not view.has_point(p):return
+	resolve()
+	a.bestiary.flock.expose(a,body,false)
+
+func prepare_portrait(ui,time:float):
+	if not a.records.get("lumen",false):return
+	evening.scale=2.
+	evening.animate("curled",fposmod(time*.187,1.),.375+.07*sin(time*.71),.0)
+	ui.book.salon.expose(ui,evening,false)
 
 func set_mode(key:int):
 	mode=key
@@ -90,7 +93,7 @@ func gaze(direction:Vector2,dt:float):
 
 func travel(dt:float,rush:bool)->bool:
 	# Solve in the animal's unprojected frame. One turn of either gait
-	# covers the distance used to draw the planted paws in lumen.py.
+	# covers the distance used to draw the planted paws in vulpine.gd.
 	var gap:Vector2=(target-p)/PLANE
 	var dist=gap.length()
 	if dist<.5:
@@ -115,8 +118,8 @@ func travel(dt:float,rush:bool)->bool:
 		# A curved approach settles into its last two planted steps.
 		dir=dir.lerp(forward,.48).normalized()
 	p+=dir*PLANE*step
-	var running= speed>182.
-	stride=fposmod(stride+step/(94. if running else 55.),1.)
+	var running=speed>182.
+	stride=fposmod(stride+step/lerpf(55.,94.,smoothstep(147.,224.,speed)),1.)
 	pose("bound" if running else "trot",stride)
 	return false
 
@@ -150,10 +153,10 @@ func invite()->bool:
 	if absf(a.hero.x-center.x)>67.:side=signf(center.x-a.hero.x)
 	for k in [side,-side]:
 		var aim=Vector2(k,.0)
-		var heading=0 if k>0. else 8
-		var glove=palm[heading*a.painter.KNEEL+roundi(.813*(a.painter.KNEEL-1))]
-		var animal=cels[clip_index("listen",heading+8,.0)]
-		var mark=(a.hero+Vector2(glove.x-animal[10],glove.y-animal[11])).round()
+		var glove=a.painter.palm(aim,.813)
+		body.animate("listen",.0,(-aim).angle(),.0)
+		posed=false
+		var mark=(a.hero.round()+glove-body.xy(body.brow)).round()
 		if mark.y<center.y-70. or mark.y>center.y+103.:continue
 		if a.clear_bases(mark).distance_to(mark)>1. or not a.visible_line(p,mark):continue
 		visitor=a.hero
@@ -175,7 +178,8 @@ func invite()->bool:
 func first_touch():
 	stroked=true
 	glint=a.time
-	lantern=p+Vector2(cels[cel][12],cels[cel][13])
+	resolve()
+	lantern=p+body.xy(body.charm)
 	a.sound("nuzzle",-7.,1.,p,1)
 	if not a.records.get("lumen",false):
 		a.records.lumen=true
@@ -299,12 +303,7 @@ func tick(dt:float):
 
 
 func shadow(layer,view:Rect2):
-	if not view.has_point(p):return
-	var f=cels[cel]
-	var size=Vector2(f[28],f[29])
-	var src=Rect2(Vector2(f[26],f[27]),size)
-	var dest=Rect2(p.round()+Vector2(f[30],f[31]),size*3.)
-	layer.draw_texture_rect_region(CAST,dest,src,Color(1.,1.,1.,.51))
+	if view.has_point(p):body.cast_on(layer,p,.51)
 
 func lighting():
 	if a.hero.distance_squared_to(p)>813.*813.:return
@@ -314,32 +313,25 @@ func lighting():
 
 func contact(view:Rect2):
 	if not view.has_point(p):return
-	var f=cels[cel]
+	resolve()
 	a.pool(p,a.INK,44.,.58)
-	for i in [14,17,20,23]:
-		if f[i+2]<6:a.pool(p+Vector2(f[i],f[i+1]),a.INK,12.,.67-.10*f[i+2])
+	for paw in body.paws:
+		if paw.z<6.:a.pool(p+body.xy(paw)+Vector2(0,paw.z),a.INK,12.,.67-.10*paw.z)
 
 func queue(stack,view:Rect2):
 	if view.grow(107.).has_point(p):
 		# When the hand reaches over the near ear, it belongs on top.
 		stack.append({"z":minf(p.y,a.hero.y-1.) if offer>.0 else p.y,"fox":true})
 
-func ink(canvas:Node2D,where:Vector2,f:PackedInt32Array,light:Color):
-	var size=Vector2(f[2],f[3])
-	var src=Rect2(Vector2(f[0],f[1]),size)
-	var dest=Rect2(where.round()+Vector2(f[4],f[5]),size)
-	canvas.draw_texture_rect_region(fur,dest,src,light)
-
 func paint():
-	var f=cels[cel]
 	var light=a.light_at(p).lerp(Color(1.09,1.04,1.01),.38)
-	ink(a,p,f,light)
-	var lit=p+Vector2(f[6],f[7])
+	body.draw(a,p.round(),light)
+	var lit=p+body.xy(body.tip)
 	var gain=.59+.204*sin(a.time*3.4)
 	a.halo(lit,BLUE,27.,gain*.85)
 	a.flare(lit,STAR,12.,.15*sin(a.time*5.31),gain)
 	if mode!=ASLEEP:
-		var bell=p+Vector2(f[12],f[13])
+		var bell=p+body.xy(body.charm)
 		var shine=pow(maxf(.0,sin(a.time*1.73)),7.)
 		if shine>.03:a.flare(bell,PEACH,18.,.1,shine*.77)
 	if a.time-glint<3.69:starlight()
@@ -399,10 +391,10 @@ func starlight():
 
 func portrait(ui,foot:Vector2,time:float):
 	if not a.records.get("lumen",false):return
-	var f=evening[floori(fposmod(time*.187,1.)*evening.size())]
+	if not evening.stage.texture:return
 	var at=foot+Vector2(-139,25)
 	ui.glow(at,166.,35.,a.INK,.87)
 	ui.draw_texture(preload("res://art/cushion.png"),at-Vector2(85,33))
 	ui.glow(at-Vector2(0,27),157.,108.,PEACH,.16)
-	ink(ui,at,f,Color(1.09,1.06,1.12))
-	ui.glow(at+Vector2(f[6],f[7]),37.,39.,STAR,.47+.14*sin(time*4.62))
+	evening.draw(ui,at,Color(1.09,1.06,1.12))
+	ui.glow(at+evening.xy(evening.tip),37.,39.,STAR,.47+.14*sin(time*4.62))

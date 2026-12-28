@@ -18,8 +18,9 @@ func light_sources():
 	assert((Vector2(chart.z,chart.w)*extent).is_equal_approx(Vector2.ONE))
 	var sky=mat.get_shader_parameter("incidence")
 	assert(sky.get_size()==extent*Vector2(.125,.0625))
-	var mask=mat.get_shader_parameter("facets")
-	assert(mask.get_image().get_format()==Image.FORMAT_L8)
+	var palette=mat.get_shader_parameter("enamels")
+	assert(palette==a.painter.book.stage.palette)
+	assert(palette.get_size()==Vector2(256,a.painter.book.STUDIO.FORGE.FULL))
 	var eye=a.hero
 	for i in 16:
 		a.face=Vector2.from_angle(PI*i/8.)

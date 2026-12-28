@@ -131,7 +131,7 @@ func select(i:int):
 	page=i
 	last_page=i
 	actor.display(page,HUES[SITE[page]])
-	actor.sample(.0,ui.book.angle)
+	actor.sample(.0,ui.book.spin)
 	if practicing:drill()
 
 func drill():
@@ -218,7 +218,7 @@ func refresh(dt):
 					ui.a.records["practice"]=seals
 					ui.a.save_settings()
 				ui.a.sound("signet",-10.,1.126)
-	else:actor.sample(dt,ui.book.angle)
+	else:actor.sample(dt,ui.book.spin)
 
 func playback(base,row):
 	var q=base+Vector2(860,314)

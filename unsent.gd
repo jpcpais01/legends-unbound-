@@ -22,6 +22,7 @@ const RISE=.304
 const LINE=Vector2(.0,59.)
 var a
 var silk=LIGHT.new()
+var chamber
 
 func _init(world):
 	a=world
@@ -72,10 +73,14 @@ func offer(m)->bool:
 	return true
 
 func begin(m,mark:Vector2,band:int,slot:Dictionary):
-	# Borrow the loaded pages, with independent cloth and trail history.
-	var rig=ACTOR.new(a.painter.book)
-	rig.weapon=a.painter.weapon
-	rig.shadow=a.painter.shadow
+	# Borrow the motion track and meshes. The summons needs its own
+	# depth buffer, shadow and pose, including when a parry freezes both.
+	if not chamber or a.painter.book.track.slot!=chamber.track.slot:
+		var previous=chamber
+		chamber=ACTOR.BOOK.new(a.painter.book.track)
+		chamber.adopt(previous)
+		chamber.setup(a)
+	var rig=ACTOR.new(chamber)
 	rig.costume=4
 	var d=slot.dir
 	var fighter={"p":slot.start,"dir":d,"push":Vector2.ZERO,"boss":false,"mirror":true,
@@ -95,7 +100,7 @@ func begin(m,mark:Vector2,band:int,slot:Dictionary):
 	m.broken=.0
 	m.connected=false
 	m.dir=m.p.direction_to(mark)
-	m.aim=a.arena.facing(m.dir)
+	m.aim=a.arena.ray(m.dir)
 	m.start=m.p
 	m.landing=m.p
 	m.push=Vector2.ZERO
@@ -157,14 +162,8 @@ func phase(s,t:float)->float:
 static func position_on(s,u:float)->Vector2:
 	return s.slot.start.lerp(s.slot.plant,smoothstep(.154,.38,u))
 
-func probe(s,u:float):
-	var finger=s.mirror
-	var phase_index=a.painter.strike_frame(u)
-	var index=a.painter._row(finger.dir)+ACTOR.FIGHT+ACTOR.STRIKE*s.band+floori(phase_index)
-	var lo:PackedInt32Array=a.painter.frames[index]
-	var hi:PackedInt32Array=a.painter.frames[index+1]
-	var t=phase_index-floorf(phase_index)
-	return [PAIR.joint(lo,0).lerp(PAIR.joint(hi,0),t),PAIR.joint(lo,1).lerp(PAIR.joint(hi,1),t)]
+func probe(s,u:float)->PackedVector3Array:
+	return s.rig.segment(s.mirror.dir,u,s.band)
 
 # Clip the actual moving blade to the height of the Courier. Both the
 # weapon and the player are measured at the very same subframe.
@@ -199,30 +198,29 @@ func contact(s,u:float,offset:float):
 	elif a.dodged!=before:s.dealt=true
 	if s.dealt:s.mirror.connected=true
 
-# Hold the foot at the physical contact, then pick the closer of the two
-# adjacent recoil drawings relative to the Courier's latched blade.
+# Keep the letter's recoil locked to both moving blades. Once they
+# touch, the paper gives way before the hero returns to guard.
 func match_edge(point:Vector2,foot:Vector2,u:float)->Vector2:
 	var s=a.vows.active
-	var blade:PackedInt32Array=a.painter.frames[a.hero_key()]
+	var blade=a.painter.cut_key(a.face,a.parry.shown(a.swing),a.stroke(),a.drive_foot)
 	var hilt=a.hero.round()+Vector2(blade[2],blade[3])
 	var tip=a.hero.round()+Vector2(blade[0],blade[1])
 	var near=PAIR.near_contact(point,hilt,tip)
-	var frame=s.rig.strike_frame(u)
 	var best=INF
 	var pin=point
-	for k in range(floori(frame),ceili(frame)+1):
-		var index=s.rig._row(s.mirror.dir)+ACTOR.FIGHT+ACTOR.STRIKE*s.band+k
-		var cel=s.rig.frames[index]
+	for k in range(-5,6):
+		var t=u+.0042*k
+		var cel=s.rig.cut_key(s.mirror.dir,t,s.band)
 		var grip=foot.round()+Vector2(cel[2],cel[3])
 		var edge=foot.round()+Vector2(cel[0],cel[1])
 		var foe=PAIR.near_contact(point,grip,edge)
 		var pair=Geometry2D.get_closest_points_between_segments(near.position,near.end,foe.position,foe.end)
 		var at=pair[0].lerp(pair[1],.5)
-		var score=pair[0].distance_to(pair[1])+.42*point.distance_to(at)+3.*absf(k-frame)
+		var score=pair[0].distance_to(pair[1])+.42*point.distance_to(at)+.154*absf(k)
 		if score>=best:continue
 		best=score
 		pin=at
-		s.turn=ACTOR.CONTACT+(k-10)*.042
+		s.turn=t
 	return pin
 
 func project(s,dt:float):
@@ -237,13 +235,13 @@ func project(s,dt:float):
 		m.phase=u
 	s.swing=u
 	s.key=s.rig.pose(m.dir,s.age,.0,0,u,s.band,.0)
-	var cel=s.rig.frames[s.key]
+	s.rig.show_cut(m.dir,s.key,s.age,u,s.band,smoothstep(.15,.38,u))
+	var cel=s.rig.book.sight
 	var tip=m.p+Vector2(cel[0],cel[1])
 	var grip=m.p+Vector2(cel[2],cel[3])
 	var index=s.key%ACTOR.STRIDE
 	if s.dismissed<.0 and u>=.145:
-		var y=m.p.y+lerpf(cel[7],cel[9],.86)
-		var point=[tip,grip,u,index,y]
+		var point=s.rig.impression(m.p,m.dir,u,s.band)
 		if s.edge and s.edge[-1][3]==index:s.edge[-1]=point
 		else:s.edge.append(point)
 	s.tip=tip
@@ -391,11 +389,7 @@ func danger(s):
 	a.edge_wave(place,64.-7.*pulse,Color(SIGNAL,.79*s.opacity),1.52)
 
 func shadow(s,surface):
-	var frame:PackedInt32Array=s.rig.frames[s.key]
-	var size=Vector2(frame[12],frame[13])
-	var source=Rect2(Vector2(frame[10],frame[11]),size)
-	var target=Rect2(s.mirror.p.round()+Vector2(frame[14],frame[15]),size*3.)
-	surface.draw_texture_rect_region(s.rig.shadow[s.key/ACTOR.STRIDE],target,source,Color(1.,1.,1.,.36*s.opacity))
+	s.rig.book.cast_on(surface,s.mirror.p,.36*s.opacity)
 
 func queue(s,stack):
 	if s.opacity>.001:stack.append({"z":s.mirror.p.y,"author":s})
@@ -422,20 +416,14 @@ func letter(s):
 
 func paint(s):
 	var p=s.mirror.p
-	var eye=p+s.rig.hood(s.key)
+	var eye=p+s.rig.hood(s.key,s.mirror.dir)
 	var close=s.dismissed>=.0
 	var glimmer=smoothstep(.113,.249,s.swing)*(1.-smoothstep(.334,.457,s.swing))
-	var strength=swing_light(s,eye)
-	var cloth=s.rig.fabric
-	var key=s.rig.frames[s.key]
-	var pin=p+Vector2(key[4],key[5])
-	var room=smoothstep(20.,73.,pin.distance_to(a.eye_line))
-	var tint=Color(1.11,.48,.715,strength*room)
-	cloth.show(a,pin,tint,false)
+	swing_light(s,eye)
 	var params=Color(7.+s.formed,(p.y+4096.)/8192.,s.fall,.953)
-	s.rig.book.draw(a,s.key,p,params)
-	cloth.show(a,pin,tint,true)
+	s.rig.book.draw(a,p,params)
 	if not close:
+		silk.draw(a,silk.path_behind)
 		silk.draw(a,silk.path_front)
 		var gain=.59 if a.soft_light else 1.
 		var shine=glimmer*gain*(.1+.9*smoothstep(10.,45.,s.tip.distance_to(a.eye_line)))
@@ -455,10 +443,10 @@ func paint(s):
 func swing_light(s,eye:Vector2):
 	a.halo(eye,SIGNAL,103.,.46*s.opacity)
 	if s.dismissed<.0:
-		silk.layout(a,s.edge,s.rig.weapon,s.band,s.swing,s.mirror.p.y,eye,true,s.opacity)
+		silk.layout(a,s.edge,s.rig.weapon,s.band,s.swing,s.mirror.p.y,eye,true,s.opacity,true)
 		if silk.trail_alpha>.0:
-			for i in silk.path_colors.size():silk.path_colors[i]*=Color(1.67,.42,.53,1.)
-			silk.draw(a,silk.path_behind)
+			a.material.set_shader_parameter("twin",s.rig.book.stage.get_texture())
+			a.material.set_shader_parameter("twin_foot",s.mirror.p.round())
 	return smoothstep(.49,.928,s.formed)*(1.-smoothstep(.028,.44,s.fall))
 
 func invite(ui,p:Vector2,r:float):

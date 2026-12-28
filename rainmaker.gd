@@ -36,16 +36,14 @@ func light():
 		a.bounce(bolt.from,BLUE,179.,.27*e)
 
 func gather(stack,view:Rect2):
-	if not m or not view.grow(506.).has_point(m.p):return
+	if not m or not view.grow(506.).has_point(m.p):return false
 	if m.loose==3:
 		stack.append({"z":m.p.y+116.,"rescue":true})
-	elif m.hp>0.:
-		stack.append({"z":m.p.y-.5,"tether":true})
+	return true
 
 func shadow(layer,view:Rect2):
 	if m and view.grow(380.).has_point(m.p) and ink.last:
-		rig.shadow(layer)
-		ink.shade(layer)
+		ink.cast_sail(layer)
 
 func warning():
 	if not m or not ink.last:return
@@ -107,40 +105,10 @@ func shade_wings(ink_material:ShaderMaterial):
 # Project both ends of a moving shaft. The rear is the previous
 # point on the very same arc, and stays pinned to its socket while
 # the first handspan of steel comes through.
-const DART_LENGTH=91.*.85
-const SUN=Vector2(.48,1.31)
+const QUIVER=preload("res://quiver.gd")
+const DART_LENGTH=QUIVER.SPEAR
 static func spine(s)->Vector2:
-	var duration:float=s.get("glide",.206)
-	var span:=minf(s.age,DART_LENGTH/maxf(1.,s.v.length()))
-	if span<.00001:return s.v.normalized()*.01
-	var fall:=smoothstep(.0,duration,s.age)-smoothstep(.0,duration,s.age-span)
-	return s.v*span-s.offset*fall
-
-func harpoon(canvas:Node2D,s,at:Vector2,axis:Vector2,gain:float,projecting:=false):
-	var i=posmod(floori(s.age*28.),8)
-	var cell:int=ink.entry["bolt"]+i
-	var src:Rect2=ink.sources[cell]
-	var span:float=clampf(s.age*s.v.length()/.85,1.,src.size.x)
-	# The nose is the collision point, even when a return changes direction.
-	src.position.x+=src.size.x-span
-	src.size.x=span
-	var rect=Rect2(Vector2(.5-span,ink.dest[cell].position.y),src.size)
-	# The blue marker separates the bolt from the creature on this page.
-	var tint:=Color(1.34,.99,6.91,gain) if s.foe else Color(.92,1.21,7.23,gain)
-	if projecting:
-		at+=SUN*(s.p.y-at.y)
-		axis+=SUN*(s.v.y*minf(s.age,DART_LENGTH/maxf(1.,s.v.length()))-axis.y)
-		tint=Color(1.,6.,1.,gain)
-	var angle:=axis.angle()
-	var scale_x:=clampf(axis.length()/span,.082,1.67)
-	canvas.draw_set_transform(at,angle,Vector2(scale_x,.69 if projecting else .85))
-	canvas.draw_texture_rect_region(ink.BODY,rect,src,tint)
-	canvas.draw_set_transform(Vector2.ZERO)
-	if not projecting:a.flare(at,MARK if s.foe else BLUE,30.,angle,gain*.91)
-
-
-func tether():
-	rig.show(a)
+	return QUIVER.project(QUIVER.axle(s))
 
 # A socket or a glowing fin can sit right on the Courier during
 # the first half of a dive. Keep the distant end of that wing lit.
@@ -152,7 +120,6 @@ func clearance(p:Vector2,radius:float)->float:
 func body():
 	if not m:return
 	if m.loose==3:
-		tether()
 		a.halo(ink.airborne,BLUE,224.*m.scale,m.reward_glow*m.opacity*.52*clearance(ink.airborne,171.))
 		for j in 6:
 			var p=ink.airborne+Vector2((j%3-1)*86.,92.+21.*sin(j))*m.scale
@@ -168,7 +135,7 @@ func body():
 		a.threads(ink.socket,BLUE,m.clock+.34,44.,58.,12,charge*.92*gaze)
 		var scale=49.+32.*charge
 		for i in 2:
-			var at=ink.point[(i+1)*ink.COUNT-6]
+			var at=ink.point[(i+1)*ink.COUNT-7]
 			var gain:=clearance(at,scale)
 			a.halo(at,BLUE,scale,charge*.49*gain)
 			a.flare(at,STAR,scale*.76,ink.turn,charge*.78*gain)

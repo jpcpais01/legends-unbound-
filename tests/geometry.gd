@@ -70,27 +70,37 @@ func run():
 		for k in [16,19]:
 			assert(abs(frame[k])<92 and abs(frame[k+1])<70)
 			assert(frame[k+2]>=0 and frame[k+2]<51)
-		var umbra=body.shadow[i/body.STRIDE]
-		assert(frame[10]>=1 and frame[11]>=1 and frame[12]>0 and frame[13]>0)
-		assert(frame[10]+frame[12]<umbra.get_width() and frame[11]+frame[13]<umbra.get_height())
-		var span=Vector2(frame[0]-frame[2],frame[1]-frame[3]).length()
-		assert(span>=22. and span<98.)
-		assert(not body.book.regions[i].is_empty())
-		body.book.reveal(a.material,i)
-		assert(body.book.orientation==i/body.STRIDE)
-		var top=body.book.regions[i][0][1].position.y
-		for strip in body.book.regions[i]:
-			var texture=body.book.pages[strip[0]]
-			assert(texture.get_width()<=4096 and texture.get_height()<=4096)
-			assert(strip[2].position.x>=1 and strip[2].position.y>=1)
-			assert(strip[2].end.x<texture.get_width() and strip[2].end.y<texture.get_height())
-			assert(strip[1].size==strip[2].size)
-			var box=strip[1]
-			var first=floori((box.position.y-top)/body.book.BAND)
-			var last=ceili((box.end.y-top)/body.book.BAND)
-			for j in range(first,last):
-				assert(body.book.clip[j]==Vector4(box.position.x,box.position.y,box.end.x,box.end.y))
-				assert(body.book.sheet[j]+box.position==strip[2].position)
+		var dir:=Vector2.from_angle(PI*(i/body.STRIDE)/8.)
+		body.book.expose(dir,i)
+		assert(body.book.sight==frame)
+		var stage=body.book.stage
+		var shade=body.book.shade
+		assert(stage.matrices==shade.matrices)
+		assert(stage.crop.has_area() and shade.crop.has_area())
+		assert(Rect2(Vector2.ZERO,Vector2(stage.size)).encloses(stage.crop))
+		assert(Rect2(Vector2.ZERO,Vector2(shade.size)).encloses(shade.crop))
+		var hand=body.book.position(stage.matrices,0)
+		var basis=body.book.rotation(stage.matrices,0)
+		assert(is_equal_approx(basis.determinant(),1.))
+		# The leading hand and the sword must be one rigid transform.
+		assert(hand==body.book.position(stage.matrices,42))
+		assert(basis==body.book.rotation(stage.matrices,42))
+		var step=i%body.STRIDE
+		var pins=body.book.track.pins
+		var point=pins[step*body.INDEX.MARKS]
+		var direction=basis.x
+		var reach=body.book.track.length
+		if direction.z<-.001:reach=minf(reach,-hand.z/direction.z)
+		assert((hand+reach*direction).distance_to(point)<.001)
+		# A blade aimed along the lens may legitimately be a few pixels
+		# long on screen. Compare its visible endpoint to the projection.
+		var look=body.book.bearing(dir)
+		var tip=body.book.screen(point,Vector2(look.x,-look.y),Vector2(look.y,look.x)*body.book.ELEVATION)
+		assert(tip.distance_to(Vector2(frame[0],frame[1]))<.711)
+		assert(stage.crop.grow(1.).has_point(tip+stage.offset))
+		assert(stage.crop.grow(1.).has_point(Vector2(frame[2],frame[3])+stage.offset))
+		var cast=Vector2(frame[8],frame[9])+Vector2(.48,.31)*point.z
+		assert(shade.crop.grow(1.).has_point(cast*shade.scale+shade.offset))
 	for facing in 16:
 		var dir=Vector2.from_angle(facing*PI/8.)
 		assert(body._row(dir)==facing*body.STRIDE)

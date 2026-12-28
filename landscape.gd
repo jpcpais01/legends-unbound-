@@ -149,12 +149,44 @@ func breathe(dt):
 		illuminated[i]=move_toward(illuminated[i],float(cleared[i]),dt*.71)
 
 
+# Dash and return strokes leave short-lived copies of the previous
+# pose. Each surface is exposed once and reused after its echo fades.
+var echo_pool=[]
+func impressions():
+	var busy:=0
+	var fresh:=false
+	for f in effects:
+		if f.type!="echo":continue
+		if f.has("image"):busy|=1<<f.slot
+		else:fresh=true
+	if not fresh:return
+	var slot:=0
+	for f in effects:
+		if f.type!="echo" or f.has("image"):continue
+		while busy & (1<<slot):slot+=1
+		if slot==echo_pool.size():
+			var layer=painter.BOOK.new(f.track)
+			layer.setup(self,false,false)
+			echo_pool.append(layer)
+		var saved=echo_pool[slot]
+		if saved.track.slot!=f.track.slot:
+			saved=painter.BOOK.new(f.track)
+			saved.adopt(echo_pool[slot])
+			echo_pool[slot]=saved
+		if f.leap:
+			var key=painter.leap(f.dir,1.-f.phase,f.foot,f.run)
+			painter.show_leap(saved,f.dir,key,.4,f.phase,f.foot,f.run,f.get("join"))
+		else:
+			var tick=roundi(painter.cut_frame(f.phase,3,false))
+			painter.show_cut(f.dir,painter.cut_index(tick,3,f.foot,false),time-f.t,f.phase,3,.4,f.foot,false,saved,f.get("join"))
+		if painter.fabric.set_up:saved.stage.hang(painter.fabric)
+		f.image=saved
+		f.slot=slot
+		slot+=1
+
 func edge_light():
+	impressions()
 	var cel=hero_key()
-	eye_line=hero.round()+painter.hood(cel)
-	var frame=painter.frames[cel]
-	var tip=Vector2(frame[0],frame[1])
-	var handle=Vector2(frame[2],frame[3])
 	var edge=swords.tint(stroke() if swing>=.0 else 0)
 	var charge=.0
 	if cast:
@@ -162,6 +194,11 @@ func edge_light():
 		charge=smoothstep(.0,.84,ratio)*(1.-smoothstep(1.,1.41,ratio))
 		edge=edge.lerp(GOLD if cast==3 else MAUVE,charge)
 	if swing>=.0:charge=smoothstep(.12,.28,swing)*(1.-smoothstep(.42,.66,swing))*.71
+	if not threshold.crossing():painter.battle(self,cel,charge)
+	eye_line=hero.round()+painter.hood(cel,face)
+	var frame=painter.visible_key(face,cel)
+	var tip=Vector2(frame[0],frame[1])
+	var handle=Vector2(frame[2],frame[3])
 	var source=hero.round()+handle.lerp(tip,.47+.51*charge)
 	var gleam=(.346+.48*charge)*(.46 if soft_light else 1.)
 	material.set_shader_parameter("wick",Vector4(source.x,source.y,1./23814.,gleam))
@@ -169,7 +206,7 @@ func edge_light():
 	material.set_shader_parameter("eye_line",eye_line)
 	var arm=hero.round()+handle
 	material.set_shader_parameter("actor_pins",Vector4(arm.x,arm.y,roundf(hero.x),roundf(hero.y)))
-	painter.book.reveal(material,cel)
+	painter.book.reveal(material)
 	storm.shade_wings(material)
 
 func surface_light():

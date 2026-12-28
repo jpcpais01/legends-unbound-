@@ -12,7 +12,7 @@ const MOIST=Color("89c8d0")
 const LIGHT_MOSS=Color("adc690")
 const HALFSIZE=Vector2(16,16)
 const SQUARE=Vector2(32,32)
-const ISOMETRIC=Vector2(1.,.685)
+const ISOMETRIC=Vector2(1.,.695)
 const NO_MASK=0
 const POWER=[1.11,1.23,1.6,1.86]
 const MAX_MARKS=24
@@ -198,7 +198,7 @@ func print_boot(p:Vector2,heading:Vector2,strength:float,clean:float,moisture:fl
 func step(rate:float):
 	var leg=0 if a.gait<.5 else 1
 	var boot=16+leg*3
-	var frame=a.painter.frames[a.hero_key()]
+	var frame=a.painter.key_at(a.face,a.hero_key())
 	var spot=a.hero+Vector2(frame[boot],frame[boot+1])
 	if a.pond.step(a.hero,rate):
 		wet_until[leg]=a.time+2.1

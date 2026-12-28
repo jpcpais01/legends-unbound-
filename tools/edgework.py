@@ -1,144 +1,15 @@
-"""Weapons of Bellwater and the Wreck. The fist closes over the tang
-before the forearm, hair and armour settle into their proper depth order.
+"""Camera-free blade choreography for Bellwater and the Wreck.
 
-All coordinates below are in the blade plane. The tip is shared with the
-contact solver, scuffs, trail, floor shadow and moving spell emitters.
+The guard rolls with the whole forearm. Physical cross sections and
+joint attachments live in blades.py and jointwork.py.
 """
-from math import hypot, sin, cos, atan2, pi
 
 # The rig's controls are the knuckles in body space (forward, right and
 # height), yaw, pitch, chest rotation and displacement over the leading toe.
 READY=(23,18,50,.51,.28,-.35,0.)
-RILL=(29.,14.,55.,.15,.077,-.59,.0)
-KEEL=(14.,22.,46.,.95,.58,.049,.0)
+RILL=(24.,20.7,55.,.184,.195,-.512,.0)
+KEEL=(19.4,29.,52.,.437,.487,-.087,.0)
 LENGTHS=(79.,84.,81.)
-
-
-def reed(h,p,q,roll,lit):
-    """An estoc with a pierced basket guard like the gills of the carp."""
-    line,poly,point=h.line,h.poly,h.point
-    at=h.frame(p,atan2(q[1]-p[1],q[0]-p[0]))
-    n=hypot(q[0]-p[0],q[1]-p[1])
-    s=1 if cos(roll)>=0 else -1
-    breadth=.41+.59*abs(cos(roll))
-    k=.54+.46*breadth
-    x=min(1.,n/55.)
-    def f(t,z):return at(t,z*s*k)
-    # A long leather handle, a bronze tear and two reverse quillons.
-    line(0,at(-15,0),at(12,0),w=6)
-    line(8,at(-15,0),at(12,0),w=3)
-    for i in (-11,-8,-5,-2,2,5):line(12,f(i,-1.3),f(i+1,1.3))
-    poly(12,f(-21,0),f(-15,-4.5),f(-10,0),f(-15,4.5),b=0)
-    line(17,f(-19,-1),f(-15,-3),f(-13,-1))
-    line(26,f(-17,0),f(-15,-1),f(-13,0))
-    point(f(-16,0),28)
-    # Edge of a pale water lily. The fuller warms from the hilt during
-    # a pass, leaving the last third of the estoc a fine silver needle.
-    a=9.+(n-9.)*.58
-    b=9.+(n-9.)*.82
-    poly(25,f(8,-2.2*x),f(18,-4.*x),f(a,-2.74*x),f(b,-1.93*x),f(n+1,.0),
-         f(b,1.92*x),f(a,2.52*x),f(18,3.8*x),f(8,2*x),b=0)
-    line(27,f(10,-1.7*x),f(a,-1.*x),f(n,.0),w=2)
-    line(17 if lit else 16,f(17,.0),f(a,.55*x),f(b,.44*x),f(n,.0))
-    line(28 if lit else 24,f(17,-2.93*x),f(a,-1.92*x),f(b,-1.*x),f(n-1,.0))
-    if n>36:
-        tip=min(37,n-6)
-        line(12,f(15,1.6),f(22,2.4),f(tip,1.1))
-        line(29,f(17,-.87),f(tip,-.73))
-        for t in (19,24,29):
-            point(f(t,0),28)
-            if h.DENSITY>1:
-                line(24,f(t-1,0),f(t,-1),f(t+1,0),f(t,1),f(t-1,0))
-        point(f(a,-1.3),17)
-        if n>64:point(f(b,0),28)
-    # The small crescent is open towards the wrist. Its opposing tine
-    # trails down past the grip to catch the other fencer's point.
-    poly(11,f(5,3),f(6,7),f(3,10),f(-4,12),f(-12,10),f(-15,4),f(-13,2),
-         f(-10,7),f(-5,9),f(0,8),f(3,4),b=0)
-    line(13,f(-12,5),f(-10,9),f(-4,11),f(1,10))
-    for sign in (-1,1):
-        m=sign
-        poly(10,f(4,0),f(6,7*m),f(13,11.8*m),f(19,12*m),f(15,8.5*m),
-             f(10,6*m),f(14,3.5*m),f(12,0),b=0)
-        line(13,f(5,3*m),f(8,8*m),f(16,11*m))
-        line(25,f(7,3*m),f(10,6*m),f(13,5*m),w=2)
-        line(28,f(9,3*m),f(13,5*m))
-        line(12,f(8,1*m),f(15,4*m),f(21,3*m))
-        point(f(16,10*m),17)
-    poly(25,f(4,0),f(10,-4),f(20,0),f(10,4),b=0)
-    line(12,f(6,0),f(10,-3),f(18,.0),f(10,2.7),f(6,0))
-    line(27,f(9,0),f(12,-1),f(16,0))
-    point(f(11,-1),17)
-
-
-def keel(h,p,q,roll,lit):
-    """A first mate's falchion cast around a splinter of Oryn's yoke.
-    Sweep the heavy foible below the point. Keep the centre of its
-    striking edge within one pixel of the last part of the tip ray.
-    """
-    line,poly,point=h.line,h.poly,h.point
-    at=h.frame(p,atan2(q[1]-p[1],q[0]-p[0]))
-    n=hypot(q[0]-p[0],q[1]-p[1])
-    k=.31+.69*abs(cos(roll))
-    s=1 if cos(roll)>=0 else -1
-    def f(t,y):return at(t,y*s*(.61+.39*k))
-    def b(x,y):return at(8.+(n-8.)*x,y*s*k*min(1.,n/51.))
-    # Carved pommel, copper ferrules and a wrapped two-handed grip.
-    line(0,at(-23,0),at(15,0),w=8)
-    line(8,at(-22,0),at(15,0),w=5)
-    line(9,at(-21,-1),at(13,-1),w=2)
-    for i in range(-19,9,3):
-        line(11,f(i+2,-2.4),f(i,1.6))
-        point(f(i+2,-2.3),12)
-    poly(10,f(-27,-2),f(-21,-5),f(-17,-3),f(-17,3),f(-22,6),f(-24,4),b=0)
-    line(12,f(-25,-2),f(-21,-4),f(-18,-2))
-    line(13,f(-23,-2),f(-21,-3))
-    line(26,f(-22,-1),f(-21,3),w=2)
-    point(f(-22,0),17)
-    # The broken dorsal fin and bevelled belly are visible on both faces.
-    poly(3,b(.0,-5),b(.13,-8.4),b(.58,-8),b(.66,-12.1),b(.76,-8.2),
-         b(.973,-6),b(1.,.0),b(.864,8.1),b(.74,12.),b(.58,12.9),b(.32,10.),
-         b(.18,8),b(.0,7.),b=0)
-    poly(14,b(.041,-3),b(.213,-6.7),b(.63,-6.),b(.76,-8.),b(.96,-5.7),
-         b(.844,-3.6),b(.72,-2.),b(.54,.5),b(.13,1.3))
-    line(16,b(.14,-7),b(.578,-6.93),b(.667,-10.),b(.754,-7),b(.961,-5.4))
-    line(11,b(.702,-4),b(.762,-6.),b(.914,-4.1))
-    line(0,b(.1,-2.),b(.52,-3.),b(.655,-5.),b(.706,-3.4),b(.894,-3.6),w=2)
-    poly(25,b(.03,5.),b(.32,6.),b(.65,5.),b(.78,2.),b(.992,-2.),b(.992,.0),
-         b(.856,7.),b(.753,10.9),b(.6,12.),b(.38,10.4),b(.18,7.2))
-    poly(26,b(.21,6),b(.61,7.9),b(.82,3.7),b(.981,-1.1),b(.871,5.3),b(.726,9.3),b(.58,10.1))
-    line(28 if lit else 27,b(.23,7.9),b(.59,11.),b(.735,9.8),b(.888,5.4),b(1,.0),w=2)
-    line(17,b(.22,8.1),b(.592,11.75),b(.732,10.8),b(.859,6.6),b(1,.0))
-    if n>=34:
-        # Gaps in the inlay continue the shape of the lightning on the yoke.
-        poly(0,b(.04,.0),b(.271,-3.),b(.373,-1.),b(.618,-3.),b(.55,.0),b(.711,1.),
-             b(.493,3.),b(.342,2.),b(.121,5.))
-        line(26,b(.07,1.9),b(.273,-1.),b(.347,1.),b(.55,-1.),b(.49,1.),b(.68,1.),w=2)
-        line(28 if lit else 27,b(.079,1.),b(.27,-2.),b(.353,.0),b(.529,-1.9))
-        for t in (.414,.66,.85):
-            line(12,b(t,-5.3),b(t-.038,-3.7))
-            point(b(t,-4.8),13)
-        line(12,b(.218,-6.),b(.35,-4.),b(.54,-5.))
-        if h.DENSITY>1:
-            for t in (.29,.39,.49):
-                line(15,b(t,-5.),b(t+.036,-3.),b(t+.069,-5.))
-                line(15,b(t,4.),b(t+.04,5.),b(t+.063,5.))
-            line(27,b(.56,5.),b(.741,3.4),b(.88,-1.))
-        point(b(.53,-1.9),17)
-    # Anchor-shaped guard. A half-wheel of enamel covers the long tang.
-    poly(9,f(4,-2),f(4,-8),f(1,-11),f(-4,-10),f(-1,-16),f(5,-16),
-         f(11,-9),f(12,-5),f(18,-4),f(15,5),f(12,6),f(10,12),f(4,18),
-         f(-1,15),f(5,11),f(6,5),b=0)
-    line(12,f(-2,-13),f(1,-15),f(5,-14),f(11,-8),f(14,-6),w=2)
-    line(12,f(5,16),f(10,9),f(10,6),f(15,4),w=2)
-    line(13,f(3,-14),f(5,-13),f(11,-7))
-    line(13,f(6,14),f(9,10))
-    poly(11,f(4,-6),f(14,-8),f(21,.0),f(13,8),f(6,6),b=0)
-    line(13,f(5,-5),f(14,-6),f(20,.0),f(14,6))
-    poly(29,f(5,0),f(10,-5.6),f(18,0),f(10,5.6),b=0)
-    line(26,f(8,.0),f(11,-3),f(15,0),f(11,3),f(8,0),w=2)
-    line(28,f(9,.0),f(11,-2),f(14,0))
-    point(f(11,-1),17)
 
 
 # The reed begins with a stop thrust, rises from beneath the other
@@ -227,6 +98,13 @@ def action(style,n,t,h):
             free=6.7+12*wind-39*load
             side=-16-7*wind-6*load
             elbow=48+12*wind+14*load
+            if n==3:
+                # The free hand withdraws below the bow on the
+                # inside slip, before the point lines up for the thrust.
+                slip=pulse(t,.065,.201,.341)
+                free-=22.6*slip
+                elbow-=12.5*slip
+                side-=5.1*slip
             twist=.09*wind-.19*load
             head=.17*wind-.14*load
         else:
@@ -276,37 +154,3 @@ def action(style,n,t,h):
         sling=.19*wind+1.23*pulse(t,.234,.568,.984)
     return (*pose,wind,load,sling,fall,pitch,lead,plant,landing,off,heel,
             hip,free,side,elbow,twist,head,brace,pulse(t,.14,.36,.78),guard)
-
-
-# The resting hand can turn the guard out between active strokes. These
-# are angular offsets to the same right wrist, never a mirrored cel.
-HAND=[
-    [(.05,.06),(.02,.04),(-.15,.0),(-.21,-.19),(.03,.07),(.0,.09),
-     (.0,.19),(.03,.17),(.11,.0),(.04,-.08),(-.26,-.37),(.45,-.04),
-     (.11,.0),(.0,.06),(.0,.15),(.0,.12)],
-    [(-.39,.06),(-.51,-.395),(-.57,-.608),(.06,-.369),(-.24,.006),
-     (-.26,-.041),(-.19,-.03),(-.17,-.057),(-.36,-.089),(-.51,-.13),
-     (.33,-.148),(.036,-.1),(-.16,-.052),(-.16,-.17),(-.25,-.11),(-.34,.0)]
-]
-
-
-# The enlarged portrait is a salute. Tilt the point a little higher
-# in profile without moving the wrist or the fencer's opening strike.
-SALUTE=[
-    [(.09,.318),(.015,.227),(-.04,.132),(-.16,.22),(.08,.292),(.026,.18),
-     (.0,.154),(.023,.321),(.15,.193),(.09,.066),(.0,.0),(.0,.0),
-     (.0,.0),(.0,.0),(.0,.138),(-.08,.365)],
-    [(.0,.0),(.06,.085),(-.12,.191),(.08,.185),(.04,.062)]+[(.0,.0)]*11
-]
-
-
-def parade(style,yaw,up,angle,guard,run,travel,salute=False):
-    # Recover the screen heading from the avatar's ground rotation.
-    i=round(atan2(sin(angle)*.685,cos(angle))*8/pi)%16
-    a,b=HAND[style-1][i]
-    if salute:
-        dx,dy=SALUTE[style-1][i]
-        a+=dx
-        b+=dy
-    mix=guard*(1.-run)*(1.-.33*travel)
-    return yaw+a*mix,up+b*mix

@@ -60,18 +60,25 @@ var courier:ImageTexture
 var hilt:ImageTexture
 var body:Rect2
 var hand:Rect2
+var period:=3.
+const PRINT=preload("res://terrace.gdshader")
 
-static func layer(file:FileAccess,info:Array)->ImageTexture:
+static func layer(file:FileAccess,info:Array,sheet:bool=true)->ImageTexture:
 	file.seek(int(info[0]))
 	var w=int(info[2])
 	var h=int(info[3])
-	var rgba=file.get_buffer(int(info[1])).decompress(w*h*4,FileAccess.COMPRESSION_ZSTD)
-	return ImageTexture.create_from_image(Image.create_from_data(w,h,false,Image.FORMAT_RGBA8,rgba))
+	var fmt:=Image.FORMAT_RG8 if sheet else Image.FORMAT_RGBA8
+	var available:int=w*h*(2 if sheet else 4)
+	var raw:=file.get_buffer(int(info[1])).decompress(available,FileAccess.COMPRESSION_ZSTD)
+	return ImageTexture.create_from_image(Image.create_from_data(w,h,false,fmt,raw))
 
 static func bounds(b:Array)->Rect2:
 	return Rect2(b[0],b[1],b[2]-b[0],b[3]-b[1])
 
 func _init():
+	var stroke:=ShaderMaterial.new()
+	stroke.shader=PRINT
+	material=stroke
 	var source=JSON.parse_string(FileAccess.get_file_as_string("res://art/watch.json"))
 	var selected=INDEX.attire()
 	dress(source,selected.x,selected.y)
@@ -106,12 +113,13 @@ func _init():
 func dress(source:Dictionary,blade:int,coat:int):
 	sword=blade
 	costume=coat
+	period=source.period
 	body=bounds(source.body)
 	hand=bounds(source.grip)
 	var book:=FileAccess.open(TERRACE,FileAccess.READ)
 	courier=layer(book,source.coats[costume])
 	hilt=layer(book,source.hilts[sword])
-	silk=layer(book,source.trains[costume])
+	silk=layer(book,source.trains[costume],false)
 
 func arrange(size:Vector2):
 	extent=size
@@ -126,7 +134,7 @@ func advance(dt:float,transit:float,entering:bool):
 	cloud_time+=dt*(.24 if calm else 1.)
 	turn=transit
 	accepted=entering
-	stamp=posmod(roundi(age*11.),v.size())
+	stamp=posmod(roundi(age*v.size()/period),v.size())
 	motion=Vector2(5.6*sin(.41*cloud_time),3.7*sin(.58*cloud_time+.7))
 	if calm:motion*=.31
 	if target>=1.:fill=minf(1.,fill+dt*4.8)
@@ -247,10 +255,10 @@ func scarf(anchor:Vector2):
 		if i%7==0:shine(p,9.,PEARL,u*.71)
 
 
+# The UVs address a window in the plate. The frame number is a
+# vertex attribute so page changes don't touch either image in VRAM.
 func pose(sheet:ImageTexture,box:Rect2):
-	@warning_ignore("integer_division")
-	var pos=Vector2(stamp%8,stamp/8)*(box.size+Vector2(2,2))
-	draw_texture_rect_region(sheet,box,Rect2(pos+Vector2.ONE,box.size))
+	draw_texture_rect_region(sheet,box,Rect2(Vector2.ZERO,box.size),Color(stamp/255.,1.,.0,1.),false,false)
 
 func figure():
 	place(NEAR,1.94)

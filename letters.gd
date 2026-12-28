@@ -85,7 +85,7 @@ func tab(p:Vector2,i:int):
 	var color=Color("241a2c") if chosen else Color("100f1f")
 	ui.plate(box,color,"gilt" if chosen or hot else "edge")
 	ui.glow(p-Vector2(144,8),157.,108.,tint,.21 if chosen else .113)
-	post.portrait(ui,i,p+Vector2(-146,43),post.delivered(i))
+	post.portrait(ui,i,p+Vector2(-146,42))
 	var t=p-Vector2(84,0)
 	ui.centered(t-Vector2(0,30),post.NAMES[i],25,ui.TEAL if hot else ui.PEARL,-1,ui.TITLE)
 	ui.centered(t,post.CRAFT[i]+"   ·   "+a.navigator.SHORT[i],21,ui.PALE,-1)

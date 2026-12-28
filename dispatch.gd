@@ -77,9 +77,7 @@ func advance(dt:float):
 func glove(phase:float)->Vector2:
 	# The same projected knuckle used in the garden. There is no
 	# dedicated hand offset in the cover or for a different blade.
-	var poses=a.painter.KNEEL
-	var finger=a.lumen.palm[7*poses+roundi(phase*(poses-1))]
-	return a.hero.round()+Vector2(finger.x,finger.y)
+	return a.hero.round()+a.painter.palm(a.face,phase)
 
 func arc(t:float)->Vector2:
 	var u=clampf((t-.237)/(ARRIVE-.237),.0,1.)

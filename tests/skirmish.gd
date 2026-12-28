@@ -39,9 +39,13 @@ func guard_bearers():
 					m.entered=true
 					a.bestiary.pose(m,a.time)
 					assert(m.buckler and m.has("rim"))
-					var part=m.paint.filter(func(p):return p[2] in a.bestiary.table.aegis)
-					assert(part.size()==1)
-					assert(part[0][3].origin.distance_to(m.rim)<.001)
+					var frame=m.harness.frames
+					var anchor=a.painter.BOOK.position(frame,3)
+					var normal=a.painter.BOOK.rotation(frame,3)
+					assert(absf(normal.determinant()-1.)<.0001)
+					assert(m.harness.xy(anchor).distance_to(m.rim)<.001)
+					# The leather grip sits 13 units behind the boss.
+					assert((anchor-13.*normal.x).distance_to(a.painter.BOOK.position(frame,39))<.001)
 					var q=m.p+m.rim
 					var hand=m.hilt
 					var point=m.edge
@@ -57,7 +61,7 @@ func guard_bearers():
 					assert(pieces.type=="cut" and pieces.bits.size()==9 and pieces.p.is_equal_approx(q))
 					a.bestiary.pose(m,a.time)
 					assert(not m.cutting)
-					assert(not m.paint.any(func(p):return p[2] in a.bestiary.table.aegis))
+					assert(a.painter.BOOK.rotation(m.harness.frames,3).determinant()==.0)
 					wobble=maxf(wobble,maxf(hand.distance_to(m.hilt),point.distance_to(m.edge)))
 					assert(wobble<.001)
 					if action==1 and angle==0:
@@ -227,16 +231,16 @@ func arrival_contact():
 				# A fatal opening hit keeps the last pose and its shadow
 				# exactly, and the empty petals finish their animation.
 				a.bestiary.pose(m,a.time)
-				var before=m.paint
+				var before=m.harness.frames.duplicate()
+				var prior=m.cast_box
 				m.hp=.0
 				var arrival=m.arrival
 				var f=a.aftermath.begin(m)
 				a.aftermath.advance(f)
 				a.aftermath.pose(f)
-				assert(before.size()==m.paint.size())
-				for j in m.paint.size():
-					assert(m.paint[j][3].is_equal_approx(before[j][3]))
-					assert(m.paint[j][5].is_equal_approx(before[j][5]))
+				assert(before.size()==m.harness.frames.size())
+				for j in before.size():assert(before[j].is_equal_approx(m.harness.frames[j]))
+				assert(prior.is_equal_approx(m.cast_box))
 				f.t=dt
 				a.aftermath.advance(f)
 				assert(is_equal_approx(m.arrival,arrival-dt))

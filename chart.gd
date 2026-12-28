@@ -118,7 +118,7 @@ func marker(p,i):
 		a.post.seal(ui,pin,73.)
 	if i>=a.WORLD.FIRST_AERIE:
 		ui.draw_circle(p,14.,Color(INK,.74))
-		a.companions.portrait(ui,i-a.WORLD.FIRST_AERIE,p,.409,-PI*.5,.13+.12*sin(ui.clock*2.+i),Color.WHITE)
+		a.companions.map_key[i-a.WORLD.FIRST_AERIE].present(ui,p,.409)
 		return
 	var radius=12.
 	var gain=.8+.15*sin(ui.clock*3.)
@@ -299,11 +299,11 @@ func cameo(p,i):
 	if a.post.active(i):
 		var resident=origin+Vector2(-61 if i!=2 else 63,2)
 		ui.glow(resident-Vector2(0,49),136.,182.,INK,.82)
-		a.post.portrait(ui,i,resident,a.post.delivered(i))
+		a.post.portrait(ui,i,resident)
 	if nest:
 		var q=p-Vector2(0,41+4.*sin(ui.clock*2.7))
 		ui.glow(q,150,108,tint,.64)
-		a.companions.portrait(ui,i-a.WORLD.FIRST_AERIE,q,1.04,-PI*.5,ui.clock*.64)
+		a.companions.badges[i-a.WORLD.FIRST_AERIE].present(ui,q,1.04)
 	else:
 		var g=p-Vector2([19,0,1,1,0,44,0,0][i],[4,20,19,24,64,0,22,10][i])
 		ui.glow(g,82.,83.,tint,.3+.14*sin(ui.clock*2.))

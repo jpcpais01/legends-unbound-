@@ -57,8 +57,8 @@ const GLASS=1
 const KEEL=2
 const FOAM=Color("78fffa")
 const CHARGE=Color("a7a5ff")
-const FLAT=Vector2(1.,.685)
-const GROUND=Vector2(1.,1./.685)
+const FLAT=Vector2(1.,.695)
+const GROUND=Vector2(1.,1./.695)
 var a
 var spent=false
 var lead=.0
@@ -111,6 +111,16 @@ func brace(remaining:float)->float:
 	var bite=seconds(id,duration,.38)-seconds(id,duration,BIND)
 	draw_rate=clampf(before/maxf(.001,remaining-bite),.417,1.67)
 	return before/draw_rate-before
+
+# Make space for a planted turn when a chained stroke changes target.
+# Only the preparation slows. The active edge, hit stop and recovery
+# all keep their original clock and the input queue stays live.
+func gather(seconds_needed:float)->float:
+	var id=a.painter.weapon
+	var before=seconds(id,a.length_sec,BIND)-seconds(id,a.length_sec,a.swing)
+	if before>=seconds_needed or before<=.0:return .0
+	draw_rate=before/seconds_needed
+	return seconds_needed-before
 
 func progress(phase:float,dt:float)->float:
 	var id=a.painter.weapon
@@ -383,7 +393,7 @@ func counter_glint(key:PackedInt32Array):
 
 func light():
 	if a.counter>.0:
-		var edge=on_steel(a.painter.frames[a.hero_key()],.91)
+		var edge=on_steel(a.painter.key_at(a.face,a.hero_key()),.91)
 		a.bounce(edge,FOAM,119.,.31*smoothstep(.0,.124,a.counter))
 	for q in lances:
 		a.bounce(q.p,FOAM,131.,.51*shimmer(q))

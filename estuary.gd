@@ -19,7 +19,12 @@ const LOTUS=[
 	Vector3(289,180,3),Vector3(414,204,0),Vector3(428,224,1),Vector3(414,66,2)]
 var a
 var bed:Image
+var banks:Array[Rect2]=[]
+const STUDIO=preload("res://studio.gd")
 var mirror=Node2D.new()
+var looking_glass
+var reflects_courier:=false
+var reflects_iona:=false
 var lace=Sprite2D.new()
 var falls=Sprite2D.new()
 var drops=[]
@@ -49,6 +54,7 @@ func bind(world):
 	z_index=-4
 	bed=POOL.get_image()
 	bed.convert(Image.FORMAT_R8)
+	map_banks()
 	material=ShaderMaterial.new()
 	material.shader=preload("res://projection.gdshader")
 	material.set_shader_parameter("field",POOL)
@@ -56,9 +62,9 @@ func bind(world):
 	mirror.material.shader=preload("res://watermirror.gdshader")
 	mirror.material.set_shader_parameter("field",POOL)
 	mirror.material.set_shader_parameter("waves",LACE)
-	mirror.material.set_shader_parameter("swatches",preload("res://art/swatches.png"))
+	mirror.material.set_shader_parameter("enamels",a.painter.book.stage.palette)
 	mirror.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
-	mirror.scale=Vector2(1.,-.58)
+	mirror.scale=Vector2(1.,-1.)
 	mirror.draw.connect(reflect)
 	add_child(mirror)
 	plate(lace,POOL,EDGE,preload("res://tidepool.gdshader"),"dapples")
@@ -95,7 +101,7 @@ func ripple(p:Vector2,radius:float,gain:float,hue:Color=GLINT,seconds=.66):
 func step(p:Vector2,rate:float):
 	if not bed or not area.has_point(p):return false
 	var boot=16 if a.gait<.5 else 19
-	var frame=a.painter.frames[a.hero_key()]
+	var frame=a.painter.key_at(a.face,a.hero_key())
 	var spread=p+Vector2(frame[boot],frame[boot+1])
 	if not water(spread):return false
 	ripple(spread,40.+rate*.086,.86)
@@ -108,12 +114,72 @@ func splash(origin:Vector2,speed:float):
 	if drops.size()>=5:drops.pop_front()
 	drops.append([origin,a.time,clampf(speed*.004,.42,1.3)])
 
+# Reflect in the horizontal plane. The reflected eye keeps the same
+# bearing but sees the underside of the steel. Invert only the height
+# of the projected figure. Both views meet at each planted sole.
 func reflect():
-	a.painter.draw(mirror,Vector2.ZERO,a.face,a.hero_key(),a.hurt/.27,a.light_at(a.hero))
+	if reflects_iona and (not reflects_courier or a.hero.y>=a.music_box.singer.p.y):
+		water_spirit()
+	if reflects_courier:
+		var actor=looking_glass
+		var point=(a.hero-position).round()
+		mirror.draw_set_transform(point*Vector2(1,-1))
+		var box=Rect2(actor.crop.position-actor.offset,actor.crop.size)
+		mirror.draw_texture_rect_region(actor.get_texture(),box,actor.crop,a.light_at(a.hero))
+	if reflects_iona and reflects_courier and a.hero.y<a.music_box.singer.p.y:
+		water_spirit()
+	mirror.draw_set_transform(Vector2.ZERO)
+
+func water_spirit():
+	var p=a.music_box.singer.p
+	var rig=a.music_box.singer.body
+	var shot=rig.shade
+	var ink=a.light_at(p).lerp(Color.WHITE,.54)
+	ink.r+=16.*(rig.pigment+1)
+	mirror.draw_set_transform((p-position).round()*Vector2(1,-1))
+	mirror.draw_texture_rect_region(shot.texture,shot.draw_rect,shot.crop,ink,false,false)
+
+# Keep the extra eye asleep along the dry paths and at the waterfall.
+# Derive the coverage from the same pool mask as the reflection. Allow
+# for a whole tile at either bank plus the soft edge of the current.
+func map_banks():
+	var reduced:=bed.duplicate() as Image
+	for k in 4:reduced.shrink_x2()
+	banks.clear()
+	for y in reduced.get_height():
+		var left:=reduced.get_width()
+		var right:=-1
+		for x in reduced.get_width():
+			if reduced.get_pixel(x,y).r>.0:
+				left=mini(x,left)
+				right=x
+		if right>=left:
+			var start:=position+EDGE+Vector2(left,y)*16.
+			banks.append(Rect2(start,Vector2(16*(right-left+1),16.)).grow(17.))
+
+func reflected(p:Vector2)->bool:
+	var span:=Rect2(p-Vector2(STUDIO.FOOT.x,STUDIO.BATTLE.y-STUDIO.FOOT.y),Vector2(STUDIO.BATTLE))
+	for bank in banks:
+		if span.intersects(bank):return true
+	return false
+
+func reflect_steel():
+	if not looking_glass:
+		looking_glass=STUDIO.new()
+		looking_glass.dress()
+		looking_glass.incline(STUDIO.TIDE_LENS)
+		add_child(looking_glass)
+	var book=a.painter.book
+	var actor=book.stage
+	looking_glass.select(actor.choice)
+	looking_glass.pin=actor.pin
+	looking_glass.matrices=actor.matrices
+	looking_glass.expose(actor.last_heading,book.power,book.shine)
+	looking_glass.hang(a.painter.fabric)
 
 func boots(index):
 	if not visible or not area.has_point(a.hero):return
-	var frame=a.painter.frames[index]
+	var frame=a.painter.visible_key(a.face,index)
 	for k in [16,19]:
 		if frame[k+2]>=6:continue
 		var point=a.hero+Vector2(frame[k],frame[k+1])
@@ -221,14 +287,16 @@ func petals(dt):
 		leaf.p+=(flow+leaf.push*Vector2(1.,.68))*dt
 		if a.time-leaf.start>11.1 or not water(position+leaf.p):afloat.remove_at(j)
 
-func display():
+func display(view:Rect2):
 	if not visible:return
 	var extent=POOL.get_size()
 	material.set_shader_parameter("span",a.bounds/extent)
 	material.set_shader_parameter("offset",(-a.position-position-EDGE)/extent)
-	mirror.visible=area.has_point(a.hero)
+	reflects_courier=view.has_point(a.hero) and reflected(a.hero)
+	reflects_iona=view.has_point(a.music_box.singer.p)
+	mirror.visible=reflects_courier or reflects_iona
 	if mirror.visible:
-		mirror.position=(a.hero-position).round()
+		if reflects_courier:reflect_steel()
 		mirror.material.set_shader_parameter("span",a.bounds/extent)
 		mirror.material.set_shader_parameter("offset",(-a.position-position-EDGE)/extent)
 		mirror.material.set_shader_parameter("phase",fposmod(a.time*3.6,TAU*4.))

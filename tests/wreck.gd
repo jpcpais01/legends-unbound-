@@ -41,12 +41,13 @@ func setup(tier:int):
 
 func rig():
 	var ink=raid.ink
-	assert(ink.stitches.size()==12*(ink.JOINTS-1))
-	assert(ink.weave.size()==4*ink.JOINTS)
-	for uv in ink.weave:assert(Rect2(0,0,1,1).has_point(uv))
+	assert(ink.vertices.size()==2*ink.COUNT+2*ink.LINKS*ink.TUBE)
+	assert(ink.texture_uv.size()==ink.vertices.size())
+	assert(ink.indices.size()==12*(ink.SEAMS*ink.RIBS+ink.TUBE*(ink.LINKS-1)))
+	for uv in ink.texture_uv:assert(Rect2(0,0,1,1).has_point(uv))
 	var pennants=0
 	for i in 32:
-		m.dir=Vector2.from_angle(i*TAU/32.)*raid.FLAT
+		m.dir=Vector2.from_angle((i+.317)*TAU/32.)*raid.FLAT
 		m.stroke_power=1.28
 		m.altitude=33.
 		m.bank=.295*sin(i*1.14)
@@ -56,7 +57,17 @@ func rig():
 			m.pitch=.386*sin(TAU*j/17.)
 			m.clock=j*.233+i*.113
 			ink.pose(m)
-			assert(ink.index==i and ink.socket==raid.lock_point())
+			assert(ink.look.is_equal_approx(m.dir/raid.FLAT) and ink.socket==raid.lock_point())
+			var origin=preload("res://poses.gd").position(ink.frames,0)
+			var solid=origin+ink.bank*ink.SOCKET
+			assert((ink.floor_at+ink.xy(solid)).distance_to(ink.socket)<.00075)
+			if m.loose<3:
+				var p=preload("res://poses.gd").position(ink.frames,18)
+				assert(p.distance_to(ink.heart)<.0002)
+			for k in 3:
+				var piece=[4,5,3][k]
+				var det=preload("res://poses.gd").rotation(ink.frames,3*piece).determinant()
+				assert((det>.98)==(m.loose<=k))
 			assert(m.head_box.has_point(m.muzzle))
 			for k in range(0,ink.point.size(),5):
 				var gap=ink.below[k]-ink.point[k]
@@ -64,21 +75,30 @@ func rig():
 				assert(absf(gap.x*1.31-gap.y*.48)<.0012,"shadow must land along the same ray")
 				assert(gap.length()<446.)
 				cells+=1
-			for k in range(0,ink.ribbons.size(),2):
-				var gap=ink.penumbra[k]-ink.ribbons[k]
-				assert(gap.x>2.86 and gap.y>7.84)
-				assert(absf(gap.x*1.31-gap.y*.48)<.0012)
-				assert((ink.penumbra[k+1]-ink.ribbons[k+1]-gap).length()<.0012)
-				var span=ink.ribbons[k].distance_to(ink.ribbons[k+1])
+			for k in range(2*ink.COUNT,ink.vertices.size(),ink.TUBE):
+				var side=(k-2*ink.COUNT)/(ink.LINKS*ink.TUBE)
+				var section=((k-2*ink.COUNT)/ink.TUBE)%ink.LINKS
+				var a:Vector3=ink.vertices[k]
+				var b:Vector3=ink.vertices[k+ink.TUBE/2]
+				var span=a.distance_to(b)
 				assert(span>17.9 and span<28.)
-				var mid=ink.ribbons[k].lerp(ink.ribbons[k+1],.5)
-				if k%(ink.JOINTS*2)==0:
-					# The broad end stays inside the body beside the spine.
-					var p=mid-ink.airborne-ink.plane(-80.,(k/ink.JOINTS-1)*4.)
-					assert(absf(p.x)<.001 and absf(p.y)<28.)
+				var mid=a.lerp(b,.5)
+				for n in ink.TUBE:
+					var v:Vector3=ink.vertices[k+n]
+					var gap=ink.below[k+n]-ink.point[k+n]
+					assert(gap.x>2.86 and gap.y>7.84)
+					assert(absf(gap.x*1.31-gap.y*.48)<.0012)
+					assert((gap-Vector2(.48,1.31)*v.z*ink.scale).length()<.0012)
+					assert(ink.shape.has_point(ink.xy(v)/ink.scale))
+				if section==0:
+					# The broad root follows the real pivot of the banking tail.
+					var p=ink.heart+ink.bank*(Vector3(-80.,(side*2-1)*4.,-6.)-ink.SOCKET)
+					assert(Vector2(mid.x-p.x,mid.y-p.y).length()<.0001)
+					assert(absf(mid.z-p.z)<15.)
 				else:
-					var last=ink.ribbons[k-2].lerp(ink.ribbons[k-1],.5)
-					assert(mid.distance_to(last)<14. and last.distance_to(mid)>1.)
+					var prior=k-ink.TUBE
+					var near=ink.vertices[prior].lerp(ink.vertices[prior+ink.TUBE/2],.5)
+					assert(mid.distance_to(near)<14. and mid.distance_to(near)>3.)
 				pennants+=1
 	print(pennants," pennant pairs, cast shadows and anchored roots.")
 
@@ -108,8 +128,20 @@ func darts():
 				assert((head-last).dot(s.v)>0.,"harpoon must not reverse when projected")
 				var spine=raid.spine(s)
 				assert(spine.dot(s.v)>0.)
-				if s.age*s.v.length()<raid.DART_LENGTH:
+				var high=(h+48.)*m.scale
+				var z=lerpf(high,42.,smoothstep(.0,s.glide,s.age))
+				var from=Vector3(pin.x,(pin.y+high)/raid.FLAT.y,high)
+				var to=Vector3(head.x,(head.y+z)/raid.FLAT.y,z)
+				var physical=raid.QUIVER.axle(s)
+				assert(raid.QUIVER.project(physical).distance_to(spine)<.001)
+				assert(absf(physical.length()-minf(from.distance_to(to),raid.DART_LENGTH))<.001)
+				if from.distance_to(to)<raid.DART_LENGTH:
 					assert((head-spine).distance_to(pin)<.001)
+					assert((to-physical).distance_to(from)<.001)
+				elif s.age>=s.glide+raid.DART_LENGTH/547.:
+					# Once level, the apparent length depends only on
+					# heading. The socket-to-tip length is invariant.
+					assert(spine.distance_to(axis*raid.DART_LENGTH)<.002)
 				last=head
 			s.age=.0
 			s.p=center
@@ -296,20 +328,40 @@ func ironwork():
 			var last:int=links.bounds[id+1]-1
 			assert(last>=first)
 			var pin:Vector2=raid.pins[id]
-			assert(links.pivots[first].distance_to(raid.ink.socket)<=links.PITCH)
-			assert(links.pivots[last].distance_to(pin)<=links.PITCH+.01)
+			var stop=links.point(pin,links.heights[id])
+			var root_pos=links.point(raid.ink.socket,raid.ink.floor_at.y-raid.ink.socket.y)
+			var last_pos=root_pos
 			for j in range(first,last+1):
-				if j>first:assert(links.pivots[j].distance_to(links.pivots[j-1])<links.PITCH+.01)
 				var h:float=links.high[j]
+				var p=links.point(links.pivots[j],h)
 				assert(h>1.)
-				assert(absf(links.tangents[j].length()-1.)<.001)
+				assert(p.distance_to(last_pos)<=links.PITCH+.01)
+				var axis=links.axes[j]
+				assert(absf(axis.determinant()-1.)<.001)
+				assert(axis.orthonormalized().is_equal_approx(axis))
+				if j>first:
+					assert(p.distance_to(last_pos)>links.PITCH*.91)
+					assert(absf(axis.y.dot(links.axes[j-1].y))<.13)
 				var vs:Vector2=links.pivots[j]+links.SHADE*h
-				var first_vertex=links.cast[4*j]
-				var other_vertex=links.cast[4*j+2]
-				assert(vs.distance_to(first_vertex.lerp(other_vertex,.5))<=1.51)
-				for i in 4:
-					assert(Rect2(0.,0.,1.,1.).has_point(links.coords[4*j+i]))
+				var sun=Vector2(p.x,p.y*.695)+Vector2(.48,.31)*p.z
+				assert(vs.distance_to(sun)<.001)
+				if j==last:assert(p.distance_to(stop)<=links.PITCH+.01)
+				last_pos=p
 				count+=1
+		a.quiver.open()
+		links.prepare(a.quiver)
+		a.quiver.close(a)
+		var total=0
+		for tile in a.quiver.plates:
+			assert(tile.shape==a.quiver.LINK)
+			assert(tile.count>0 and tile.count<=links.BATCH)
+			assert(Rect2(Vector2.ZERO,Vector2(a.quiver.SIZE)).encloses(tile.form))
+			if not tile.mask:total+=tile.count
+			for j in range(tile.start,tile.start+tile.count):
+				var point=links.pivots[j]
+				if tile.mask:point+=links.SHADE*links.high[j]
+				assert(tile.area.grow(-11.98).has_point(point))
+		assert(total==links.loops and a.quiver.visible<=2)
 	a.strike(m,99999.,Vector2.LEFT,a.GOLD)
 	assert(raid.dropped.size()==3 and m.loose==3)
 	for j in 71:

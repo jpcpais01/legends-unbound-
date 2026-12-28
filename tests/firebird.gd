@@ -11,6 +11,40 @@ var tested=0
 var overhead=0
 var error=.0
 var air_time=.0
+const STUDY=preload("res://poses.gd")
+const WING=preload("res://emberwing.gd")
+var joints:=0
+var continuity:=.0
+var wren=WING.new(WING.EMBER)
+
+func departure(m,s,when:float,hold:Vector2):
+	# Examine the last instant before release. Both coordinate systems
+	# must resolve to the same beak, fan, wrists and feather roots.
+	var before=m.duplicate(false)
+	before.erase("harness")
+	before.phase=AI.CONTACT-.0000001
+	a.bestiary.pose(before,when)
+	var actor=before.harness
+	wren.free_flight(s,s.wings)
+	var floor_point=s.p+Vector2(s.offset.x,s.floor_y)
+	var flare=hold+Vector2.DOWN*WING.REST.z
+	var shadow=floor_point+BIRD.SUN*(before.perch_height-WING.REST.z)
+	assert(wren.look.distance_to(actor.look)<.00001)
+	assert(before.top<a.BAR_HEIGHT[AI.CASTER]-7.)
+	for k in WING.PINS:
+		var j=(k+29)*3
+		var pivot=STUDY.position(actor.frames,j)
+		var pin=STUDY.position(wren.frames,k*3)
+		var wrist=STUDY.rotation(actor.frames,j)
+		var wing=STUDY.rotation(wren.frames,k*3)
+		var pos=actor.xy(pivot)+m.p
+		var flight=wren.xy(pin)+flare
+		var span=actor.xy(pivot)+(BIRD.SUN+Vector2.DOWN)*pivot.z+m.p
+		var cast=wren.xy(pin)+(BIRD.SUN+Vector2.DOWN)*pin.z+shadow
+		continuity=maxf(continuity,maxf(pos.distance_to(flight),span.distance_to(cast)))
+		assert(continuity<.002)
+		for axis in 3:assert(wrist[axis].distance_to(wing[axis])<.0001)
+		joints+=1
 
 func _initialize():
 	if OS.get_environment("STARFALL_TEST")!="1":
@@ -75,6 +109,7 @@ func flight(i,hz,action):
 	assert(a.shots.size()==1)
 	var s=a.shots[0]
 	assert(s.has("falcon") and s.foe)
+	departure(m,s,when,hold)
 	var e=a.shot_tip(s).distance_to(hold)
 	error=maxf(error,e)
 	assert(e<.002 and s.p==origin)
@@ -160,6 +195,7 @@ func run():
 		for hz in [24.,30.,48.,60.,90.,120.,144.]:
 			for action in 3:flight(i,hz,action)
 		await process_frame
+	print(joints," feather sockets. Largest release or cast shadow error ",continuity)
 	print(strikes," dives, ",avoided," sidesteps and ",catches," returns. ",overhead," overhead frames in ",tested," flight ticks. Wrist error ",error)
 	assert(strikes==112 and avoided==112 and catches==112)
 	a.queue_free()

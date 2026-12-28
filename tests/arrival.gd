@@ -30,9 +30,32 @@ func start():
 	intro._input(InputEventJoypadMotion.new())
 	var release=InputEventScreenTouch.new()
 	intro._input(release)
-	assert(not intro.accepted and intro.picture.v.size()==32)
+	assert(not intro.accepted and intro.picture.v.size()==180)
 	intro._process(.01)
 	assert(intro.requested)
+
+func stream():
+	for label in intro.LANDMARKS:
+		assert(ResourceLoader.exists("res://art/"+label+".png"))
+	var index=intro.INDEX
+	var track=index.opening(0)
+	assert(track.assets.size()==index.OPEN_COUNT)
+	var steps=0
+	for i in index.SHAPES.size():steps+=track.assets[i].parts.size()
+	var cursor=.0
+	var ticks=0
+	while cursor<index.OPEN_COUNT:
+		var progress=index.upload(track,0)
+		ticks+=1
+		assert(progress>cursor and progress<=index.OPEN_COUNT and ticks<=steps)
+		cursor=progress
+		# A visible cache entry always contains the entire model.
+		for i in index.SHAPES.size():
+			assert(index.FORGE._cache.has(index.SHAPES[i])==(i<floori(cursor)))
+	assert(ticks==steps)
+	for asset in track.assets:assert(asset==null)
+	print(ticks," incremental uploads. No half-mounted geometry.")
+	index.FORGE._cache.clear()
 
 func wait_cover():
 	var last=.0
@@ -46,14 +69,25 @@ func wait_cover():
 	assert(intro.courier.is_empty())
 	var silk=intro.world.painter.fabric
 	var index=intro.INDEX
-	assert(index.cast_pages.size()==index.CAST.size())
-	assert(index.cast_pages.lumen==intro.world.lumen.fur)
-	assert(index.cast_pages.visitors==intro.world.post.sheet)
+	assert(index.FORGE._cache.size()==index.OPEN_COUNT)
+	assert(intro.world.lumen.body.style==intro.world.lumen.FOX.FOX)
+	var post=intro.world.post
+	for i in post.COUNT:
+		assert(post.residents[i].style==post.KEEPER.MARA+i)
+		assert(post.pictures[i].style==post.residents[i].style and post.pictures[i]!=post.residents[i])
 	assert(silk.set_up and silk.style==intro.picture.costume)
-	assert(silk.near_side.size()+silk.far_side.size()==6*silk.RIBS)
-	for layer in [intro.world.painter.book.pages,intro.world.painter.shadow,intro.world.painter.gallery.pages]:
-		assert(layer.size()==16)
-		for page in layer:assert(page is ImageTexture)
+	assert(silk.hem.size()==2*(silk.RIBS+1))
+	assert(intro.world.painter.book.stage.scarf.colorway==silk.style)
+	var rig=intro.world.painter
+	assert(is_same(rig.book.track,rig.gallery.track))
+	assert(not is_same(rig.book.stage,rig.gallery.stage))
+	assert(rig.book.track.joints.size()==rig.STRIDE*rig.INDEX.JOINTS*3)
+	assert(rig.book.track.pins.size()==rig.STRIDE*rig.INDEX.MARKS)
+	for stage in [rig.book.stage,rig.book.shade,rig.gallery.stage]:
+		assert(stage.actor.mesh is ArrayMesh and stage.steel.mesh is ArrayMesh)
+		assert(stage.choice==rig.weapon)
+		assert(stage.palette.get_size()==Vector2(256,stage.FORGE.FULL))
+	assert(intro.marks>intro.LANDMARKS.size()*.75)
 	assert(intro.world.under_title and not intro.world.is_processing())
 	assert(not intro.world.overlay.is_processing_input())
 	assert(not intro.world.visible and not intro.world.overlay.visible)
@@ -70,11 +104,33 @@ func check_dress():
 				assert(sheet!=null and sheet.get_width()>0)
 			threads[hash(picture.courier.get_image().get_data())]=true
 			blades[hash(picture.hilt.get_image().get_data())]=true
-			for pose in picture.v:
+			var shortest=INF
+			var longest=.0
+			for i in picture.v.size():
+				var pose=picture.v[i]
 				assert(picture.body.has_point(pose[0]))
 				assert(picture.hand.has_point(pose[1]) and picture.body.has_point(pose[1]))
 				assert(picture.hand.has_point(pose[2+id]))
-				assert(is_equal_approx(round(pose[1].distance_to(pose[2+id])),[138.,148.,143.][id]))
+				var distance:float=pose[1].distance_to(pose[2+id])
+				var depth:float=source.poses[i][2+id][2]
+				var extent:float=[79.,84.,81.][id]*2.23
+				assert(absf(Vector2(distance,depth).length()-extent)<.02)
+				shortest=minf(shortest,distance)
+				longest=maxf(longest,distance)
+			assert(longest-shortest>6.)
+			for layer in [picture.courier,picture.hilt]:
+				var image=layer.get_image()
+				assert(image.get_format()==Image.FORMAT_RG8)
+				assert(image.get_width()==2048 and image.get_height()<=2048)
+				var table=image.get_data()
+				var high=(image.get_height()-96)/8
+				for f in picture.v.size():
+					var used=0
+					for i in 1024:
+						var corner=table.decode_u16((f*1024+i)*2)
+						assert((corner>>8)<high)
+						if corner!=0:used+=1
+					assert(used>14)
 	assert(threads.size()==6 and blades.size()==3)
 	picture.dress(source,0,0)
 
@@ -96,8 +152,11 @@ func run():
 	var source=ProjectSettings.get_setting("application/run/main_scene")
 	scene=load(source)
 	assert(scene.resource_path=="res://Arrival.tscn")
-	for key in ["beasts","regrowth","tide","squall","dispatch","canticle","deck","relief"]:
+	for key in ["starfins","regrowth","tide","squall","dispatch","canticle","deck","relief"]:
 		assert(not ResourceLoader.has_cached("res://art/"+key+".png"),key+" slows first paint")
+	intro=scene.instantiate()
+	stream()
+	intro.free()
 	press.position=Vector2(1151,563)
 	press.index=1
 	press.pressed=true
@@ -135,10 +194,10 @@ func run():
 	assert(intro.picture.sword==2 and intro.picture.costume==1)
 	assert(intro.world.painter.weapon==2 and intro.world.costume==1)
 	var frames={}
-	for j in 70:
-		intro._process(.05)
+	for j in 210:
+		intro._process(1./60.)
 		frames[intro.picture.stamp]=true
-	assert(not intro.world.started and intro.picture.fill==1. and frames.size()==32)
+	assert(not intro.world.started and intro.picture.fill==1. and frames.size()==180)
 	assert(intro.world.mix.elapsed>=3.4)
 	intro._input(controller)
 	pass_in(1./24.)

@@ -1,18 +1,15 @@
-"""Check every exported costume pose against its native-resolution drawing.
+"""Rebuild character rigs, clothing, paintings and stonework in memory.
 
-Run with python3 tests/artwork.py after rebuilding art. Godot normally
-expands paletted PNGs. The masks in this project stay single channel on
-the GPU. Their lookup must preserve every stitch, including transparency.
+All imported palette masks must preserve every stitch, including
+transparency. The 3D meshes must match the rig at the wrist and tip.
 """
 from pathlib import Path
-from math import pi
 import json
 import tempfile
 import zstandard
 import sys
-from concurrent.futures import ProcessPoolExecutor
 import numpy as np
-from PIL import Image,ImageFilter
+from PIL import Image
 
 ROOT=Path(__file__).resolve().parents[1]
 ART=ROOT/'art'
@@ -21,8 +18,7 @@ import hero
 import vestments
 import pigment
 import catchlight
-import folio
-from penumbra import Shade
+import sculpture
 
 
 def materials():
@@ -87,134 +83,6 @@ def materials():
     return sheet
 
 
-def blade_visible(style,angle,state,t,tip,grip):
-    """Measure exposed length in the projected blade's own direction.
-
-    Use a second render without steel so that bright cloth, the gauntlet
-    and glints on the hood cannot be mistaken for an unobstructed sword.
-    """
-    painted=np.asarray(hero.im)
-    module,key=((hero,'steel'),(hero.edgework,'reed'),(hero.edgework,'keel'))[style]
-    draw=getattr(module,key)
-    try:
-        setattr(module,key,lambda *unused:None)
-        hero.paint(angle,state,t)
-        y,x=np.nonzero(painted!=np.asarray(hero.im))
-    finally:
-        setattr(module,key,draw)
-    x=x-hero.ORIGIN[0]-grip[0]
-    y=y-hero.ORIGIN[1]-grip[1]
-    axis=np.subtract(tip,grip)
-    u=axis/np.linalg.norm(axis)
-    along=x*u[0]+y*u[1]
-    # The first seven pixels include the hilt.
-    return np.unique(np.rint(along[along>7])).size
-
-
-def validate(style):
-    """Assemble exported regions over a blank slate as the game does."""
-    hero.WEAPON=style
-    size=0
-    occupancy=np.zeros((600,660),dtype=np.bool_)
-    study=np.zeros((600,660),dtype=np.bool_)
-    hand=[]
-    opposite=[]
-    visible=1000
-    for i,((paint,shadow,close),data) in enumerate(folio.read(ART,style)):
-        opposite.append([])
-        key=0
-        assert paint.width==close.width==folio.WIDTH and shadow.width==768
-        size+=sum(p.width*p.height for p in (paint,shadow,close))
-        k=0
-        shade=Shade()
-        for density,states in [(1,hero.STATES),(2,[("idle",folio.PORTRAITS)])]:
-            hero.DENSITY=density
-            anchor=hero.xy((0,0))
-            portrait=density==2
-            src=close if portrait else paint
-            for state,n in states:
-                for j in range(n):
-                    t=hero.at_time(state,n,j)
-                    if portrait:
-                        _,tip,grip,knot,*more=hero.paint(i*pi/8,state,t)
-                    else:
-                        _,tip,grip,knot,*more=hero.paint(i*pi/8,state,t,shade,hand)
-                        opposite[i].append(round(knot[1]))
-                        if i>=8:
-                            height=-.5*(opposite[i-8][key]+round(knot[1]))
-                            assert abs(height-shade.knot_height)<=.500001, (style,i,state,t,height,shade.knot_height)
-                        key+=1
-                    expected=[round(a*density) for xy in (tip,grip,knot) for a in xy]
-                    assert data[k:k+6]==expected,(style,state,t)
-                    k+=6
-                    if not portrait:
-                        assert data[k:k+4]==[round(a) for xy in more for a in xy]
-                        k+=4
-                        shade.crop()
-                        piece,coords=shade.pieces[-1]
-                        x,y,w,h=data[k:k+4]
-                        assert coords[2:]==data[k+2:k+12]
-                        assert shadow.crop((x,y,x+w,y+h)).tobytes()==piece.tobytes()
-                        k+=12
-                    dest=Image.new("L",hero.im.size)
-                    count=data[k]
-                    assert count>0
-                    k+=1
-                    used=set()
-                    for part in range(count):
-                        x,y,w,h,dx,dy=data[k:k+6]
-                        if not portrait:
-                            # The live visibility shader addresses one entry
-                            # per 21px band using this frame's first row.
-                            if part==0:top=dy
-                            for row in range((dy-top)//21,(dy+h-top-1)//21+1):
-                                assert 0<=row<12 and row not in used
-                                used.add(row)
-                        assert x>=1 and y>=1 and x+w<src.width and y+h<src.height
-                        portion=src.crop((x,y,x+w,y+h))
-                        dest.paste(portion,(anchor[0]+dx,anchor[1]+dy))
-                        if portrait or state in ('idle',0,1,2,"link0","link1"):
-                            target=occupancy if portrait else study
-                            target[360+dy:360+dy+h,330+dx:330+dx+w]|=np.asarray(portion)>0
-                        k+=6
-                    if portrait:
-                        assert dest.tobytes()==hero.im.tobytes()
-                    else:
-                        assert dest.tobytes()==catchlight.stitch(hero.im,hero.pal).tobytes()
-                        indices=catchlight.STITCHES[np.asarray(dest)]
-                        assert indices.tobytes()==hero.im.tobytes()
-                        if state in ("idle","walk","run","rest","kindle") or str(state).startswith(("step","carry")):
-                            length=blade_visible(style,i*pi/8,state,t,tip,grip)
-                            assert length>=(16 if state=="kindle" else 28),(style,i,state,j,length)
-                            if state!="kindle":visible=min(visible,length)
-        assert k==len(data)
-    assert hand==json.loads((ART/"glove.json").read_text())
-    gallery(occupancy,study)
-    print(folio.NAMES[style],folio.MOVES*folio.FACINGS,'drawings and shadows,',
-          folio.FACINGS*folio.PORTRAITS,'portraits, %.2f MiB'%(size/1048576),
-          visible,'exposed pixels at minimum carry',flush=True)
-
-
-def gallery(occupancy,study):
-    """Every visible costume pixel must clear every pet pose, at any yaw."""
-    y,x=np.nonzero(occupancy)
-    assert (abs(x-330)<=215).all() and (y-360<=36).all() and (y-360>=-280).all()
-    y,x=np.nonzero(study)
-    assert (abs(x-330)*1.30<203).all()
-    assert ((y-360)*1.30+116<238).all() and ((y-360)*1.30+116>-151).all()
-    animal=np.zeros((120,220),dtype=np.bool_)
-    hides=Image.open(ART/'lumen.png')
-    pages=json.loads((ART/'lumen.json').read_text())
-    for x,y,w,h,dx,dy,_,_ in pages['evening']:
-        animal[80+dy:80+dy+h,110+dx:110+dx+w]|=np.array(hides.crop((x,y,x+w,y+h)))>0
-
-    margin=np.asarray(Image.fromarray(occupancy).filter(ImageFilter.MaxFilter(7)))
-    dx,dy=-139,25
-    assert not np.any(animal & margin[360+dy-80:360+dy+40,330+dx-110:330+dx+110])
-    assert len(pages['evening'])==44
-    print(folio.FACINGS*folio.PORTRAITS*len(pages['evening']),'gallery pairs clear of one another',flush=True)
-
-
 def wardrobe(lut):
     import courier, radiance
     keys = {'arcs' if k==0 else f'arcs{k}' for k in range(lut.height)}
@@ -231,11 +99,25 @@ def wardrobe(lut):
     def decode(path):
         data=json.loads((path/"watch.json").read_text())
         pack=(path/"terrace.folio").read_bytes()
+        assert data["tile"]==8 and len(data["poses"])==180
         for key in ["coats","hilts","trains"]:
             sheet=[]
             for pos,count,w,h in data[key]:
                 raw=zstandard.ZstdDecompressor().decompress(pack[pos:pos+count])
-                assert len(raw)==w*h*4
+                if key=="trains":
+                    assert len(raw)==w*h*4
+                else:
+                    assert len(raw)==w*h*2 and w==2048 and h<=2048
+                    encoded=np.frombuffer(raw,"<u2").reshape(h,w)
+                    atlas=encoded[96:].reshape(-1,8,256,8).transpose(0,2,1,3)
+                    cells=atlas.reshape(-1,8,8)
+                    assert not cells[0].any()
+                    layouts=encoded[:96].reshape(-1,1024)
+                    assert layouts.max()<len(cells)
+                    assert not layouts[180:].any()
+                    for row in layouts[:180]:
+                        assert np.count_nonzero(row)>14
+                    assert np.all((cells<=1)|(cells>=32768))
                 sheet.append((w,h,raw))
             data[key]=sheet
         return data
@@ -271,15 +153,13 @@ def windows():
 def run():
     light_brushes()
     windows()
-    with ProcessPoolExecutor(max_workers=3) as pool:
-        list(pool.map(validate,range(len(folio.NAMES))))
+    sculpture.run()
     lut=Image.open(ART/'swatches.png')
     table=[lut.getpixel((x,0)) for x in range(lut.width)]
     assert table==[hero.pal[i] for i in catchlight.STITCHES]
-    for key,made in [("facets",catchlight.faces),("incidence",catchlight.radiance)]:
-        expected=made(write=False)
-        with Image.open(ART/(key+".png")) as tex:
-            assert tex.size==expected.size and tex.tobytes()==expected.tobytes()
+    expected=catchlight.radiance(write=False)
+    with Image.open(ART/"incidence.png") as tex:
+        assert tex.size==expected.size and tex.tobytes()==expected.tobytes()
     assert np.array_equal(np.asarray(lut),np.asarray(lut)[:,catchlight.STITCHES])
     assert lut.tobytes()==vestments.pages(hero.pal).tobytes()
     wear=lut.crop((0,0,lut.width,lut.height-1))
@@ -292,16 +172,12 @@ def run():
     assert pigment.table().tobytes()==Image.open(ART/'pigment.png').tobytes()
     pixels=0
     for name,sheet in zip(pigment.PAGES,flight[:-1],strict=True):
-        if name in pigment.ARCHIVE:
-            assert pigment.decode(ART/f"{name}_ink.folio")==(sheet.size,sheet.tobytes())
         rgba=pigment.expand(sheet)
         assert np.array_equal(rgba[:,:,3],np.asarray(pigment.alpha(name)))
         pixels+=sheet.width*sheet.height
     print(pixels,'actor pixels, exact RGBA. Saved %.2f MiB'%(pixels*3/1048576),flush=True)
     # A full revolution and the two pairs of clapping hands. Repaint
     # every joint and check the two independently projected shadows.
-    import firebird
-    assert pigment.expand(Image.open(ART/"firebird.png")).tobytes()==firebird.palette_page().tobytes()
     import waltz
     import candle
     ink=Image.fromarray(pigment.expand(Image.open(ART/'waltz.png')))
@@ -341,13 +217,19 @@ def run():
     assert front.mode=='L' and front.size==(1440,82*21)
     assert ink.size==(14,1) and ink.getpixel((0,0))[3]==0
     assert front.getextrema()==(0,13)
+    # These are the reserved live pose, shadow and flight targets
+    # matched by swatches.gdshader at vertex time.
+    dynamic=((324,352),(460,440),(460,504),(208,144),(424,418),
+             (744,696),(392,468),(448,328))
     for other in ART.glob("*.png"):
         with Image.open(other) as tex:
+            for w,h in dynamic:
+                assert max(abs(1.-w/tex.width),abs(1.-h/tex.height))>.002,other
             if other.stem=='candle':
-                assert tex.size==(folio.WIDTH,512) and tex.mode=='L'
+                assert tex.size==(1408,512) and tex.mode=='L'
                 assert tex.getextrema()[1]<len(hero.pal)
             else:
-                assert abs(1.-folio.WIDTH/tex.width)>.004,other
+                assert abs(1.-1408/tex.width)>.004,other
             if max(abs(1.-384/tex.width),abs(1.-384/tex.height))<.004:
                 assert other.stem in trails|{"undertow","thunderhead","tide"},other
             if max(abs(1.-512/tex.width),abs(1.-256/tex.height))<.004:

@@ -108,14 +108,16 @@ func measure(s,i):
 	var m=s.m
 	var box=Rect2(m.p,Vector2.ZERO)
 	if i==8:
-		for v in s.skate.point:box=box.expand(v)
-		for v in s.skate.ribbons:box=box.expand(v)
-		box=box.merge(Rect2(s.skate.airborne-Vector2(74,77),Vector2(148,154)))
+		var rig=s.skate
+		for v in rig.point:box=box.expand(v)
+		assert(rig.stage.matrices==rig.frames and rig.shade.matrices==rig.frames)
+		box=box.merge(Rect2(rig.floor_at+rig.shape.position*rig.scale,rig.shape.size*rig.scale))
 	else:
-		for c in m.paint:
-			var area:Rect2=c[3]*c[2][0]
-			area.position+=m.p
-			box=box.merge(area)
+		if m.has("harness"):
+			var rig=m.harness
+			var shape=rig.shape
+			box=box.merge(Rect2(m.p+shape.position*rig.scale,shape.size*rig.scale))
+			assert(rig.stage.matrices==rig.frames and rig.shade.matrices==rig.frames)
 		if i==1 and s.missile!=null and s.missile.len>.0:
 			var p=s.firebird.point(s.missile,s.missile.age)
 			box=box.merge(Rect2(p-Vector2(24,22),Vector2(48,44)))

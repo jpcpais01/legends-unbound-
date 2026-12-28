@@ -27,7 +27,7 @@ func alignment(d,dir:Vector2):
 	# with the regular standing clips on every heading and weapon.
 	for action in [0,4,5,6]:
 		var steps=d.LEADS[action+1]-d.LEADS[action]
-		var start=-2 if action==0 else 0
+		var start=-2*d.SUB if action==0 else 0
 		var first=d.entry(action,start,d.ROOTED,-1)
 		assert(first>=d.LOWERED and first+steps<=d.STRIDE)
 		assert(d.frames[base+first].slice(0,10)==normal.slice(0,10))

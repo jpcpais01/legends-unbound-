@@ -180,7 +180,9 @@ func queue(s,stack:Array):
 			for path in s.paths:
 				var u=age/path.delay
 				if u>1.:continue
-				stack.append({"omen":1,"z":path.from.y,"p":path.from,"u":u,"path":path})
+				var loom={"omen":1,"z":path.from.y,"p":path.from,"u":u,"path":path}
+				lift(loom)
+				stack.append(loom)
 		2:
 			if dt<.0 or dt>.979:return
 			var r=a.vows.wave(dt)
@@ -198,7 +200,24 @@ func queue(s,stack:Array):
 				var u=age-b.delay
 				if u<-.907 or u>.68:continue
 				var lean=clampf((b.p-s.mark).x/179.,-1.,1.)
-				stack.append({"omen":4,"z":b.p.y,"p":b.p,"u":u,"n":b.variant,"lean":lean})
+				var sword={"omen":4,"z":b.p.y,"p":b.p,"u":u,"n":b.variant,"lean":lean}
+				suspend(sword)
+				stack.append(sword)
+
+func lift(f):
+	var q=a.quiver
+	var path=f.path
+	var turning=smoothstep(.0,.55,f.u)
+	var shine=smoothstep(.0,.32,f.u)
+	var high=42.+64.*sin(turning*PI)
+	var at=f.p-Vector2(0,high)+path.side*FLAT*24.*float(path.index)*(1.-turning)
+	var tilt=path.index*.68*(1.-turning)
+	var basis=q.turn(tilt)*q.loom(path.axis*FLAT,path.index,.0)
+	var spin=Basis(basis.x,sin(turning*PI)*.91)*basis
+	f.point=at
+	f.angle=q.project(basis.x).angle()
+	f.model=q.place(q.LOOM,spin.scaled_local(Vector3.ONE*(.45+.55*shine)),at,high,
+		q.VIOLET,shine,.4,f.u*1.57,256.,.24,1.12)
 
 func paint(f):
 	var p:Vector2=f.p
@@ -221,15 +240,11 @@ func paint(f):
 			glyph("thorn",f.n,p,scale,Color(1.16,1.04,1.21,progress*life*cover),twist)
 			a.flare(p-Vector2(0,39.*grow),Color("fd80ff"),31.,twist,.72*life*progress)
 		1:
-			var path=f.path
-			var turning=smoothstep(.0,.55,u)
 			var shine=smoothstep(.0,.32,u)
-			var high=42.+64.*sin(turning*PI)
-			var at=p-Vector2(0,high)+path.side*FLAT*24.*float(path.index)*(1.-turning)
-			var angle=(path.axis*FLAT).angle()+float(path.index)*.68*(1.-turning)
-			a.halo(at,Color("d250ff"),53.,.47*shine)
-			glyph("needle",0,at,Vector2.ONE*(.45+.49*shine),Color(1.23,1.12,1.38,shine*cover),angle)
-			a.flare(at,SILVER,31.,angle,u)
+			a.halo(f.point,Color("d250ff"),53.,.47*shine)
+			f.model.brush.a=shine*cover
+			f.model.draw(a)
+			a.flare(f.point,SILVER,31.,f.angle,u)
 		2:fire_arc(p,u,f.n)
 		3:
 			var path=f.path
@@ -257,7 +272,7 @@ func paint(f):
 			a.flare(at+plane*15.,TEAL,24.,.346,.64*life)
 		4:verdict(f)
 
-func verdict(f):
+func suspend(f):
 	# A sliver of red joins each tip to its place on the floor. The
 	# blade tilts in, strikes and sinks through that same spot.
 	var p:Vector2=f.p
@@ -269,10 +284,16 @@ func verdict(f):
 	var mass=1. if f.n==0 else .78
 	var lean=f.lean*(.132+.086*sin(8.*u))*lead
 	var depth=(21.*smoothstep(-.025,.045,u)+159.*smoothstep(.246,.547,u))
-	var angle=Vector2.UP.rotated(lean)
-	var origin=p+angle*(high-depth*mass)
-	var w=(1.03-.25*absf(f.lean)+.065*sin(u*8.+f.n))*mass
-	var hilt=origin+angle*112.*mass
+	# The guard turns on the long axis as the steel falls point first.
+	# Hold that axis and the cutting plane constant once it is planted.
+	var q=a.quiver
+	var point=Vector3(-sin(lean),.0,-cos(lean))
+	var cross=Vector3(cos(lean),.0,-sin(lean))
+	var turn=f.lean*.42+lead*(.97+f.n*.67)+.25*sin(f.n*2.35)
+	cross=cross.rotated(point,turn)
+	var direction=Basis(point,cross,point.cross(cross))
+	var origin=p-q.project(point)*(high-depth*mass)
+	var hilt=origin-q.project(point)*112.*mass
 	var center=hilt.lerp(origin,.37)
 	var slope=clampf((p.y-a.hero.y)*.038,.0,1.)
 	var obstruction=1.-smoothstep(24.,73.,absf(center.x-a.hero.x))
@@ -285,19 +306,36 @@ func verdict(f):
 		cover*=1.-.62*(1.-smoothstep(27.,81.,absf(d.x)))*(1.-smoothstep(34.,122.,absf(d.y)))
 	var gain=fade*cover
 	var glow=1.-smoothstep(.0,.36,absf(u))
-	if high>.0:
+	var rigid=direction.scaled_local(Vector3.ONE*mass)
+	f.center=center
+	f.tip=origin
+	f.hilt=hilt
+	f.depth=depth
+	f.high=high
+	f.gain=gain
+	f.glow=glow
+	f.tilt=lean
+	f.model=q.place(q.VERDICT+f.n,rigid,origin,(high-depth*mass)*cos(lean),
+		q.GOLD if f.n==2 else q.BLOOD,gain,.25+.75*glow,u*.64,256.,.45,1.08+.31*glow)
+
+func verdict(f):
+	if not f.has("model"):return
+	var p=f.p
+	var origin=f.tip
+	var u=f.u
+	var glow=f.glow
+	var gain=f.gain
+	if f.high>.0:
 		a.draw_line(p,origin,Color("d33151",.82*gain),3.)
 		a.draw_line(p,origin,Color("ffc375",.91*gain),1.)
 		a.flare(origin,Color("fff0ba"),34.+23.*glow,u*.76,.87*gain)
 	if glow>.0:
-		a.rune("ray",p,Vector2(79.,286.),lean,Color(SCARLET,.76*glow*gain),Vector2(.5,1.))
-	a.halo(center.min(Vector2(INF,p.y)),Color("81132c"),88.,gain*.86)
-	if depth<156.:
-		var tint=Color(1.34+.42*glow,1.17+.28*glow,1.12+.32*glow,gain)
-		glyph("sword",f.n,origin,Vector2(w,mass),tint,lean,depth)
-		if depth<105.:
-			a.halo(hilt,Color("ff6a42"),51.,.51*gain)
-			a.flare(hilt,SILVER,29.+11.*glow,u*1.41,.84*gain)
+		a.rune("ray",p,Vector2(79.,286.),f.tilt,Color(SCARLET,.76*glow*gain),Vector2(.5,1.))
+	a.halo(f.center.min(Vector2(INF,p.y)),Color("81132c"),88.,gain*.86)
+	f.model.draw(a)
+	if f.depth<105.:
+		a.halo(f.hilt,Color("ff6a42"),51.,.51*gain)
+		a.flare(f.hilt,SILVER,29.+11.*glow,u*1.41,.84*gain)
 	a.flare(p,SILVER,81.+44.*glow,.03,pow(glow,6.)*gain)
 	if u>.0 and u<.44:
 		a.threads(p,Color("ff7768"),u,38.,92.,8,gain*.91)

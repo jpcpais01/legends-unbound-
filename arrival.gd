@@ -22,10 +22,11 @@ var pad:=-1
 var touch:=false
 # Large atlases provide actual loading landmarks. Reading their cache
 # state never initiates a load or hands the renderer an incomplete key.
-const LANDMARKS=["relief","deck","sea","deep2","surface","spells","guides",
-	"omens","beasts","pilgrims",
-	"panels","chart","filigree","lit","incidence","facets","fletching"]
+const LANDMARKS=["relief","deck","sea","deep2","surface","spells",
+	"omens","starfins","pilgrims",
+	"panels","chart","filigree","lit","incidence","fletching"]
 var marks:=0
+var found:=0
 var cancelled:=false
 var turn:=.0
 var retry_delay:=.0
@@ -98,8 +99,13 @@ func get_page():
 	# The folio reader uses FileAccess and plain images only. It can
 	# overlap the scene and sound graph without sharing its caches.
 	var loaded=ResourceLoader.has_cached("res://sound/theme.ogg")
-	while marks<LANDMARKS.size() and ResourceLoader.has_cached("res://art/"+LANDMARKS[marks]+".png"):
-		marks+=1
+	# Worker scheduling and the saved checkpoint both affect load order.
+	# Count each cached page once, in whichever order it becomes ready.
+	for i in LANDMARKS.size():
+		if found&(1<<i):continue
+		if ResourceLoader.has_cached("res://art/"+LANDMARKS[i]+".png"):
+			found|=1<<i
+			marks+=1
 	if not delivered and not reader.is_alive():
 		courier=reader.wait_to_finish() if reader.is_started() else INDEX.opening(picture.sword)
 		delivered=true

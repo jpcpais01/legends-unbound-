@@ -303,32 +303,6 @@ def balcony(im,dawn,stage=0):
         d.line((W*.5+(x-W*.5)*.49,428-stage,x,583),shadow)
     for i in range(9):
         d.line((0,457+i*i*2-stage,W,457+i*i*2-stage),shadow)
-    x,y=232,434-stage
-    def rim(rad,h,fill=None,border=None,width=1):
-        d.ellipse((x-rad,y+h-round(rad*.25),x+rad,y+h+round(rad*.25)),fill,outline=border,width=width)
-    for z in range(34,-1,-1):
-        c=curb[z%8] if z<8 or z>26 else shadow
-        rim(171-12*(int(z>7 and z<=26)),z,c)
-    for i in range(18):
-        t=(i+.5)*pi/18
-        m=x+157*cos(t)
-        n=y+round(157*.25*sin(t))
-        d.line((m,n+9,m,n+25),dark,2)
-        d.line((m+1,n+10,m+1,n+25),copper)
-    for z,c in [(169,wheat),(167,dark),(163,gold),(160,dark),(157,edge),(151,copper),(140,dark),(137,edge),(112,copper),(108,dark),(99,edge),(68,dark),(49,copper)]:
-        rim(z,0,None,c,1)
-    for i in range(24):
-        t=tau*i/24
-        def v(rad,k=0):return round(x+cos(t+k)*rad),round(y+sin(t+k)*rad*.25)
-        d.line([v(164),v(172)],dark,2)
-        d.polygon([v(134),v(99,.12),v(62),v(99,-.12)],copper if i%2 else edge,outline=dark)
-        d.line([v(132),v(99,.096)],wheat)
-        d.line([v(138),v(155)],wheat)
-    for i in range(70):
-        t=tau*i/70
-        xx=x+157*cos(t)
-        yy=y+40*sin(t)
-        d.point((xx,yy),soft)
     for sign in (-1,1):
         for j in range(4):
             px=round(W/2+sign*(183+18*j))
@@ -354,7 +328,7 @@ def balcony(im,dawn,stage=0):
         d.polygon([(px,py),(px+5,py-1),(px+7,py+1),(px+3,py+2)],color)
         d.point((px+3,py),wheat)
     if stage:
-        # A copper armillary at the rim. Four tracery windows echo
+        # Tracery windows behind the armillary echo
         # the sword rack in the little room beyond the landing.
         for side in (-1,1):
             for j in range(3):
@@ -368,23 +342,6 @@ def balcony(im,dawn,stage=0):
                     d.polygon([(sx-rw,sy+3),(sx,sy+4-rh),(sx+rw,sy+3),(sx,sy+rh+4)],c)
                 d.line((sx-2,sy+3,sx,sy-2),soft)
                 halo(im,(sx,sy+2),'#f38e48',13,.23)
-        for t in range(14):
-            angle=.26+(pi-.52)*t/13
-            sx=x+165*cos(angle)
-            sy=y+41*sin(angle)+19
-            d.line((sx-3,sy,sx,sy+5,sx+3,sy,sx,sy-5,sx-3,sy),copper)
-            d.line((sx-2,sy,sx,sy-4,sx+2,sy),wheat)
-            d.line((sx,sy-2,sx,sy+2),'#66efd2')
-        rim(159,1,None,wheat,1)
-        rim(150,0,None,'#2c5355')
-        for side in (-1,1):
-            for t in range(9):
-                angle=.27+.134*t
-                x0=x+side*148*cos(angle)
-                y0=y+37*sin(angle)
-                d.line((x0-4,y0,x0+4,y0),'#55a2aa')
-                d.point((x0,y0),'#d0fff2')
-        halo(im,(x,y),'#3284cf',76,.11)
     # A quiet area for the live name of the court.
     mask=np.minimum(1,np.maximum(.0,(Y-418)/101.))**2.4
     im.paste('#080713',mask=Image.fromarray(np.uint8(mask*224)))
@@ -403,7 +360,136 @@ def alcove(dawn,stage=0):
     return Image.fromarray(np.uint8(raw.clip(0,255)))
 
 
+
+def sundial(squash):
+    """Planispheric inlay. Three sampling densities for the shallow,
+    ordinary and elevated camera. No geometry baked into the balcony."""
+    radius=172
+    times=4
+    h=2*squash
+    # Draw fine metalwork at a square aspect before taking the foreshortened view.
+    size=2*radius*times
+    x=radius*times-.5
+    y=x
+    def vertex(rad,angle):
+        return round(x+cos(angle)*rad*times),round(y+sin(angle)*rad*times)
+    def disk(rad,fill=None,border=None,width=1):
+        m,n=vertex(rad,pi),vertex(rad,0.)
+        d.ellipse((m[0],m[0],n[0],n[0]),fill,outline=border,width=int(width*times))
+    img=Image.new("RGBA",(size,size))
+    d=ImageDraw.Draw(img)
+    ash='#100d1c'
+    deep='#141127'
+    gilt='#bc7544'
+    silk='#ffdb86'
+    bronze='#5b3541'
+    azure='#5ec4c6'
+    # Layered spandrels in blue-black marble with filaments of gold.
+    for r,c in [(171.9,ash),(170.5,'#c68653'),(169.5,'#674549'),(167,'#190f20'),
+            (164.5,'#ab755e'),(163,'#322430'),(158,'#74504c'),(156,'#2d1f2f'),
+            (153,'#b7794b'),(151,deep),(141,'#4c373c'),(139,ash),(137,'#96604c'),
+            (135,'#20223b'),(131,'#1b1427'),(128,'#112032')]:
+        disk(r,c)
+    for i in range(96):
+        t=tau*i/96
+        d.line((vertex(166,t),vertex(171,t)),ash,times)
+        d.line((vertex(160,.009+t),vertex(165,.009+t)),silk,2*times if i%4==0 else times)
+        if i%3==0:
+            d.line((vertex(142,t),vertex(151,t)),gilt,times)
+    for i in range(32):
+        t=tau*i/32
+        d.polygon([vertex(r,t+u) for r,u in [(151,0),(146,.074),(141,0),(146,-.074)]],
+                  '#1c182b',gilt,4)
+        d.polygon([vertex(149,t),vertex(146,t+.021),vertex(143,t),vertex(146,t-.021)],
+                  azure if i%4==0 else bronze)
+    for i in range(48):
+        t=tau*i/48
+        tip=130.5 if i%3==0 else 116.
+        inner=48. if i%3==0 else 71.
+        e=tau/48
+        outer=vertex(tip,t)
+        center=vertex(inner,t)
+        d.polygon([center,outer,vertex(99,t+e*.49)],'#81513e' if i%3==0 else '#443044')
+        d.polygon([center,outer,vertex(99,t-e*.49)],'#492a2b' if i%3==0 else '#242038')
+        if i%3==0:
+            d.line((vertex(81,t-e*.15),outer,vertex(99,t+e*.49)),gilt,times)
+            d.line((vertex(112,t),vertex(128,t)),silk,3)
+    for r,col in ((127,'#5e3a34'),(85,'#684339'),(64,'#73514e'),(51,'#986449')):
+        disk(r,None,col,.8)
+    disk(49,ash)
+    disk(43,'#151931')
+    for i in range(8):
+        t=tau*i/8
+        tip=112. if i%2==0 else 86.
+        d.polygon([vertex(tip,t),vertex(32,t+.31),vertex(14,t),vertex(32,t-.31)],'#824437',ash,4)
+        d.polygon([vertex(tip,t),vertex(32,t+.31),vertex(14,t)],'#c4844a')
+        d.line((vertex(19,t),vertex(tip,t)),silk,4)
+    disk(23,'#0c0b21','#372138')
+    disk(19,'#174655',gilt,1.9)
+    disk(11,'#385879',azure,2.1)
+    # Subdued moonlit steel at the centre, warm glints at two opposite rims.
+    img=img.resize((344,h),Image.Resampling.LANCZOS)
+    r=np.asarray(img).copy()
+    a,b=np.mgrid[-1.:1.:complex(h),-1.:1.:344j]
+    f=np.clip(np.hypot(a,b),0,1)
+    light=(.51+.39*f**2+.32*abs(b)**3)
+    metal=np.array([9.,15.,23.])*np.maximum(.0,b)[...,None]**3
+    r[:,:,:3]=np.clip(r[:,:,:3]*light[...,None]+metal,0,255).astype('uint8')
+    return Image.fromarray(r)
+
+
+def orrery():
+    # The upper ring turns with the actor. Store another half turn to
+    # the right, so a single front strip draws through the seam.
+    stone=Image.new('RGBA',(1080,110),'#130f1f')
+    d=ImageDraw.Draw(stone)
+    ink='#0b0815'
+    shades=['#170d19','#33212b','#251a2b','#3e2e38','#604045','#3d2937','#815547','#b97c51']
+    for i in range(24):
+        x=i*45
+        d.rectangle((x,33,x+44,100),'#19152a')
+        # Slender brass ribs over the carved basalt plinth.
+        for m,c in enumerate([ink,'#6d4340','#825949','#563640','#352238','#120f20']):
+            d.line((x+m,34,x+m,103),c)
+        for k in range(5):
+            n=5-k
+            d.line((x+3-n,35+k,x+3+n,35+k),shades[6-k])
+            d.line((x+3-n,101-k,x+3+n,101-k),shades[5-k])
+        u=x+25
+        for w,h,c in [(17,18,'#3e2a38'),(16,16,'#694438'),(15,14,ink),(13,12,'#20162e'),(9,8,'#372035'),(7,6,ink)]:
+            d.polygon([(u-w,93),(u-w,53),(u,53-h),(u+w,53),(u+w,93)],c)
+        d.line((u-13,76,u-13,54,u,42,u+13,54),shades[4])
+        d.line((u-4,60,u,52,u+4,60,u,75,u-4,60),'#7a4d37')
+        d.line((u,55,u,62),'#5a9094' if i%2==0 else '#594846')
+        d.point((u,58),'#b5ebd7')
+        d.line((u,82,u,93),shades[2])
+    for i in range(36):
+        x=i*30
+        for k in range(9):
+            c=[7,5,2,4,0,1,6,4,2][k]
+            d.line((x,k,x+29,k),shades[c])
+            d.line((x,31-k,x+29,31-k),shades[c])
+        d.rectangle((x+1,9,x+28,22),'#2d1e2e')
+        d.line((x+2,9,x+28,9),shades[4])
+        d.line((x,2,x,21),ink)
+        d.line((x+1,10,x+1,21),shades[5])
+        d.line((x+29,4,x+29,18),shades[3])
+        u=x+15
+        d.polygon([(x+3,15),(u,10),(x+27,15),(u,20)],'#1e1828','#583439')
+        d.line((x+2,15,u,10,x+27,15),'#84523c')
+        for w,h,c in [(6,8,ink),(5,7,'#ad7149'),(4,5,'#221526'),(2,4,'#4b8297'),(1,2,'#acfff0')]:
+            d.polygon([(u-w,15),(u,15-h),(u+w,15),(u,15+h)],c)
+    for k in range(9):
+        d.line((0,101+k,1080,101+k),shades[[1,4,6,2,1,2,3,5,0][k]])
+    result=Image.new("RGBA",(1620,256))
+    for j in range(2):result.paste(stone,(j*1080,146))
+    for j,half in enumerate((20,32,46,68)):result.paste(sundial(half),(344*j,0))
+    result.save(OUT/"orrery.png")
+
+
+
 if __name__=='__main__':
+    orrery()
     img=Image.new("RGB",(W*3,H))
     for k in (0,1):img.paste(alcove(k),(k*W,0))
     img.paste(alcove(False,33),(W*2,0))

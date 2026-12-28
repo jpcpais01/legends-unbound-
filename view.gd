@@ -18,7 +18,7 @@ func _ready():
 	overlay.book.likeness=painter.gallery
 	front.add_child(overlay)
 	painter.book.set_ink(self)
-	overlay.book.likeness.set_ink(overlay)
+	overlay.book.likeness.set_ink(overlay,true)
 	hud=overlay.dock
 	dress()
 	pond.bind(self)
@@ -64,13 +64,13 @@ func _process(dt):
 		if live:
 			# Sample the collar with each motion update. Only assemble
 			# the mesh for the final visible pose of a rendered frame.
-			painter.stream(step,hero,face,velocity,swing,dash,stroke(),hero_key(),remain<=.00001 or panel!="")
+			painter.stream(step,hero,presented(),velocity,swing,dash,stroke(),hero_key(),remain<=.00001 or panel!="")
 	if meter.running:stamp=meter.mark(METER.PLAY,stamp)
 	touch_feedback.flush(dt)
 	# The concealed first draw runs with no elapsed time. Prime both
 	# cloth passes here as well, without advancing combat or the breeze.
 	if not painter.fabric.set_up:
-		painter.stream(.0,hero,face,velocity,swing,dash,stroke(),hero_key())
+		painter.stream(.0,hero,presented(),velocity,swing,dash,stroke(),hero_key())
 	overlay.refresh(dt)
 	frozen_scene=panel!=""
 	if threshold.crossing():threshold.advance(minf(.086,dt))
@@ -81,23 +81,39 @@ func _process(dt):
 	focus=camera
 	if not calm and shake>0: focus+=Vector2(sin(time*164.),cos(time*215.))*shake
 	position=(center-focus).round()
-	pond.display()
 	lighting_pass()
 	surface_light()
 	var visible_box=Rect2(focus-center,bounds).grow(298)
+	bestiary.open()
 	for m in enemies:
-		if m.room!=WRECK and m.hp>0. and visible_box.has_point(m.p):bestiary.pose(m,time,dispatch.sleepy(m))
+		if m.room!=WRECK and m.hp>0. and visible_box.has_point(m.p):
+			bestiary.pose(m,time,dispatch.sleepy(m))
+			bestiary.expose(self,m)
 	for f in effects:
-		if f.type=="fall" and visible_box.has_point(f.p):aftermath.pose(f)
+		if f.type=="fall" and visible_box.has_point(f.p):
+			aftermath.pose(f)
+			if f.id in [3,7]:aftermath.release_wings(f)
+			if f.ash<1.:bestiary.expose(self,f.m)
+	var anchor=null
 	if storm.m and visible_box.grow(208.).has_point(storm.m.p):
 		storm.ink.pose(storm.m)
+		bestiary.flock.expose(self,storm.ink,false)
 		storm.rig.layout(storm)
+		anchor=storm.rig
 	var exposure=Color(.953,.971,.993).lerp(Color(.761,.79,.959),vows.crown.dusk)
 	exposure*=Color.WHITE.lerp(Color(.921,.922,.982),emphasis)
 	paving.stage(bounds,WORLD.ORIGIN-position,exposure)
 	for ink in [floor_ink,shadow_layer.material,mirror_layer.material]:
 		ink.set_shader_parameter("span",bounds/paving.size)
 		ink.set_shader_parameter("offset",(WORLD.ORIGIN-position)/paving.size)
+	lumen.expose(visible_box)
+	companions.expose(visible_box)
+	post.expose(visible_box)
+	music_box.singer.expose(visible_box)
+	pond.display(visible_box)
+	firebird.flight(bestiary.flock,visible_box)
+	quiver.mobilize(self,visible_box,anchor)
+	if anchor:anchor.bind_ink(material)
 	shadow_layer.stage(visible_box)
 	houses.gather()
 	if meter.running:meter.mark(METER.STAGE,stamp)
@@ -177,13 +193,12 @@ func _draw():
 	finds.queue(view,stack)
 	if vows.active:
 		if vows.active.has("mirror"):vows.unsent.queue(vows.active,stack)
-		elif vows.active.has("wheel"):vows.crown.queue(vows.active,stack)
-		else:vows.art.queue(vows.active,stack)
-	storm.gather(stack,view)
+		else:stack.append_array(quiver.stack)
+	var draw_moorings=storm.gather(stack,view)
 	blessings.queue(stack)
 	swords.queue(stack)
 	var hero_pose=hero_key()
-	figures.clear_sky(hero+painter.hood(hero_pose))
+	figures.clear_sky(hero+painter.hood(hero_pose,face))
 	var pressure=.0
 	var master=null
 	for m in enemies:
@@ -229,7 +244,6 @@ func _draw():
 		elif s.has("author"):vows.unsent.paint(s.author)
 		elif s.has("epistle"):vows.unsent.letter(s.epistle)
 		elif s.has("chain"): waygates.paint(s)
-		elif s.has("tether"):storm.tether()
 		elif s.has("rescue"):storm.body()
 		elif s.has("m") and s.m.room==WRECK:storm.body()
 		elif s.has("bud"):aftermath.blossom(s.bud)
@@ -245,15 +259,20 @@ func _draw():
 			var m=s.m
 			# A fresh room can be drawn immediately after its scene opens,
 			# before the first simulation frame builds the visible poses.
-			if not m.has("paint"):bestiary.pose(m,time)
+			if not m.has("harness"):bestiary.pose(m,time)
 			if m.has("mantle"):vows.crown.wings(m)
 			tells.draw_body(m)
 			if m.has("mantle"):vows.crown.wings(m,true)
 		else:
 			ribbon()
-			painter.draw(self,hero,face,hero_pose,hurt/.27,skin)
-			if counter>0.:swords.counter_glint(painter.frames[hero_pose])
+			painter.draw(self,hero,hurt/.27,skin)
+			inner_ribbon()
+			if counter>0.:swords.counter_glint(painter.visible_key(face,hero_pose))
 			pond.boots(hero_pose)
+	# A bridle can cross three different sorts of the deck while its
+	# far end stays threaded through the light on the front of a winch.
+	# Let the individual eyes test their height against both duelists.
+	if draw_moorings:storm.rig.show(self)
 	if meter.running:stamp=meter.mark(METER.PAINT,stamp)
 	storm.stormlight()
 	swords.flash()

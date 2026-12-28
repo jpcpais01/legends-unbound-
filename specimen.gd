@@ -6,11 +6,11 @@ const STORM=preload("res://storm.gd")
 const HUNT=preload("res://hunt.gd")
 const STOCK=[
 	# Court, anatomy, attack, reach of the demonstration, scale, baseline
-	[0,0,TACTICS.BITE,76.,1.62,284.],[2,1,TACTICS.VOLLEY,.0,2.09,308.],
+	[0,0,TACTICS.BITE,76.,1.62,284.],[2,1,TACTICS.VOLLEY,.0,1.841,308.],
 	[0,2,TACTICS.BITE,35.,1.288,296.],[1,3,TACTICS.DIVE,116.,1.52,323.],
-	[1,2,TACTICS.THORNS,.0,1.08,327.],[2,4,TACTICS.LANCE,42.,1.395,314.],
-	[2,2,TACTICS.SLAM,.0,1.036,311.],[3,2,TACTICS.DIVE,106.,.943,309.],
-	[7,2,TACTICS.DIVE,110.,.691,249.],[4,2,TACTICS.BITE,.0,.684,317.]]
+	[1,2,TACTICS.THORNS,.0,1.016,333.],[2,4,TACTICS.LANCE,42.,1.395,289.],
+	[2,2,TACTICS.SLAM,.0,.923,318.],[3,2,TACTICS.DIVE,106.,.943,309.],
+	[7,2,TACTICS.DIVE,110.,.691,249.],[4,2,TACTICS.BITE,.0,.64,326.]]
 const IVORY=Color("fff5d8")
 var soft_light=false
 var missile
@@ -20,14 +20,15 @@ var hero=Vector2(5000,5000)
 var tells=preload("res://tells.gd").new(self)
 var vows={"active":null}
 var anatomy=preload("res://beasts.gd").new()
-var crown=preload("res://regalia.gd").new(self,preload("res://apparitions.gd").new(self))
+var crown=preload("res://regalia.gd").new(self)
 var skate=preload("res://skate.gd").new()
 var firebird=preload("res://firebird.gd").new(self)
+var quiver=preload("res://quiver.gd").new()
 var silk=preload("res://silk.gd").new(self)
 var m
 var page=-1
 var tint=Color.WHITE
-var facing=2
+var facing:=2.
 var elapsed=.0
 var hold=false
 var rate=1.
@@ -41,7 +42,6 @@ func _init():
 	disc.show_behind_parent=true
 	disc.material=ShaderMaterial.new()
 	disc.material.shader=preload("res://plinth.gdshader")
-	disc.material.set_shader_parameter("pigment",preload("res://art/pigment.png"))
 	disc.draw.connect(etch)
 	shade.show_behind_parent=true
 	shade.material=disc.material.duplicate()
@@ -89,14 +89,14 @@ func set_phase(u:float):
 	time=elapsed
 	sample(.0,facing)
 
-func sample(dt:float,heading:int):
+func sample(dt:float,heading:float):
 	if still and hold and facing==heading:return
 	still=hold
 	if not hold:
 		var step=minf(dt,.085)*rate
 		time+=step
 		elapsed=fposmod(elapsed+step,1.46+m.duration)
-	facing=posmod(heading,16)
+	facing=fposmod(heading,16.)
 	m.phase=phase()
 	m.aim=Vector2.from_angle(PI*facing/8.)*TACTICS.FLAT
 	m.dir=m.aim.normalized()
@@ -118,7 +118,7 @@ func sample(dt:float,heading:int):
 			m.spans=[99.]
 			m.socket=m.aim*13.
 			m.perch=169.
-			position=Vector2(252,304)-Vector2(84.,90.)*m.aim
+			position=Vector2(252,292)-Vector2(82.,70.)*m.aim
 		2:m.target=m.landing+m.aim*78.
 		3,7,8:
 			m.target=m.landing
@@ -136,6 +136,8 @@ func sample(dt:float,heading:int):
 		STORM.dive(m,u,age)
 		m.p=m.p.lerp(start,rest)
 		skate.pose(m)
+		anatomy.open()
+		anatomy.flock.expose(self,skate,true)
 	else:
 		missile=null
 		if page==1 and m.phase>=TACTICS.CONTACT:
@@ -143,13 +145,22 @@ func sample(dt:float,heading:int):
 			# to the follow-through pose. The arc stays anchored on replay.
 			var age=(m.phase-TACTICS.CONTACT)*m.duration
 			var release=m.duplicate(false)
+			release.erase("harness")
 			release.phase=TACTICS.CONTACT
 			anatomy.pose(release,time-age)
 			var v=m.aim*190.
 			missile={"p":m.socket+v*age,"age":age,"v":v,"foe":true,
 				"len":.457-age,"offset":release.muzzle-m.socket+firebird.OFFSET}
-			firebird.fledge(m,missile)
+			firebird.fledge(m,missile,release)
+		anatomy.open()
 		anatomy.pose(m,time)
+		if page==9:m.wing_yaw=(m.dir*TACTICS.DIRECT).angle()
+		anatomy.expose(self,m,true)
+		if page==3:
+			quiver.open()
+			silk.set_needle(m)
+			quiver.close(self)
+		if missile!=null:firebird.expose(missile,anatomy.flock,true)
 		if page in [5,9]:
 			m.trails.clear()
 			if m.phase>.48 and m.phase<.862:
@@ -160,15 +171,14 @@ func sample(dt:float,heading:int):
 					var root=m.start.lerp(m.landing,TACTICS.approach_phase(m.kind,m.pattern,f))
 					m.trails.append([root+anatomy.screen(hit[1])-Vector2(0,hit[1].z),
 						root+anatomy.screen(hit[0])-Vector2(0,hit[0].z),f])
-		if page==9:
-			m.wing_yaw=(m.dir*TACTICS.DIRECT).angle()
-			m.erase("plumage")
 	shade.queue_redraw()
 	disc.queue_redraw()
 	queue_redraw()
 
 func hand_signal():
-	if page==1 and missile!=null:firebird.display(missile)
+	if page==1:
+		if missile!=null:firebird.display(missile)
+		else:firebird.kindle(m)
 	elif page==3:silk.show(m)
 	else:tells.flash(m)
 
@@ -192,17 +202,14 @@ func forecast():
 # These short, translucent casts stay inside the brass lip of the dial.
 # Each part uses the same floor transform as the full-sized encounter.
 static func project(layer:Node2D,foe):
-	for cell in foe.paint:
-		var frame:Transform2D=cell[5]
-		frame.origin+=foe.p.round()
-		layer.draw_set_transform_matrix(frame)
-		layer.draw_texture_rect_region(preload("res://art/beasts.png"),cell[2][0],cell[2][1],Color(1.,2.,1.,.165))
-	layer.draw_set_transform(Vector2.ZERO)
+	foe.harness.cast_on(layer,foe.p.round(),.324)
 
 func silhouette():
 	if not m:return
-	if page==8:skate.shade(shade)
+	if page==8:skate.cast_sail(shade)
 	else:project(shade,m)
+	if page==1 and missile!=null:firebird.cast_on(shade,missile)
+	if page==3:quiver.shadows(shade)
 
 func etch():
 	if not m:return
@@ -225,7 +232,7 @@ func _draw():
 	if page==9:
 		crown.wings(m)
 	anatomy.shadow(self,m)
-	var back=m.dir.y<-.27
+	var back=m.dir.y<-.27 or (page==1 and missile==null)
 	if back:hand_signal()
 	if page in [5,9]:tells.draw_cut(m)
 	anatomy.draw(self,m,Color(1.13,1.13,1.105))

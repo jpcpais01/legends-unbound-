@@ -34,9 +34,9 @@ func run():
 	for i in 16:
 		var dir=Vector2.from_angle(i*PI/8.)
 		for bridge in 2:
-			var start=pose.pose(dir,.0,.0,0,.57,bridge,.0)
-			var finish=pose.pose(dir,.0,.0,0,.19,bridge+1,.0)
-			var link_first=pose.pose(dir,.0,.0,0,.57,bridge,.0,0,.0,true)
+			var start=pose.pose(dir,.0,.0,0,pose.LINK_START,bridge,.0)
+			var finish=pose.pose(dir,.0,.0,0,pose.LINK_END,bridge+1,.0)
+			var link_first=pose.pose(dir,.0,.0,0,pose.LINK_START,bridge,.0,0,.0,true)
 			var link_last=pose.pose(dir,.0,.0,0,1.,bridge,.0,0,.0,true)
 			for pair in [[start,link_first],[link_last,finish]]:
 				var old=pose.frames[pair[0]]

@@ -25,20 +25,19 @@ func check_frame():
 	fit(actor.hero)
 	var box=Rect2(m.p,Vector2.ZERO)
 	if i==8:
-		for v in actor.storm.ink.point:box=box.expand(v)
-		for v in actor.storm.ink.ribbons:box=box.expand(v)
+		var rig=actor.storm.ink
+		for v in rig.point:box=box.expand(v)
+		box=box.merge(Rect2(rig.floor_at+rig.shape.position*rig.scale,rig.shape.size*rig.scale))
 	else:
-		for c in m.paint:
-			var spot:Rect2=c[3]*c[2][0]
-			spot.position+=m.p
-			box=box.merge(spot)
+		if m.has("harness"):
+			var rig=m.harness
+			box=box.merge(Rect2(m.p+rig.shape.position*rig.scale,rig.shape.size*rig.scale))
 		if i==9:
 			for h in actor.vows.crown.hinges(m):
 				for leaf in h.leaves:box=box.merge(Rect2(leaf.tip-Vector2(9,9),Vector2(18,18)))
-	for strip in actor.painter.book.regions[actor.hero_key()]:
-		var part:Rect2=strip[1]
-		part.position+=actor.hero.round()
-		box=box.merge(part)
+	var part:Rect2=actor.painter.book.stage.extent
+	part.position+=actor.hero.round()
+	box=box.merge(part)
 	assert(envelope.encloses(actor.transform*box),str([i,actor.elapsed,actor.transform*box]))
 	frame_count+=1
 

@@ -38,12 +38,14 @@ func test_reach(hz:float,calm:bool):
 			if m.room!=0:continue
 			if d.age>1. and d.age<2.1:assert(d.sleepy(m)>.999)
 			if d.age<.0 or d.age>3.41:assert(d.sleepy(m)==.0)
-			assert(m.paint.size()>8 and m.head_box.has_area())
+			assert(m.harness.frames.size()>=69 and m.harness.shape.has_area() and m.head_box.has_area())
 		if d.age>1.99 and d.age<2.07:
 			var id=a.hero_key()
 			assert(id%a.painter.STRIDE>=a.painter.GREETING)
-			var finger=a.lumen.palm[7*a.painter.KNEEL+id%a.painter.STRIDE-a.painter.GREETING]
-			var p=center+Vector2(finger.x,finger.y)
+			var row=(id%a.painter.STRIDE)*a.painter.INDEX.MARKS+4
+			var finger=a.painter.book.track.pins[row]
+			var look=a.painter.BOOK.bearing(a.face)
+			var p=center+Vector2(finger.x*look.x-finger.y*look.y,(finger.x*look.y+finger.y*look.x)*.695-finger.z)
 			assert(d.pin.distance_to(p-Vector2(0,8))<.01)
 			still+=1
 		views[d.frame]=true

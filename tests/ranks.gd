@@ -59,8 +59,8 @@ func soles():
 	a.enemies.clear()
 	for sample in types:
 		var m=a.spawn(sample[0],sample[1],Vector2.ZERO,sample[1]==AI.CHIEF)
-		for heading in 16:
-			m.dir=(Vector2.from_angle(heading*PI/8.)*AI.FLAT).normalized()
+		for heading in 32:
+			m.dir=(Vector2.from_angle((heading/2+(0. if heading%2==0 else .379))*PI/8.)*AI.FLAT).normalized()
 			for i in 16:
 				# Face the opponent and travel in any direction. Over a third
 				# of a gait cycle the first planted foot stays on one flag.

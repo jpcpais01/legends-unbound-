@@ -1,5 +1,5 @@
 """Gilt leather, miniature courtyards and enamel portraits for the field guide."""
-import json
+from effigy import seals
 from math import cos, sin, tau, pi
 from random import Random
 
@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance
 from cartography import halo
 from dressing import LIGHTS
-from pigment import ART, expand
+from pigment import ART
 
 W,H=520,472
 X,Y=np.meshgrid(np.arange(W),np.arange(H))
@@ -19,7 +19,6 @@ STYLES=[
     ("ff758d","260e27","903254","ff9260","3e1b31"),
     ("73c8ff","0b1136","2d4d8c","9f83cf","181e45")]
 INHABIT=[0,2,0,1,1,2,2,3,5,4]
-NAMES=["wolf","grin","burl","drone","mask","guard_helm","dome","raptor","body","regal_helm"]
 SCENES=[
     [("pillar",46,272,.72),("reactor",490,283,.65),("shroom",78,288,.89),
      ("spill",136,297,.7),("fern",59,308,.88),("mint",424,298,1.)],
@@ -66,18 +65,8 @@ def borders(d,w,h,shades,skew=12):
         d.line(p+p[:1],shade)
 
 
-def portrait(desk,skin,i):
-    # The stamp is a small painting of the actual 3/4-view face, inside
-    # a fitted, two-metal collet. The screen can tint the outer setting.
-    book,sheet=skin
-    cell=book["cels"][book["names"][NAMES[i]][0]+(7 if i==8 else 3)]
-    x,y,w,h=cell[:4]
-    tile=sheet.crop((x,y,x+w,y+h))
-    zoom=min(53./w,57./h)
-    if i==8:zoom*=1.24
-    tile=tile.resize((round(w*zoom),round(h*zoom)),Image.Resampling.NEAREST)
-    tile=ImageEnhance.Contrast(tile).enhance(1.11)
-    tile=ImageEnhance.Brightness(tile).enhance(1.23)
+def portrait(desk,tile,i):
+    # The plate carries the same face and enamel as the figure above.
     im=Image.new("RGBA",(76,76))
     d=ImageDraw.Draw(im)
     c="#"+STYLES[INHABIT[i]][0]
@@ -284,10 +273,7 @@ def atlas():
             gem(d,x,y,4,GOLD)
             gem(d,x+23*s,y,3,BLUE)
     desk=Image.new("RGBA",(760,76))
-    sheets={}
-    for stem in ["oryn","beasts"]:
-        sheets[stem]=json.loads((ART/(stem+".json")).read_text()),Image.fromarray(expand(Image.open(ART/(stem+".png"))))
-    for i in range(10):portrait(desk,sheets["oryn" if i==8 else "beasts"],i)
+    for i,tile in enumerate(seals()):portrait(desk,tile,i)
     im.alpha_composite(desk,(0,h))
     im.save(ART/"field.png",optimize=True)
 

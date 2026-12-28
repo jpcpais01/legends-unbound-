@@ -4,8 +4,7 @@ The player sheet stores which way each little fold of cloth faces in spare
 palette entries. This costs no extra samples at runtime. Direction is taken
 from complete drawings, before they are trimmed, cut up and shared.
 
-The bigger puppets already use most of their palettes. Their relief lives at
-half resolution in one byte per four pixels (two four-bit gradients). The
+The moving figures supply their surface normals directly. The
 lighting field itself stores the signed contribution of the windows, lanterns
 and flowers along each axis. A violet lamp and an opposing orange one can
 pick out different sides of a character standing between them.
@@ -57,40 +56,6 @@ def stitch(image,ink):
     return result
 
 
-def relief(stem):
-    import pigment
-    with Image.open(ART/(stem+'.png')) as im:
-        colors=pigment.palette(im).astype('f')/255.
-        height=colors[:,3]*(1.+colors[:,:3].max(axis=1)*.84)
-        surface=height[np.asarray(im)]
-    # The ink sheets have three pixels between parts. Read the direction
-    # at the middle of each 2x2 group with a compact blur and a soft knee.
-    w,h=surface.shape[::-1]
-    dx,dy=fold(surface)
-    def plane(fr):
-        pad=np.pad(fr,((0,h%2),(0,w%2)))
-        wide=pad.reshape((h+1)//2,2,(w+1)//2,2).mean(axis=(1,3))
-        return np.uint8(np.rint(7.+7.*np.tanh(wide*4.4)))
-    data=plane(dx)+plane(dy)*15
-    return Image.fromarray(data)
-
-
-def faces(write=True):
-    names=['beasts','guides','iona','oryn']
-    tiles=[relief(k) for k in names]
-    # The actor UVs are used verbatim except for an offset into this page.
-    # An odd final row or column stays padding, not a rescaling of the cel.
-    width=max(tiles[0].width,tiles[1].width+tiles[2].width,tiles[3].width)
-    below=tiles[0].height+max(tiles[1].height,tiles[2].height)
-    height=below+tiles[3].height
-    page=Image.new('L',(width,height),112)
-    for tile,xy in zip(tiles,[(0,0),(0,tiles[0].height),(tiles[1].width,tiles[0].height),(0,below)]):
-        page.paste(tile,xy)
-    if write:page.save(ART/'facets.png',compress_level=8)
-    print('Moving relief',page.size,'%.2f MiB'%(width*height/1048576))
-    return page
-
-
 def radiance(write=True):
     import plan,dressing
     scale=16
@@ -123,5 +88,4 @@ def radiance(write=True):
 
 
 if __name__=="__main__":
-    faces()
     radiance()

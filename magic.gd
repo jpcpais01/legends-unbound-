@@ -16,6 +16,7 @@ var mirror_layer:Node2D
 var shadow_layer
 var floor_ink:=ShaderMaterial.new()
 var blade_trail=STROKE.new()
+var quiver=preload("res://quiver.gd").new()
 
 func prepare_fx():
 	paper=self
@@ -139,6 +140,8 @@ func name_plate(at:Vector2,label:String,hue:Color,opacity:float):
 
 func ribbon():
 	blade_trail.layout(self,blade_path,painter.weapon,stroke(),parry.shown(swing),hero.y,eye_line)
+
+func inner_ribbon():
 	blade_trail.draw(self,blade_trail.path_behind)
 	if blade_trail.path_front.is_empty():edge_flash()
 
@@ -166,7 +169,7 @@ func shot_view(s):
 	var age:float=s.get("age",.0)
 	var p=shot_tip(s)
 	var dart:bool=s.get("harpoon",false)
-	var axis:Vector2=storm.spine(s) if dart else s.v
+	var axis:Vector2=s.get("fillet",s.v) if dart else s.v
 	var v:Vector2=axis.normalized()
 	var a=v.angle()
 	var opacity=smoothstep(.0,.107,s.len)
@@ -207,18 +210,16 @@ func shot_view(s):
 	draw_texture_rect_region(FLETCHING,Rect2(-140.,-29.,144.,58.),
 		Rect2(144*id,58*posmod(phase,24),144,58),Color(1.11,1.07,1.12,opacity))
 	draw_set_transform(Vector2.ZERO)
-	if dart:storm.harpoon(self,s,p,axis,opacity)
-	if s.has("glass"):
-		vows.art.glyph("pane",int(not s.foe),p,Vector2.ONE*.91,Color(1.3,1.14,1.16,opacity),a)
-	if s.get("needle",false):
-		vows.art.glyph("needle",0,p,Vector2(.94,.94),Color(1.23,1.12,1.38,opacity),a)
+	if s.has("model"):
+		s.model.draw(self)
+		if dart:flare(p,storm.MARK if s.foe else storm.BLUE,30.,a,opacity*.91)
 	if not s.get("fan",false) or s.id==0:
 		flare(center_point,IVORY,17.,a+age*.72,glow)
 
 func energy_view(index:int):
 	if not cast or cast_progress>=CAST_RELEASE[cast]:return
 	var u=cast_progress/CAST_RELEASE[cast]
-	var frame:PackedInt32Array=painter.frames[index]
+	var frame:PackedInt32Array=painter.visible_key(face,index)
 	var tip=hero+Vector2(frame[0],frame[1])
 	var c=MAUVE if cast==2 else GOLD
 	var contact=smoothstep(.0,.44,u)
@@ -251,7 +252,7 @@ func reflection_commands():
 	if threshold.age>=.0:return
 	# Continue the blade down onto the stone at the actual sword point.
 	# In profile the ribbon is longest. A high guard breaks it up.
-	var key=painter.frames[hero_key()]
+	var key=painter.visible_key(face,hero_key())
 	var hilt=hero+Vector2(key[6],key[7])
 	var point=hero+Vector2(key[8],key[9])
 	var tint=MAUVE if cast==2 else GOLD if cast==3 else swords.tint(stroke() if swing>=.0 else 0)
@@ -308,7 +309,7 @@ func project_lights():
 		if m.room==WRECK or m.hp<=0 or not view.has_point(m.p):continue
 		var shade=GATE.solid(m) if m.arrival>.0 else 1.
 		if m.arrival>.0:gates.footprint(m)
-		if m.has("paint"):bestiary.shadow(paper,m,shade)
+		if m.has("harness"):bestiary.shadow(paper,m,shade)
 		if m.has("mantle"):vows.crown.cast(m)
 		var air=m.get("clearance",.0)
 		pool(m.p,INK,(90. if m.boss else 64.)*(1.+.27*air),.94*shade*(1.-.77*air))
@@ -390,7 +391,7 @@ func ground_fx(f):
 			draw_set_transform(Vector2.ZERO)
 		"echo":
 			var opacity=v*(.138 if soft_light else .237)
-			painter.book.draw(self,f.key,f.p,Color(.89,1.46,2.1,opacity))
+			if f.has("image"):f.image.draw(self,f.p,Color(.89,1.46,2.1,opacity))
 		"ring":
 			var r=f.val*(1.-v*v*v)
 			pool(f.p,f.c,r*1.43,v*.26)

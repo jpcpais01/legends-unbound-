@@ -3,11 +3,10 @@ extends RefCounted
 # A letter is entrusted to a local keeper when the swallow leaves
 # the Courier's hand. Until that instant any input can break the pose.
 # The scene continues beside the player if they walk away afterwards.
-var sheet:=preload("res://frame_index.gd").cast_page("visitors")
-const SHADOW=preload("res://art/penfriends.png")
+const KEEPER=preload("res://keeper.gd")
 const NAMES=["Mara","Sena","Orso"]
 const CRAFT=["Lamplighter","Silk dyer","Organ tuner"]
-const SPOTS=[Vector2(-139,-134),Vector2(-259,12),Vector2(268,-51)]
+const SPOTS=[Vector2(-139,-134),Vector2(-191,9),Vector2(268,-51)]
 const FACES=[3.,3.,5.]
 const PULSE=[Color("ffb454"),Color("ff86aa"),Color("ffd487")]
 const BITS=[1,2,4]
@@ -16,10 +15,7 @@ const WORDS=[
 	["My sister wants my sky blue again.", "There’s going to be a wedding."],
 	["They’ve asked me to play at first light.", "I’d better find my good shoes."]]
 const COUNT=3
-const STANCE=7
-const WAIT=20
-const OPEN=32
-const READ=18
+const UNIT=PI/8.
 const OUT=.61
 const IN=1.43
 const SPAN=2.21
@@ -27,15 +23,13 @@ const REST=5.94
 # Eighth frame of the greeting shares the first pose of low guard.
 const LOWER=.25
 const END=7.68
-const OFFSET=19
 const BREATH=[.487,.411,.528]
 const PLANE=Vector2(1.,.695)
 const STEP=55.
 var a
-var layout:PackedInt32Array
-var data:PackedInt32Array
+var residents=[]
+var pictures=[]
 var spots:=PackedVector2Array()
-var frames:=PackedInt32Array()
 var tilt:=PackedFloat32Array()
 var light:=PackedFloat32Array()
 var idle:=PackedFloat32Array()
@@ -51,6 +45,7 @@ var hold:=.0
 var target:=-1
 var paper:=Vector2.ZERO
 var launch:=Vector2.ZERO
+var downstroke:=Vector2.ZERO
 var reach:=Vector2.ZERO
 var leaf:=0
 var interrupted:=false
@@ -58,15 +53,9 @@ var visibility:=.0
 
 func _init(world):
 	a=world
-	var raw=FileAccess.get_file_as_bytes("res://art/visitors.folio")
-	data=raw.slice(4).decompress(raw.decode_u32(0),FileAccess.COMPRESSION_ZSTD).to_int32_array()
-	layout.resize(data[0])
-	var cursor=1
-	for j in data[0]:
-		layout[j]=cursor
-		cursor+=OFFSET+6*data[cursor+OFFSET-1]
-	assert(cursor==data.size() and layout.size()==COUNT*STANCE*(WAIT+OPEN+READ))
-	frames.resize(COUNT)
+	for i in COUNT:
+		residents.append(KEEPER.new(i))
+		pictures.append(KEEPER.new(i))
 	spots.resize(COUNT)
 	tilt.resize(COUNT)
 	light.resize(COUNT)
@@ -116,26 +105,34 @@ func avoid(p:Vector2,v:Vector2)->Vector2:
 	if inward>limit:shift-=(inward-limit)*to
 	return shift*PLANE
 
-func key(i:int,k:int,gaze:int)->int:
-	return layout[(i*(WAIT+OPEN+READ)+k)*STANCE+gaze-1]
-
-func pose(i:int):
-	var k=int(idle[i]*WAIT)%WAIT
+func pose(i:int,dt:float=-1.):
+	var u:=.0
+	var phase=idle[i]
 	if i==showing:
-		if age<SPAN:k=WAIT+roundi((OPEN-1)*age/SPAN)
-		elif age<REST:k=WAIT+OPEN+int((age-SPAN)*READ*2./(REST-SPAN))%READ
-		else:k=WAIT+roundi((OPEN-1)*clampf((END-age)/(END-REST),.0,1.))
-	frames[i]=key(i,k,clampi(roundi(tilt[i]),1,7))
+		if age<SPAN:
+			u=age/SPAN
+			phase=fposmod(u+(idle[i]-roundf(idle[i]))*(1.-smoothstep(.0,.54,u)),1.)
+		elif age<REST:
+			u=1.
+			phase=fposmod((age-SPAN)*2./(REST-SPAN),1.)
+		else:
+			u=clampf((END-age)/(END-REST),.0,1.)
+			phase=1.-u
+	residents[i].animate(tilt[i]*UNIT,phase,u,dt)
 
 func point(i:int,field:int)->Vector2:
-	var j=frames[i]+field
-	return spots[i]+Vector2(data[j],data[j+1])
+	var rig=residents[i]
+	var p:Vector3
+	match field:
+		0:p=rig.hand
+		2:p=rig.lamp
+		4:p=rig.crown
+		12:p=rig.soles[0]
+		15:p=rig.soles[1]
+	return spots[i]+rig.xy(p)
 
 func glove()->Vector2:
-	var bone=a.painter.KNEEL
-	var pin=posmod(roundi(a.face.angle()*8./PI),16)*bone+roundi(offer*(bone-1))
-	var hand=a.lumen.palm[pin]
-	return a.hero.round()+Vector2(hand.x,hand.y)
+	return a.hero.round()+a.painter.palm(a.face,maxf(courtesy,offer))
 
 func near_hand(i:int)->bool:
 	if a.region!=i or not active(i) or a.unspent_blessings>0 or a.hero_hp<=.0:return false
@@ -163,9 +160,9 @@ func grant(i:int):
 	launch=glove()-Vector2(0,6)
 	# Lock the direction at takeoff. The hand continues to move but
 	# cannot choose a different flight partway through a wingbeat.
-	var k=key(i,WAIT+roundi((OPEN-1)*IN/SPAN),clampi(roundi(tilt[i]),1,7))
-	var end=spots[i]+Vector2(data[k],data[k+1]-6)
+	var end=point(i,0)-Vector2(0,6)
 	route=posmod(roundi((end-launch).angle()*2./PI),4)
+	downstroke=Vector2(25. if end.x<launch.x else -25.,-63.)
 	a.posted|=BITS[i]
 	a.records["letters"]=saved()|BITS[i]
 	a.sound("vellum",-4.,.96,launch)
@@ -182,12 +179,12 @@ func advance(dt:float):
 		offer=.0
 		showing=-1
 		idle[i]=.0
-		pose(i)
+		pose(i,dt)
 		return
 	if not interrupted:
 		a.face=Vector2.from_angle(rotate_toward(a.face.angle(),forward,dt*8.34))
 		offer=courtesy+(.72-courtesy)*smoothstep(.13,OUT,age)*(1.-smoothstep(.88,1.47,age))
-	pose(i)
+	pose(i,dt)
 	if before<OUT and age>=OUT:grant(i)
 	if age<OUT:
 		paper=glove()-Vector2(0,6)
@@ -195,8 +192,7 @@ func advance(dt:float):
 	else:
 		var u=clampf((age-OUT)/(IN-OUT),.0,1.)
 		reach=point(i,0)-Vector2(0,6)
-		var arc=Vector2(-signf(reach.x-launch.x)*25.,-63.)
-		paper=launch.bezier_interpolate(launch+arc,reach+Vector2(0,-95.),reach,u)
+		paper=launch.bezier_interpolate(launch+downstroke,reach+Vector2(0,-95.),reach,u)
 		leaf=96+route*48+roundi(u*47.)
 	if before<.29 and age>=.29:a.sound("leaf",-8.,.92)
 	if before<1.09 and age>=1.09:a.sound("vellum",-8.,1.16,paper)
@@ -236,10 +232,14 @@ func tick(dt:float):
 		if light[i]<=.0 or i==showing or q.length_squared()>1420.*1420.:continue
 		var watching=1.-smoothstep(191.,504.,q.length())
 		var normal=FACES[i]+.67*sin(a.time*.87+i)
-		var goal=clampf(Vector2(q.x,maxf(11.,q.y)).angle()*8./PI,1.,7.)
-		tilt[i]=move_toward(tilt[i],lerpf(normal,goal,watching),dt*8.8)
+		var preferred=normal*UNIT
+		# Follow the player across the back seam without choosing a
+		# new side on the opposite shoulder when the angle wraps.
+		var facing=tilt[i]*UNIT
+		var goal=facing+angle_difference(facing,preferred)*(1.-watching)+angle_difference(facing,q.angle())*watching
+		tilt[i]=rotate_toward(facing,goal,dt*3.48)/UNIT
 		idle[i]=fposmod(idle[i]+dt*BREATH[i],1.)
-		pose(i)
+		pose(i,dt)
 		if showing<0 and not delivered(i) and near_hand(i):target=i
 	if showing>=0:
 		advance(dt)
@@ -257,13 +257,10 @@ func queue(stack,view:Rect2):
 		if light[i]>.0 and box.has_point(spots[i]):
 			stack.append({"z":spots[i].y,"keeper":i})
 
-func paint_cel(surface,id:int,p:Vector2,tint:Color,extent:=1.):
-	var pos=p.round()
-	for k in data[id+OFFSET-1]:
-		var j=id+OFFSET+6*k
-		var src=Rect2(data[j],data[j+1],data[j+2],data[j+3])
-		var target_pos=pos+Vector2(data[j+4],data[j+5])*extent
-		surface.draw_texture_rect_region(sheet,Rect2(target_pos,src.size*extent),src,tint)
+func expose(view:Rect2):
+	for i in COUNT:
+		if light[i]>.0 and view.has_point(spots[i]):
+			a.bestiary.flock.expose(a,residents[i],false)
 
 func paint(i:int):
 	var at=spots[i]
@@ -273,7 +270,7 @@ func paint(i:int):
 	if light[i]<.999:tint=Color(1.54,1.35,1.27).lerp(tint,fade)
 	tint.a=fade
 	if at.y>=a.hero.y-.1:tint.r+=6.
-	paint_cel(a,frames[i],at,tint)
+	residents[i].draw(a,at,tint)
 	if i==0:
 		var lamp=point(i,2)
 		a.halo(lamp,spark,68.,(.44+.09*sin(a.time*4.3))*fade)
@@ -288,10 +285,7 @@ func paint(i:int):
 func shadow(layer,view:Rect2):
 	for i in COUNT:
 		if light[i]<=.0 or not view.has_point(spots[i]):continue
-		var j=frames[i]+6
-		var src=Rect2(data[j],data[j+1],data[j+2],data[j+3])
-		var pos=spots[i]+Vector2(data[j+4],data[j+5])
-		layer.draw_texture_rect_region(SHADOW,Rect2(pos,src.size*3.),src,Color(1.,1.,1.,.51*light[i]))
+		residents[i].cast_on(layer,spots[i],.51*light[i])
 
 func ground(view:Rect2):
 	for i in COUNT:
@@ -315,14 +309,23 @@ func lighting():
 
 # The survey and mail register use the same poses, on the separate menu
 # clock. Opening either leaves the delivery and its IK targets untouched.
-func portrait(ui,i:int,p:Vector2,read:bool=false):
-	var u=ui.clock*BREATH[i]+i*.21
-	var k=WAIT+OPEN+int(fposmod(u,1.)*READ) if read else int(fposmod(u,1.)*WAIT)
-	var gaze=FACES[i]+.73*sin(1.59*ui.clock+3.1*i)
-	var id=key(i,k,roundi(gaze))
+func prepare(ui,time:float,dance:bool=false):
+	for i in COUNT:
+		if dance and i==2:continue
+		if a.panel=="map" and (a.navigator.selected!=i or not active(i)):continue
+		var u=fposmod(time*BREATH[i]+i*.21,1.)
+		var gaze=FACES[i]+.73*sin(1.59*time+3.1*i)
+		if dance:gaze=2. if i==0 else 6.
+		var rig=pictures[i]
+		rig.scale=.775 if a.panel=="letters" else 1.
+		rig.animate(UNIT*gaze,u,float(not dance and delivered(i)))
+		ui.book.salon.expose(ui,rig,false)
+
+func portrait(ui,i:int,p:Vector2):
+	var rig=pictures[i]
 	ui.glow(p,116.,28.,Color("090515"),.97)
-	paint_cel(ui,id,p,Color.WHITE)
-	var lamp=p+Vector2(data[id+2],data[id+3])
+	rig.draw(ui,p.round(),Color(1.11,1.1,1.126))
+	var lamp=p+rig.xy(rig.lamp)
 	if i==0:ui.glow(lamp,97.,94.,PULSE[0],.49+.07*sin(ui.clock*6.))
 	elif i==1:ui.glow(lamp,59.,50.,PULSE[1],.2+.07*sin(ui.clock*3.1))
 

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const ART=preload("res://art/guides.png")
+const MOTH=preload("res://lanternwing.gd")
 const NAMES=["Vesper","Sol","Rill"]
 const NESTS=["The Violet Eyrie","Sunwatch","The Dew Garden"]
 const TALENTS=["Echoes your finishing cut","Strikes when you cast a spell","Gathers shards to mend your wounds"]
@@ -14,16 +14,20 @@ const BACK=5
 const LOOK_BACK=PI*1.5
 var a
 var wings=[]
-var cels=[]
+var gallery=[]
+var map_key=[]
+var badges=[]
+var airborne=[]
 var unmet=false
 var altars=[null,null,null]
 
 func _init(world):
 	a=world
-	var info=JSON.parse_string(FileAccess.get_file_as_string("res://art/guides.json"))
-	for entry in info:
-		var extent=Vector2(entry[2],entry[3])
-		cels.append([Rect2(Vector2(entry[4],entry[5]),extent),Rect2(Vector2(entry[0],entry[1]),extent)])
+	for i in 3:
+		gallery.append(MOTH.new(i))
+		map_key.append(MOTH.new(i))
+		badges.append(MOTH.new(i))
+		airborne.append(MOTH.new(i))
 
 func start():
 	wings.clear()
@@ -34,7 +38,9 @@ func start():
 		wings.append({"slot":i,"pose":FLY if tame else ROOST,"at":at,
 			"phase":i*.31,"angle":LOOK_BACK,"age":.0,"velocity":Vector2.ZERO,
 			"origin":at,"destination":at,"target":null,"duration":.0,
-			"dust":[],"beat":.0})
+			"dust":[],"beat":.0,"bank":.0,"dive":.0,
+			"wingspan":.36 if tame else .745,"height":114. if tame else 147.,
+			"shown":false})
 
 func bind_pose(entry):
 	var i=entry.room-a.WORLD.FIRST_AERIE
@@ -179,22 +185,71 @@ func tick(dt:float):
 		m.phase=fposmod(m.phase+speed*dt,1.)
 		if m.pose==ROOST:continue
 		var change=m.at-prev
-		var dir=change.angle() if change.length_squared()>dt*dt*136.*136. else LOOK_BACK+sin(a.time*2.7+i)*.37
-		m.angle=rotate_toward(m.angle,dir,dt*11.7)
+		var rushing=m.pose in [DART,FETCH]
+		var mobile=change.length_squared()>dt*dt*136.*136.
+		var dir=change.angle() if mobile else LOOK_BACK+sin(a.time*2.7+i)*.37
+		var turn=angle_difference(m.angle,dir)
+		var lean=clampf(-turn*.56,-.63,.63)
+		m.bank=lerpf(m.bank,lean,1.-exp(-dt*13.4))
+		m.angle=rotate_toward(m.angle,dir,dt*(19. if rushing else 11.7))
+		var plunge=clampf(change.y/(maxf(.0001,dt)*322.),-.78,1.)
+		m.dive=lerpf(m.dive,plunge,1.-exp(-dt*15.3))
+		var width=.36 if m.pose==FLY else .46
+		if m.pose==LEAP:width=lerpf(.745,.39,smoothstep(.22,.96,m.age))
+		m.wingspan=move_toward(m.wingspan,width,dt*1.83)
+		var ground=a.hero.y-m.at.y
+		if rushing and m.target!=null:
+			ground=lerpf(a.hero.y,m.target.p.y,clampf(m.age/m.duration,.0,1.))-m.at.y
+		m.height=lerpf(m.height,clampf(ground,21.,187.),1.-exp(-dt*23.))
 		m.beat-=dt
 		if m.beat<=.0:
 			m.dust.append(m.at)
 			if m.dust.size()>8:m.dust.pop_front()
 			m.beat+=.021
 
-func portrait(canvas,slot:int,point:Vector2,size:float,heading:float,phase:float,tint:=Color.WHITE):
-	var angle=posmod(roundi(atan2(sin(heading)/.75,cos(heading))*8./PI),16)
-	var pose=posmod(floori(phase*16),16)
-	var key=(slot*16+angle)*16+pose
-	var cel=cels[key]
-	canvas.draw_set_transform(point.round(),angle_difference(angle*PI/8.,heading),Vector2.ONE*size)
-	canvas.draw_texture_rect_region(ART,cel[0],cel[1],tint)
-	canvas.draw_set_transform(Vector2.ZERO)
+# Stage before drawing. The pause gallery, chart and a live flight may
+# all show the same visitor in different poses on one frame.
+func prepare(ui):
+	var time=ui.clock
+	var layer=ui.book.salon
+	for i in 3:
+		if a.panel=="map":
+			var id=i+a.WORLD.FIRST_AERIE
+			var key=map_key[i]
+			key.animate(-PI*.5,.13+.12*sin(time*2.+id))
+			layer.expose(ui,key,false)
+			if id!=a.navigator.selected:continue
+			badges[i].animate(-PI*.5,time*.64)
+			layer.expose(ui,badges[i],false)
+		elif a.rescued[i]:
+			var rig=gallery[i]
+			if a.panel=="dance":
+				rig.scale=1.
+				rig.animate(-PI*.5-.79*cos(ui.wedding.time*.91+i*3.),ui.wedding.clock*1.26+.2*i)
+			else:
+				rig.scale=1.1
+				var heading=.42*sin(time*1.53+i*.93)-PI*.5
+				rig.animate(heading,time*(1.21+.068*i)+.22*i,.144*cos(time*1.51+i*.8))
+			layer.expose(ui,rig,false)
+
+func expose(view:Rect2):
+	for m in wings:
+		var j=m.slot
+		m.shown=view.has_point(m.at)
+		if not m.shown:continue
+		var rig=airborne[j]
+		rig.scale=m.wingspan
+		if a.threshold.age>=.0 and a.rescued[j]:
+			rig.animate(-PI*.5+.26*cos(a.time*2.+j),a.time*1.2+.22*j)
+		else:
+			rig.animate(m.angle,m.phase,m.bank,m.dive)
+		a.bestiary.flock.expose(a,rig,false)
+
+func shadows(canvas:Node2D):
+	if a.threshold.age>=.0:return
+	for m in wings:
+		if not m.shown or m.pose==ROOST:continue
+		airborne[m.slot].shadow_at(canvas,m.at,m.height,.36-.19*smoothstep(42.,139.,m.height))
 
 func light():
 	for m in wings:
@@ -218,7 +273,7 @@ func draw_roost(i):
 		a.draw_arc(m.at,31.,.0,TAU,55,Color(base,.53),1.6,true)
 		for j in 6:
 			a.flare(m.at+31.*Vector2.from_angle(j*TAU/6.+a.time*.48),base,17.,a.time,.74)
-	portrait(a,i,m.at,.745,m.angle,m.phase,Color(.86+.29*gain,.79+.31*gain,1.,.96))
+	if m.shown:airborne[i].present(a,m.at,m.wingspan,Color(.86+.29*gain,.79+.31*gain,1.,.96))
 	var distance=a.hero.distance_to(a.aeries[i])
 	var y=a.position.y+m.at.y-63.
 	if distance<356. and y>66.:
@@ -226,12 +281,10 @@ func draw_roost(i):
 
 func draw_flock():
 	for m in wings:
-		if m.pose==ROOST:continue
+		if m.pose==ROOST or not m.shown:continue
 		var i=m.slot
 		var hue=HUES[i]
 		var bright=m.pose!=FLY
-		var size=.46 if bright else .36
-		if m.pose==LEAP:size=lerpf(.745,.42,smoothstep(.26,.87,m.age))
 		var opacity=.91 if bright else .77
 		var obscures=(m.at-a.hero+Vector2(0,64)).length()
 		opacity*=.53+.47*smoothstep(9.,42.,obscures)
@@ -244,4 +297,4 @@ func draw_flock():
 			var point=q+Vector2(3.*cos(j+a.time*3.),sin(j)*9.+u*12.)
 			a.draw_rect(Rect2(point.round(),Vector2(2,2)),Color(hue,u*.72))
 		a.halo(m.at,hue,51. if bright else 32.,.37*opacity)
-		portrait(a,i,m.at,size,m.angle,m.phase,Color(1.21,1.28,1.16,opacity))
+		airborne[i].present(a,m.at,m.wingspan,Color(1.21,1.28,1.16,opacity))

@@ -24,7 +24,7 @@ var unsent
 func _init(world):
 	a=world
 	art=preload("res://apparitions.gd").new(world)
-	crown=preload("res://regalia.gd").new(world,art)
+	crown=preload("res://regalia.gd").new(world)
 	unsent=preload("res://unsent.gd").new(world)
 
 func reset():
@@ -131,7 +131,7 @@ func begin(m):
 	var aim=((mark-m.p)*DIRECT).normalized()
 	if aim==Vector2.ZERO:aim=Vector2.RIGHT
 	m.dir=(aim*FLAT).normalized()
-	m.aim=a.arena.facing(m.dir)
+	m.aim=a.arena.ray(m.dir)
 	m.start=m.p
 	m.landing=m.p
 	m.target=mark
@@ -151,7 +151,7 @@ func begin(m):
 			var ahead=open_end(m.p,aim,a.ground_distance(m.p,mark)+158.)
 			var path=line(m.p,ahead,44.,call.delay,.535)
 			m.dir=(path.axis*FLAT).normalized()
-			m.aim=a.arena.facing(m.dir)
+			m.aim=a.arena.ray(m.dir)
 			call.paths.append(path)
 			var n=maxi(4,ceili(path.span/29.))
 			var base=path.from
@@ -301,7 +301,7 @@ func tick(dt:float):
 				var p=path.from
 				a.shots.append({"p":p,"v":d*472.,"len":path.span/472.,"age":.0,
 					"foe":true,"id":1,"ink":3,"damage":roundf(s.power*.72),
-					"source":p-Vector2(0,42),"needle":true,"sender":s.m})
+					"source":p-Vector2(0,42),"needle":true,"sender":s.m,"rank":path.index})
 		2:
 			if not s.dealt and t-dt<=CINDERS:pass_front(t,dt)
 		4:

@@ -55,7 +55,10 @@ func battle(i,band,action,reply,early,hz):
 	for shape in s.inlays:
 		if Geometry2D.is_point_in_polygon(mark,shape.mask):marked=true
 	assert(marked)
-	assert(is_same(a.painter.book,s.rig.book) and not is_same(a.painter.fabric,s.rig.fabric))
+	assert(is_same(a.painter.book.track,s.rig.book.track))
+	assert(not is_same(a.painter.book.stage,s.rig.book.stage))
+	assert(not is_same(a.painter.book.shade,s.rig.book.shade))
+	assert(not is_same(a.painter.fabric,s.rig.fabric))
 	var old_binds=a.feats.binds
 	a.parry.slice=.0
 	var dt=1./hz
@@ -87,9 +90,10 @@ func battle(i,band,action,reply,early,hz):
 		if prev<.0 and s.dismissed>=.0:
 			assert(a.hero_hp==a.maximum())
 			var hit=s.catch_at
-			var cel=a.painter.frames[a.hero_key()]
-			var u=a.hero+Vector2(cel[2],cel[3])
-			var v=a.hero+Vector2(cel[0],cel[1])
+			a.painter.battle(a,a.hero_key(),.0)
+			var cel=a.painter.book.sight
+			var u=a.hero.round()+Vector2(cel[2],cel[3])
+			var v=a.hero.round()+Vector2(cel[0],cel[1])
 			var first=Geometry2D.get_closest_point_to_segment(hit,u,v)
 			var second=Geometry2D.get_closest_point_to_segment(hit,s.grip,s.tip)
 			outside=maxf(hit.distance_to(first),hit.distance_to(second))

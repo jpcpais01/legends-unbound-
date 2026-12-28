@@ -14,17 +14,29 @@ func _initialize():
 
 func inspect(actor,key):
 	var cloth=actor.fabric
-	var hood=actor.hood(key)-cloth.pin
-	var visor=Rect2(hood.x-7.,hood.y-7.,14.,11.)
-	var clip=cloth.near_side
-	assert(clip.size()+cloth.far_side.size()==6*cloth.RIBS)
-	for i in range(0,clip.size(),6):
-		var k=clip[i]
-		var top=cloth.edge[k].min(cloth.edge[k+1]).min(cloth.edge[k+2]).min(cloth.edge[k+3])
-		var end=cloth.edge[k].max(cloth.edge[k+1]).max(cloth.edge[k+2]).max(cloth.edge[k+3])
-		assert(not Rect2(top,end-top).intersects(visor),str([key,k,top,end,visor]))
+	var front=false
+	var back=false
+	var bounds=cloth.box.grow(.001)
+	var look=cloth.facing
+	for i in cloth.RIBS+1:
+		var j=i*2
+		var left=cloth.hem[j]
+		var right=cloth.hem[j+1]
+		var a=Vector3(left.x,left.y,left.z)
+		var b=Vector3(right.x,right.y,right.z)
+		var axis=cloth.center[mini(i+1,cloth.RIBS)]-cloth.center[maxi(i-1,0)]
+		assert(absf((a-b).normalized().dot(axis))<.0001)
+		assert(absf((a-b).length()*.5-cloth.spans[i])<.0001)
+		assert((a+b).distance_to(2.*cloth.center[i])<.0001)
+		assert(bounds.has_point(cloth.project(a)) and bounds.has_point(cloth.project(b)))
+		if i<3 and i>0:
+			# The collar directs the cloth away from the head on a turn.
+			var p=cloth.center[i]
+			assert(look.dot(Vector2(p.x,p.y))<.0,str([key,p,look]))
+		if a.y>.0 or b.y>.0:front=true
+		if a.y<.0 or b.y<.0:back=true
 		seams+=1
-	if clip and not cloth.far_side.is_empty():wraps+=1
+	if front and back:wraps+=1
 	assert(cloth.center[0]==Vector3.ZERO)
 	var length=cloth.LENGTH[cloth.style]*111./cloth.RIBS
 	for i in cloth.RIBS:
@@ -76,12 +88,13 @@ func run():
 		print("At ",hz," maximum deviation ",gap)
 	for k in actor.frames.size():
 		var pair=(k+8*actor.STRIDE)%actor.frames.size()
-		var p=actor.clasp(k)
-		var q=actor.clasp(pair)
+		var look:=Vector2.from_angle(PI*floori(float(k)/actor.STRIDE)/8.)
+		var p=actor.clasp(k,look)
+		var q=actor.clasp(pair,-look)
 		assert(p.is_finite() and q.is_finite())
 		var height=(p.x+q.x)/.96
 		assert(height>=48. and height<92.)
 		assert(absf(p.y+q.y-height*.62)<.001)
 	assert(wraps>500 and seams>50000 and gap<8.)
-	print(poses," moving scarves, ",seams," front panels outside the visor and ",wraps," rolls across the shoulder.")
+	print(poses," moving scarves, ",seams," physical battens and ",wraps," rolls across the shoulder.")
 	quit()

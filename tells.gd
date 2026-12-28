@@ -128,9 +128,7 @@ func flash(m):
 	if m.phase<.0:return
 	var gain=smoothstep(.03,.34,m.phase)*(1.-smoothstep(.525,.693,m.phase))
 	var color=a.HUES[m.room] if m.boss else HOT
-	if m.get("falcon",false):
-		a.firebird.kindle(m)
-		return
+	if m.get("falcon",false):return
 	if m.pattern in [AI.VOLLEY,AI.THORNS]:
 		var focus=m.p+m.muzzle
 		a.flare(focus,IVORY,58.*gain,a.time*1.6,gain*.81)
@@ -262,6 +260,7 @@ func draw_body(m):
 	# If the sword passes behind the body, its trail also passes behind.
 	var rear=m.has("edge") and m.edge.y<m.hilt.y-24.
 	if rear:draw_cut(m)
+	if m.get("falcon",false):a.firebird.kindle(m)
 	if m.kind==AI.SPINDLE:a.silk.show(m)
 	a.bestiary.draw(a,m,tint,.0,sheltered and m.boss and m.room==a.region)
 	if m.arrival>.0:a.gates.petals(m,true)

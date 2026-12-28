@@ -3,9 +3,7 @@ extends RefCounted
 # A Choir familiar. Its wings follow the wrist, arc over the floor and
 # close on a locked line. The same arc positions the visible bird, its
 # travelling light, cast shadow and collision against the raised blade.
-const PLUMAGE=preload("res://art/firebird.png")
-const CELL=68
-const FRAMES=16
+const BIRD=preload("res://emberwing.gd")
 const SPEED=396.
 const FLAT=Vector2(1.,.695)
 const OFFSET=Vector2(0,42)
@@ -22,14 +20,17 @@ func _init(world):
 static func chosen(m,range_to:float)->bool:
 	return m.room==2 and (m.cycle+m.id)%2==1 and range_to>143.
 
-static func fledge(m,s):
+static func fledge(m,s,pin):
 	var span=clampf(m.perch,36.,365.)
 	s.falcon=clampf((span-68.)/SPEED,.17,.71)
 	s.rise=smoothstep(83.,278.,span)*74.
+	# The floor directly under the wrist is not the centre of the
+	# collision lane. Keep it until the bird is clear of the fingers.
+	s.floor_y=s.offset.y-42.+pin.perch_height
 	s.wings=m.seed+m.duration*preload("res://encounters.gd").CONTACT
 
-func loose(m,s):
-	fledge(m,s)
+func loose(m,s,pin):
+	fledge(m,s,pin)
 	a.sparks(s.source,ASH,5,.44,m.aim)
 
 static func height(s,age:float)->float:
@@ -69,37 +70,42 @@ func scatter(f):
 		a.flare(pos,f.c,15.,tilt,v*v)
 	a.flare(f.p,a.IVORY,66.,u*1.57,v*v*(.4 if a.soft_light else .86))
 
-static func frame(d:Vector2,t:float,foe:bool)->Rect2:
-	var facing=posmod(roundi((d/FLAT).angle()*8./PI),16)
-	var wing=posmod(floori(t*FRAMES*4.85),FRAMES)
-	if not foe:wing+=FRAMES
-	return Rect2(facing*CELL,wing*CELL,CELL,CELL)
+func expose(s,flock,study:=false):
+	if not s.has("wren"):s.wren=BIRD.new(BIRD.EMBER)
+	s.wren.free_flight(s,s.age+s.wings)
+	flock.expose(a,s.wren,study)
 
-func bird(p:Vector2,d:Vector2,t:float,foe:bool,z:float,opacity:float):
-	var width=Vector2.ONE*CELL*z
-	a.draw_texture_rect_region(PLUMAGE,Rect2(p-width*.5,width),frame(d,t,foe),Color(1.09,1.05,1.,opacity))
+func flight(flock,area:Rect2):
+	for s in a.shots:
+		if s.has("falcon") and not s.get("spent",false) and area.has_point(s.p):
+			expose(s,flock)
+
+func reflect(s,dir:Vector2):
+	s.wheel=(s.v/FLAT).angle_to(dir/FLAT)
+	s.wings+=s.age
+	s.floor_y=.0
 
 func kindle(m):
 	var u=m.phase
 	if u<=.0 or u>=a.TACTICS.CONTACT:return
 	var p=m.p+m.muzzle
 	var glow=smoothstep(.0,.19,u)
-	var grow=smoothstep(.11,.43,u)
 	var t=m.seed+m.duration*u
 	var w=1.-smoothstep(.31,.59,u)
-	a.halo(p,FIRE,61.,.63*glow)
-	a.flare(p,ASH,54.,t,.82*glow*w)
+	a.halo(p,FIRE,68.,.65*glow)
+	a.flare(p,ASH,58.,t,.78*glow*w)
 	a.threads(p,FIRE,u,31.,34.,6,.73*w*glow)
-	if grow>.0:
-		bird(p,m.aim,t,true,.34+.66*grow,grow)
+
+static func cast_on(canvas:Node2D,s):
+	if not s.has("wren") or s.get("spent",false):return
+	var delta=1.-smoothstep(.0,.206,s.age)
+	var floor_point=s.p+Vector2(s.offset.x,s.floor_y)*delta
+	var h=height(s,s.age)+s.floor_y*delta
+	s.wren.cast_on(canvas,floor_point+SUN*(h-BIRD.REST.z),smoothstep(.0,.087,s.len)*.51)
 
 func shadow(s):
 	var h=height(s,s.age)
 	var alpha=smoothstep(.0,.087,s.len)
-	var extent=Vector2(61.,37.)
-	var pos=s.p+SUN*h
-	a.paper.draw_texture_rect_region(PLUMAGE,Rect2(pos-extent*.5,extent),
-		frame(s.v,s.wings+s.age,s.foe),Color(.029,.012,.091,.55*alpha))
 	a.pool(s.p,FIRE if s.foe else FROST,96.,alpha*.29*(1.-h*.0052))
 	# When the arc projects towards the camera, let a small hot
 	# arrow on the floor show the direction and actual distance.
@@ -141,5 +147,6 @@ func display(s):
 		a.draw_polyline_colors(path,outer,7.)
 		a.draw_polyline_colors(path,tint,2.4)
 	a.halo(p,c,65.,alpha*.53*gain)
-	bird(p,s.v,t,s.foe,1.+.245*smoothstep(.0,.142,s.age),alpha)
+	if s.has("wren"):
+		s.wren.draw(a,p+Vector2(.0,BIRD.REST.z),Color(1.17,1.071,1.052,alpha))
 	a.flare(p+dir*11.,ASH if s.foe else FROST,27.,dir.angle(),alpha*.63*gain)

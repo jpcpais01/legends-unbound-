@@ -19,17 +19,25 @@ func study(index:int):
 	for i in 16:
 		paper.book.angle=i
 		hall.elapsed=.0
-		var strokes=[false,false,false]
+		var strokes=[false,false,false,false]
 		for k in 164:
 			hall.refresh(1./41.)
-			assert(hall.orientation==i and hall.pose/hall.demo.STRIDE==i)
-			if index!=hall.equipped():
-				assert(hall.plate.pages.count(null)==15)
-			for rect in hall.plate.regions[hall.pose]:
-				assert(rect[0]==i)
-				var bounds=rect[1]
-				assert(hall.plate.pages[i].get_size().x==INDEX.WIDTH)
-				assert(width*bounds.end.y+hall.FOOT<238. and width*bounds.position.y+hall.FOOT>-151.)
+			assert(hall.orientation==i and hall.pose/hall.demo.STRIDE==hall.demo._row(hall.facing)/hall.demo.STRIDE)
+			assert(hall.plate.bearing(hall.facing).is_equal_approx(Vector2.from_angle(i*PI/8.)))
+			var model=hall.plate.stage
+			assert(model.choice==index)
+			assert(hall.plate.track.slot==index)
+			assert(model!=a.painter.book.stage)
+			assert(model!=a.painter.gallery.stage)
+			if hall.moving:
+				var viewed=hall.demo.cut_key(hall.facing,hall.swing,hall.stroke,-1,hall.swing>=hall.demo.LINK_START)
+				assert(hall.plate.sight.slice(0,10)==viewed.slice(0,10))
+				if hall.course:
+					var item=hall.course[-1]
+					assert(item[0]==Vector2(viewed[0],viewed[1]) and item[1]==Vector2(viewed[2],viewed[3]))
+			var bounds=model.extent
+			assert(width*bounds.end.y+hall.FOOT<205. and width*bounds.position.y+hall.FOOT>-184.,
+				str([i,index,hall.pose,bounds]))
 			if hall.moving:
 				strokes[hall.stroke]=true
 				hall.silk.layout(a,hall.course,index,hall.stroke,hall.swing,.0,hall.demo.hood(hall.pose),true)
@@ -75,9 +83,9 @@ func run():
 	tap(83)
 	assert(a.painter.weapon==1 and a.sword==1 and hall.ready.is_empty())
 	assert(a.painter.book!=storage and ui.book.likeness==a.painter.gallery)
-	assert(a.painter.frames.size()==16*INDEX.CELL_COUNT and a.painter.shadow.size()==16)
+	assert(a.painter.frames.size()==16*INDEX.CELL_COUNT and a.painter.book.shade.choice==1)
 	storage=null
-	assert(a.painter.gallery.keys.size()==16*INDEX.PORTRAITS)
+	assert(is_same(a.painter.gallery.track,a.painter.book.track))
 	assert(INDEX.preferred()==1)
 	a.records.wreck=true
 	# Browse quickly, supersede an order in flight and return to the

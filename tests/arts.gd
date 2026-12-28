@@ -23,7 +23,8 @@ func moving(k:int,d:Vector2,hz:float):
 	var release=a.CAST_RELEASE[k]
 	while a.cast_progress<release:
 		a.update_hero(dt)
-	var frame=a.painter.frames[a.hero_key()]
+	a.painter.battle(a,a.hero_key(),1.)
+	var frame=a.painter.book.sight
 	var actual=a.hero+Vector2(frame[0],frame[1])
 	if k==2:
 		assert(a.shots.size()==5)
@@ -32,9 +33,10 @@ func moving(k:int,d:Vector2,hz:float):
 		assert(a.bursts.size()==1)
 		var pin=a.bursts[0].p
 		while a.cast_progress<.617:
-			var hand=a.painter.frames[a.hero_key()]
+			a.painter.battle(a,a.hero_key(),1.)
+			var hand=a.painter.book.sight
 			assert(hand[0]==hand[8] and hand[1]==hand[9])
-			assert(pin.distance_to(a.hero+Vector2(hand[0],hand[1]))<.01)
+			assert(pin.distance_to(a.hero+Vector2(hand[0],hand[1]))<.01,str([k,hz,d,a.cast_progress,hand,pin-a.hero]))
 			a.update_hero(dt)
 	a.stick_id=-1
 	a.stick=Vector2.ZERO

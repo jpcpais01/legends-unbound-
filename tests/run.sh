@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export STARFALL_TEST=1
-for name in geometry dispatch motion cloth strides edge duels reversal spacing ranks skirmish bind unsent hunt silk parry firebird feedback renown footing passages bestiary descent arts blessings threshold encounters omens crown controls orders pad thumbs haptics lessons journal treasure rites ambience treads undergrowth atlas fieldbook rehearsal elegy sound bellwater lumen wreck wardrobe armory journey post relax letters dance arrival expedition; do
+for name in geometry dispatch motion cloth strides kinematics interruptions edge duels reversal spacing ranks skirmish bind unsent hunt silk parry firebird feedback renown footing passages bestiary harness rigging pinions descent arts blessings threshold encounters omens crown quiver controls orders pad thumbs haptics lessons journal treasure rites ambience treads undergrowth atlas fieldbook rehearsal elegy sound bellwater reflection lumen wreck wardrobe armory turntable journey post relax letters dance arrival expedition; do
     printf '\nChecking %s\n' "$name"
     XDG_DATA_HOME="$(mktemp -d)"
     export XDG_DATA_HOME
@@ -10,7 +10,7 @@ for name in geometry dispatch motion cloth strides edge duels reversal spacing r
     # Longer checks play full exchanges, interrupted meetings or the whole route.
     limit=35
     case "$name" in
-        duels|bind|rehearsal|unsent|journey|lumen|armory) limit=90 ;;
+        duels|bind|rehearsal|unsent|journey|lumen|armory|reflection) limit=90 ;;
         expedition) limit=180 ;;
     esac
     # Let automated captures and slower machines share the runner. This

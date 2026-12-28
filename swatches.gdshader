@@ -4,34 +4,34 @@ render_mode unshaded;
 // Pick the ink material once per vertex. A single canvas can draw
 // alternating layers of silk, metal, skin and scenery at native depth.
 uniform sampler2D pigment : source_color, filter_nearest, repeat_disable;
-uniform sampler2D facets : filter_nearest, repeat_disable;
 uniform sampler2D fracture : filter_nearest, repeat_enable;
 uniform sampler2D incidence : filter_linear, repeat_disable;
 uniform vec4 court;
 uniform vec4 wick;
 uniform vec3 edge_ink;
 varying vec2 bevel_uv;
-varying flat vec4 basis;
-uniform vec4 ensemble_a;
-uniform vec4 ensemble_b;
+uniform vec2 omen_page;
 uniform sampler2D swatches : source_color, filter_nearest, repeat_disable;
 uniform int costume;
-uniform vec2 fox_page;
-uniform vec2 visitor_page;
 uniform vec2 relief_page;
 uniform vec2 spell_page;
-uniform vec4 flight_pages;
 uniform float aerial;
+uniform sampler2D yoke_witness : filter_nearest, repeat_disable;
+uniform vec4 sail_box;
+uniform vec4 sail_eye;
+uniform vec3 sail_pivot;
 uniform vec2 fire_page;
 uniform sampler2D fire_ink : source_color, filter_nearest, repeat_disable;
 uniform vec4 view_span;
 uniform vec2 eye_line;
 uniform vec4 actor_pins;
 uniform float overlap;
+uniform float study_scale=1.257;
+uniform float study_floor=999.;
 uniform sampler2D witness : filter_nearest, repeat_disable;
-uniform vec4 clips[12];
-uniform vec2 origin[12];
-uniform float first_band;
+uniform sampler2D twin : filter_nearest, repeat_disable;
+uniform vec2 twin_foot;
+#include "res://miniature.gdshaderinc"
 varying flat float foreground;
 varying flat float shelter;
 uniform vec4 bystander_a;
@@ -44,6 +44,7 @@ uniform float observatory;
 uniform float emphasis;
 uniform float draught;
 varying flat float lookup;
+varying flat int species;
 varying vec4 tint;
 
 bool matches_page(vec2 texel, vec2 extent) {
@@ -53,9 +54,13 @@ bool matches_page(vec2 texel, vec2 extent) {
 }
 
 void vertex() {
-	// Every hero page and portrait is 1408px wide, with only the
-	// required rows per facing. The art test reserves the width.
-	lookup = float(abs(TEXTURE_PIXEL_SIZE.x * 1408.0 - 1.) < .0015);
+	// Live pose buffers have a fixed resolution, independent of the
+	// physical display. The wedding vignette uses its illustrated page.
+	lookup = float(matches_page(TEXTURE_PIXEL_SIZE,vec2(1408.,512.)));
+	if (matches_page(TEXTURE_PIXEL_SIZE,vec2(324.,352.)) ||
+		matches_page(TEXTURE_PIXEL_SIZE,vec2(460.,440.)) ||
+		matches_page(TEXTURE_PIXEL_SIZE,vec2(460.,504.))) { lookup=1.25; }
+	if (matches_page(TEXTURE_PIXEL_SIZE,vec2(208.,144.))) { lookup=1.5; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, relief_page)) { lookup = 2.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, fire_page)) { lookup = 3.0; }
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(256.0, 4096.0))) { lookup = 3.25; }
@@ -66,39 +71,46 @@ void vertex() {
 	// use only the white texel at (128,128) and keep their original ink.
 	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(512.,256.)) &&
 			distance(UV,vec2(.25,.5))>.01) { lookup = 4.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.zw)) { lookup = 5.0; }
 	// Exact order of the ink rows in tools/pigment.py.
-	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_a.xy)) { lookup = 6.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_a.zw)) { lookup = 7.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_b.xy)) { lookup = 8.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, ensemble_b.zw)) { lookup = 9.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, flight_pages.xy)) { lookup = 10.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(512., 2912.))) { lookup = 11.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152., 1392.))) { lookup = 12.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, fox_page)) { lookup = 13.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1264.,630.))) { lookup = 14.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1280.,2584.))) { lookup = 15.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1536.,1576.))) { lookup = 16.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152.,2304.))) { lookup = 17.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, visitor_page)) { lookup = 18.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(2016.,2044.))) { lookup = 19.0; }
-	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1088.,2176.))) { lookup = 20.0; }
-	// Pack four moving relief masks in the same order as catchlight.py.
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(424.,418.))) { lookup = 6.125; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(744.,696.))) { lookup = 6.25; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(392.,468.))) { lookup = 6.375; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(448.,328.))) { lookup = 6.5; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, omen_page)) { lookup = 7.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(512., 2912.))) { lookup = 8.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152., 1392.))) { lookup = 9.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1264.,630.))) { lookup = 10.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1280.,2584.))) { lookup = 11.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1536.,1576.))) { lookup = 12.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(1152.,2304.))) { lookup = 13.0; }
+	if (matches_page(TEXTURE_PIXEL_SIZE, vec2(2016.,2044.))) { lookup = 14.0; }
+	// Painted companions share the bevel field from catchlight.py.
 	bevel_uv = vec2(0.);
-	basis = vec4(1.,0.,0.,1.);
-	if (view_span.x > 0. && (lookup==6. || (lookup>=8. && lookup<=10.))) {
-		vec2 start = vec2(0.);
-		if (lookup != 6.) { start.y = ceil(ensemble_a.y*.5); }
-		if (lookup == 9.) { start.x = ceil(ensemble_b.x*.5); }
-		if (lookup == 10.) { start.y += ceil(max(ensemble_b.y,ensemble_b.w)*.5); }
-		bevel_uv = (start + UV * (.5 / TEXTURE_PIXEL_SIZE)) / vec2(textureSize(facets,0));
-		// Rotate the bevel with the articulated wing, jaw or weapon.
-		basis = vec4(normalize(MODEL_MATRIX[0].xy),normalize(MODEL_MATRIX[1].xy));
-	}
 	tint = COLOR;
+	species = -1;
+	if (matches_page(TEXTURE_PIXEL_SIZE,vec2(768.,512.)) && tint.r>=16.) {
+		lookup=6.625;
+		species=int(floor(tint.r/16.))-1;
+		tint.r-=16.*float(species+1);
+		bevel_uv=VERTEX;
+	}
+	// A sweep is a small strip of triangles, not a billboard. Carry
+	// optical depth per vertex to the composite. Keep the two duelists'
+	// wells separate even when their hands cross on the same pixel.
+	if (lookup == 4. && matches_page(TEXTURE_PIXEL_SIZE,vec2(384.)) && tint.r < .003) {
+		bool mirror=tint.b>.698;
+		bool study=!mirror && tint.b>.436;
+		lookup=mirror ? 4.25 : 4.125;
+		vec2 local=VERTEX-(mirror ? twin_foot : actor_pins.zw);
+		bevel_uv=study ? VERTEX*study_scale+vec2(230.,278.) : local+vec2(162.,219.);
+		float lining=fract(tint.b*4.)*8.;
+		vec3 hue=mix(vec3(1.28,1.29,1.25),vec3(1.14,1.18,1.19),lining);
+		if (mirror) { hue*=vec3(1.67,.42,.53); }
+		COLOR=vec4(hue,tint.a);
+	}
 	// Mark only the parts that actually sort in front of the Courier.
 	// Peel this off before multiplying the brightness of moving silk.
-	foreground = float((lookup == 2. || lookup == 6. || lookup == 7. || lookup == 18.) && tint.r > 5.);
+	foreground = float((lookup == 2. || (lookup > 6. && lookup <= 7.)) && tint.r > 5.);
 	tint.r -= foreground * 6.;
 	if (lookup == 2. && tint.g > 5.) {
 		bevel_uv.x = floor(tint.g/6.);
@@ -128,14 +140,8 @@ void vertex() {
 		VERTEX.y += free_edge*(4.4*cos(coil+.61)+1.4*eddy-2.6*draft-4.*split*(1.+eddy));
 		tint.rgb *= 1. + (.1*ripple+.05*sin(.16*x+coil*.64))*smoothstep(0.,.39,height);
 	}
-	shelter = float((lookup == 6. || lookup == 7.) && tint.g > 5.);
+	shelter = float(((lookup > 6. && lookup <= 7.)) && tint.g > 5.);
 	tint.g -= shelter * 6.;
-	// The launched harpoons share a sheet with the brass bridle.
-	// Keep them visible all the way up to a parry or a body hit.
-	if (lookup == 10. && tint.b > 5.) {
-		tint.b -= 6.;
-		shelter = -1.;
-	}
 }
 
 // A hair of reflected light travels across the cut, one plane at
@@ -208,16 +214,6 @@ vec3 relight(vec3 ink, vec2 n, float metal, vec2 pixel) {
 	return ink + luster * (sky+wash*(vec3(1.)+.38*ink));
 }
 
-// 38 ordinary inks followed by eight sets of 27 material inks, in reading
-// order round the eight sides of a pixel (the middle has no bevel).
-vec2 chased(int slot) {
-	int k = (slot - 38)/27;
-	if (k>=4) { k+=1; }
-	vec2 n = vec2(float(k%3)-1.,float(k/3)-1.);
-	return n * (dot(n,n)>1.5 ? .7071 : 1.);
-}
-
-
 // Split the puppet into chips in the material's own space. The b channel
 // has headroom in canvas modulate. Only a falling part ever encodes a
 // surface number and a burn fraction here. Preserve coverage on thin silk.
@@ -240,17 +236,13 @@ vec4 shed(vec4 pigment_ink, vec4 shade, vec2 st) {
 	return vec4(dye,pigment_ink.a*shade.a*smoothstep(-.027,.007,cut));
 }
 
-// The matte follows the indexed drawing, including across cropped
-// bands that sit on opposite sides of the active texture.
+// Exact coverage of the visible pose, even straight down the blade.
 float in_front(vec2 world) {
-	vec2 at=floor(world-actor_pins.zw);
-	int row=clamp(int(floor((at.y-first_band)/21.)),0,11);
-	vec4 box=clips[row];
-	bvec2 inside=lessThan(at,box.zw);
-	if (all(inside) && all(greaterThanEqual(at,box.xy))) {
-		return step(.002,texelFetch(witness,ivec2(at+origin[row]),0).r);
-	}
-	return 0.;
+	ivec2 p=ivec2(floor(world-actor_pins.zw))+ivec2(162,219);
+	if (p.x<0 || p.y<0 || p.x>=324 || p.y>=352) { return 0.; }
+	vec4 hit=texelFetch(witness,p,0);
+	// A trailing ribbon must not cut a window through a stone pier.
+	return is_silk(hit) ? 0. : hit.a;
 }
 
 // The head, glove and boots move independently through a lunge. A
@@ -307,12 +299,9 @@ vec4 airborne_ink(vec4 pigment_ink, vec2 world) {
 	return pigment_ink;
 }
 
-// The summons uses the same sixteen right-handed pages as the player.
-// Let one folded edge run through all the strips, relative to the feet.
-// The dark ink cracks into hot gold where the paper is burning away.
-vec4 unsent(int slot, vec2 world) {
-	if (slot == 0) { return vec4(0.); }
-	vec4 ink=texelFetch(swatches,ivec2(slot,textureSize(swatches,0).y-1),0);
+// The summons uses the same solid rig. Dark ink cracks into gold
+// along a single fold while the paper is burning away.
+vec4 unsent(vec4 ink, vec2 normal, vec2 world) {
 	float base=tint.g*8192.-4096.;
 	float formed=tint.r-7.;
 	float z=base-world.y;
@@ -322,9 +311,7 @@ vec4 unsent(int slot, vec2 world) {
 	float seam=1.-smoothstep(1.,23.,abs(dist));
 	float burn=smoothstep(-4.,2.,dist);
 	ink.rgb=mix(ink.rgb,vec3(1.,.87,.42),seam*seam);
-	if (slot>=38) {
-		ink.rgb+=vec3(.236,.027,.049)*max(.0,dot(chased(slot),vec2(-.61,-.79)));
-	}
+	ink.rgb+=vec3(.236,.027,.049)*max(.0,dot(normal,vec2(-.61,-.79)));
 	ink.a*=tint.a*burn;
 	vec2 gap=world-actor_pins.zw;
 	if (abs(gap.x)<161. && gap.y<98. && gap.y> -188.) {
@@ -334,21 +321,80 @@ vec4 unsent(int slot, vec2 world) {
 	return ink;
 }
 
+// Both projections use y = .695 * ground - height, with optical
+// depth = ground + .695 * height. Recover height on the common ray.
+float above_sail(vec2 point, float high) {
+	vec2 local=(point-sail_eye.xy)/sail_eye.z;
+	vec2 at=local*sail_pivot.z+sail_pivot.xy;
+	if (min(at.x,at.y)<0. || any(greaterThanEqual(at,sail_box.zw))) { return 1.; }
+	vec4 wing=texture(yoke_witness,(at+sail_box.xy)/vec2(768.,512.));
+	if (wing.a<.5) { return 1.; }
+	float depth=(wing.g*255.-143.)*sail_eye.w/.70;
+	float level=(.695*depth-local.y)/(1.+.695*.695);
+	return 1.-step(high+.67,level*sail_eye.z);
+}
+
+float clear_of_actor(vec2 point, float high) {
+	vec2 gap=point-actor_pins.zw;
+	ivec2 p=ivec2(floor(gap))+ivec2(162,219);
+	if (p.x<0 || p.y<0 || p.x>=324 || p.y>=352) { return 1.; }
+	vec4 raw=texelFetch(witness,p,0);
+	if (raw.a<.5) { return 1.; }
+	if (is_silk(raw)) { return smoothstep(.0,13.,high+gap.y-21.); }
+	float depth=(raw.g*255.-143.)/.70;
+	float level=(.695*depth-gap.y)/(1.+.695*.695);
+	// A bright metal link must never hide the hand or the sword point.
+	return .19*smoothstep(-1.,3.,high-level);
+}
+
 void fragment() {
-	if (lookup > 4.5) {
-		if (lookup > 5.5) {
-			int slot = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
-			vec4 dye = texelFetch(pigment, ivec2(slot, int(lookup) - 6), 0);
-			COLOR = tint * dye;
-			if (lookup==6. && tint.b>=3.) {
-				COLOR = shed(dye, tint, UV/TEXTURE_PIXEL_SIZE);
-			} else if (bevel_uv.x > 0. && slot > 0) {
-				float code = floor(255.*texture(facets,bevel_uv).r+.5);
-				float row = floor(code / 15.);
-				vec2 n = (vec2(code - 15.*row,row)-vec2(7.))/7.;
-				n = n.x*basis.xy+n.y*basis.zw;
-				COLOR.rgb = relight(COLOR.rgb,n,.95,SCREEN_UV);
+	if (lookup > 6.) {
+		if (lookup==6.5) {
+			bool chain=tint.r>3.5;
+			int row=chain ? 201 : tint.r<.5 ? 0 : 198+int(tint.r+.5);
+			vec4 dye=MINIATURE(UV,TEXTURE_PIXEL_SIZE,row);
+			COLOR=vec4(dye.rgb*vec3(tint.g,tint.b,1.08),dye.a*tint.a);
+			if (view_span.x>.0) {
+				vec2 d=(SCREEN_UV*view_span.xy + view_span.zw-eye_line)*vec2(1.,.85);
+				COLOR.a*=.16+.84*smoothstep(78.,1340.,dot(d,d));
+				if (chain && COLOR.a>.0) {
+					vec4 pin=texture(TEXTURE,UV);
+					float height=pin.g*255.-64.;
+					if (pin.a<.5) {
+						height=255.*max(max(texture(TEXTURE,UV+vec2(TEXTURE_PIXEL_SIZE.x,.0)).g,
+							texture(TEXTURE,UV-vec2(TEXTURE_PIXEL_SIZE.x,.0)).g),
+							max(texture(TEXTURE,UV+vec2(.0,TEXTURE_PIXEL_SIZE.y)).g,
+							texture(TEXTURE,UV-vec2(.0,TEXTURE_PIXEL_SIZE.y)).g))-64.;
+					}
+					vec2 world=SCREEN_UV*view_span.xy + view_span.zw;
+					COLOR.a*=above_sail(world,height)*clear_of_actor(world,height);
+				}
 			}
+		} else if (lookup>6. && lookup<7.) {
+			// Live steel uses the same witness and shelter logic as the
+			// other creatures, with relief fetched from its actual normal.
+			int bank=species>=0 ? 202+species : 199+int((lookup-6.)*8.+.5)-1;
+			vec4 dye=MINIATURE(UV,TEXTURE_PIXEL_SIZE,bank);
+			COLOR=tint*dye;
+			if (tint.b>=3.) {
+				vec4 burning=tint;
+				float amount=fract(burning.b);
+				float foot=bank==200 ? .726 : (bank==201 ? .731 : .66);
+				float rise=clamp(species>=0 ? -.009*bevel_uv.y : (foot-UV.y)*2.21,0.,1.);
+				float ash=clamp((amount-.31*rise)/.69,0.,.999);
+				burning.b=floor(burning.b)+ash;
+				COLOR=shed(dye,burning,species>=0 ? bevel_uv : UV/TEXTURE_PIXEL_SIZE);
+			} else if (view_span.x>.0 && dye.a>.5) {
+				vec4 raw=texture(TEXTURE,UV);
+				int code=species==7 && is_silk(raw) ? 1 : (int(raw.b*255.+.5)-64)%10;
+				vec2 n=vec2(float(code%3)-1.,float(code/3)-1.);
+				n*=dot(n,n)>1.5 ? .7071 : 1.;
+				COLOR.rgb=relight(COLOR.rgb,n,1.08,SCREEN_UV);
+			}
+		} else {
+			int slot = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
+			vec4 dye = texelFetch(pigment, ivec2(slot, int(lookup) - 7), 0);
+			COLOR = tint * dye;
 		}
 		if (shelter>.5 && COLOR.a>.01) {
 			vec2 pt = SCREEN_UV * view_span.xy + view_span.zw;
@@ -364,7 +410,7 @@ void fragment() {
 			float ground=1.-smoothstep(80.,1600.,dot(foot,foot));
 			COLOR.a *= mix(1.-max(.724*feather,.9*ground),.098-.066*feather,body);
 			COLOR.rgb *= 1.-.35*feather;
-		} else if (overlap>0. && (lookup==6. || lookup==7.)) {
+		} else if (overlap>0. && (lookup>6. && lookup<=7.) && lookup!=6.5) {
 			vec2 d=SCREEN_UV*view_span.xy + view_span.zw - mix(actor_pins.zw,eye_line,.63);
 			d.y*=.67;
 			COLOR.rgb *= 1.-.42*overlap*(1.-smoothstep(580.,4100.,dot(d,d)));
@@ -372,16 +418,39 @@ void fragment() {
 		// In a flyover the near wing remains in front of the boots.
 		// Ease the membrane open around the hands and face, leaving
 		// the deck and the cast shadow behind the Courier visible.
-		if (lookup == 16.) {
+		if (lookup == 12.) {
 			vec2 d = SCREEN_UV * view_span.xy + view_span.zw - eye_line;
 			d.y *= .77;
 			COLOR.a *= .09 + .91 * smoothstep(142., 1867., dot(d,d));
-		} else if (aerial > 0.0 && (lookup < 5.5 || (lookup == 10.0 && shelter>=.0))) {
+		} else if (aerial > 0.0 && species==7) {
 			if (COLOR.a>.001) {
 				COLOR=airborne_ink(COLOR,SCREEN_UV*view_span.xy + view_span.zw);
 			}
 		}
 	} else if (lookup > 3.5) {
+		if (lookup > 4.1) {
+			bool mirror=lookup>4.2;
+			if (tint.b>.436 && !mirror && study_floor<200.) {
+				vec2 p=bevel_uv-vec2(230.,278.-study_floor);
+				// Glancing wakes dissolve into the brass frame. The blade
+				// itself stays clear of the type at every legal inclination.
+				float lower=min(210.-p.y,p.y+190.);
+				COLOR.a*=smoothstep(0.,19.,min(221.-abs(p.x),lower));
+			}
+			ivec2 size=mirror ? textureSize(twin,0) : textureSize(witness,0);
+			ivec2 pos=ivec2(floor(bevel_uv));
+			if (all(greaterThanEqual(pos,ivec2(0))) && all(lessThan(pos,size))) {
+				vec4 ink=mirror ? texelFetch(twin,pos,0) : texelFetch(witness,pos,0);
+				if (ink.a>.5 && !is_silk(ink)) {
+					float difference=(tint.g-.5)*448.+143.-ink.g*255.;
+					float exposure=smoothstep(-1.5,4.5,difference);
+					// Keep the sharpened lip legible inside its own flare.
+					int component=component_id(ink);
+					float light=component<4 ? .47 : (component==5 ? .155 : .78);
+					COLOR.a*=exposure*light;
+				}
+			}
+		}
 		// Overlapping contact sparks, glass and silk retain their
 		// silhouettes but leave the Courier's eyes in view. This is
 		// local to world ink. Ground light and the HUD stay unaffected.
@@ -440,18 +509,31 @@ void fragment() {
 			dye *= .69+.31*sheet;
 		}
 		COLOR = vec4(dye, opacity);
-	} else if (lookup > 0.5) {
-		int slot = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
+	} else if (lookup > 1.4) {
+		vec2 local=(UV*vec2(208.,144.)-vec2(119.,56.))*tint.r;
+		vec2 disc=local/vec2(174.,47.);
+		float marble=1.-smoothstep(.82,1.,dot(disc,disc));
+		vec2 step_uv=TEXTURE_PIXEL_SIZE*.763;
+		float shade=COLOR.a*.29;
+		shade+=(texture(TEXTURE,UV+step_uv).a+texture(TEXTURE,UV-step_uv).a)*.1775*tint.a;
+		step_uv.y=-step_uv.y;
+		shade+=(texture(TEXTURE,UV+step_uv).a+texture(TEXTURE,UV-step_uv).a)*.1775*tint.a;
+		COLOR=vec4(.019,.011,.061,shade*marble);
+	} else if (lookup > 1.1) {
+		vec4 raw=texture(TEXTURE,UV);
+		int code=(int(raw.b*255.+.5)-64)%10;
+		vec2 fillet=vec2(float(code%3)-1.,float(code/3)-1.);
+		fillet*=dot(fillet,fillet)>1.5 ? .7071 : 1.;
+		vec4 dye=MINIATURE(UV,TEXTURE_PIXEL_SIZE,tint.r>6. ? 6 : costume);
+		COLOR=dye*tint;
 		if (tint.r>6.) {
-			COLOR=unsent(slot,SCREEN_UV*view_span.xy + view_span.zw);
-		} else {
-			COLOR = tint * texelFetch(swatches, ivec2(slot, costume), 0);
-		}
-		if (tint.r<6. && view_span.x > 0. && slot >= 38) {
-			int k = (slot-38)%27;
-			float metal = k>=7 && k<15 ? 1.48 : .88;
-			vec2 fillet = chased(slot);
-			COLOR.rgb = relight(COLOR.rgb,fillet,metal,SCREEN_UV);
+			COLOR=unsent(dye,fillet,SCREEN_UV*view_span.xy + view_span.zw);
+		} else if (is_silk(raw)) {
+			COLOR=dye*tint;
+		} else if (view_span.x>.0 && raw.a>.5) {
+			int k=enamel_index(raw)/8;
+			float metal=(k==3 || k==4 || k==6 || (k>=12 && k<=23)) ? 1.48 : .88;
+			COLOR.rgb=relight(COLOR.rgb,fillet,metal,SCREEN_UV);
 			// A cool key across the upper faces keeps rubies, copper and
 			// dark blue distinct from the warm cloth of a nearby opponent.
 			float plane = max(0.,dot(fillet,vec2(-.61,-.79)));
@@ -460,6 +542,19 @@ void fragment() {
 			COLOR.rgb += vec3(.129,.247,.321)*overlap*seam_light*(.19+plane*plane);
 			// Soft silver over a raised shoulder and along the coif.
 			COLOR.rgb += vec3(.13,.21,.23)*seam_light*(.17+.28*emphasis)*(.29+plane*plane);
+		} else if (raw.a>.5) {
+			// Blue skylight falls through the window on the right.
+			// Lower facets catch the gold of the two candle stands.
+			float bright=max(dye.r,max(dye.g,dye.b));
+			float surface=smoothstep(.09,.22,bright)*(1.-smoothstep(.63,.97,bright));
+			float moon=max(0.,dot(fillet,vec2(.67,-.74)));
+			float flame=max(0.,dot(fillet,vec2(-.82,.57)));
+			float metal=component_id(raw)<4 ? .9 : .65;
+			COLOR.rgb+=tint.rgb*surface*metal*(vec3(.042,.146,.204)*moon*moon+
+							vec3(.21,.094,.019)*flame*flame);
 		}
+	} else if (lookup > .5) {
+		int slot=int(texture(TEXTURE,UV).r*255.+.5);
+		COLOR=tint*texelFetch(swatches,ivec2(slot,costume),0);
 	}
 }

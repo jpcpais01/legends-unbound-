@@ -76,7 +76,12 @@ func cut(dir:Vector2,hz:float,reach:float):
 		if a.swing<.0:break
 		assert(a.supported(a.hero))
 		assert(not a.linking)
-		var k=a.painter._hit(a.swing,3)+a.painter._row(a.face)
+		# On the hit tick the art catches the actual meeting of both
+		# weapons before recovering the overshoot in follow-through.
+		var shown=a.parry.shown(a.swing)
+		assert(shown<=a.swing and a.swing-shown<=dt/a.length_sec+.0001)
+		if a.cut_hits.is_empty() or a.swing>=a.painter.LINK_START:assert(shown==a.swing)
+		var k=a.painter._hit(shown,3)+a.painter._row(a.face)
 		assert(a.hero_key()==k)
 	assert(m.max-m.hp==607.,str([dir,hz,reach,a.hero,m.hp]))
 	assert(a.cut_hits.size()==1)

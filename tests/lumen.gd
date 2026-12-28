@@ -24,22 +24,59 @@ func start(at:Vector2):
 	a.started=true
 	a.camera=a.hero+a.camera_bias()
 
+var views:=0
+const STUDIO=preload("res://studio.gd")
+const BOOK=preload("res://poses.gd")
+
 func geometry():
-	assert(fox.evening.size()==44)
-	assert(fox.cels.size()==16*fox.span)
-	assert(fox.palm.size()==a.painter.KNEEL*16)
-	var fur=Rect2(Vector2.ZERO,fox.fur.get_size())
-	var veil=Rect2(Vector2.ZERO,fox.CAST.get_size())
-	for f in fox.cels:
-		assert(f.size()==32)
-		assert(fur.encloses(Rect2(f[0],f[1],f[2],f[3]).grow(1)))
-		assert(veil.encloses(Rect2(f[26],f[27],f[28],f[29]).grow(1)))
-		var box=Rect2(f[4],f[5],f[2],f[3]).grow(7.)
-		for i in [6,10,12]:assert(box.has_point(Vector2(f[i],f[i+1])))
-		for i in [14,17,20,23]:assert(f[i+2]>=0 and f[i+2]<=14)
-	for f in fox.evening:
-		assert(f.size()==8)
-		assert(fur.encloses(Rect2(f[0],f[1],f[2],f[3]).grow(1)))
+	var rig=fox.body
+	var twist:=.0
+	var furthest:=.0
+	var narrowest:=INF
+	for clip in ["idle","listen","trot","bound","sit","sniff","nuzzle","sleep","curled","nest"]:
+		for side in 8:
+			var heading=TAU*(side+.21)/8.
+			var expected=Vector2.from_angle(heading)
+			var last=PackedVector3Array()
+			for i in 121:
+				var age=i/120.
+				rig.animate(clip,age,heading,243. if clip=="bound" else 139.)
+				var ink=rig.shape.grow(3.)
+				assert(rig.look.distance_to(expected)<.00001)
+				for tip in [rig.tip,rig.brow,rig.nose,rig.charm]:
+					assert(tip.is_finite() and ink.has_point(rig.xy(tip)))
+				assert(rig.paws.size()==4 and rig.brush.size()==19)
+				for paw in rig.paws:
+					assert(paw.z>=.0 and paw.z<13.001)
+					assert(ink.has_point(rig.xy(paw)))
+				var data=rig.frames
+				for j in 19:
+					var root=(26+j)*3
+					var plane=BOOK.rotation(data,root)
+					var at=BOOK.position(data,root)+plane.x*(j*2.7)
+					assert(at.distance_to(rig.brush[j])<.001)
+					assert(absf(plane.determinant()-1.)<.0001)
+					if j>0:
+						var span=at.distance_to(rig.brush[j-1])
+						furthest=maxf(furthest,span)
+						narrowest=minf(narrowest,span)
+						twist=maxf(twist,rad_to_deg(plane.y.angle_to(BOOK.rotation(data,root-3).y)))
+					if not last.is_empty():assert(last[j].distance_to(at)<2.57)
+				last=rig.brush.duplicate()
+				views+=1
+	print(views," fox poses • bend ",twist," degrees, brush spacing ",narrowest,"–",furthest)
+	assert(furthest<2.781 and narrowest>2.779 and twist<47.)
+	for i in 99:
+		var az=Vector2.from_angle(TAU*(i+.33)/99.)
+		var t=float(i)/99.
+		var index=a.painter.kindle(az,t)
+		var gesture=t*(a.painter.KNEEL-1)
+		var next=a.painter.GREETING+roundi(gesture)+signi(roundi((gesture-roundi(gesture))*10000.))
+		a.painter.book.expose(az,index,.0,-1.,next,absf(gesture-roundi(gesture)))
+		var hand=BOOK.position(a.painter.book.stage.matrices,54)
+		var look=BOOK.bearing(az)
+		var at=Vector2(hand.x*look.x-hand.y*look.y,(hand.x*look.y+hand.y*look.x)*.695-hand.z)
+		assert(a.painter.palm(az,t).distance_to(at)<.001)
 
 func visit(at:Vector2,hz:float,action:int):
 	start(at)
@@ -65,9 +102,9 @@ func visit(at:Vector2,hz:float,action:int):
 			var key=a.hero_key()
 			var index=key-a.painter._row(a.face)-a.painter.GREETING
 			assert(index>=0 and index<a.painter.KNEEL)
-			var g=fox.palm[facing*a.painter.KNEEL+index]
-			var f=fox.cels[fox.cel]
-			var dist=(fox.p+Vector2(f[10],f[11])).distance_to(a.hero.round()+Vector2(g.x,g.y))
+			fox.resolve()
+			var hand=a.painter.palm(a.face,fox.offer)
+			var dist=(fox.p+fox.body.xy(fox.body.brow)).distance_to(a.hero.round()+hand)
 			farthest=maxf(farthest,dist)
 			assert(dist<6.4)
 			var blade=a.painter.frames[key]
@@ -127,7 +164,7 @@ func run():
 	a.choose(0)
 	for i in 454:a.play_tick(1./60.)
 	assert(fox.stroked and fox.visited)
-	print(fox.cels.size()," fox poses, ",meetings," meetings, ",held," frames at the ears, ",breaks," control interruptions. Max glove distance ",farthest)
+	print(views," fox poses, ",meetings," meetings, ",held," frames at the ears, ",breaks," control interruptions. Max glove distance ",farthest)
 	a.queue_free()
 	await create_timer(.38).timeout
 	quit()

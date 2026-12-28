@@ -65,6 +65,7 @@ func advance(dt):
 	step=fposmod(step+dt*1.63,1.)
 	var p=a.hero-Vector2(0,age*192.)
 	var pose=a.painter.pose(Vector2.UP,a.time,step,2,-1.,0,.0)
+	a.painter.show(Vector2.UP,pose,a.time,step)
 	a.painter.stream(dt,p,Vector2.UP,Vector2(0,-201),-1.,.0,0,pose)
 
 func layer(id:int,offset:float,alpha:float):
@@ -128,14 +129,9 @@ func walk():
 	var d=clampf((post.y-foot.y)/111.,.0,1.)
 	var scale=1.-d
 	var actor=a.painter
-	var pose=actor.pose(Vector2.UP,a.time,step,2,-1.,0,.0)
-	var knot=actor.frames[pose]
 	var tint=Color(1.05,1.,1.05).lerp(Color(1.64,1.42,.96),d)
 	a.pool(foot,a.INK,59.*scale,.83)
-	var collar=foot+Vector2(knot[4],knot[5])*scale
-	actor.fabric.show(a,collar,tint,false,scale)
-	actor.book.draw(a,pose,foot,tint,scale)
-	actor.fabric.show(a,collar,tint,true,scale)
+	actor.book.draw(a,foot,tint,scale)
 	a.dispatch.delivered(age,foot,post)
 	for j in 3:
 		if not a.rescued[j]:continue
@@ -144,7 +140,7 @@ func walk():
 		var source=a.companions.wings[j].at
 		k=source.lerp(k,smoothstep(.0,.49,u))
 		a.halo(k,a.companions.HUES[j],56.*scale,.54)
-		a.companions.portrait(a,j,k,(.36+.32*u)*scale,-PI*.5+.26*cos(a.time*2.+j),a.time*1.2+.22*j)
+		a.companions.airborne[j].present(a,k,(.36+.32*u)*scale)
 
 func light():
 	if a.opening<=.04:return

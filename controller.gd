@@ -90,8 +90,9 @@ func on_button(e):
 		if k==JOY_BUTTON_B:a.toggle()
 		elif k==JOY_BUTTON_A:a.overlay.navigate(KEY_ENTER)
 		elif k in COMPASS:a.overlay.navigate(COMPASS[k])
-		elif a.panel=="field" and k==JOY_BUTTON_X:a.overlay.navigate(KEY_X)
-		elif a.panel in ["wardrobe","armory","field"] and k in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+		elif a.panel in ["field","armory"] and k==JOY_BUTTON_X:a.overlay.navigate(KEY_X)
+		elif a.panel=="armory" and k==JOY_BUTTON_Y:a.overlay.navigate(KEY_Y)
+		elif (a.panel=="field" or a.overlay.book.can_turn()) and k in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
 			a.overlay.navigate(KEY_A if k==JOY_BUTTON_LEFT_SHOULDER else KEY_D)
 		elif k==JOY_BUTTON_RIGHT_SHOULDER:a.overlay.navigate(KEY_TAB)
 		elif k==JOY_BUTTON_LEFT_SHOULDER:a.overlay.navigate(KEY_TAB,true)
@@ -104,6 +105,8 @@ func on_axis(e):
 		if absf(v)<.31:return
 		take(e.device)
 	if a.panel!="":
+		if axis==JOY_AXIS_RIGHT_X:right.x=v
+		if axis==JOY_AXIS_RIGHT_Y:right.y=v
 		if axis==JOY_AXIS_LEFT_X:left.x=v
 		if axis==JOY_AXIS_LEFT_Y:left.y=v
 		if axis not in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:return
@@ -132,6 +135,7 @@ func on_axis(e):
 			if v<.29:roll=false
 
 func tick(dt):
+	if right!=Vector2.ZERO:a.overlay.book.steer(right,dt)
 	if menu_axis!=0 and a.panel!="":
 		repeat_in-=dt
 		if repeat_in<=.0:

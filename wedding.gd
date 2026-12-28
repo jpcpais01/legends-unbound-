@@ -226,15 +226,15 @@ func cast(p:Vector2,s:float):
 	ui.draw_set_transform_matrix(Transform2D(Vector2(s,0),Vector2(-s*side*.00162,-s*.289),p))
 
 func keep(i:int,pt:Vector2):
-	var post=ui.a.post
-	var pose=post.key(i,int(clock*post.BREATH[i]*20.)%20,2 if i==0 else 6)
+	var rig=ui.a.post.pictures[i]
 	var s=scale*.796
 	polished(pt,s)
 	cast(pt,s)
-	post.paint_cel(ui,pose,Vector2.ZERO,SILHOUETTE)
+	rig.imprint(ui,SILHOUETTE)
+	ui.draw_set_transform(pt,.0,Vector2.ONE*s)
+	rig.imprint(ui,GUESTS)
 	ui.draw_set_transform(Vector2.ZERO)
-	post.paint_cel(ui,pose,pt,GUESTS,s)
-	var hand=pt+Vector2(post.data[pose+2],post.data[pose+3])*s
+	var hand=pt+rig.xy(rig.lamp)*s
 	if i==0:ui.glow(hand,79.*s,79.*s,Color("ff743b"),.46+.08*sin(time*5.7))
 
 func painted(pt:Vector2,size:float,source:Rect2,off:Vector2,tint:Color):
@@ -255,7 +255,7 @@ func company():
 		if not ui.a.rescued[i]:continue
 		var p=at([425.,691.,497.][i]+22.*sin(time*.91+i*3.),[242.,228.,205.][i]+12.*cos(time*2.25+i))
 		ui.glow(p,71.*scale,71.*scale,ui.a.companions.HUES[i],.44)
-		ui.a.companions.portrait(ui,i,p,.42*scale,-PI*.5-.79*cos(time*.91+i*3.),clock*1.26+.2*i)
+		ui.a.companions.gallery[i].present(ui,p,.42*scale)
 	var j=posmod(roundi(clock*24.),144)
 	var foot=at(560.,357.)
 	ui.glow(foot,182.*scale,34.*scale,SHADOW,.87)

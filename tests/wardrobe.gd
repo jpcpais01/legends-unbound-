@@ -29,6 +29,12 @@ func run():
 		assert(loom.preview==i and a.costume==0)
 		assert(ui.material.get_shader_parameter("costume")==i)
 		assert(ui.book.actor.costume==i and a.painter.costume==0)
+		var stage=ui.book.likeness.stage
+		var shade=ui.book.likeness.shade
+		assert(stage.outfit==i and shade.outfit==i)
+		assert(stage.crest.mesh==stage.FORGE.load_models(stage.FORGE.RAIMENT).mesh[i+1])
+		assert(shade.crest.mesh==stage.crest.mesh and stage.crest.mesh!=stage.actor.mesh)
+		assert(a.painter.book.stage.outfit==0)
 		assert(a.pond.mirror.material.get_shader_parameter("costume")==0)
 		assert(a.material.get_shader_parameter("costume")==0)
 		assert(a.painter.SILK[i].get_size()==Vector2(152,32))

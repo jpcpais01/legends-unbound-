@@ -24,48 +24,155 @@ const COMBAT=[
 var ui
 var actor
 var likeness
-var angle=2
+var spin:=2.
+var target:=INF
+var angle:=2:
+	set(value):
+		angle=posmod(value,16)
+		spin=angle
+		target=INF
 var turn_id=-99
+const LOW_VIEW=-.43
+const HIGH_VIEW=.327
+var tilt:=.0
+var elevation:=.0
+var rise_start:=.0
+var anchor_y:=.0
 var turn_at=.0
-var turn_from=1
+var turn_from:=1.
 var turn_drag=false
-var flock_shift=[.0,.0,.0]
+var dais=preload("res://orrery.gd").new()
+var salon=preload("res://aviary.gd").new()
+var visitors=[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
+var visitor_scale=[1.,1.,1.]
 
 func _init(canvas):
 	ui=canvas
 
 func refresh(dt):
+	salon.open()
 	if ui.a.panel=="dance":
 		ui.wedding.refresh(dt)
+		ui.a.companions.prepare(ui)
+		ui.a.post.prepare(ui,ui.wedding.clock,true)
+		ui.a.lumen.prepare_portrait(ui,ui.wedding.clock)
 		return
-	if ui.a.panel=="letters":
-		ui.letters.age+=dt
+	if ui.a.panel=="letters" or ui.a.panel=="map":
+		ui.a.post.prepare(ui,ui.clock)
+		if ui.a.panel=="map":ui.a.companions.prepare(ui)
+		if ui.a.panel=="letters":ui.letters.age+=dt
 		return
 	if ui.a.panel=="field":
+		if not ui.field.practicing:follow(dt)
 		ui.field.refresh(dt)
 		return
+	if can_turn():follow(dt)
 	if ui.a.panel=="armory":
 		ui.a.armory.refresh(dt)
 		return
 	if ui.a.panel not in ["pause","victory","death","records","wardrobe"]:return
-	if not actor:actor=preload("res://hero.gd").new(ui.a.painter.book)
+	ui.a.lumen.prepare_portrait(ui,ui.clock)
+	ui.a.companions.prepare(ui)
+	if not actor:
+		actor=preload("res://hero.gd").new(likeness)
+		actor.fabric.orbit=true
 	actor.costume=ui.a.wardrobe.preview if ui.a.panel=="wardrobe" else ui.a.costume
-	var face=Vector2.from_angle(PI*angle/8.)
+	var face=heading()
+	likeness.incline(tilt,portrait_zoom())
 	var key=actor.pose(face,ui.clock,.0,0,-1.,0,.0)
+	actor.show(face,key,ui.clock,.0)
 	actor.stream(minf(dt,.07),Vector2.ZERO,face,Vector2.ZERO,-1.,.0,0,key)
-	var frame=likeness.keys[20*angle+floori(fposmod(ui.clock*.61,1.)*20.)]
-	var tip=Vector2(frame[0],frame[1]+152.)
+	if ui.a.rescued.has(true):shepherd(dt)
+
+# Give the point, hood and moving hem room, including a pitched view.
+# The flock flies beyond the figure, so even a fast swipe cannot draw
+# a wing across the weapon. Each visitor keeps its own part of the arch.
+func shepherd(dt:float):
+	var frame=likeness.sight
+	var foot:=Vector2(-1,portrait_floor())
+	var gain:=portrait_zoom()
+	var tip:=Vector2(frame[0],frame[1])*gain+foot
+	var grip:=Vector2(frame[2],frame[3])*gain+foot
+	var hood:=Vector2(frame[10],frame[11])*gain+foot
+	var eye:Vector2=likeness.stage.lens
+	var cloth=actor.fabric
+	var tail:=PackedVector2Array()
+	for j in range(0,cloth.RIBS+1,3):
+		var rib:Vector3=likeness.stage.pin+cloth.center[j]
+		tail.append(foot+Vector2(rib.x,rib.y*eye.x-rib.z*eye.y)*gain)
 	for i in 3:
-		var span=flight(i,ui.clock)-tip
-		var air=1.-smoothstep(66.,158.,span.length())
-		flock_shift[i]=move_toward(flock_shift[i],air,dt*(3.74 if air>flock_shift[i] else 1.33))
+		if not ui.a.rescued[i]:continue
+		var clock:float=ui.clock
+		var seat:Vector2=[Vector2(-117,-144),Vector2(116,-155),Vector2(-5,-181)][i]
+		var air:=seat+Vector2(12.*sin(1.47*clock+2.6*i),cos(clock*2.39+2.17*i)*7.)
+		var edge:=Geometry2D.get_closest_point_to_segment(air,grip,tip)
+		var dist:=minf(air.distance_to(edge),air.distance_to(hood)-23.)
+		for q in tail:dist=minf(dist,air.distance_to(q)-8.)
+		var evade:=1.-smoothstep(48.,109.,dist)
+		var aim:=air
+		if i<2:
+			var side:=1. if i else -1.
+			aim.y-=39.*evade
+			aim.x+=side*clampf((air.x-edge.x)*side+5.,-14.,14.)*evade
+			aim.x=side*clampf(side*aim.x,98.,134.)
+		else:
+			aim.y-=14.*evade
+			aim.x+=evade*clampf(-edge.x*.24,-16.,16.)
+		var pull:=1. if visitors[i]==Vector2.ZERO or ui.a.calm else 1.-exp(-dt*(5.+11.*evade))
+		visitors[i]=visitors[i].lerp(aim,pull)
+		visitor_scale[i]=lerpf(visitor_scale[i],1.-.2*evade,pull)
 
-func flight(i:int,time:float)->Vector2:
-	# The moths keep the beam of the moon between them. The high arch
-	# leaves all sixteen angles of the rotating sword clear.
-	var pt=[Vector2(-126,-145),Vector2(123,-159),Vector2(-5,-194)][i]
-	return pt+Vector2(13.*sin(1.47*time+2.6*i),cos(time*2.39+2.17*i)*7.)
+func can_turn()->bool:
+	if ui.a.panel=="field":return not ui.field.practicing
+	return ui.a.panel in ["pause","victory","death","records","wardrobe","armory"]
 
+func heading()->Vector2:
+	# A swipe controls the true azimuth. Only project it into floor
+	# coordinates on the way out, so a turn has constant angular speed.
+	return (Vector2.from_angle(PI*spin/8.)*Vector2(1.,.695)).normalized()
+
+func pitch(value:float):
+	elevation=clampf(value,LOW_VIEW,HIGH_VIEW)
+
+func follow(dt:float):
+	if ui.a.calm or absf(elevation-tilt)<.0008:tilt=elevation
+	else:tilt=lerpf(tilt,elevation,1.-exp(-dt*(62. if turn_id!=-99 else 24.)))
+	if target==INF:return
+	var delta=fposmod(target-spin+8.,16.)-8.
+	var gain=1.-exp(-dt*(62. if turn_id!=-99 else 27.))
+	if absf(delta)<.002 or ui.a.calm:
+		spin=target
+		target=INF
+	else:spin=fposmod(spin+gain*delta,16.)
+
+func seek(azimuth:float):
+	var old=spin
+	angle=roundi(azimuth)
+	if ui.a.panel=="field" and turn_id!=-99:
+		spin=fposmod(azimuth,16.)
+	else:
+		spin=old
+		target=fposmod(azimuth,16.)
+
+func step(diff:int):
+	var start=target if target!=INF else spin
+	seek(roundf(start)+diff)
+
+func steer(velocity:Vector2,dt:float):
+	if turn_id!=-99 or not can_turn():return
+	if velocity.length()<.194:return
+	var force=velocity.normalized()*clampf((velocity.length()-.194)*1.28,.0,1.)
+	if ui.a.armory.inspect:
+		ui.a.armory.exhibit.turn(force.x*dt*3.14,-force.y*dt*3.14)
+	elif ui.a.panel=="armory" and absf(force.y)>maxf(.175,1.43*absf(force.x)):
+		var hand=ui.a.armory
+		var list=hand.playhead
+		list.scrub(hand,fposmod(hand.elapsed-dt*force.y*.618,list.period))
+	else:
+		var start=target if target!=INF else spin
+		seek(start+dt*9.67*force.x)
+		if ui.a.panel not in ["field","armory"] and absf(force.y)>.16:
+			pitch(elevation+dt*1.14*force.y)
 
 func turn_area():
 	return Rect2(ui.a.center-Vector2(470.,215.),Vector2(440.,400.))
@@ -74,23 +181,57 @@ func grab(id,p):
 	if turn_id!=-99:return
 	turn_id=id
 	turn_at=p.x
+	anchor_y=p.y
+	rise_start=tilt
 	turn_drag=false
-	turn_from=angle
+	turn_from=spin
+	target=INF
+	if ui.a.armory.inspect:ui.a.armory.exhibit.grab(p)
 
 func turn(to):
+	if ui.a.armory.playhead.seeking:
+		ui.a.armory.playhead.seek(ui.a.armory,to)
+		return
 	if ui.field.seeking:
 		ui.field.seek(to)
 		return
+	if ui.a.armory.inspect:
+		if turn_drag or ui.a.armory.exhibit.anchor.distance_squared_to(to)>36.:
+			turn_drag=true
+			ui.a.armory.exhibit.move(to)
+		return
 	var x=to.x-turn_at
-	if absf(x)>9:turn_drag=true
-	if turn_drag:angle=posmod(turn_from+roundi(x/22.),16)
+	var y:float=to.y-anchor_y if ui.a.panel!="field" else .0
+	if absf(x)>5. or absf(y)>7.:turn_drag=true
+	if turn_drag:
+		var distance=x*smoothstep(5.,17.,absf(x))
+		seek(turn_from+distance/22.)
+		if ui.a.panel!="field":
+			var slack=7.+minf(absf(x)*.16,19.)
+			var travel=y*smoothstep(slack,slack+17.,absf(y))
+			pitch(rise_start+travel*.00389)
 
 func let_go():
+	if ui.a.armory.playhead.seeking:
+		ui.a.armory.playhead.seeking=false
+		turn_id=-99
+		return
 	if ui.field.seeking:
 		ui.field.cancel()
 		return
-	if not turn_drag:angle=posmod(angle+1,16)
+	if not turn_drag:
+		if ui.a.armory.inspect:ui.a.armory.exhibit.flip()
+		else:step(1)
 	turn_id=-99
+
+# Framing is a function of the lens alone. As the view rises the
+# projecting point takes up more space below the feet. Leave room
+# for its entire orbit above the lettering, even on Glassreed.
+func portrait_floor()->float:
+	return roundf(133.-45.*minf(tilt,.0)-207.*maxf(tilt,.0))
+
+func portrait_zoom()->float:
+	return 2.*(1.-.26*maxf(tilt,.0))
 
 func gallery(at,won):
 	var a=ui.a
@@ -112,35 +253,34 @@ func gallery(at,won):
 		ui.glow(p,179.,168.,Color("ff974e"),intensity)
 		ui.glow(at+Vector2(k*190.,38.),69.,76.,Color("69ffd7"),intensity*.78)
 	if a.panel=="armory":
+		if not a.armory.inspect:dais.display(ui,at,a.armory.floor_y(tilt),tilt,spin,true)
 		a.armory.sample(ui,at)
 		ui.nine("gilt",rect.grow(6.))
 		return
-	var foot=at+Vector2(-1,152)
-	ui.glow(foot+Vector2(-13,8),335.,59.,INK,.94)
-	ui.glow(foot,162.,39.,INK,.86)
+	var foot=at+Vector2(-1,portrait_floor())
+	var zoom=portrait_zoom()
+	dais.display(ui,at,portrait_floor(),tilt,spin,false)
+	ui.glow(foot+Vector2(-13,6),306.,57.,INK,.53)
+	ui.glow(foot,162.,39.,INK,.62)
 	ui.glow(foot-Vector2(0,125),335.,350.,light,.23)
-	if not actor:refresh(.016)
-	var index=20*angle+floori(fposmod(time*.61,1.)*20.)
-	var frame=likeness.keys[index]
+	if not actor or likeness.sight.is_empty():refresh(.016)
+	var frame=likeness.sight
 	var col=Color(1.19,1.12,1.16) if won else Color(1.13,1.11,1.22)
-	var knot=foot+Vector2(frame[4],frame[5])
-	# The hero is drawn natively at two pixels per combat pixel. Keep
-	# space at either side of the alcove as the scarf swings past a turn.
-	actor.fabric.show(ui,knot,col,false,1.91)
-	likeness.draw(ui,index,foot,col)
-	actor.fabric.show(ui,knot,col,true,1.91)
-	var tip=foot+Vector2(frame[0],frame[1])
+	likeness.pedestal(ui,foot,zoom)
+	var tip=foot+Vector2(frame[0],frame[1])*zoom
 	ui.glow(tip,86.,86.,light,.48+.073*sin(time*4.))
 	for i in 3:
 		if not a.rescued[i]:continue
-		var m=at+flight(i,time)+Vector2(0,-24.*flock_shift[i])
-		ui.glow(m,116.,119.,a.companions.HUES[i],.43)
-		a.companions.portrait(ui,i,m,1.1,.38*sin(time*1.5)-PI*.5,time*1.2+.22*i)
+		var m=at+visitors[i]
+		var size=visitor_scale[i]
+		ui.glow(m,116.*size,119.*size,a.companions.HUES[i],.43)
+		a.companions.gallery[i].present(ui,m,size)
+	likeness.draw(ui,foot,col,zoom)
 	a.lumen.portrait(ui,foot,time)
 	ui.nine("gilt",rect.grow(6.))
 	if a.panel=="wardrobe":
 		ui.centered(at+Vector2(0,231),"The Courier",25,ui.PEARL,0,ui.TITLE)
-		var twist="LB or RB to rotate" if a.controller.active else "Drag to rotate" if a.touch else "Drag or use A and D to rotate"
+		var twist="LB or RB to rotate" if a.controller.active else "Drag to turn and tilt"
 		ui.centered(at+Vector2(0,258),twist+"   ·   Cosmetic only",19,ui.GOLD)
 		return
 	ui.centered(at+Vector2(0,230),"The Spire at Dawn" if won else ui.chart.name_of(a.navigator.nearest()),26,ui.PEARL,0,ui.TITLE)

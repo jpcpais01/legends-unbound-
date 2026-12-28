@@ -28,8 +28,8 @@ const INK = Color("0d0b1a")
 # A wing can point straight up, but is a poor place to aim. Keep the
 # gauge clear of it and select the creature at its torso as before.
 const BODY_HEIGHT = [93.,103.,176.,115.,151.]
-const BAR_HEIGHT = [131.,113.,186.,166.,189.]
-const CROWN_HEIGHT = [179.,184.,205.,209.,225.,0.,0.,194.]
+const BAR_HEIGHT = [135.,160.,186.,194.,197.]
+const CROWN_HEIGHT = [221.,209.,205.,209.,225.,0.,0.,194.]
 var swords=CUT.new(self)
 var blessings=preload("res://blessings.gd").new(self)
 const TRACK = "user://spire.dat"
@@ -110,11 +110,15 @@ const CAST_RELEASE=[0.,0.,.40,.48]
 var linking=false
 var settle=0.
 var zephyr={}
+var next_echo:=.0
 var grazed_stone=false
 var spell_mark=Vector2.INF
 var carry=0.
 var pace=.0
 var drive_foot=-1
+var turn_from:=.0
+var turn_start:=.0
+var turn_finish:=.0
 var length_sec=.32
 var combo=0
 var chain=0.
@@ -195,10 +199,9 @@ func _init(source=null):
 		drift=preload("res://drift.gd").new(self)
 	else:
 		var print_run=source.painter.book
-		painter=rig.new(rig.BOOK.new(print_run.pages,print_run.regions,print_run.keys))
+		painter=rig.new(rig.BOOK.new(print_run.track))
 		painter.weapon=source.painter.weapon
 		painter.costume=source.painter.costume
-		painter.shadow=source.painter.shadow
 		pond={"bed":false}
 		drift=preload("res://drift.gd").new(self,source.drift)
 		mix=source.mix
@@ -486,6 +489,7 @@ func restart():
 	swing=-1.
 	cast=0
 	cast_progress=0.
+	painter.transition=null
 	painter.fabric.set_up=false
 	linking=false
 	settle=0.
@@ -523,6 +527,7 @@ func restart():
 	room_side=.0
 	camera=hero+camera_bias()
 	face=Vector2.from_angle(PI/8.)
+	turn_from=.0
 	enemies.clear()
 	items.clear()
 	finds.reset()
@@ -635,11 +640,12 @@ func strike(m,amount,dir,c,force=1.,crit=false,blade=false,stroke_phase=swing,bo
 		# Use the live sharp edge when the body still lies over it. A fast
 		# peripheral cut can also cross *between* renders. In that case the
 		# actual swept point stays on the ribbon that follows the weapon.
-		var hand=hero+painter.edge(face,swing,stroke())
-		var point=hero+painter.tip(face,swing,stroke())
+		var visible=painter.cut_key(face,parry.shown(swing),stroke(),drive_foot)
+		var hand=hero.round()+Vector2(visible[2],visible[3])
+		var point=hero.round()+Vector2(visible[0],visible[1])
 		impact=Geometry2D.get_closest_point_to_segment(p,hand.lerp(point,.16),point)
 		var allowance=46. if m.boss else 31.
-		if impact.distance_squared_to(p)>allowance*allowance:
+		if cut_hits.size()>1 and impact.distance_squared_to(p)>allowance*allowance:
 			var start=body+painter.edge(face,stroke_phase,stroke())
 			var tip=body+painter.tip(face,stroke_phase,stroke())
 			var near=Geometry2D.get_closest_point_to_segment(p,start.lerp(tip,.16),tip)
@@ -757,11 +763,11 @@ func slash(prev,phase,origin=hero,span=.0):
 	var a1=minf(.55,phase)
 	if a1<a0:return
 	var n=maxi(1,ceili((a1-a0)*55.))
-	var plane0=painter.ground(face,a0,stroke())
+	var first_edge=painter.segment(face,a0,band,drive_foot)[1]
 	var time_span=maxf(.00001,phase-prev)
 	var anchor=origin.lerp(hero,(a0-prev)/time_span)
-	var p0=anchor+plane0.end
-	var last_phase=a0
+	var old=PARRY.pin(anchor,.0)+first_edge
+	var p0=Vector2(old.x,old.y*PARRY.PLANE.y)
 	var greenery=grove.swinging.has(bucket(origin)) or grove.swinging.has(bucket(hero))
 	var flying=false
 	for shot in shots:
@@ -775,14 +781,14 @@ func slash(prev,phase,origin=hero,span=.0):
 				break
 	for j in range(1,n+1):
 		var instant=lerpf(a0,a1,float(j)/n)
-		var blade=painter.ground(face,instant,stroke())
+		var blade=painter.segment(face,instant,band,drive_foot)
 		var p=origin.lerp(hero,(instant-prev)/time_span)
-		var hand=p+blade.position
-		var point=p+blade.end
+		var base=PARRY.pin(p,.0)
+		var grip=base+blade[0]
+		var edge=base+blade[1]
+		var hand=Vector2(grip.x,grip.y*PARRY.PLANE.y)
+		var point=Vector2(edge.x,edge.y*PARRY.PLANE.y)
 		if flying or greenery:
-			var grip=PARRY.pin(hand,hand.y-p.y-painter.edge(face,instant,band).y)
-			var edge=PARRY.pin(point,point.y-p.y-painter.tip(face,instant,band).y)
-			var old=PARRY.pin(p0,p0.y-anchor.y-painter.tip(face,last_phase,band).y)
 			if greenery:grove.blade(p,grip,edge,old,drift.POWER[band])
 			if flying and shots:parry.meet(grip,edge,old,instant,span*(instant-prev)/time_span)
 			if flying:
@@ -792,9 +798,7 @@ func slash(prev,phase,origin=hero,span=.0):
 		if not grazed_stone:
 			var t=prop_distance(hand,point-hand,1.)
 			if t<.999 and t>.0:
-				var grip=painter.edge(face,instant,stroke())
-				var tip=painter.tip(face,instant,stroke())
-				var scuff=p+grip.lerp(tip,t)
+				var scuff=PARRY.screen(grip.lerp(edge,t))
 				var axis=(point-p0).normalized()
 				grazed_stone=true
 				sparks(scuff,GOLD,6,.71,axis)
@@ -825,14 +829,14 @@ func slash(prev,phase,origin=hero,span=.0):
 			count+=1
 			if m.kind==TACTICS.SPINDLE:silk.disarm(m)
 			cut_hits.append(m)
+			if first and count==1:parry.hold(instant)
 			var critical=combo==2 or empowered
 			var power=CUT.POWER[id][band]*(1.+skills[0]*blessings.STEEL*.01)
 			strike(m,power,dir,GOLD if critical else swords.tint(band),CUT.FORCE[id][band],critical,true,instant,p)
 			hero_hp=minf(maximum(),hero_hp+skills[1]*blessings.SAP)
 			energy=minf(100.,energy+8.+blessings.MANA*skills[1])
 		p0=point
-		anchor=p
-		last_phase=instant
+		old=edge
 	if count and first:
 		touch_feedback.cue(touch_feedback.BREAK if combo==2 or empowered else touch_feedback.TAP if id==CUT.GLASS else touch_feedback.SLICE)
 		if combo==2 or empowered:
@@ -856,17 +860,21 @@ func trigger(k):
 	started=true
 	orders.queue(k)
 
+func greeting()->float:
+	if dispatch.kneel>.0:return dispatch.kneel
+	if elegy.age>=.0 and elegy.kneel()>.0:return elegy.kneel()
+	if dash<=.0 and swing<.0 and not cast and hurt<=.0:
+		return maxf(maxf(post.courtesy,post.offer),lumen.offer)
+	return .0
+
 # When a hold ends during a transfer there is still momentum in the
 # weapon. Fold out of the next windup while returning control immediately.
 func hero_key():
-	if dispatch.kneel>.0:return painter.kindle(face,dispatch.kneel)
-	if elegy.age>=.0 and elegy.kneel()>.0:return painter.kindle(face,elegy.kneel())
-	if post.courtesy>.0 or post.offer>.0:
-		if dash<=.0 and swing<.0 and not cast and hurt<=.0:
-			if post.courtesy==post.LOWER and post.offer<=post.LOWER:
-				return painter.resting(face,post.breath)
-			return painter.kindle(face,maxf(post.courtesy,post.offer))
-	if lumen.offer>.0 and dash<=.0 and swing<.0 and not cast and hurt<=.0:return painter.kindle(face,lumen.offer)
+	var hand=greeting()
+	if hand>.0:
+		if post.courtesy==post.LOWER and post.offer<=post.LOWER and hand==post.courtesy:
+			return painter.resting(face,post.breath)
+		return painter.kindle(face,hand)
 	if hurt>.062 and swing<0. and not cast and dash<=0. and not locomotion and settle<=0.:
 		return painter.recoil(face,(.27-hurt)/.208)
 	if settle>0. and combo<2 and swing<0. and not cast and dash<=0.:
@@ -874,9 +882,45 @@ func hero_key():
 	if dash>.0:return painter.leap(face,dash/DASH_TIME,drive_foot,through)
 	return painter.pose(face,time,gait,locomotion,parry.shown(swing),stroke(),.0,cast,cast_progress,linking,drive_foot)
 
+# Commit to the target immediately but let the hips lead the turn into
+# the windup. This finishes before the first active sword interval.
+func pivot(from:Vector2,start:float,until:float):
+	turn_from=painter.BOOK.bearing(face).angle_to(painter.BOOK.bearing(from))
+	turn_start=start
+	turn_finish=until
+
+func presented(phase:=-1.)->Vector2:
+	if absf(turn_from)<.00001:return face
+	if phase<.0:
+		if dash>.0:phase=1.-dash/DASH_TIME
+		elif cast:phase=cast_progress
+		elif swing>=.0:phase=parry.shown(swing)
+	if phase<.0 or phase>=turn_finish:return face
+	# Ramp into a steady turn. A full reversal on a short windup used
+	# to accelerate all the way to its midpoint and whip the wrist.
+	var t:=clampf(inverse_lerp(turn_start,turn_finish,phase),.0,1.)
+	const RAMP=.202
+	var u=(t-.5*RAMP)/(1.-RAMP)
+	if t<RAMP:u=t*t/(2.*RAMP*(1.-RAMP))
+	elif t>1.-RAMP:u=1.-(1.-t)*(1.-t)/(2.*RAMP*(1.-RAMP))
+	var dir=painter.BOOK.bearing(face).rotated(turn_from*(1.-u))
+	return (dir*CUT.FLAT).normalized()
+
+func cast_turn(view:Vector2):
+	# Reach the target direction before the fan leaves the blade.
+	pivot(view,.0,.359)
+
+func dodge_turn(view:Vector2):
+	# On an about-face, pivot over the empty shoulder. The
+	# sword is already circling back around the other hip.
+	pivot(view,.0,.426)
+	if turn_from< -2.35:turn_from+=TAU
+	turn_finish+=.17*smoothstep(1.81,3.98,absf(turn_from))
+
 func launch_cut():
+	var view=presented()
 	parry.locked=-1.
-	var transition=.19 if linking and combo<2 else settle
+	var transition=painter.LINK_END if linking and combo<2 else settle
 	settle=0.
 	var momentum=carry
 	carry=0.
@@ -902,14 +946,23 @@ func launch_cut():
 	elif walk.length()>.1:face=walk.normalized()
 	# Use the matching windup when already partway through the draw.
 	# In a full sprint the first two frames are replaced by the running entry.
-	swing=.222*momentum if combo==0 else transition
+	# A half-run has no authored sprint entry. Leave a full wrist
+	# transition before the cutting interval on that supporting foot.
+	swing=.076*smoothstep(.0,.73,momentum) if combo==0 else transition
 	if drive_foot>=0:swing=.076 if combo==0 and drive_foot!=painter.ROOTED else .0
 	length_sec=CUT.BEATS[id][band]
 	swords.spent=false
 	if empowered:swing=.0
+	pivot(view,swing,.245)
 	cooldown[0]=length_sec-CUT.seconds(id,length_sec,swing)
 	swords.draw_rate=1.
 	if meeting:cooldown[0]+=swords.brace(vows.unsent.timing())
+	else:
+		var turn=.135*smoothstep(.46,2.65,absf(turn_from))
+		if momentum>.0 and band==0:turn=maxf(turn,.101)
+		if momentum>.08 and band in [1,3]:turn=maxf(turn,.119)
+		if drive_foot in [0,1] and band in [1,3]:turn=maxf(turn,.154)
+		cooldown[0]+=swords.gather(turn)
 	chain=cooldown[0]+.39
 	grazed_stone=false
 	grove.stroke_id+=1
@@ -920,19 +973,17 @@ func launch_cut():
 		# Fold the return dash into the rising blade, then open a fresh
 		# chain. Commit to one mark, including for a moving enemy.
 		chain=.0
+		next_echo=12.
 		invul=maxf(.228,invul)
 		counter=.0
+	painter.connect_motion(self,0)
 	if swing>.1:record_edge(swing,hero)
 	if swing>=.19:swords.draw_blade()
 
 func record_edge(phase,at):
 	phase=parry.shown(phase)
-	var key=painter._hit(phase,stroke())
-	var index=painter.entry(stroke(),key-painter.FIGHT-stroke()*painter.STRIKE-(2 if stroke()==0 else 0),drive_foot,key)
-	var cell=painter.frames[painter._row(face)+index]
-	var far_y=at.y+lerpf(cell[7],cell[9],.86)
-	var sample=[at+Vector2(cell[0],cell[1]),at+Vector2(cell[2],cell[3]),phase,key,far_y]
-	if blade_path and blade_path[-1][3]==key:
+	var sample=painter.impression(at,presented(phase),phase,stroke(),drive_foot,linking,painter.transition)
+	if blade_path and absf(blade_path[-1][2]-phase)<.008:
 		blade_path[-1]=sample
 	else:blade_path.append(sample)
 
@@ -955,6 +1006,7 @@ func action(k):
 		pace=.0
 		locomotion=0
 		gait=.0
+	var view=presented()
 	if k==0:
 		cast=0
 		launch_cut()
@@ -967,10 +1019,11 @@ func action(k):
 		recoil=Vector2.ZERO
 		dash=DASH_TIME
 		through=false
+		next_echo=12.
 		takeoff=hero
 		empowered=false
 		zephyr={"type":"wake","p":hero,"end":hero,"t":.0,"len":.374,"travel":true,
-			"fire":skills[2]>0,"last":hero,"bent":false,"steps":PackedVector2Array([hero])}
+			"fire":skills[2]>0,"bent":false,"steps":PackedVector2Array([hero])}
 		effects.append(zephyr)
 		dodged=false
 		invul=.272
@@ -983,17 +1036,21 @@ func action(k):
 		if refund>0.:cooldown[cast]=.0
 		cast=0
 		face=dodge
+		dodge_turn(view)
+		painter.connect_motion(self,1)
 		drift.skid(takeoff,dodge,1.48)
 		sound("dash")
 		if skills[2]:blessings.step()
 	elif k in [2,3]:
 		settle=0.
 		face=aim(620. if k==2 else 390.)
+		cast_turn(view)
 		swing=-1.
 		cast=k
 		cast_progress=0.
 		linking=false
 		carry=0.
+		painter.connect_motion(self,k)
 		if k==3:invul=maxf(invul,.54)
 		sound("fan_draw" if k==2 else "sun_draw",-9.)
 	else:
@@ -1011,7 +1068,7 @@ func release_spell():
 	var spell=[]
 	var source=hero+painter.cast_tip(face,cast,CAST_RELEASE[cast])
 	if cast==2:
-		var release=painter.frames[painter.cast_pose(face,2,CAST_RELEASE[2])]
+		var release=painter.key_at(face,painter.cast_pose(face,2,CAST_RELEASE[2]))
 		var origin=hero+Vector2(release[8],release[9])
 		var offset=source-(origin-Vector2(0,42))
 		var forward=face
@@ -1108,6 +1165,21 @@ func damage(amount,direction=Vector2.ZERO,foe=null,action=""):
 		set_panel("death")
 		elegy.fold()
 
+# Photograph the courier at fixed distances, including between simulation
+# ticks. A fast display must not spawn extra figures in the same footprint.
+func trace_step(from:Vector2,start:float,finish:float,dt:float,leap:bool):
+	var path=hero.distance_to(from)
+	if path<.001:return
+	while next_echo<=path:
+		var u=next_echo/path
+		var when=lerpf(start,finish,u)
+		if when<(.87 if leap else .44):
+			effects.append({"type":"echo","dir":presented(when),"p":from.lerp(hero,u),
+				"t":dt*(1.-u),"len":.119 if leap else .123,"leap":leap,"phase":when,
+				"foot":drive_foot,"run":through,"track":painter.book.track,"join":painter.transition})
+		next_echo+=42.
+	next_echo-=path
+
 static func dash_progress(phase:float)->float:
 	# A positive first derivative preserves immediate control. Peak speed
 	# coincides with the flying knee, then the heel comes underneath us.
@@ -1134,7 +1206,7 @@ func update_hero(dt):
 		if recoil.length_squared()<1.:recoil=Vector2.ZERO
 	invul=maxf(0.,invul-dt)
 	if swing>=1.:
-		if linking:settle=.19
+		if linking:settle=painter.LINK_END
 		linking=false
 		swing=-1.
 	if cast_progress>=1.:cast=0
@@ -1183,10 +1255,7 @@ func update_hero(dt):
 		if not zephyr.is_empty():
 			zephyr.t=DASH_TIME-dash
 			zephyr.end=hero
-			if hero.distance_squared_to(zephyr.last)>39.*39. and phase<.87:
-				var prior=painter.leap(face,1.-before_dash,drive_foot,through)
-				effects.append({"type":"echo","p":from,"t":.0,"len":.119,"key":prior})
-				zephyr.last=hero
+			trace_step(from,before_dash,phase,step,true)
 			if dash<=0.:
 				zephyr.travel=false
 				zephyr={}
@@ -1218,9 +1287,7 @@ func update_hero(dt):
 			var count=maxi(1,ceili(offset.length()/16.))
 			for j in count:hero=move(hero,arena.approach(hero,offset/count))
 			if prev<.16 and swing>=.16:swords.draw_blade()
-			if thrust!=Vector2.ZERO and swing<.44 and hero.distance_squared_to(before)>35.:
-				effects.append({"type":"echo","p":before,"dir":face,"t":.0,"len":.123,"c":AQUA,
-					"key":painter._row(face)+painter._hit(prev,stroke())})
+			if thrust!=Vector2.ZERO and prev<.44:trace_step(before,prev,swing,dt,false)
 		else:
 			hero=move(hero,arena.approach(hero,offset))
 			if prev<.19 and swing>=.19:swords.draw_blade()
@@ -1233,7 +1300,7 @@ func update_hero(dt):
 		if swing>.245 and prev<.55:
 			parry.track(prev,before,dt)
 			slash(prev,swing,before,dt)
-		if not empowered and combo<2 and prev<.57 and swing>=.57:
+		if not empowered and combo<2 and prev<painter.LINK_START and swing>=painter.LINK_START:
 			linking=attack_held() or orders.left[0]>0.
 	else:
 		settle=maxf(.0,settle-dt*1.81)
@@ -1258,7 +1325,7 @@ func update_hero(dt):
 		elif pace>.166:locomotion=-clampi(roundi(pace*3.),1,2)
 		else:
 			locomotion=0
-			if not moving:gait=.0
+			if not moving and pace<=.0:gait=.0
 		if locomotion and dist>.0001:
 			var d=(hero-before)/dist
 			var ground_factor=lerpf(1.,.83,d.y*d.y)
