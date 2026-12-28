@@ -1,10 +1,12 @@
 # Starfall · The Shattered Spire
 
-**[Download Starfall v0.4.0 for Android](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.4.0.apk)** · [Source and controls](https://github.com/jpcpais01/legends-unbound-/tree/aba617fd8012e644f6b84ba866cfc45ea8f53c1f) · [Checksums](SHA256SUMS)
+**[Download Starfall v0.4.1 for Android](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.4.1.apk)** · [Source and controls](https://github.com/jpcpais01/legends-unbound-/tree/31f39a3e17aa976401544c00b93a92d194c6a727) · [Checksums](SHA256SUMS)
 
-Android 7 or later · ARM64 · 78.22 MiB · Offline
+Android 7 or later · ARM64 · 78.25 MiB · Offline
 
 Open the APK and choose **Update** if you already have Starfall. Keep the existing installation to retain your checkpoint. Starfall installs separately from Infinite Kingdom.
+
+**v0.4.1** addresses an invisible character on Android. The courier, cloth and sword now use a separate depth buffer in gameplay and the Armory.
 
 *On the night the bridges went dark, someone still had to carry the post.*
 
@@ -66,6 +68,7 @@ These scenes show the previous release, v0.3.0, with touch controls visible.
 
 Older Android builds remain available. Android may refuse a downgrade.
 
+- [Starfall v0.4.0](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.4.0.apk)
 - [Starfall v0.3.0](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.3.0.apk)
 - [Starfall v0.2.0](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.2.0.apk)
 - [Starfall v0.1.0](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.1.0.apk)
