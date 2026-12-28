@@ -2,7 +2,11 @@
 
 An offline action RPG set in the suspended courtyards of **The Shattered Spire**. You play the Night Courier. The first enemies wait for your first move.
 
-## Turning the blade · v0.4.0
+## Courier visibility · v0.4.1
+
+On Android the courier now draws into a regular image using a separate depth buffer. This avoids relying on the phone to return a live 3D viewport texture for the character. It uses the same model, poses, equipment, cloth and lighting as the desktop version. Install over v0.4.0 to keep your progress.
+
+## Turning the blade
 
 Drag the courier in Pause, the Wardrobe or the defeat screen to turn and tilt the view. Open **Armory** to watch the three-hit chain and counter for any blade. Pause the move or drag the timeline to an impact, then rotate the courier to study the grip. Change swords to compare the same point in a strike.
 
@@ -65,6 +69,10 @@ In **Settings**, choose **Arrange touch controls** to move an action, tap two ac
 Open `project.godot` in Godot 4.7.2 and run the main scene. The Android package uses ARM64, landscape orientation and the application ID `com.jpcpais.starfall`. Starfall has its own save directory and needs no network access. Keep Android release signing credentials outside Git.
 
 After importing, run `bash tests/run.sh` on Linux. Each Godot check uses its own temporary user directory. When sharing a machine with a video recording or an export, `STARFALL_TEST_TIMEOUT=150 bash tests/run.sh` allows up to 150 seconds per process. The checks include combat contacts and evasions, cover, movement, controls, navigation, save upgrades, side quests, alternate equipment, the journey to the king and cold startup. For a pixel-by-pixel check of characters and scenery run `python3 tests/artwork.py`. On a desktop display run `STARFALL_TEST=1 godot --audio-driver Dummy --script tests/relief.gd` to check steel and depth against rendered pixels. Run `STARFALL_TEST=1 godot --audio-driver Dummy --script tests/stone.gd` to compare packed and uncut terrain at eleven resolutions.
+
+### Android character rendering
+
+The two libraries in `native/` are built from `tools/print.c` with `bash tools/build_mobile.sh` (Godot 4.7.2, Clang 19 and LLD on x86-64 Linux). ARM64 Android uses the image renderer by default. To exercise it on Linux after importing the project, set `STARFALL_RASTER=1`. Run `STARFALL_TEST=1 STARFALL_RASTER=1 godot --rendering-driver opengl3_es --audio-driver Dummy --script tests/visibility.gd` on a display to compare the mobile image against the desktop viewport across all six mantles and three swords.
 
 ### Full touch playthrough
 

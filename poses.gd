@@ -355,12 +355,12 @@ func set_ink(node:Node2D,large:=false):
 # The foreground and the pool sample the same live texels as the
 # hand and helm. No copy of the framebuffer and no CPU readback.
 func reveal(ink:ShaderMaterial):
-	ink.set_shader_parameter("witness",stage.get_texture())
+	ink.set_shader_parameter("witness",stage.portrait())
 
 func cast_on(layer:Node2D,foot:Vector2,alpha:float):
 	var at:Vector2=foot.round()+(shade.crop.position-shade.offset)/shade.scale
 	var box:=Rect2(at,shade.crop.size/shade.scale)
-	layer.draw_texture_rect_region(shade.get_texture(),box,shade.crop,Color(1.,4.,1.,alpha))
+	layer.draw_texture_rect_region(shade.portrait(),box,shade.crop,Color(1.,4.,1.,alpha))
 
 func pedestal(ui:Node2D,foot:Vector2,zoom:float,weight:=1.):
 	if not shade or sight.is_empty():return
@@ -369,7 +369,7 @@ func pedestal(ui:Node2D,foot:Vector2,zoom:float,weight:=1.):
 	var m:float=zoom/shade.scale
 	var plane:=Vector2(m,m*stage.lens.x/ELEVATION)
 	var at=foot.round()+(shade.crop.position-shade.offset)*plane
-	ui.draw_texture_rect_region(shade.get_texture(),Rect2(at,shade.crop.size*plane),
+	ui.draw_texture_rect_region(shade.portrait(),Rect2(at,shade.crop.size*plane),
 			shade.crop,Color(m,1.,1.,.769*weight))
 	for k in [16,19]:
 		var soft:float=smoothstep(.0,19.,sight[k+2])
@@ -382,5 +382,5 @@ func pedestal(ui:Node2D,foot:Vector2,zoom:float,weight:=1.):
 func draw(a:Node2D,at:Vector2,color:Color,scale:float=1.):
 	a.draw_set_transform(at.round(),.0,Vector2.ONE*(scale/stage.scale))
 	var box:=Rect2(stage.crop.position-stage.offset,stage.crop.size)
-	a.draw_texture_rect_region(stage.get_texture(),box,stage.crop,color)
+	a.draw_texture_rect_region(stage.portrait(),box,stage.crop,color)
 	a.draw_set_transform(Vector2.ZERO)

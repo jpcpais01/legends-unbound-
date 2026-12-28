@@ -68,8 +68,17 @@ static func mount_until(source:String,raw:Dictionary,deadline:int)->bool:
 	if raw.is_empty() or _cache.has(source):return true
 	if not raw.has("staged"):raw.staged=[]
 	var meshes:Array=raw.staged
+	if not raw.has("surfaces"):raw.surfaces=[]
 	while meshes.size()<raw.parts.size():
 		var i:=meshes.size()
+		# Retain a compact, read-only copy of just the courier surfaces
+		# for devices that composite the figure from a regular 2D image.
+		if source==STEEL or source==RAIMENT:
+			var parts:Array=raw.parts[i]
+			var packed:=PackedInt32Array([parts[Mesh.ARRAY_VERTEX].size(),parts[Mesh.ARRAY_INDEX].size()]).to_byte_array()
+			for k in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TEX_UV,Mesh.ARRAY_TEX_UV2,Mesh.ARRAY_INDEX]:
+				packed.append_array(parts[k].to_byte_array())
+			raw.surfaces.append(packed)
 		var shape:=ArrayMesh.new()
 		shape.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,raw.parts[i])
 		meshes.append(shape)
@@ -79,7 +88,8 @@ static func mount_until(source:String,raw:Dictionary,deadline:int)->bool:
 	var palette:Texture2D
 	if source!=STEEL and _cache.has(STEEL):palette=_cache[STEEL].inks
 	else:palette=ImageTexture.create_from_image(raw.colors)
-	_cache[source]={"inks":palette,"mesh":meshes,"bounds":raw.volumes}
+	_cache[source]={"inks":palette,"mesh":meshes,"bounds":raw.volumes,"surfaces":raw.surfaces}
+	if source==STEEL:_cache[source].thread=raw.colors.get_data()
 	return true
 
 static func mount(source:String,raw:Dictionary):

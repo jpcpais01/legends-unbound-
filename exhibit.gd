@@ -23,7 +23,7 @@ func open(parent:Node,blade:int):
 		lens=STUDIO.new()
 		lens.straight=true
 		lens.resize(STUDIO.SALON,Vector2(230,220),3.49)
-		lens.material.set_shader_parameter("lens",Vector2(0.,1.))
+		lens.incline(Vector2(0.,1.))
 		lens.material.set_shader_parameter("on_deck",false)
 		parent.add_child(lens)
 	lens.select(blade)
@@ -86,7 +86,7 @@ func paint(ui,at:Vector2,thread:Color,title:String):
 	var shape:Rect2=lens.crop
 	# This lens looks straight down its Y axis. The gallery box is
 	# fixed so that the weapon never grows as its point comes closer.
-	ui.draw_texture_rect_region(lens.get_texture(),Rect2(origin+shape.position-lens.offset,shape.size),
+	ui.draw_texture_rect_region(lens.portrait(),Rect2(origin+shape.position-lens.offset,shape.size),
 		shape,Color(1.09,1.07,1.16,fade))
 	ui.centered(at-Vector2(0,220),title,28,ui.PEARL,0,ui.TITLE)
 	ui.glow(at+Vector2(0,220),593.,84.,ui.SHADE,.97)

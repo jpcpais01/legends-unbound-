@@ -22,7 +22,7 @@ func _initialize():
 
 func paint():
 	if sword:
-		panel.draw_texture(sword.lens.get_texture(),Vector2.ZERO)
+		panel.draw_texture(sword.lens.portrait(),Vector2.ZERO)
 		return
 	var zoom=rig.stage.scale
 	rig.draw(panel,F,Color.WHITE,zoom)
@@ -58,11 +58,11 @@ func depth(which:float):
 	rig.reveal(panel.material)
 	panel.material.set_shader_parameter("actor_pins",Vector4(0.,0.,F.x,F.y))
 	panel.material.set_shader_parameter("twin_foot",F)
-	panel.material.set_shader_parameter("twin",rig.stage.get_texture())
+	panel.material.set_shader_parameter("twin",rig.stage.portrait())
 	var body=await sample(-1)
 	var back=await sample(0)
 	var front=await sample(1)
-	var ink=rig.stage.get_texture().get_image()
+	var ink=rig.stage.portrait().get_image()
 	var active=0
 	var occluded=0
 	var exposed=0
@@ -94,7 +94,7 @@ func inspect(id:int):
 		sword.automatic=false
 		sword.advance(.0,false,false)
 		var shown=await sample(-1)
-		var raw=sword.lens.get_texture().get_image()
+		var raw=sword.lens.portrait().get_image()
 		var used=raw.get_used_rect()
 		assert(Rect2i(Vector2i.ONE,raw.get_size()-2*Vector2i.ONE).encloses(used))
 		var area=0

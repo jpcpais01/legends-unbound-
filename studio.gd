@@ -44,8 +44,53 @@ var aperture:=Vector4.ZERO
 
 var gallery:=FORGE.STEEL
 
+# Mobile: keep depth testing in model space, but submit the courier as
+# an ordinary texture. The world and the interactive portraits use the
+# same ink shader, without sampling a live 3D framebuffer on Android.
+var printed:=false
+var paper:ImageTexture
+var dirty:=true
+var hem:=PackedByteArray()
+var warmth:=.0
+var gleam:=.0
+
+func portrait()->Texture2D:
+	if not printed:return get_texture()
+	if not dirty and paper:return paper
+	var press:=FORGE.load_models()
+	var bare:=PackedByteArray()
+	var body:=bare
+	var detail:=bare
+	if actor and actor.visible:
+		var pieces:Array=FORGE.load_models(FORGE.RAIMENT).surfaces
+		body=pieces[0]
+		detail=pieces[outfit+1]
+	var pose:=PackedFloat32Array([size.x,size.y,offset.x,offset.y,scale,
+		last_heading.x,last_heading.y,lens.x,lens.y,warmth,gleam,
+		float(not straight),float(material.shader==SHADE),ray.x,ray.y,
+		maxi(0,outfit),pin.x,pin.y,pin.z]).to_byte_array()
+	pose.append_array(matrices.to_byte_array())
+	var bytes:PackedByteArray=ClassDB.class_call_static(&"CourierRaster",&"paint",
+		pose,press.surfaces[choice],body,detail,hem,press.thread)
+	if bytes.size()!=size.x*size.y*4:
+		printed=false
+		render_target_update_mode=SubViewport.UPDATE_ONCE
+		return get_texture()
+	var image:=Image.create_from_data(size.x,size.y,false,Image.FORMAT_RGBA8,bytes)
+	if not paper:paper=ImageTexture.create_from_image(image)
+	elif paper.get_size()!=Vector2(size):paper.set_image(image)
+	else:paper.update(image)
+	dirty=false
+	return paper
+
+func refresh():
+	dirty=true
+	if not printed:render_target_update_mode=SubViewport.UPDATE_ONCE
+
 func _init(cast:=false,collection:=FORGE.STEEL):
 	gallery=collection
+	printed=collection==FORGE.STEEL and ClassDB.class_exists(&"CourierRaster") and (
+		OS.has_feature("android") or OS.get_environment("STARFALL_RASTER")=="1")
 	gui_disable_input=true
 	handle_input_locally=false
 	own_world_3d=true
@@ -95,10 +140,11 @@ func appoint(style:int):
 	measure()
 	if last_heading!=Vector2.ZERO:
 		frame(last_heading)
-		render_target_update_mode=SubViewport.UPDATE_ONCE
+		refresh()
 
 func select(sword:int):
 	if choice==sword:return
+	dirty=true
 	choice=sword
 	var models=FORGE.load_models(gallery)
 	palette=models.inks
@@ -179,6 +225,7 @@ func fit():
 
 func resize(resolution:Vector2i,pivot:Vector2,magnify:=1.):
 	if size!=resolution:size=resolution
+	dirty=true
 	offset=pivot
 	scale=magnify
 	var centre=(Vector2(size)*.5-pivot)/magnify
@@ -193,8 +240,9 @@ func hang(cloth):
 		scarf.incline(lens)
 		add_child(scarf)
 	scarf.wear(cloth)
+	if printed:hem=cloth.hem.to_byte_array()
 	fit()
-	render_target_update_mode=SubViewport.UPDATE_ONCE
+	refresh()
 
 func moonlight():
 	ray=Vector2(-.584,.32)
@@ -220,4 +268,6 @@ func expose(heading:Vector2,heat:float,shine:float,known:=Rect2()):
 	if material.shader==LIGHT:
 		material.set_shader_parameter("flare",heat)
 		material.set_shader_parameter("time_of_day",shine)
-	render_target_update_mode=SubViewport.UPDATE_ONCE
+	warmth=heat
+	gleam=shine
+	refresh()

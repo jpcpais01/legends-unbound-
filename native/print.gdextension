@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "starfall_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+android.arm64 = "res://native/libstarfall.arm64.so"
+linux.x86_64 = "res://native/libstarfall.x86_64.so"

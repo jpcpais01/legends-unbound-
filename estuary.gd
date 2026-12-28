@@ -125,7 +125,7 @@ func reflect():
 		var point=(a.hero-position).round()
 		mirror.draw_set_transform(point*Vector2(1,-1))
 		var box=Rect2(actor.crop.position-actor.offset,actor.crop.size)
-		mirror.draw_texture_rect_region(actor.get_texture(),box,actor.crop,a.light_at(a.hero))
+		mirror.draw_texture_rect_region(actor.portrait(),box,actor.crop,a.light_at(a.hero))
 	if reflects_iona and reflects_courier and a.hero.y<a.music_box.singer.p.y:
 		water_spirit()
 	mirror.draw_set_transform(Vector2.ZERO)

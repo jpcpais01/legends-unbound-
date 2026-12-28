@@ -445,7 +445,7 @@ func swing_light(s,eye:Vector2):
 	if s.dismissed<.0:
 		silk.layout(a,s.edge,s.rig.weapon,s.band,s.swing,s.mirror.p.y,eye,true,s.opacity,true)
 		if silk.trail_alpha>.0:
-			a.material.set_shader_parameter("twin",s.rig.book.stage.get_texture())
+			a.material.set_shader_parameter("twin",s.rig.book.stage.portrait())
 			a.material.set_shader_parameter("twin_foot",s.mirror.p.round())
 	return smoothstep(.49,.928,s.formed)*(1.-smoothstep(.028,.44,s.fall))
 
