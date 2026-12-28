@@ -62,6 +62,13 @@ func play(weapon,hz,facing,skill,band,foot):
 		var hilt=book.rotation(x,42)
 		var grip=book.position(x,42)
 		var s=[weapon,hz,facing,skill,band,foot,i,f,key%dancer.STRIDE]
+		if skill==3 and f>=a.CAST_RELEASE[3] and f<=.622:
+			# Test the line through the mesh, independent of the
+			# rounded hit marker and the two sampled keyframes.
+			var reach=-hand.z/blade.x.z
+			var floor_point=hand+blade.x*reach
+			assert(reach>0. and reach<=book.track.length)
+			assert(floor_point.distance_to(Vector3(80,4,0))<.0002,str([s,floor_point]))
 		assert(hand.distance_to(grip)<.0001 and hilt.is_equal_approx(blade),str(s))
 		assert(absf(blade.determinant()-1.)<.0001,str(s))
 		assert(book.orientation.is_equal_approx(a.face) or f<a.turn_finish)

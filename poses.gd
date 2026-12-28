@@ -224,6 +224,15 @@ func interpolate(step:int,following:int,u:float):
 		stage.joint(n,Transform3D(rot,p))
 	var hilt:=rotation(stage.matrices,0)
 	blade_pins(points,step,following,u,hilt.x)
+	# Between planted Sunburst keys the grip moves around a fixed
+	# contact. A free slerp slides the steel across the stone as the
+	# knees bend. Retain the roll, aiming the actual mesh at the rune.
+	var anchor:Vector3=track.pins[step*MARKS]
+	if absf(anchor.z)<.0001 and anchor.distance_squared_to(track.pins[following*MARKS])<.000001:
+		var ray:=(anchor-points[1]).normalized()
+		hilt=Basis(ray,hilt.y,ray.cross(hilt.y)).orthonormalized()
+		points[0]=anchor
+		stage.joint(0,Transform3D(hilt,points[1]))
 	stage.joint(14,Transform3D(hilt,points[1]))
 	# Both hands share the same grip during a double-handed heave.
 	var support:=10.4 if track.slot==2 else 9.64
