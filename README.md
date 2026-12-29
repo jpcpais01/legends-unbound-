@@ -1,12 +1,12 @@
 # Starfall · The Shattered Spire
 
-**[Download Starfall v0.4.2 for Android](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.4.2.apk)** · [Source and controls](https://github.com/jpcpais01/legends-unbound-/tree/8171d25616bd1a4a4fc2a9ebc6aac2afbb7291d3) · [Checksums](SHA256SUMS)
+**[Download Starfall v0.4.3 for Android](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.4.3.apk)** · [Source and controls](https://github.com/jpcpais01/legends-unbound-/tree/a0a4460b26660a75a160d7a5ed91e4e73c77ac9f) · [Checksums](SHA256SUMS)
 
-Android 7 or later · ARM64 · 96.67 MiB · Offline
+Android 7 or later · ARM64 · 78.26 MiB · Offline
 
 Open the APK and choose **Update** if you already have Starfall. Keep the existing installation to retain your checkpoint. Starfall installs separately from Infinite Kingdom.
 
-**v0.4.2** adds a separate full-colour character layer on Android. If the courier still disappears, enable **Pause → Settings → Safe sprites**. This mode uses 1,776 pre-rendered frames with a fixed outfit per sword and a reduced range of motion.
+**v0.4.3** addresses invisible monsters on Android. Creatures, guards and bosses now use full-colour images drawn from their animated rigs. The courier keeps the live renderer and wardrobe.
 
 *On the night the bridges went dark, someone still had to carry the post.*
 
@@ -68,6 +68,7 @@ These scenes show the previous release, v0.3.0, with touch controls visible.
 
 Older Android builds remain available. Android may refuse a downgrade.
 
+- [Starfall v0.4.2](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.4.2.apk)
 - [Starfall v0.4.1](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.4.1.apk)
 - [Starfall v0.4.0](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.4.0.apk)
 - [Starfall v0.3.0](https://github.com/jpcpais01/legends-unbound-/raw/refs/heads/starfall-android/Starfall-v0.3.0.apk)
