@@ -11,6 +11,9 @@ const WARDROBE=7
 const FULL=WARDROBE+32*6+3+16
 static var _cache:Dictionary={}
 
+static func mobile()->bool:
+	return (OS.has_feature("android") or OS.get_name()=="Android" or OS.get_environment("STARFALL_RASTER")=="1") and ClassDB.class_exists(&"CourierRaster")
+
 static func _surface(buffer:PackedByteArray,at:int,dest:Array,volumes:Array,joints:int)->int:
 	if at+12>buffer.size():return -1
 	var vertices:=buffer.decode_u32(at)
@@ -71,9 +74,9 @@ static func mount_until(source:String,raw:Dictionary,deadline:int)->bool:
 	if not raw.has("surfaces"):raw.surfaces=[]
 	while meshes.size()<raw.parts.size():
 		var i:=meshes.size()
-		# Retain a compact, read-only copy of just the courier surfaces
-		# for devices that composite the figure from a regular 2D image.
-		if source==STEEL or source==RAIMENT:
+		# Pack the joint geometry once. Exclude projectiles from the
+		# Watch collection, which use their own instanced flight pass.
+		if source==STEEL or source==RAIMENT or (mobile() and (source==FAUNA or (source==WATCH and i<4))):
 			var parts:Array=raw.parts[i]
 			var packed:=PackedInt32Array([parts[Mesh.ARRAY_VERTEX].size(),parts[Mesh.ARRAY_INDEX].size()]).to_byte_array()
 			for k in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TEX_UV,Mesh.ARRAY_TEX_UV2,Mesh.ARRAY_INDEX]:

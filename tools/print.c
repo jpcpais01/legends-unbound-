@@ -1,4 +1,4 @@
-// Independent depth pass for the courier on mobile GLES. Inputs are the
+// Independent depth pass for live actors on mobile GLES. Inputs are the
 // unmodified INK3 mesh surfaces and the current pose, never sprite frames.
 // Output retains the exact R (ramp), G (depth), B (part/relief) contract
 // used by miniature.gdshaderinc, including the witness and mirror passes.
@@ -15,7 +15,7 @@ typedef struct {
 typedef struct {
     float width,height,ox,oy,scale,c,s,lens,h,heat,shine,deck,cast,dx,dy,style;
     V pin;
-    Row bones[69];
+    Row bones[];
 } Pose;
 typedef struct {
     const Pose *pose;
@@ -23,7 +23,13 @@ typedef struct {
     uint32_t *pixels;
     float *depth;
     const uint8_t *palette;
-    float eye_y,eye_z;
+    float eye_y,eye_z,stature;
+    int joints,cast,prism;
+    const Row *bones;
+    const uint8_t *skin;
+    uint32_t *shadow;
+    int sw,sh;
+    float sx,sy,sz;
 } Stage;
 typedef struct { const uint8_t *bytes; int64_t size; } Span;
 
@@ -58,6 +64,10 @@ static uint32_t enamel(const Stage *s,const Vertex *v,V n,float station,float bu
     float bounce=high(0,.69f*n.x+.65f*n.y-.3f*n.z);
     float band=(-.31f*n.x+.68f*n.y+.72f*n.z)*.9636f;
     float edge=1-incidence;
+    if(s->joints==48){
+        if(mat==10)burn+=.158f*p->heat;
+        if(mat==9 || mat==31)burn+=-.068f+.08f*p->heat+.065f*(1-smooth(0,.11f,absf(station*.05f-p->shine)));
+    }
     float value=.151f+.296f*sky+.08f*bounce+.047f*n.z+burn;
     value+=rim*rim*(.29f+.035f*metal);
     if(metal) value+=.018f+smooth(.924f,.995f,band)*.238f+
@@ -77,7 +87,7 @@ static uint32_t enamel(const Stage *s,const Vertex *v,V n,float station,float bu
         if(mat==15 || mat==18 || mat==23)value+=.075f+.158f*p->heat;
     }
     int ink=64+8*(mat>=24?mat-12:mat)+(int)clamp(8*value,0,7);
-    int z=(int)clamp(depth*.70f+143.5f,64,255);
+    int z=(int)clamp(depth*(.70f/s->stature)+143.5f,64,255);
     int part=68+10*layer+cut(n.x)+3*cut((p->lens*n.y-p->h*n.z)*.825f);
     return 0xff000000u|(part<<16)|(z<<8)|ink;
 }
@@ -106,12 +116,22 @@ static void triangle(Stage *s,const Vertex *a,const Vertex *b,const Vertex *c,in
         if(low(w,low(u,v))<-.00001f)continue;
         int i=x+y*s->width;
         #define AT(f) (a->f*w+b->f*u+c->f*v)
-        if(s->pose->deck && AT(height)<-.04f)continue;
-        if(s->pose->cast){s->pixels[i]=0xffffffffu;continue;}
+        if(s->pose->deck && AT(height)<(s->joints==48?-.12f:-.04f))continue;
+        int spot=0;
+        if(silk==2){
+            int tx=(int)clamp(AT(station),0,483),ty=(int)clamp(AT(material),0,275);
+            spot=s->skin[484*ty+tx];
+            if(!spot)continue;
+        }
+        if(s->cast){s->pixels[i]=0xffffffffu;continue;}
         float depth=AT(depth);
         if(depth<s->depth[i])continue;
         uint32_t color;
-        if(silk){
+        if(silk==2){
+            int sheen=(int)clamp(a->burnish,0,31);
+            int z=(int)clamp(depth*(.70f/s->stature)+143.5f,64,255);
+            color=0xff000000u|((224+sheen)<<16)|(z<<8)|(64+spot);
+        }else if(silk){
             int tx=(int)clamp(AT(station),0,151);
             int ty=(int)clamp(AT(material),0,31)+32*(int)clamp(s->pose->style,0,5);
             if(!s->palette[(tx+256*(ty+7))*4+3])continue;
@@ -124,6 +144,45 @@ static void triangle(Stage *s,const Vertex *a,const Vertex *b,const Vertex *c,in
         #undef AT
         s->pixels[i]=color;
         s->depth[i]=depth;
+    }
+}
+
+static V cross(V a,V b){
+    return (V){a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};
+}
+static float inner(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+static float wave(float a){
+    a-=6.283185307f*(int)(a*.15915494f+(a<0?-.5f:.5f));
+    float v=a*(1.273239545f-.405284735f*absf(a));
+    return v*(.775f+.225f*absf(v));
+}
+
+// After depth testing, reuse the transformed points for the floor mask.
+// The shadow of a raised foot moves with its height, including the wings.
+static void triangles(Stage *s,Vertex *v,uint32_t n,const uint32_t *ids,uint32_t count,int membrane){
+    Stage page=*s;
+    for(int pass=0;pass<(s->shadow?2:1);pass++){
+        if(pass){
+            page.cast=1;page.width=s->sw;page.height=s->sh;page.pixels=s->shadow;
+            const Pose *p=s->pose;
+            float ratio=s->sz/p->scale;
+            for(uint32_t i=0;i<n;i++){
+                v[i].x=s->sx+(v[i].x-p->ox)*ratio+.48f*s->sz*v[i].height;
+                v[i].y=s->sy+(v[i].y-p->oy)*ratio+1.31f*s->sz*v[i].height;
+            }
+        }
+        for(uint32_t i=0;i<count;i+=3){
+            uint32_t j=ids[i],k=ids[i+1],l=ids[i+2];
+            if(j>=n || k>=n || l>=n)continue;
+            if(membrane && !pass){
+                V a={v[k].x-v[j].x,v[k].y-v[j].y,(v[k].depth-v[j].depth)*s->pose->scale};
+                V b={v[l].x-v[j].x,v[l].y-v[j].y,(v[l].depth-v[j].depth)*s->pose->scale};
+                V normal=unit(cross(a,b));
+                float glow=inner(normal,(V){-.562f,-.703f,.424f})*(normal.z<0?-1:1);
+                v[j].burnish=15.87f+glow*11+4*s->pose->heat;
+            }
+            triangle(&page,v+j,v+k,v+l,membrane?2:0);
+        }
     }
 }
 
@@ -141,19 +200,27 @@ static void surface(Stage *s,Span raw){
     if(!points)return;
     const Pose *p=s->pose;
     for(uint32_t i=0;i<n;i++){
-        const Row *r=p->bones+3*(int)clamp(uv[i].x+.5f,0,22);
+        int joint=(int)clamp(uv[i].x+.5f,0,s->joints-1);
+        const Row *r=s->bones+3*joint;
         V q=vertices[i],norm=normals[i];
         Vertex *v=points+i;
+        if(joint==20 && p->style==200 && !s->prism && p->pin.z>.5f){
+            float d=clamp(-q.z*.0095f,0,1),t=p->pin.x-5.8f*d+q.y*.062f;
+            q.x+=wave(t)*d*p->pin.y;
+            q.y+=wave(t*.83f+1.57079633f)*d*p->pin.y*.68f;
+            q.z+=wave(t*.65f)*d*p->pin.y*.37f;
+        }
         project(p,v,(V){dot(r[0],q)+r[0].w,dot(r[1],q)+r[1].w,dot(r[2],q)+r[2].w});
-        float nx=dot(r[0],norm),ny=dot(r[1],norm);
-        v->normal=(V){p->c*nx-p->s*ny,p->s*nx+p->c*ny,dot(r[2],norm)};
+        float nx,ny,nz;
+        if(s->joints==48 || s->prism){
+            V a={r[0].x,r[0].y,r[0].z},b={r[1].x,r[1].y,r[1].z},c={r[2].x,r[2].y,r[2].z};
+            nx=inner(cross(b,c),norm);ny=inner(cross(c,a),norm);nz=inner(cross(a,b),norm);
+        }else{nx=dot(r[0],norm);ny=dot(r[1],norm);nz=dot(r[2],norm);}
+        v->normal=(V){p->c*nx-p->s*ny,p->s*nx+p->c*ny,nz};
         v->material=uv[i].y; v->station=q.x;
         v->burnish=uv2[i].x; v->layer=uv2[i].y;
     }
-    for(uint32_t i=0;i<count;i+=3){
-        uint32_t j=ids[i],k=ids[i+1],l=ids[i+2];
-        if(j<n && k<n && l<n)triangle(s,points+j,points+k,points+l,0);
-    }
+    triangles(s,points,n,ids,count,0);
     release(points);
 }
 
@@ -197,11 +264,15 @@ static void fabric(Stage *s,const Row *r){
 // untouched for sword depth tests and reflections. A second, independently
 // bound RGBA plane is directly drawable even without any canvas material.
 static int part(uint32_t p){return (p>>16)&255;}
-static float seam(uint32_t center,uint32_t other){
+static float seam(uint32_t center,uint32_t other,int fur){
     if(!other || part(other)>=224)return 0;
     float dz=(int)((other>>8)&255)-(int)((center>>8)&255);
     if(dz<1)return 0;
     int piece=(part(center)-64)/10!=(part(other)-64)/10;
+    if(fur){
+        float layer=piece || (center&248)!=(other&248);
+        return high(smooth(1.09f,3.54f,dz)*(.72f+.29f*layer),layer*.607f);
+    }
     float rim=(center&248)!=(other&248)?.49f*smooth(.33f,3.8f,dz):0;
     return high(rim,smooth(1.42f,5.91f,dz)*(piece?1:.54f));
 }
@@ -212,7 +283,7 @@ static uint32_t rgba(float r,float g,float b){
 static int resolve(const Stage *s,uint32_t *target){
     int w=s->width,h=s->height,covered=0;
     const uint32_t *src=s->pixels;
-    int style=(int)clamp(s->pose->style,0,5);
+    int style=(int)clamp(s->pose->style,0,217);
     for(int y=0;y<h;y++){
         // Extra transparent columns keep this sheet distinct from the
         // encoded material pages recognised by swatches.gdshader.
@@ -227,6 +298,12 @@ static int resolve(const Stage *s,uint32_t *target){
                 continue;
             }
             int code=part(c);
+            if(code>=224 && style==209){
+                const uint8_t *p=s->palette+4*(style*256+32+(c&255));
+                float light=.726f+(code-224)/63.f;
+                row[x]=rgba(p[0]*light,p[1]*(.19f+.86f*light),p[2]*(.31f+.75f*light));
+                continue;
+            }
             if(code>=224){
                 int tx=(int)(c&255)-64,ty=(int)((c>>8)&255)-57;
                 if(tx<0 || tx>151 || ty<7 || ty>=199){row[x]=0;continue;}
@@ -240,13 +317,14 @@ static int resolve(const Stage *s,uint32_t *target){
             if(k<0 || k>255){row[x]=0;continue;}
             if(code>=104)covered++;
             const uint8_t *p=s->palette+4*(style*256+k);
-            float f=.85f*high(high(seam(c,l),seam(c,r)),high(seam(c,u),seam(c,d)));
+            int fur=style>=202 && style<211;
+            float f=.85f*high(high(seam(c,l,fur),seam(c,r,fur)),high(seam(c,u,fur),seam(c,d,fur)));
             float red=p[0]+(8-p[0])*f,green=p[1]+(5-p[1])*f,blue=p[2]+(21-p[2])*f;
             int slope=(code-64)%10;
             float nx=slope%3-1,ny=slope/3-1;
             if(nx*ny!=0){nx*=.7071f;ny*=.7071f;}
             float light=high(red,high(green,blue))/255;
-            if(w==460){
+            if(style<7 && w==460){
                 float key=high(0,.67f*nx-.74f*ny),fire=high(0,-.82f*nx+.57f*ny);
                 float gain=smooth(.09f,.22f,light)*(1-smooth(.63f,.97f,light))*(code<104?230:166);
                 row[x]=rgba(red+gain*(.042f*key*key+.21f*fire*fire),
@@ -263,6 +341,26 @@ static int resolve(const Stage *s,uint32_t *target){
         }
     }
     return covered;
+}
+
+// Oryn's flexible fins have UVs and live positions rather than bones.
+static void fins(Stage *s,Span raw,Span skin){
+    if(raw.size<8 || skin.size!=484*276)return;
+    const uint32_t *header=(const uint32_t*)raw.bytes;
+    uint32_t n=header[0],count=header[1];
+    if(!n || n>65536 || count%3 || count>400000 || raw.size!=8+20*n+4*count)return;
+    const V *xyz=(const V*)(header+2);
+    const Pair *uv=(const Pair*)(xyz+n);
+    Vertex *points=allocate(n*sizeof(Vertex));
+    if(!points)return;
+    for(uint32_t i=0;i<n;i++){
+        project(s->pose,points+i,xyz[i]);
+        points[i].station=uv[i].x*484;
+        points[i].material=uv[i].y*276;
+    }
+    s->skin=skin.bytes;
+    triangles(s,points,n,(const uint32_t*)(uv+n),count,1);
+    release(points);
 }
 
 // One static method. No game state, resource paths or object pointers
@@ -290,19 +388,35 @@ static void draw(const void *const *args,void *output){
         array_size((void*)args[i],NULL,&n,0);
         spans[i]=(Span){n?read_bytes(args[i],0):NULL,n};
     }
-    if(spans[0].size!=sizeof(Pose))return;
+    if(spans[0].size<(int64_t)sizeof(Pose))return;
     const Pose *p=(const Pose*)spans[0].bytes;
     if(!(p->width>=1 && p->width<=1024 && p->height>=1 && p->height<=1024))return;
-    Stage s={.pose=p,.width=(int)p->width,.height=(int)p->height};
+    int foe=p->style>=199 && p->style<=217;
+    int joints=foe && p->style>=202 ? 48:23;
+    int64_t expected=sizeof(Pose)+3*joints*sizeof(Row)+(foe?6*sizeof(float):0);
+    if(spans[0].size!=expected)return;
+    Stage s={.pose=p,.width=(int)p->width,.height=(int)p->height,.joints=joints,
+             .stature=1,.bones=p->bones,.cast=p->cast!=0};
+    if(foe){
+        const float *config=(const float*)(p->bones+3*joints);
+        if(spans[INKS].size<218*256*4 || !(p->scale>0 && config[0]>0 && config[1]>=0 &&
+           config[1]<=1024 && config[2]>=0 && config[2]<=1024))return;
+        s.stature=config[0];s.sw=(int)config[1];s.sh=(int)config[2];
+        s.sx=config[3];s.sy=config[4];s.sz=config[5];
+    }
     int count=s.width*s.height;
     int color=!p->cast && spans[INKS].size>=199*256*4;
-    int64_t bytes=4*count+(color?4*(s.width+4)*s.height:0),status=0;
+    int64_t bytes=4*(count+s.sw*s.sh)+(color?4*(s.width+4)*s.height:0),status=0;
     const void *sizes[]={&bytes};
     resize_array(output,sizes,&status,1);
     if(status)return;
     s.pixels=(uint32_t*)write_bytes(output,0);
     if(!s.pixels)return;
     for(int i=0;i<count;i++)s.pixels[i]=0;
+    if(s.sw && s.sh){
+        s.shadow=s.pixels+bytes/4-s.sw*s.sh;
+        for(int i=0;i<s.sw*s.sh;i++)s.shadow[i]=0;
+    }
     if(!p->cast){
         s.depth=allocate(count*sizeof(float));
         if(!s.depth){bytes=0;resize_array(output,sizes,&status,1);return;}
@@ -310,16 +424,32 @@ static void draw(const void *const *args,void *output){
     }
     V eye=unit((V){0,p->h,p->lens});
     s.eye_y=eye.y;s.eye_z=eye.z;
-    for(int i=BLADE;i<=CREST;i++)surface(&s,spans[i]);
-    if(spans[THREAD].size==50*sizeof(Row) && spans[INKS].size>=199*256*4 && !p->cast){
-        s.palette=spans[INKS].bytes;
-        fabric(&s,(const Row *)spans[THREAD].bytes);
+    surface(&s,spans[BLADE]);
+    if(foe){
+        if(p->style==200 && spans[CREST].size==138*sizeof(Row)){
+            Pose straight=*p;
+            straight.c=1;straight.s=0;
+            Stage wing=s;
+            wing.pose=&straight;wing.prism=1;
+            for(int i=0;i<2;i++){
+                wing.bones=(const Row*)spans[CREST].bytes+69*i;
+                surface(&wing,spans[BODY]);
+            }
+        }
+        if(p->style==209)fins(&s,spans[BODY],spans[THREAD]);
+    }else{
+        surface(&s,spans[BODY]);
+        surface(&s,spans[CREST]);
+        if(spans[THREAD].size==50*sizeof(Row) && spans[INKS].size>=199*256*4 && !p->cast){
+            s.palette=spans[INKS].bytes;
+            fabric(&s,(const Row *)spans[THREAD].bytes);
+        }
     }
     if(s.depth)release(s.depth);
     if(color){
         s.palette=spans[INKS].bytes;
         int body=resolve(&s,s.pixels+count);
-        if(spans[BODY].size && body<128){
+        if(!foe && spans[BODY].size && body<128){
             // Report missing geometry instead of a valid-looking empty image.
             bytes=0;
             resize_array(output,sizes,&status,1);

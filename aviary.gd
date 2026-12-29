@@ -20,6 +20,9 @@ class Print:
 	var crop:Rect2
 	var draw_rect:Rect2
 	var page:int
+	var local:=false
+	func region()->Rect2:
+		return Rect2(Vector2.ZERO,crop.size) if local else crop
 	func reach(rect:Rect2,gain:float):
 		scale=gain
 		var start=(rect.position*gain).floor()-EDGE
@@ -166,7 +169,18 @@ func expose(owner:Node,actor,study:bool):
 		sheets=maxi(sheets,i+1)
 		body.page=i
 		cast.page=i
-		sheet.mount(actor,FORGE.load_models(FORGE.FAUNA).mesh)
+		# Keep the atlas layout shared with the desktop renderer. On
+		# mobile a monster samples an isolated image with a local origin.
+		body.local=false
+		cast.local=false
+		if FORGE.mobile() and actor.style<=actor.ORYN:
+			if not actor.printed:actor.printed=preload("res://creature_print.gd").new()
+			if actor.printed.render(actor,body,cast):
+				body.local=true
+				cast.local=true
+				body.texture=actor.printed.image
+				cast.texture=actor.printed.shadow
+		if not body.local:sheet.mount(actor,FORGE.load_models(FORGE.FAUNA).mesh)
 		used+=1
 		return
 	push_error("A creature did not fit on an empty plate")

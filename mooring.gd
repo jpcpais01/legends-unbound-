@@ -169,9 +169,9 @@ func bind_ink(material:ShaderMaterial):
 	# The chain can cross above one wing and disappear behind the
 	# opposite one. Read its owner's depth at that very screen pixel.
 	var body=ink.stage
-	material.set_shader_parameter("yoke_witness",body.texture)
-	material.set_shader_parameter("sail_box",Vector4(body.crop.position.x,body.crop.position.y,
-			body.crop.size.x,body.crop.size.y))
+	var area=body.region()
+	material.set_shader_parameter("yoke_witness",ink.printed.witness if body.local else body.texture)
+	material.set_shader_parameter("sail_box",Vector4(area.position.x,area.position.y,area.size.x,area.size.y))
 	material.set_shader_parameter("sail_eye",Vector4(ink.floor_at.x,ink.floor_at.y,ink.scale,ink.stature))
 	material.set_shader_parameter("sail_pivot",Vector3(body.offset.x,body.offset.y,body.scale))
 

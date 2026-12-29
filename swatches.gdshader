@@ -94,6 +94,14 @@ void vertex() {
 		tint.r-=16.*float(species+1);
 		bevel_uv=VERTEX;
 	}
+	// A full-colour mobile creature is already lit and outlined.
+	// Keep the encounter effects but never decode its alpha via a palette.
+	ivec2 page=ivec2(round(vec2(1.)/TEXTURE_PIXEL_SIZE));
+	if (page.x%32==3 && (page.y%32==1 || page.y%32==7)) {
+		lookup=6.625;
+		species=page.y%32==7 ? 17 : 16;
+		bevel_uv=VERTEX;
+	}
 	// A sweep is a small strip of triangles, not a billboard. Carry
 	// optical depth per vertex to the composite. Keep the two duelists'
 	// wells separate even when their hands cross on the same pixel.
@@ -327,7 +335,7 @@ float above_sail(vec2 point, float high) {
 	vec2 local=(point-sail_eye.xy)/sail_eye.z;
 	vec2 at=local*sail_pivot.z+sail_pivot.xy;
 	if (min(at.x,at.y)<0. || any(greaterThanEqual(at,sail_box.zw))) { return 1.; }
-	vec4 wing=texture(yoke_witness,(at+sail_box.xy)/vec2(768.,512.));
+	vec4 wing=texture(yoke_witness,(at+sail_box.xy)/vec2(textureSize(yoke_witness,0)));
 	if (wing.a<.5) { return 1.; }
 	float depth=(wing.g*255.-143.)*sail_eye.w/.70;
 	float level=(.695*depth-local.y)/(1.+.695*.695);
@@ -374,7 +382,8 @@ void fragment() {
 			// Live steel uses the same witness and shelter logic as the
 			// other creatures, with relief fetched from its actual normal.
 			int bank=species>=0 ? 202+species : 199+int((lookup-6.)*8.+.5)-1;
-			vec4 dye=MINIATURE(UV,TEXTURE_PIXEL_SIZE,bank);
+			vec4 dye=texture(TEXTURE,UV);
+			if (species<16) { dye=MINIATURE(UV,TEXTURE_PIXEL_SIZE,bank); }
 			COLOR=tint*dye;
 			if (tint.b>=3.) {
 				vec4 burning=tint;
@@ -384,7 +393,7 @@ void fragment() {
 				float ash=clamp((amount-.31*rise)/.69,0.,.999);
 				burning.b=floor(burning.b)+ash;
 				COLOR=shed(dye,burning,species>=0 ? bevel_uv : UV/TEXTURE_PIXEL_SIZE);
-			} else if (view_span.x>.0 && dye.a>.5) {
+			} else if (species<16 && view_span.x>.0 && dye.a>.5) {
 				vec4 raw=texture(TEXTURE,UV);
 				int code=species==7 && is_silk(raw) ? 1 : (int(raw.b*255.+.5)-64)%10;
 				vec2 n=vec2(float(code%3)-1.,float(code/3)-1.);
@@ -422,7 +431,7 @@ void fragment() {
 			vec2 d = SCREEN_UV * view_span.xy + view_span.zw - eye_line;
 			d.y *= .77;
 			COLOR.a *= .09 + .91 * smoothstep(142., 1867., dot(d,d));
-		} else if (aerial > 0.0 && species==7) {
+		} else if (aerial > 0.0 && (species==7 || species==17)) {
 			if (COLOR.a>.001) {
 				COLOR=airborne_ink(COLOR,SCREEN_UV*view_span.xy + view_span.zw);
 			}

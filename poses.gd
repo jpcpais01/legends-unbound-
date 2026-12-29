@@ -381,7 +381,7 @@ func pedestal(ui:Node2D,foot:Vector2,zoom:float,weight:=1.):
 
 func draw(a:Node2D,at:Vector2,color:Color,scale:float=1.):
 	# Only the spectral opponent needs the dissolving, encoded ink pass.
-	if color.r<=6. and stage.display(a,at,scale,color,orientation,posmod(stamp,STRIDE)):return
+	if color.r<=6. and stage.display(a,at,scale,color):return
 	a.draw_set_transform(at.round(),.0,Vector2.ONE*(scale/stage.scale))
 	var box:=Rect2(stage.crop.position-stage.offset,stage.crop.size)
 	a.draw_texture_rect_region(stage.portrait(),box,stage.crop,color)

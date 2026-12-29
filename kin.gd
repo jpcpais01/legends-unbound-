@@ -23,6 +23,7 @@ var study_scale:=1.52
 var stature:=1.
 var flash:=.0
 var gleam:=-1.
+var printed
 var stage:=AVIARY.Print.new()
 var shade:=AVIARY.Print.new()
 var kick:=Vector3.ZERO
@@ -118,8 +119,8 @@ func complete(a):
 
 func imprint(canvas:Node2D,hue:Color):
 	if not stage.texture:return
-	hue.r+=16.*(pigment+1)
-	canvas.draw_texture_rect_region(stage.texture,stage.draw_rect,stage.crop,hue,false,false)
+	if not stage.local:hue.r+=16.*(pigment+1)
+	canvas.draw_texture_rect_region(stage.texture,stage.draw_rect,stage.region(),hue,false,false)
 
 func draw(canvas:Node2D,foot:Vector2,hue:Color):
 	canvas.draw_set_transform(foot,.0,Vector2.ONE*scale)
@@ -129,4 +130,4 @@ func draw(canvas:Node2D,foot:Vector2,hue:Color):
 func cast_on(canvas:Node2D,foot:Vector2,alpha:float):
 	if not shade.texture:return
 	var dest:=Rect2(foot+shade.draw_rect.position*scale,shade.draw_rect.size*scale)
-	canvas.draw_texture_rect_region(shade.texture,dest,shade.crop,Color(1.,4.,1.,alpha),false,false)
+	canvas.draw_texture_rect_region(shade.texture,dest,shade.region(),Color(1.,4.,1.,alpha),false,false)

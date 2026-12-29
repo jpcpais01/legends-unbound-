@@ -22,6 +22,7 @@ var scale:=.72
 var wave:=Vector3.ZERO
 var flash:=.0
 var gleam:=-1.
+var printed
 var stage
 var shade
 
@@ -347,6 +348,16 @@ func mount(owner:Node,pool:Array,index:int,study:bool,wings:Array=[]):
 		for side in wings:
 			shape=shape.merge(STUDIO.project(side,props,Vector2.RIGHT,false).grow(2.))
 			shadow=shadow.merge(STUDIO.project(side,props,Vector2.RIGHT,true).grow(2.))
+	if FORGE.mobile():
+		stage.matrices=frames
+		shade.matrices=frames
+		stage.extent=shape
+		shade.extent=shadow
+		stage.fit()
+		shade.fit()
+		if not printed:printed=preload("res://creature_print.gd").new()
+		if printed.render(self,stage,shade,true,wings):return
+		printed=null
 	for page in [stage,shade]:
 		if page.leaves or wings:page.array_wings(wings,PLUMES,flash,gleam)
 		page.matrices=frames
@@ -358,10 +369,12 @@ func draw(canvas:Node2D,foot:Vector2,hue:Color):
 	if not is_instance_valid(stage):return
 	var zoom:float=scale/stage.scale
 	var dest=Rect2(foot+(stage.crop.position-stage.offset)*zoom,stage.crop.size*zoom)
-	canvas.draw_texture_rect_region(stage.get_texture(),dest,stage.crop,hue)
+	if printed:canvas.draw_texture_rect_region(printed.image,dest,printed.surface,hue)
+	else:canvas.draw_texture_rect_region(stage.get_texture(),dest,stage.crop,hue)
 
 func cast_on(canvas:Node2D,foot:Vector2,alpha:float):
 	if not is_instance_valid(shade):return
 	var zoom:float=scale/shade.scale
 	var dest=Rect2(foot+(shade.crop.position-shade.offset)*zoom,shade.crop.size*zoom)
-	canvas.draw_texture_rect_region(shade.get_texture(),dest,shade.crop,Color(1.,4.,1.,alpha))
+	var tex=printed.shadow if printed else shade.get_texture()
+	canvas.draw_texture_rect_region(tex,dest,printed.floor_box if printed else shade.crop,Color(1.,4.,1.,alpha))

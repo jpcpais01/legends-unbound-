@@ -10,7 +10,7 @@ var courier_layer:Sprite2D
 func place_courier():
 	var rig=painter.book
 	var stage=rig.stage
-	if not (stage.direct or safe_sprites) or threshold.age>=.0:
+	if not stage.direct or threshold.age>=.0:
 		if courier_layer:courier_layer.hide()
 		return
 	if not courier_layer:
@@ -18,12 +18,12 @@ func place_courier():
 		courier_layer.centered=false
 		courier_layer.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(courier_layer)
-	var tex=stage.ready_sheet(rig.orientation,posmod(rig.stamp,rig.STRIDE))
+	var tex=stage.ready_sheet()
 	if not tex:
 		courier_layer.hide()
 		return
 	var box=stage.rectangle(tex,hero,1.)
-	courier_layer.show_behind_parent=not safe_sprites
+	courier_layer.show_behind_parent=true
 	courier_layer.texture=tex
 	courier_layer.position=box.position
 	courier_layer.scale=box.size/tex.get_size()
@@ -295,8 +295,7 @@ func _draw():
 			if m.has("mantle"):vows.crown.wings(m,true)
 		else:
 			ribbon()
-			if not safe_sprites or not courier_layer or not courier_layer.visible:
-				painter.draw(self,hero,hurt/.27,skin)
+			painter.draw(self,hero,hurt/.27,skin)
 			inner_ribbon()
 			if counter>0.:swords.counter_glint(painter.visible_key(face,hero_pose))
 			pond.boots(hero_pose)

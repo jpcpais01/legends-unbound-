@@ -25,27 +25,22 @@ func run():
 	a.muted=true
 	a._process(.016)
 	a.self_modulate=Color.TRANSPARENT
-	for mode in [false,true]:
-		a.set_panel("settings")
-		if mode!=a.safe_sprites:a.choose(a.COURIER_SPRITES)
-		a.set_panel("")
-		a._process(.016)
-		var layer=a.courier_layer
-		if not layer or not layer.visible or layer.material or layer.use_parent_material or a.safe_sprites!=mode:
-			print("Independent sprite layer missing")
-			quit(1)
-			return
-		var shown=await read()
-		layer.hide()
-		var absent=await read()
-		var count=0
-		for i in shown.size():
-			if shown[i]!=absent[i]:count+=1
-		print("Final-screen character pixels, Safe sprites ",mode,": ",count)
-		if count<2200:
-			quit(1)
-			return
-		layer.show()
+	var layer=a.courier_layer
+	if not layer or not layer.visible or layer.material or layer.use_parent_material:
+		print("Independent sprite layer missing")
+		quit(1)
+		return
+	var shown=await read()
+	layer.hide()
+	var absent=await read()
+	var count=0
+	for i in shown.size():
+		if shown[i]!=absent[i]:count+=1
+	print("Final-screen character pixels ",count)
+	if count<2200:
+		quit(1)
+		return
+	layer.show()
 	a.queue_free()
 	await create_timer(.75).timeout
 	quit()
