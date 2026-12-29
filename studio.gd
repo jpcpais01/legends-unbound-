@@ -44,9 +44,12 @@ var aperture:=Vector4.ZERO
 
 var gallery:=FORGE.STEEL
 
-# Mobile: keep depth testing in model space, but submit the courier as
-# an ordinary texture. The world and the interactive portraits use the
-# same ink shader, without sampling a live 3D framebuffer on Android.
+# Keep the raw depth witness separate from the character that reaches
+# the screen. The finished sheet has its own texture and no palette lookup.
+static var safe_sprites:=false
+var direct:=false
+var color_sheet:ImageTexture
+var rescue
 var printed:=false
 var paper:ImageTexture
 var dirty:=true
@@ -72,10 +75,19 @@ func portrait()->Texture2D:
 	pose.append_array(matrices.to_byte_array())
 	var bytes:PackedByteArray=ClassDB.class_call_static(&"CourierRaster",&"paint",
 		pose,press.surfaces[choice],body,detail,hem,press.thread)
-	if bytes.size()!=size.x*size.y*4:
+	var split:=size.x*size.y*4
+	var color_size:=0 if material.shader==SHADE else (size.x+4)*size.y*4
+	if bytes.size()!=split+color_size:
+		color_sheet=null
 		printed=false
 		render_target_update_mode=SubViewport.UPDATE_ONCE
 		return get_texture()
+	if color_size:
+		var frame:=Image.create_from_data(size.x+4,size.y,false,Image.FORMAT_RGBA8,bytes.slice(split))
+		if not color_sheet:color_sheet=ImageTexture.create_from_image(frame)
+		elif color_sheet.get_size()!=Vector2(frame.get_size()):color_sheet.set_image(frame)
+		else:color_sheet.update(frame)
+		bytes.resize(split)
 	var image:=Image.create_from_data(size.x,size.y,false,Image.FORMAT_RGBA8,bytes)
 	if not paper:paper=ImageTexture.create_from_image(image)
 	elif paper.get_size()!=Vector2(size):paper.set_image(image)
@@ -83,14 +95,39 @@ func portrait()->Texture2D:
 	dirty=false
 	return paper
 
+func ready_sheet(heading:Vector2,step:int)->Texture2D:
+	if not safe_sprites and printed:
+		portrait()
+		if color_sheet:return color_sheet
+	if not rescue:rescue=preload("res://traveller.gd").new()
+	if rescue.select(choice,heading,step):return rescue.image
+	return color_sheet
+
+func rectangle(frame:Texture2D,foot:Vector2,zoom:float)->Rect2:
+	if frame==color_sheet:
+		var ratio:=zoom/scale
+		return Rect2(foot.round()-offset*ratio,frame.get_size()*ratio)
+	return Rect2(foot.round()+zoom*rescue.box.position,zoom*rescue.box.size)
+
+func display(canvas:Node2D,foot:Vector2,zoom:float,tint:Color,heading:Vector2,step:int)->bool:
+	if not direct and not safe_sprites:return false
+	var frame:=ready_sheet(heading,step)
+	if not frame:return false
+	# Use absolute canvas coordinates and the entire image. No transformed
+	# crop, texture alias or GPU coverage calculation.
+	canvas.draw_set_transform(Vector2.ZERO)
+	canvas.draw_texture_rect(frame,rectangle(frame,foot,zoom),false,tint)
+	return true
+
 func refresh():
 	dirty=true
 	if not printed:render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _init(cast:=false,collection:=FORGE.STEEL):
 	gallery=collection
-	printed=collection==FORGE.STEEL and ClassDB.class_exists(&"CourierRaster") and (
-		OS.has_feature("android") or OS.get_environment("STARFALL_RASTER")=="1")
+	var mode:=OS.get_environment("STARFALL_RASTER")
+	direct=collection==FORGE.STEEL and (OS.has_feature("android") or OS.get_name()=="Android" or mode in ["1","frames"])
+	printed=direct and mode!="frames" and ClassDB.class_exists(&"CourierRaster")
 	gui_disable_input=true
 	handle_input_locally=false
 	own_world_3d=true

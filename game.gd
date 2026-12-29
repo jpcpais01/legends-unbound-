@@ -172,6 +172,12 @@ var pad_points=PackedVector2Array(THUMBS.HOME)
 var left_hand=false
 var pad_scale=1.
 var hints=true
+const COURIER_SPRITES=25
+const STUDIO=preload("res://studio.gd")
+var safe_sprites:=false:
+	set(value):
+		safe_sprites=value
+		STUDIO.safe_sprites=value
 var soft_light=false
 var calm=false
 var ready_to_save=false
@@ -447,6 +453,7 @@ func prepare():
 	for path in ROADS: floors.append(path.grow(-21))
 	for area in WORLD.TERRACES: floors.append(area.grow(-26))
 	navigator.prepare()
+	safe_sprites=false
 	var complete=journal.load_file()
 	refresh_limit()
 	sword=painter.weapon
@@ -1574,6 +1581,7 @@ func choose(index):
 				THUMBS.CHANGE:set_panel("layout")
 				METER.REFRESH:high_refresh=not high_refresh
 				METER.TIMINGS:frame_times=not frame_times
+				COURIER_SPRITES:safe_sprites=not safe_sprites
 				18:
 					vibration=not vibration
 					if vibration:touch_feedback.play(touch_feedback.SLICE)
@@ -1585,6 +1593,7 @@ func choose(index):
 					calm=false
 					hints=true
 					soft_light=false
+					safe_sprites=false
 					vibration=false
 					high_refresh=false
 					frame_times=false
@@ -1595,7 +1604,7 @@ func choose(index):
 					left_hand=false
 					pad_points=PackedVector2Array(THUMBS.HOME)
 			if index in [11,METER.REFRESH]:refresh_limit()
-			if index in [2,3,8,9,11,18,METER.REFRESH,METER.TIMINGS]:
+			if index in [2,3,8,9,11,18,METER.REFRESH,METER.TIMINGS,COURIER_SPRITES]:
 				apply_audio()
 				sound("leaf",-9.)
 				save_settings()

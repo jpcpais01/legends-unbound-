@@ -2,9 +2,11 @@
 
 An offline action RPG set in the suspended courtyards of **The Shattered Spire**. You play the Night Courier. The first enemies wait for your first move.
 
-## Courier visibility · v0.4.1
+## Courier visibility · v0.4.2
 
-On Android the courier now draws into a regular image using a separate depth buffer. This avoids relying on the phone to return a live 3D viewport texture for the character. It uses the same model, poses, equipment, cloth and lighting as the desktop version. Install over v0.4.0 to keep your progress.
+Android now sends a finished colour image to a separate sprite layer in addition to the sorted world draw. If the live renderer is unavailable or returns an empty body, the game has 1,776 independent animation frames covering sixteen directions and three swords.
+
+If the courier disappears on your device, turn on **Pause → Settings → Safe sprites**. This draws those frames above the scenery and remembers the selection. It uses a fixed outfit per sword and a reduced set of poses. Turn it off for live cloth, wardrobe changes and continuous rotation. Install over v0.4.1 to keep your progress.
 
 ## Turning the blade
 
@@ -73,6 +75,8 @@ After importing, run `bash tests/run.sh` on Linux. Each Godot check uses its own
 ### Android character rendering
 
 The two libraries in `native/` are built from `tools/print.c` with `bash tools/build_mobile.sh` (Godot 4.7.2, Clang 19 and LLD on x86-64 Linux). ARM64 Android uses the image renderer by default. To exercise it on Linux after importing the project, set `STARFALL_RASTER=1`. Run `STARFALL_TEST=1 STARFALL_RASTER=1 godot --rendering-driver opengl3_es --audio-driver Dummy --script tests/visibility.gd` on a display to compare the mobile image against the desktop viewport across all six mantles and three swords.
+
+Rebuild the backup frames with `godot --headless --script tools/safety.gd` after rebuilding the renderer. To check the independent sprite when the main canvas is hidden, run `STARFALL_TEST=1 STARFALL_RASTER=1 XDG_DATA_HOME="$(mktemp -d)" godot --rendering-driver opengl3_es --audio-driver Dummy --script tests/dropout.gd`. Use `STARFALL_RASTER=frames` to simulate a missing extension.
 
 ### Full touch playthrough
 

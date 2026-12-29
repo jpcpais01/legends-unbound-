@@ -28,13 +28,17 @@ func run():
 				rig.expose(bearing,pose,.3,.2,pose+1,.4)
 				hero.stream(.016,Vector2.ZERO,bearing,bearing*68.,.0,.0,0,pose)
 				var mobile=stage.portrait()
-				if not stage.printed or stage.render_target_update_mode!=SubViewport.UPDATE_DISABLED:
+				if not stage.printed or not stage.color_sheet or stage.render_target_update_mode!=SubViewport.UPDATE_DISABLED:
 					print("Unexpected render path ",checked," ",stage.printed," ",stage.render_target_update_mode)
 					quit(1)
 					return
 				stage.render_target_update_mode=SubViewport.UPDATE_ONCE
 				await RenderingServer.frame_post_draw
 				var a=mobile.get_image().get_data().to_int32_array()
+				var final=stage.color_sheet.get_image()
+				if final.get_used_rect().size.y<54:
+					quit(1)
+					return
 				var b=stage.get_texture().get_image().get_data().to_int32_array()
 				stage.render_target_update_mode=SubViewport.UPDATE_DISABLED
 				var common=0

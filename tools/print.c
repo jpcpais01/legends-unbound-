@@ -193,6 +193,78 @@ static void fabric(Stage *s,const Row *r){
     }
 }
 
+// Resolve the courier's paint before uploading it. The first plane remains
+// untouched for sword depth tests and reflections. A second, independently
+// bound RGBA plane is directly drawable even without any canvas material.
+static int part(uint32_t p){return (p>>16)&255;}
+static float seam(uint32_t center,uint32_t other){
+    if(!other || part(other)>=224)return 0;
+    float dz=(int)((other>>8)&255)-(int)((center>>8)&255);
+    if(dz<1)return 0;
+    int piece=(part(center)-64)/10!=(part(other)-64)/10;
+    float rim=(center&248)!=(other&248)?.49f*smooth(.33f,3.8f,dz):0;
+    return high(rim,smooth(1.42f,5.91f,dz)*(piece?1:.54f));
+}
+static uint32_t channel(float v){return (uint32_t)clamp(v+.5f,0,255);}
+static uint32_t rgba(float r,float g,float b){
+    return 0xff000000u|channel(r)|(channel(g)<<8)|(channel(b)<<16);
+}
+static int resolve(const Stage *s,uint32_t *target){
+    int w=s->width,h=s->height,covered=0;
+    const uint32_t *src=s->pixels;
+    int style=(int)clamp(s->pose->style,0,5);
+    for(int y=0;y<h;y++){
+        // Extra transparent columns keep this sheet distinct from the
+        // encoded material pages recognised by swatches.gdshader.
+        uint32_t *row=target+y*(w+4);
+        for(int x=w;x<w+4;x++)row[x]=0;
+        for(int x=0;x<w;x++){
+            int i=y*w+x;
+            uint32_t c=src[i],l=x?src[i-1]:0,r=x+1<w?src[i+1]:0,
+                     u=y?src[i-w]:0,d=y+1<h?src[i+w]:0;
+            if(!c){
+                row[x]=(l|r|u|d)?0xff110406u:0;
+                continue;
+            }
+            int code=part(c);
+            if(code>=224){
+                int tx=(int)(c&255)-64,ty=(int)((c>>8)&255)-57;
+                if(tx<0 || tx>151 || ty<7 || ty>=199){row[x]=0;continue;}
+                const uint8_t *p=s->palette+4*(ty*256+tx);
+                float light=.54f+(code-224)/32.f;
+                row[x]=rgba(p[0]*light,p[1]*light,p[2]*(.57f+.464f*light));
+                continue;
+            }
+            int k=(int)(c&255)-64;
+            if(k>=96 && code>=104)k+=96;
+            if(k<0 || k>255){row[x]=0;continue;}
+            if(code>=104)covered++;
+            const uint8_t *p=s->palette+4*(style*256+k);
+            float f=.85f*high(high(seam(c,l),seam(c,r)),high(seam(c,u),seam(c,d)));
+            float red=p[0]+(8-p[0])*f,green=p[1]+(5-p[1])*f,blue=p[2]+(21-p[2])*f;
+            int slope=(code-64)%10;
+            float nx=slope%3-1,ny=slope/3-1;
+            if(nx*ny!=0){nx*=.7071f;ny*=.7071f;}
+            float light=high(red,high(green,blue))/255;
+            if(w==460){
+                float key=high(0,.67f*nx-.74f*ny),fire=high(0,-.82f*nx+.57f*ny);
+                float gain=smooth(.09f,.22f,light)*(1-smooth(.63f,.97f,light))*(code<104?230:166);
+                row[x]=rgba(red+gain*(.042f*key*key+.21f*fire*fire),
+                            green+gain*(.146f*key*key+.094f*fire*fire),
+                            blue+gain*(.204f*key*key+.019f*fire*fire));
+            }else{
+                float plane=high(0,-.61f*nx-.79f*ny);
+                float glint=smooth(.079f,.21f,light)*(1-smooth(.59f,.91f,light));
+                float sky=(.167f+.236f*light)*smooth(.074f,.236f,light)*(1-.88f*smooth(.72f,1.1f,light));
+                float key=sky*plane*(code<104?377:224);
+                float rim=glint*69*(.29f+plane*plane);
+                row[x]=rgba(red+.104f*key+.13f*rim,green+.163f*key+.21f*rim,blue+.27f*key+.23f*rim);
+            }
+        }
+    }
+    return covered;
+}
+
 // One static method. No game state, resource paths or object pointers
 // survive a call. Packed arrays remain owned by the Godot caller.
 enum { CONFIG, BLADE, BODY, CREST, THREAD, INKS, ARGS };
@@ -223,7 +295,8 @@ static void draw(const void *const *args,void *output){
     if(!(p->width>=1 && p->width<=1024 && p->height>=1 && p->height<=1024))return;
     Stage s={.pose=p,.width=(int)p->width,.height=(int)p->height};
     int count=s.width*s.height;
-    int64_t bytes=4*count,status=0;
+    int color=!p->cast && spans[INKS].size>=199*256*4;
+    int64_t bytes=4*count+(color?4*(s.width+4)*s.height:0),status=0;
     const void *sizes[]={&bytes};
     resize_array(output,sizes,&status,1);
     if(status)return;
@@ -232,7 +305,7 @@ static void draw(const void *const *args,void *output){
     for(int i=0;i<count;i++)s.pixels[i]=0;
     if(!p->cast){
         s.depth=allocate(count*sizeof(float));
-        if(!s.depth)return;
+        if(!s.depth){bytes=0;resize_array(output,sizes,&status,1);return;}
         for(int i=0;i<count;i++)s.depth[i]=-10000;
     }
     V eye=unit((V){0,p->h,p->lens});
@@ -243,6 +316,15 @@ static void draw(const void *const *args,void *output){
         fabric(&s,(const Row *)spans[THREAD].bytes);
     }
     if(s.depth)release(s.depth);
+    if(color){
+        s.palette=spans[INKS].bytes;
+        int body=resolve(&s,s.pixels+count);
+        if(spans[BODY].size && body<128){
+            // Report missing geometry instead of a valid-looking empty image.
+            bytes=0;
+            resize_array(output,sizes,&status,1);
+        }
+    }
 }
 
 static void call(void *data,void *instance,const void *const *in,int64_t count,void *out,GDExtensionCallError *error){

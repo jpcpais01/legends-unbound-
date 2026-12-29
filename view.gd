@@ -1,6 +1,35 @@
 extends "res://magic.gd"
 const UI=preload("res://interface.gd")
 var frozen_scene=false
+var courier_layer:Sprite2D
+
+# Draw a plain sprite after the ground and before the sorted world. This
+# is independent of the shared canvas shader, its texture slots, batching
+# and even the stack's hero entry. The sorted copy provides normal depth
+# order above scenery. Opaque coverage is identical in both passes.
+func place_courier():
+	var rig=painter.book
+	var stage=rig.stage
+	if not (stage.direct or safe_sprites) or threshold.age>=.0:
+		if courier_layer:courier_layer.hide()
+		return
+	if not courier_layer:
+		courier_layer=Sprite2D.new()
+		courier_layer.centered=false
+		courier_layer.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+		add_child(courier_layer)
+	var tex=stage.ready_sheet(rig.orientation,posmod(rig.stamp,rig.STRIDE))
+	if not tex:
+		courier_layer.hide()
+		return
+	var box=stage.rectangle(tex,hero,1.)
+	courier_layer.show_behind_parent=not safe_sprites
+	courier_layer.texture=tex
+	courier_layer.position=box.position
+	courier_layer.scale=box.size/tex.get_size()
+	courier_layer.self_modulate=light_at(hero).lerp(Color(1.95,.76,.93),clampf(hurt/.27,.0,1.))
+	courier_layer.show()
+
 var filigree=preload("res://filigree.gd").new()
 var glaze=preload("res://glaze.gd").new()
 var figures=preload("res://readouts.gd").new(self)
@@ -83,6 +112,7 @@ func _process(dt):
 	position=(center-focus).round()
 	lighting_pass()
 	surface_light()
+	place_courier()
 	var visible_box=Rect2(focus-center,bounds).grow(298)
 	bestiary.open()
 	for m in enemies:
@@ -265,7 +295,8 @@ func _draw():
 			if m.has("mantle"):vows.crown.wings(m,true)
 		else:
 			ribbon()
-			painter.draw(self,hero,hurt/.27,skin)
+			if not safe_sprites or not courier_layer or not courier_layer.visible:
+				painter.draw(self,hero,hurt/.27,skin)
 			inner_ribbon()
 			if counter>0.:swords.counter_glint(painter.visible_key(face,hero_pose))
 			pond.boots(hero_pose)

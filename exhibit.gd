@@ -86,8 +86,12 @@ func paint(ui,at:Vector2,thread:Color,title:String):
 	var shape:Rect2=lens.crop
 	# This lens looks straight down its Y axis. The gallery box is
 	# fixed so that the weapon never grows as its point comes closer.
-	ui.draw_texture_rect_region(lens.portrait(),Rect2(origin+shape.position-lens.offset,shape.size),
-		shape,Color(1.09,1.07,1.16,fade))
+	var raw=lens.portrait()
+	var tint=Color(1.09,1.07,1.16,fade)
+	if lens.printed and lens.color_sheet:
+		ui.draw_texture(lens.color_sheet,origin-lens.offset,tint)
+	else:
+		ui.draw_texture_rect_region(raw,Rect2(origin+shape.position-lens.offset,shape.size),shape,tint)
 	ui.centered(at-Vector2(0,220),title,28,ui.PEARL,0,ui.TITLE)
 	ui.glow(at+Vector2(0,220),593.,84.,ui.SHADE,.97)
 	ui.glow(at+Vector2(0,219),520.,58.,ui.SHADE,.94)
